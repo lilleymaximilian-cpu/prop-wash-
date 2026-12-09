@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
+  DoubleSide,
   Group,
   LinearMipmapLinearFilter,
   Mesh,
@@ -21,48 +22,142 @@ const STEP = 2.5;
 const TILE = 10;
 /** Height above the terrain, so the road never flickers into the ground. */
 const LIFT = 0.1;
+/** Town pavements: width and kerb height (m). */
+export const PAVEMENT = { width: 2.4, kerb: 0.15 };
+/** Junction patches sit above every road surface. */
+const JUNCTION_LIFT = LIFT + 0.16;
+/** Street lights along town roads, this far apart (m). */
+const LIGHT_SPACING = 30;
 
 /**
- * Roads as textured ribbons laid over the terrain. They're visual only: the
+ * A road's smoothed centreline. Town roads are pulled tight (low tension) so
+ * their corners stay square-ish; country roads curve freely. Vehicles drive
+ * along this same curve.
+ */
+export function roadCurve(road: Road): CatmullRomCurve3 {
+  const pts = road.points.map(([x, z]) => new Vector3(x, 0, z));
+  return road.town ? new CatmullRomCurve3(pts, !!road.loop, 'catmullrom', 0.2) : new CatmullRomCurve3(pts, !!road.loop);
+}
+
+/** Evenly spaced centreline samples with their sideways unit vectors. */
+interface Section {
+  p: Vector3;
+  side: Vector3;
+  along: number;
+}
+
+function sections(road: Road): Section[] {
+  const curve = roadCurve(road);
+  const n = Math.max(2, Math.ceil(curve.getLength() / STEP));
+  const pts = curve.getSpacedPoints(n);
+  let along = 0;
+  return pts.map((p, i) => {
+    const prev = pts[road.loop && i === 0 ? n - 1 : Math.max(0, i - 1)] ?? p;
+    const next = pts[road.loop && i === n ? 1 : Math.min(n, i + 1)] ?? p;
+    const dir = new Vector3().subVectors(next, prev).setY(0).normalize();
+    if (i > 0) along += p.distanceTo(pts[i - 1] ?? p);
+    return { p, side: new Vector3(-dir.z, 0, dir.x), along };
+  });
+}
+
+/** Where roads meet: the end of one road on (or at the end of) another. */
+export interface Junction {
+  x: number;
+  z: number;
+  radius: number;
+}
+
+let junctionCache: Junction[] | null = null;
+
+/** Every junction on the map, found from road ends lying on other roads. */
+export function junctions(): Junction[] {
+  if (junctionCache) return junctionCache;
+  const all = ROADS.map((r) => sections(r));
+  const found: Junction[] = [];
+  ROADS.forEach((road, i) => {
+    if (road.loop) return;
+    const secs = all[i]!;
+    for (const end of [secs[0]!, secs[secs.length - 1]!]) {
+      ROADS.forEach((other, j) => {
+        if (j === i || other.dirt) return;
+        const near = all[j]!.reduce((best, s) => Math.min(best, Math.hypot(s.p.x - end.p.x, s.p.z - end.p.z)), Infinity);
+        if (near > other.width / 2 + 1) return;
+        const radius = Math.max(road.width, other.width) * 0.6;
+        if (found.some((f) => Math.hypot(f.x - end.p.x, f.z - end.p.z) < 3)) return;
+        found.push({ x: end.p.x, z: end.p.z, radius });
+      });
+    }
+  });
+  junctionCache = found;
+  return found;
+}
+
+const nearJunction = (x: number, z: number, margin: number) =>
+  junctions().some((j) => Math.hypot(x - j.x, z - j.z) < j.radius + margin);
+
+/**
+ * Roads as textured ribbons laid over the terrain; town roads get raised
+ * pavements with a kerb, and every junction gets a plain asphalt patch so
+ * the lane markings don't cross over each other. All visual only: the
  * terrain underneath does the colliding, so landing on a road just works.
  */
 export function buildRoads(renderer: WebGLRenderer): Group {
-  const asphalt = roadMaterial(renderer, false);
-  const dirt = roadMaterial(renderer, true);
+  const mats = {
+    rural: roadMaterial(renderer, asphaltCanvas('rural')),
+    town: roadMaterial(renderer, asphaltCanvas('town')),
+    dirt: roadMaterial(renderer, dirtCanvas()),
+    plain: roadMaterial(renderer, asphaltCanvas('plain')),
+    pavement: roadMaterial(renderer, pavementCanvas()),
+  };
   const group = new Group();
   ROADS.forEach((road, i) => {
-    const mesh = new Mesh(ribbon(road, LIFT + i * 0.01), road.dirt ? dirt : asphalt);
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    const secs = sections(road);
+    const lift = LIFT + i * 0.01;
+    const surface = new Mesh(strip(secs, -road.width / 2, road.width / 2, lift, lift, 0, 1), road.dirt ? mats.dirt : road.town ? mats.town : mats.rural);
+    surface.receiveShadow = true;
+    group.add(surface);
+    if (road.town) {
+      for (const s of [-1, 1]) {
+        const inner = (road.width / 2) * s;
+        const outer = (road.width / 2 + PAVEMENT.width) * s;
+        const top = lift + PAVEMENT.kerb;
+        // Pavement top, then the kerb face down to the road (both skip junctions).
+        const kept = secs.map((sec) => !nearJunction(sec.p.x + sec.side.x * inner, sec.p.z + sec.side.z * inner, 1.5));
+        const pave = new Mesh(strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, PAVEMENT.width / TILE, kept), mats.pavement);
+        const kerb = new Mesh(strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept), mats.pavement);
+        pave.receiveShadow = kerb.receiveShadow = true;
+        group.add(pave, kerb);
+      }
+    }
   });
+  for (const j of junctions()) {
+    const patch = new Mesh(disc(j), mats.plain);
+    patch.receiveShadow = true;
+    group.add(patch);
+  }
   return group;
 }
 
-/** Smooth the polyline, then build a strip: two vertices (left/right edge) per cross-section. */
-function ribbon(road: Road, lift: number): BufferGeometry {
-  const curve = new CatmullRomCurve3(road.points.map(([x, z]) => new Vector3(x, 0, z)));
-  const n = Math.max(2, Math.ceil(curve.getLength() / STEP));
-  const pts = curve.getSpacedPoints(n);
-  const pos = new Float32Array((n + 1) * 6);
-  const uv = new Float32Array((n + 1) * 4);
+/**
+ * A strip along the road: one vertex at offset `a` and one at `b` (sideways,
+ * m) per cross-section, at `liftA`/`liftB` above the terrain. u runs u0..u1
+ * across, v along. Sections where `keep` is false are left out.
+ */
+function strip(secs: Section[], a: number, b: number, liftA: number, liftB: number, u0: number, u1: number, keep?: boolean[]): BufferGeometry {
+  const pos = new Float32Array(secs.length * 6);
+  const uv = new Float32Array(secs.length * 4);
   const idx: number[] = [];
-  let along = 0;
-  for (let i = 0; i <= n; i++) {
-    const p = pts[i] ?? new Vector3();
-    const prev = pts[Math.max(0, i - 1)] ?? p;
-    const next = pts[Math.min(n, i + 1)] ?? p;
-    const dir = new Vector3().subVectors(next, prev).setY(0).normalize();
-    const side = new Vector3(-dir.z, 0, dir.x).multiplyScalar(road.width / 2);
-    if (i > 0) along += p.distanceTo(prev);
-    for (const [k, s] of [[0, -1], [1, 1]] as const) {
-      const x = p.x + side.x * s;
-      const z = p.z + side.z * s;
+  secs.forEach(({ p, side, along }, i) => {
+    for (const [k, off, lift, u] of [[0, a, liftA, u0], [1, b, liftB, u1]] as const) {
+      const x = p.x + side.x * off;
+      const z = p.z + side.z * off;
       pos.set([x, terrainHeight(x, z) + lift, z], (i * 2 + k) * 3);
-      uv.set([k, along / TILE], (i * 2 + k) * 2);
+      uv.set([u, along / TILE], (i * 2 + k) * 2);
     }
-    // Counter-clockwise seen from above, so the faces point up.
-    if (i < n) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
-  }
+    const next = i + 1 < secs.length;
+    // Counter-clockwise seen from above (or from the road side for a kerb face).
+    if (next && (!keep || (keep[i] && keep[i + 1]))) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  });
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3));
   geo.setAttribute('uv', new BufferAttribute(uv, 2));
@@ -71,31 +166,129 @@ function ribbon(road: Road, lift: number): BufferGeometry {
   return geo;
 }
 
-function roadMaterial(renderer: WebGLRenderer, dirt: boolean): MeshLambertMaterial {
-  const tex = new CanvasTexture(dirt ? dirtCanvas() : asphaltCanvas());
+/** A round asphalt patch draped over the terrain: rings of vertices round the centre. */
+function disc(j: Junction): BufferGeometry {
+  const rings = 4;
+  const spokes = 24;
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  pos.push(j.x, terrainHeight(j.x, j.z) + JUNCTION_LIFT, j.z);
+  uv.push(0.5, 0.5);
+  for (let r = 1; r <= rings; r++) {
+    const rad = (j.radius * r) / rings;
+    for (let s = 0; s < spokes; s++) {
+      const a = (s / spokes) * Math.PI * 2;
+      const x = j.x + Math.cos(a) * rad;
+      const z = j.z + Math.sin(a) * rad;
+      pos.push(x, terrainHeight(x, z) + JUNCTION_LIFT, z);
+      uv.push(x / TILE, z / TILE);
+    }
+  }
+  const at = (r: number, s: number) => (r === 0 ? 0 : 1 + (r - 1) * spokes + (s % spokes));
+  for (let r = 0; r < rings; r++) {
+    for (let s = 0; s < spokes; s++) {
+      if (r === 0) idx.push(0, at(1, s + 1), at(1, s));
+      else idx.push(at(r, s), at(r, s + 1), at(r + 1, s), at(r, s + 1), at(r + 1, s + 1), at(r + 1, s));
+    }
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Street light spots along the town roads: on the pavement, facing the road, alternating sides, clear of junctions. */
+export function streetLights(): { x: number; z: number; headingDeg: number }[] {
+  const out: { x: number; z: number; headingDeg: number }[] = [];
+  ROADS.forEach((road) => {
+    if (!road.town) return;
+    const secs = sections(road);
+    let next = LIGHT_SPACING / 2;
+    let flip = 1;
+    for (const sec of secs) {
+      if (sec.along < next) continue;
+      next += LIGHT_SPACING;
+      flip = -flip;
+      const off = (road.width / 2 + PAVEMENT.width - 0.5) * flip;
+      const x = sec.p.x + sec.side.x * off;
+      const z = sec.p.z + sec.side.z * off;
+      if (nearJunction(x, z, 3)) continue;
+      // Face the road: local −Z points back across to the centreline.
+      out.push({ x, z, headingDeg: (Math.atan2(-sec.side.x * flip, sec.side.z * flip) * 180) / Math.PI });
+    }
+  });
+  return out;
+}
+
+function roadMaterial(renderer: WebGLRenderer, cv: HTMLCanvasElement): MeshLambertMaterial {
+  const tex = new CanvasTexture(cv);
   tex.colorSpace = SRGBColorSpace;
   tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.minFilter = LinearMipmapLinearFilter;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // polygonOffset pulls the road towards the camera in the depth test, as a second guard against z-fighting.
-  return new MeshLambertMaterial({ map: tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  // Double-sided so kerb faces show whichever way they wind.
+  return new MeshLambertMaterial({ map: tex, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
 }
 
-/** One road tile: worn asphalt, faded edge lines, a dashed centre line. */
-function asphaltCanvas(): HTMLCanvasElement {
+/**
+ * One road tile (128 px across the road, 512 along = 10 m): worn asphalt
+ * with cracks, tar repairs and darker wheel tracks.
+ *   rural  solid white edge lines and a dashed yellow centre line
+ *   town   dashed white centre line (the kerbs mark the edges)
+ *   plain  no markings (junction patches)
+ */
+function asphaltCanvas(kind: 'rural' | 'town' | 'plain'): HTMLCanvasElement {
   const [cv, g] = canvas(128, 512);
-  g.fillStyle = '#4a4a48';
+  g.fillStyle = '#424242';
   g.fillRect(0, 0, 128, 512);
-  speckle(g, 128, 512, 2200, 50, 100);
-  g.fillStyle = 'rgba(220,220,210,0.75)';
-  g.fillRect(6, 0, 4, 512);
-  g.fillRect(118, 0, 4, 512);
-  g.fillStyle = 'rgba(225,200,90,0.8)';
-  g.fillRect(62, 0, 4, 250);
+  speckle(g, 128, 512, 3000, 45, 95);
+  if (kind !== 'plain') {
+    // Wheel tracks: slightly darker, polished bands.
+    g.fillStyle = 'rgba(20,20,22,0.18)';
+    for (const x of [22, 42, 80, 100]) g.fillRect(x, 0, 10, 512);
+  }
+  // Tar repairs and cracks.
+  g.fillStyle = 'rgba(25,25,27,0.55)';
+  g.fillRect(70, 120, 34, 60);
+  g.fillRect(14, 380, 28, 22);
+  g.strokeStyle = 'rgba(20,20,20,0.6)';
+  g.lineWidth = 1.2;
+  for (const [x, y] of [[30, 40], [95, 260], [50, 430]] as const) {
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let i = 0; i < 6; i++) g.lineTo(x + (Math.random() - 0.5) * 30, y + i * 9 + Math.random() * 6);
+    g.stroke();
+  }
+  if (kind === 'rural') {
+    g.fillStyle = 'rgba(230,230,220,0.85)';
+    g.fillRect(5, 0, 4, 512);
+    g.fillRect(119, 0, 4, 512);
+    g.fillStyle = 'rgba(230,195,70,0.85)';
+    g.fillRect(62, 0, 4, 260);
+  } else if (kind === 'town') {
+    g.fillStyle = 'rgba(235,235,230,0.85)';
+    g.fillRect(62, 0, 4, 200);
+  }
   return cv;
 }
 
-/** One dirt-track tile: packed earth with two tyre ruts. */
+/** One pavement tile: pale concrete slabs with dark joints. */
+function pavementCanvas(): HTMLCanvasElement {
+  const [cv, g] = canvas(128, 512);
+  g.fillStyle = '#a7a49c';
+  g.fillRect(0, 0, 128, 512);
+  speckle(g, 128, 512, 2000, 140, 185);
+  g.fillStyle = 'rgba(60,58,54,0.6)';
+  for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 128, 2);
+  g.fillRect(63, 0, 2, 512);
+  return cv;
+}
+
+/** One dirt-track tile: packed earth with two tyre ruts and a grassy crown. */
 function dirtCanvas(): HTMLCanvasElement {
   const [cv, g] = canvas(128, 512);
   g.fillStyle = '#7a6347';
@@ -104,6 +297,8 @@ function dirtCanvas(): HTMLCanvasElement {
   g.fillStyle = 'rgba(70,55,38,0.55)';
   g.fillRect(24, 0, 18, 512);
   g.fillRect(86, 0, 18, 512);
+  g.fillStyle = 'rgba(90,110,55,0.5)';
+  g.fillRect(52, 0, 24, 512);
   return cv;
 }
 
@@ -124,17 +319,24 @@ function speckle(g: CanvasRenderingContext2D, w: number, h: number, count: numbe
   }
 }
 
-/** Distance from (x, z) to the nearest road centreline, minus that road's half-width (≤ 0 = on the road). */
+/** Centrelines sampled every 5 m, with each road's half-width plus pavements (for distanceToRoad). */
+let lines: { pts: Vector3[]; half: number }[] | null = null;
+
+/** Distance from (x, z) to the nearest road edge (≤ 0 = on the road or its pavement). */
 export function distanceToRoad(x: number, z: number): number {
+  lines ??= ROADS.map((road) => {
+    const curve = roadCurve(road);
+    return { pts: curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 5))), half: road.width / 2 + (road.town ? PAVEMENT.width : 0) };
+  });
   let best = Infinity;
-  for (const road of ROADS) {
-    for (let i = 0; i < road.points.length - 1; i++) {
-      const [ax, az] = road.points[i] ?? [0, 0];
-      const [bx, bz] = road.points[i + 1] ?? [0, 0];
-      const dx = bx - ax;
-      const dz = bz - az;
-      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
-      best = Math.min(best, Math.hypot(x - (ax + t * dx), z - (az + t * dz)) - road.width / 2);
+  for (const { pts, half } of lines) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      best = Math.min(best, Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz)) - half);
     }
   }
   return best;

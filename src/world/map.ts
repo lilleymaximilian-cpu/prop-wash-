@@ -5,10 +5,11 @@ import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, GATES, HOUSES, OFF_LICENCE, SPAWNS, WAREHOUSE } from './layout';
 import { Race } from './race';
-import { buildRoads } from './roads';
+import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
+import { buildDowntown, streetLight } from './structures/downtown';
 import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildWarehouse } from './structures/warehouse';
@@ -63,6 +64,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
 
   buildBase(b, BASE.x, ground(BASE.x, BASE.z), BASE.z);
   buildCheckpoint(b, CHECKPOINT.x, ground(CHECKPOINT.x, CHECKPOINT.z), CHECKPOINT.z, CHECKPOINT.headingDeg);
+
+  buildDowntown(b);
+  for (const l of streetLights()) {
+    b.setFrame(l.x, ground(l.x, l.z), l.z, l.headingDeg);
+    streetLight(b);
+  }
 
   const cables = buildPowerLines(b, collision);
   scene.add(cables);

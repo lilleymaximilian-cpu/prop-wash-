@@ -3,6 +3,7 @@ import { CatmullRomCurve3, Color, Group, Matrix4, Mesh, Quaternion, Vector3, typ
 import { GROUP } from '../physics/collision';
 import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
+import { roadCurve } from '../world/roads';
 import { apcHull, apcTurret, jeep, tankHull, tankTurret, truck, type Draw } from '../world/structures/military';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from './person';
@@ -123,7 +124,7 @@ export class Vehicle {
     if (route) {
       const road = ROADS[route.road];
       if (!road) throw new Error(`Vehicle route: no road ${route.road}`);
-      this.curve = new CatmullRomCurve3(road.points.map(([x, z]) => new Vector3(x, 0, z)));
+      this.curve = roadCurve(road);
       this.length = this.curve.getLength();
     }
     this.restore();

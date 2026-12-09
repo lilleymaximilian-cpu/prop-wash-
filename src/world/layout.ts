@@ -42,6 +42,15 @@ export const CHECKPOINT: GateSpot = { x: -42, z: 34, headingDeg: 90 };
 export const HILLTOP: Spot = { x: -300, z: -350 };
 
 /**
+ * Downtown: a block of high-rises north of the start, inside a ring of town
+ * streets (avenues along X at z −195 and −265, cross streets along Z at
+ * x −110, −45 and 20). See world/structures/downtown.ts.
+ */
+export const DOWNTOWN = { x: -45, z: -230, north: -265, south: -195, west: -110, mid: -45, east: 20 };
+/** The office tower with a helipad on its roof (a spawn point). */
+export const OFFICE_TOWER = { x: -82, z: -238, width: 24, height: 108 };
+
+/**
  * Roads as polylines (smoothed when built). Asphalt roads join everything up;
  * dirt tracks lead into the forest.
  */
@@ -49,6 +58,10 @@ export interface Road {
   points: [number, number][];
   width: number;
   dirt?: boolean;
+  /** Town street: raised pavements both sides, white centre dashes, street lights. */
+  town?: boolean;
+  /** The last point joins back to the first. */
+  loop?: boolean;
 }
 
 export const ROADS: Road[] = [
@@ -62,6 +75,20 @@ export const ROADS: Road[] = [
   { width: 7, points: [[90, -112], [130, -125], [175, -115], [230, -60], [262, 20], [262, 105]] },
   // Dirt track into the forest clearing.
   { width: 4, dirt: true, points: [[-60, 22], [-72, 60], [-92, 95], [-100, 115]] },
+  // 5: Downtown ring: avenues and the two outer cross streets, one loop.
+  { width: 8, town: true, loop: true, points: [[-110, -195], [-45, -195], [20, -195], [20, -230], [20, -265], [-45, -265], [-110, -265], [-110, -230]] },
+  // 6: Downtown middle cross street.
+  { width: 7, town: true, points: [[-45, -195], [-45, -230], [-45, -265]] },
+  // 7: Town road: end of the house street north to downtown.
+  { width: 7, points: [[-60, -40], [-62, -90], [-70, -140], [-78, -195]] },
+  // 8: Downtown east to the warehouse road.
+  { width: 7, points: [[20, -230], [36, -205], [40, -165], [30, -128], [28, -95]] },
+  // 9: South ring road: main road → south past the meadow → round the forest → west of the houses.
+  { width: 7, points: [[170, 128], [165, 185], [110, 215], [30, 228], [-55, 228], [-130, 205], [-200, 150], [-222, 70], [-212, 0], [-190, -18]] },
+  // 10: Lane from the start area south to the ring road.
+  { width: 6, points: [[0, 42], [4, 90], [-6, 150], [-10, 226]] },
+  // 11: Dirt track from downtown up to the hilltop lookout.
+  { width: 4, dirt: true, points: [[-110, -265], [-150, -300], [-215, -320], [-270, -340], [-298, -350]] },
 ];
 
 /**
@@ -100,6 +127,7 @@ export const SPAWNS: SpawnSpot[] = [
   { name: 'Warehouse roof', x: 60 - 21, z: -110 + 9.75, headingDeg: 90, raised: 10.2 },
   { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
   { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },
+  { name: 'Tower roof', x: OFFICE_TOWER.x, z: OFFICE_TOWER.z, headingDeg: 135, raised: OFFICE_TOWER.height + 0.25 },
 ];
 
 /** Areas the terrain is flattened for, so buildings and gates sit level. */
@@ -116,5 +144,6 @@ export const FLAT_ZONES: FlatZone[] = [
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },
+  { x: DOWNTOWN.x, z: DOWNTOWN.z, radius: 118 },
   ...GATES.map((g) => ({ x: g.x, z: g.z, radius: 6 })),
 ];
