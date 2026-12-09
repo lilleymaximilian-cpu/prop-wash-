@@ -29,9 +29,9 @@ export const config = {
 
   /** Physical model of a 5-inch freestyle quad. See physics/drone.ts for how each value is used. */
   drone: {
-    massKg: 0.65,
+    massKg: 0.8,
     gravity: 9.81,
-    /** Max static thrust divided by weight. 8:1 → about 51 N total (a punchy 6S freestyle build). */
+    /** Max static thrust divided by weight. 8:1 at 0.8 kg → about 63 N total (a 6S freestyle build carrying an action camera). */
     thrustToWeight: 8,
     /**
      * Thrust = maxThrust · motor^thrustExponent. Prop thrust grows faster than linearly
@@ -53,7 +53,7 @@ export const config = {
      * Quadratic drag, F = −k · v · |v| on each body axis (N per (m/s)²).
      * Forward is the slipperiest; side has the arms and camera; vertical has the prop disks.
      */
-    drag: { forward: 0.010, side: 0.03, vertical: 0.02 },
+    drag: { forward: 0.008, side: 0.02, vertical: 0.013 },
     /** Aerodynamic angular damping (1/s): rotation decays by this fraction per second with no control input. */
     angularDamping: 1.5,
     /** Max angular acceleration the motors can produce per axis (deg/s²). Yaw is weaker: it only uses prop drag. */
