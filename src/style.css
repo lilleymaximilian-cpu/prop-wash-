@@ -81,7 +81,7 @@ select { background: var(--panel); color: var(--text); border: 1px solid var(--l
 canvas { display: block; }
 .connect-prompt[hidden] { display: none; }
 
-.osd { position: fixed; inset: 0; pointer-events: none; color: #fff; font-size: 15px; text-shadow: 0 0 3px #000, 0 0 1px #000; }
+.osd { position: fixed; inset: 0; z-index: 6; pointer-events: none; color: #fff; font-size: 15px; text-shadow: 0 0 3px #000, 0 0 1px #000; }
 .osd-tl, .osd-tr, .osd-bl, .osd-br { position: absolute; white-space: pre; line-height: 1.35; }
 .osd-tl { top: 14px; left: 18px; }
 .osd-tr { top: 14px; right: 18px; text-align: right; }
@@ -99,3 +99,6 @@ canvas { display: block; }
 .menu .row.info { color: var(--dim); }
 .menu-hint { min-height: 38px; margin-top: 14px; font-size: 13px; color: var(--text); }
 .menu-keys { margin-top: 10px; font-size: 11px; color: var(--dim); }
+
+.crash-fx { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 4; pointer-events: none; }
+.crash-fx[hidden] { display: none; }

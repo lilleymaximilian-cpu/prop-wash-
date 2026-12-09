@@ -68,12 +68,30 @@ export const config = {
     torqueTau: 0.015,
     /** Throttle must be below this to arm. */
     armThrottleMax: 0.03,
-    /** Height of the drone's underside below its centre (m): how far above the ground it rests. */
-    groundClearance: 0.04,
-    /** Ground friction while touching down (1/s): how fast sliding and spinning die out. */
-    groundFriction: 8,
-    /** Spawn point and heading. */
+    /** Spawn point and heading (on top of the launch pad). */
     spawn: { x: 0, y: 0.06, z: 0, yawDeg: 0 },
+  },
+
+  /** Collisions and crashes. See physics/impact.ts. */
+  crash: {
+    /** Impact speed into a surface (m/s) at or above which it's a crash. Below it, the drone bounces. */
+    speed: 6,
+    /** How long the crash static lasts before respawning (s). */
+    respawnDelay: 1,
+    /** Collision box half-size (m): props span about ±0.12, frame height about ±0.03. */
+    droneHalfExtents: { x: 0.12, y: 0.03, z: 0.12 },
+    /** Gap kept between the drone and surfaces (m), so it never starts a step inside geometry. */
+    skin: 0.002,
+    /** Fraction of impact speed returned as bounce. */
+    restitution: 0.3,
+    /** Below this impact speed (m/s) there's no bounce or tumble, so the drone can rest. */
+    restSpeed: 0.6,
+    /** Coulomb friction coefficient against surfaces. */
+    friction: 0.6,
+    /** Tumble added by a bump (rad/s per m/s of impact). */
+    spinKick: 1.2,
+    /** Spin damping while disarmed and touching something (1/s). */
+    contactSpinDamping: 8,
   },
 
   /**

@@ -1,10 +1,13 @@
 import './style.css';
 import { config } from './config';
 import { Controls, type Action } from './input/controls';
+import { rumble } from './input/rumble';
 import { Drone, DroneState } from './physics/drone';
-import { resolveFlatGround } from './physics/ground';
+import { CollisionWorld, initCollision } from './physics/collision';
+import { resolveCollisions } from './physics/impact';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
+import { CrashFx } from './ui/crashFx';
 import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
 import { pauseMenu } from './ui/pauseMenu';
@@ -16,8 +19,10 @@ import { buildTestArena } from './world/testArena';
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
 
+await initCollision();
+const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
-buildTestArena(scene, renderer);
+buildTestArena(scene, renderer, collision);
 const model = createDroneModel();
 scene.add(model);
 const rig = new CameraRig();
@@ -26,6 +31,7 @@ const controls = new Controls();
 const osd = new Osd(app);
 const prompt = new ConnectPrompt(app);
 const tester = new ControllerTest(app);
+const crashFx = new CrashFx(app);
 const menu = new Menu(app);
 const rootMenu = pauseMenu({
   resume: () => menu.close(),
@@ -46,6 +52,8 @@ const STEP = 1 / config.sim.hz;
 let accumulator = 0;
 let last = performance.now();
 let fps = 60;
+/** Seconds since the last crash, or null while flying. */
+let crashedFor: number | null = null;
 
 function frame(now: number): void {
   // Clamp so a backgrounded tab doesn't produce a huge catch-up.
@@ -60,16 +68,30 @@ function frame(now: number): void {
   if (menu.isOpen) menu.handle(input.nav);
   else {
     handleActions(input.pressed, input.throttle);
-    accumulator += dt;
+    if (crashedFor === null) accumulator += dt;
+    else {
+      // Crashed: the drone is frozen while the static plays, then respawns.
+      crashedFor += dt;
+      crashFx.draw(Math.min(1, crashedFor / config.crash.respawnDelay));
+      if (crashedFor >= config.crash.respawnDelay) respawn();
+    }
   }
 
   // Fixed-timestep physics: run as many 2 ms steps as real time has elapsed.
+  // Each step: fly, then sweep that motion against the world.
+  let hardestBump = 0;
   while (accumulator >= STEP) {
     prev.copy(drone.state);
     drone.step(STEP, input);
-    resolveFlatGround(drone, STEP);
+    const impact = resolveCollisions(drone, prev.pos, collision, STEP);
     accumulator -= STEP;
+    if (impact >= config.crash.speed) {
+      crash(input.pad);
+      break;
+    }
+    hardestBump = Math.max(hardestBump, impact);
   }
+  if (hardestBump > 1.5) rumble(input.pad, 0, Math.min(1, hardestBump / config.crash.speed), 90);
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
@@ -88,16 +110,30 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
 }
 
+function crash(pad: Gamepad | null): void {
+  crashedFor = 0;
+  accumulator = 0;
+  // Freeze the picture at the impact point rather than mid-interpolation.
+  prev.copy(drone.state);
+  rumble(pad, 1, 1, 350);
+}
+
+/** Back to the launch pad, disarmed. Used after a crash and by the reset button. */
+function respawn(): void {
+  crashedFor = null;
+  crashFx.hide();
+  drone.reset();
+  prev.copy(drone.state);
+  accumulator = 0;
+  rig.snap();
+}
+
 function handleActions(pressed: Record<Action, boolean>, throttle: number): void {
+  if (pressed.reset) respawn();
+  if (crashedFor !== null) return;
   if (pressed.arm) {
     if (drone.armed) drone.disarm();
     else if (!drone.tryArm(throttle)) osd.flash('THROTTLE NOT ZERO');
-  }
-  if (pressed.reset) {
-    drone.reset();
-    prev.copy(drone.state);
-    accumulator = 0;
-    rig.snap();
   }
   if (pressed.camera) rig.toggle();
   if (pressed.angleMode) drone.angleMode = !drone.angleMode;

@@ -14,8 +14,10 @@ import {
   PlaneGeometry,
   RepeatWrapping,
   Scene,
+  Vector3,
   type WebGLRenderer,
 } from 'three';
+import type { CollisionWorld } from '../physics/collision';
 
 const GROUND_SIZE = 3000; // m
 const TILE = 10; // m covered by one texture tile (5 × 2 m cells)
@@ -23,8 +25,9 @@ const TILE = 10; // m covered by one texture tile (5 × 2 m cells)
 /**
  * Flat test arena: a large gridded ground plane (2 m cells, 10 m major lines),
  * a slalom row of tall poles and scattered boxes to judge speed and orientation.
+ * Every solid object gets a matching collider.
  */
-export function buildTestArena(scene: Scene, renderer: WebGLRenderer): void {
+export function buildTestArena(scene: Scene, renderer: WebGLRenderer, collision: CollisionWorld): void {
   scene.add(new HemisphereLight(0xcfe3ff, 0x4a5a3a, 1.2));
   scene.add(new AmbientLight(0xffffff, 0.25));
   const sun = new DirectionalLight(0xfff2dd, 1.6);
@@ -39,17 +42,23 @@ export function buildTestArena(scene: Scene, renderer: WebGLRenderer): void {
   const ground = new Mesh(new PlaneGeometry(GROUND_SIZE, GROUND_SIZE), new MeshLambertMaterial({ map: tex }));
   ground.rotation.x = -Math.PI / 2;
   scene.add(ground);
+  // Ground collider: a thick slab whose top face is y = 0.
+  collision.addBox(new Vector3(0, -5, 0), new Vector3(GROUND_SIZE / 2, 5, GROUND_SIZE / 2));
 
   const m = new Matrix4();
 
   // Slalom: two rows of 8 m poles every 15 m, heading out along −Z from the spawn pad.
-  const poleGeo = new CylinderGeometry(0.15, 0.15, 8, 12);
-  poleGeo.translate(0, 4, 0);
+  const POLE_H = 8;
+  const POLE_R = 0.15;
+  const poleGeo = new CylinderGeometry(POLE_R, POLE_R, POLE_H, 12);
+  poleGeo.translate(0, POLE_H / 2, 0);
   const poles = new InstancedMesh(poleGeo, new MeshLambertMaterial({ color: 0xffffff }), 40);
   for (let i = 0; i < 20; i++) {
     for (const side of [-1, 1]) {
       const idx = i * 2 + (side > 0 ? 1 : 0);
-      poles.setMatrixAt(idx, m.makeTranslation(side * 6 + (i % 2) * 3, 0, -20 - i * 15));
+      const base = new Vector3(side * 6 + (i % 2) * 3, 0, -20 - i * 15);
+      poles.setMatrixAt(idx, m.makeTranslation(base));
+      collision.addCylinder(base, POLE_H, POLE_R);
       poles.setColorAt(idx, new Color(i % 2 ? 0xff3b30 : 0xf2f2f2));
     }
   }
@@ -66,8 +75,10 @@ export function buildTestArena(scene: Scene, renderer: WebGLRenderer): void {
     const w = 2 + rand() * 6;
     const h = 1 + rand() * 12;
     const d = 2 + rand() * 6;
-    m.makeScale(w, h, d).setPosition(Math.cos(angle) * dist, h / 2, Math.sin(angle) * dist);
+    const center = new Vector3(Math.cos(angle) * dist, h / 2, Math.sin(angle) * dist);
+    m.makeScale(w, h, d).setPosition(center);
     boxes.setMatrixAt(i, m);
+    collision.addBox(center, new Vector3(w / 2, h / 2, d / 2));
     boxes.setColorAt(i, new Color(palette[i % palette.length]));
   }
   scene.add(boxes);
@@ -76,6 +87,7 @@ export function buildTestArena(scene: Scene, renderer: WebGLRenderer): void {
   const pad = new Mesh(new BoxGeometry(0.6, 0.02, 0.6), new MeshLambertMaterial({ color: 0x2b2f36 }));
   pad.position.y = 0.01;
   scene.add(pad);
+  collision.addBox(pad.position, new Vector3(0.3, 0.01, 0.3));
 }
 
 /** One 10 m ground tile: grass-grey base, thin 2 m lines, a bold line on the edge. */
