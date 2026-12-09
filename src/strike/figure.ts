@@ -30,6 +30,84 @@ const ONE = new Vector3(1, 1, 1);
 /** The standard figure: nothing added. */
 export const STANDARD: Figure = { build: ONE, bulk: PARTS.map(() => ONE), extras: [] };
 
+/**
+ * What a face can look like. Chosen per person in person.ts.
+ *   skin, hair  base colours (brows and facial hair follow the hair, or `brow` when set)
+ *   eyes        iris colour
+ *   beard       none, stubble, moustache or a full beard
+ *   glasses     thin dark frames
+ *   lips        lip colour (defaults to a darker shade of the skin)
+ */
+export interface FaceStyle {
+  skin: number;
+  hair: number;
+  brow?: number;
+  eyes: number;
+  beard: 'none' | 'stubble' | 'moustache' | 'full';
+  glasses: boolean;
+  lips?: number;
+}
+
+/** Front of the standard head (part centre z −0.01, depth 0.23), nudged out so details sit on its surface. */
+const FACE_Z = -0.127;
+
+/**
+ * A face on the standard head, in the head's pivot frame (y up from the neck,
+ * −z forward): ears, eye whites with irises, brows, a nose, lips, and any
+ * facial hair or glasses. Sized to read at drone distance, so slightly bold.
+ */
+export function face(style: FaceStyle): Extra[] {
+  const skin = new Color(style.skin);
+  const shade = (k: number) => skin.clone().multiplyScalar(k);
+  // Brows and facial hair share one colour: the natural hair colour, even under dyed hair.
+  const natural = new Color(style.brow ?? style.hair);
+  const brow = natural.clone().multiplyScalar(0.8);
+  const lips = style.lips !== undefined ? new Color(style.lips) : shade(0.72).lerp(new Color(0x8a3a3a), 0.35);
+  const F = FACE_Z;
+  const out: Extra[] = [];
+  const add = (at: Extra['at'], size: Extra['size'], colour: Color) => out.push({ part: P.head, at, size, colour });
+
+  for (const s of [-1, 1]) {
+    add([s * 0.104, 0.135, 0.0], [0.022, 0.06, 0.045], shade(0.9)); // ears
+    add([s * 0.045, 0.152, F], [0.042, 0.022, 0.01], new Color(0xf2efe8)); // eye whites
+    add([s * 0.043, 0.152, F - 0.004], [0.017, 0.02, 0.008], new Color(style.eyes)); // irises
+    add([s * 0.043, 0.152, F - 0.007], [0.008, 0.01, 0.006], new Color(0x080808)); // pupils
+    add([s * 0.047, 0.176, F - 0.003], [0.05, 0.012, 0.014], brow); // brows
+  }
+  add([0, 0.118, F - 0.018], [0.032, 0.056, 0.036], shade(0.94)); // nose
+  add([0, 0.093, F - 0.01], [0.04, 0.012, 0.02], shade(0.82)); // underside of the nose
+  add([0, 0.066, F], [0.058, 0.011, 0.01], lips); // upper lip
+  add([0, 0.056, F], [0.05, 0.01, 0.01], lips.clone().multiplyScalar(1.12)); // lower lip
+
+  const facial = natural.clone().multiplyScalar(0.85);
+  if (style.beard === 'stubble') {
+    add([0, 0.045, F + 0.004], [0.17, 0.07, 0.01], shade(0.78).lerp(facial, 0.35));
+  }
+  if (style.beard === 'moustache' || style.beard === 'full') {
+    add([0, 0.078, F - 0.006], [0.07, 0.016, 0.014], facial);
+  }
+  if (style.beard === 'full') {
+    add([0, 0.03, F - 0.006], [0.19, 0.06, 0.02], facial); // chin
+    for (const s of [-1, 1]) add([s * 0.092, 0.075, -0.07], [0.02, 0.1, 0.09], facial); // along the jaw
+  }
+  if (style.glasses) {
+    const frame = new Color(0x15151a);
+    for (const s of [-1, 1]) {
+      add([s * 0.045, 0.165, F - 0.016], [0.058, 0.008, 0.006], frame); // top rim
+      add([s * 0.045, 0.138, F - 0.016], [0.058, 0.006, 0.006], frame); // bottom rim
+      add([s * 0.075, 0.152, F - 0.016], [0.006, 0.032, 0.006], frame); // outer rim
+      add([s * 0.088, 0.162, -0.06], [0.006, 0.008, 0.13], frame); // arm to the ear
+    }
+    add([0, 0.158, F - 0.018], [0.03, 0.006, 0.006], frame); // bridge
+  }
+  return out;
+}
+
+/** The standard figure with a face. */
+export function withFace(style: FaceStyle): Figure {
+  return { ...STANDARD, extras: face(style) };
+}
+
 export const SPECIAL_COAT = 0x2a2a30;
 export const SPECIAL_SKIN = 0xd9a48c;
 const HAIR = new Color(0x0d0d0d);
@@ -63,7 +141,9 @@ export function specialFigure(): Figure {
   const face: Extra[] = [];
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: Color) => face.push({ part, at, size, colour });
   for (const s of [-1, 1]) {
-    add(P.head, [s * 0.046, 0.162, F], [0.03, 0.016, 0.01], new Color(0x1a1a1a)); // eyes
+    add(P.head, [s * 0.046, 0.162, F], [0.04, 0.018, 0.01], new Color(0xe8e2d8)); // eye whites
+    add(P.head, [s * 0.045, 0.162, F - 0.004], [0.016, 0.016, 0.008], new Color(0x3a2a1e)); // eyes
+    add(P.head, [s * 0.118, 0.14, 0.0], [0.022, 0.065, 0.05], shade(0.9)); // ears
     add(P.head, [s * 0.046, 0.141, F], [0.042, 0.014, 0.012], shade(0.72)); // bags under the eyes
     add(P.head, [s * 0.048, 0.19, F - 0.004], [0.055, 0.017, 0.02], GREY); // bushy grey brows
     add(P.head, [s * 0.036, 0.095, F], [0.007, 0.042, 0.01], shade(0.7)); // lines nose to mouth

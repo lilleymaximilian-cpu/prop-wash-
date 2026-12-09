@@ -4,7 +4,7 @@ import { config } from '../config';
 import { GROUP } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
-import { SPECIAL_COAT, SPECIAL_SKIN, STANDARD, specialFigure, type Figure } from './figure';
+import { SPECIAL_COAT, SPECIAL_SKIN, specialFigure, withFace, type FaceStyle, type Figure } from './figure';
 import type { PartRenderer } from './partRenderer';
 
 /**
@@ -42,17 +42,44 @@ const SHIRTS = [0x3d5a80, 0x9c2f2f, 0xd8d4c8, 0x2f6b4a, 0x6b4f8a, 0xc98b2b, 0x33
 const TROUSERS = [0x2b3445, 0x4a3d2e, 0x5c5c5c, 0x1f2328, 0x6d6450];
 const HAIR = [0x2a1d14, 0x4a3020, 0x111111, 0x8a6a3a, 0x9a9a9a];
 const DYED_HAIR = [0xff4fb3, 0x3fa9ff, 0x46e06a, 0xa04fff, 0xff8a2a];
+const EYES = [0x4a2f1c, 0x2e1d12, 0x3f6a8a, 0x5a7040, 0x6b5a3a];
+const LIPSTICK = [0xb0283c, 0x8c2a4a, 0xc2506a];
 const RAINBOW = [0xe0302c, 0xf28a1e, 0xf4d63a, 0x3fae4a, 0x2f6fd0, 0x7a3fb0];
 /** Blast-soaked parts are tinted towards this. */
 const BLOOD = new Color(0x5a0808);
 
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)] ?? list[0]!;
 
-/** Colour bands for every part: one colour for a plain part, several for stripes (bottom to top). */
-function dress(side: Side): number[][] {
+/** A person's look: colour bands per part, and their face. */
+interface Look {
+  bands: number[][];
+  face: FaceStyle | null;
+}
+
+/** A random face for this skin and hair. Soldiers get more stubble and beards, never lipstick. */
+function randomFace(side: Side, skin: number, hair: number, brow?: number): FaceStyle {
+  const r = Math.random();
+  const beard: FaceStyle['beard'] =
+    side === 'enemy'
+      ? r < 0.35 ? 'stubble' : r < 0.55 ? 'full' : r < 0.7 ? 'moustache' : 'none'
+      : r < 0.15 ? 'stubble' : r < 0.25 ? 'full' : r < 0.32 ? 'moustache' : 'none';
+  const lipstick = side !== 'enemy' && beard === 'none' && Math.random() < 0.3;
+  return {
+    skin,
+    hair,
+    brow,
+    eyes: pick(EYES),
+    beard,
+    glasses: side !== 'enemy' && Math.random() < 0.25,
+    lips: lipstick ? pick(LIPSTICK) : undefined,
+  };
+}
+
+/** Colour bands for every part (one colour for a plain part, several for stripes, bottom to top) and a face. */
+function dress(side: Side): Look {
   if (side === 'special') {
     // Long black coat (see figure.ts for its shape), black hair, dark trousers and shoes.
-    return PARTS.map((_, i) => {
+    const bands = PARTS.map((_, i) => {
       switch (i) {
         case P.head: return [SPECIAL_SKIN];
         case P.helmet: return [0x0d0d0d];
@@ -60,18 +87,22 @@ function dress(side: Side): number[][] {
         default: return [SPECIAL_COAT];
       }
     });
+    return { bands, face: null }; // her face is part of specialFigure()
   }
   const skin = pick(SKIN);
   if (side === 'enemy') {
     // Small per-soldier shade variation so a squad doesn't look cloned.
     const shade = 0.9 + Math.random() * 0.2;
-    return PARTS.map((p) => [p.colour === 'skin' ? skin : new Color(UNIFORM[p.colour]).multiplyScalar(shade).getHex()]);
+    const bands = PARTS.map((p) => [p.colour === 'skin' ? skin : new Color(UNIFORM[p.colour]).multiplyScalar(shade).getHex()]);
+    return { bands, face: randomFace(side, skin, pick(HAIR.slice(0, 4))) };
   }
   const shirt = pick(SHIRTS);
   const trousers = pick(TROUSERS);
   const hair = side === 'vip' ? pick(DYED_HAIR) : pick(HAIR);
   const shortSleeves = Math.random() < 0.4;
-  return PARTS.map((_, i) => {
+  // VIPs' brows stay a natural colour under the dyed hair.
+  const face = randomFace(side, skin, hair, side === 'vip' ? pick(HAIR.slice(0, 4)) : undefined);
+  const bands = PARTS.map((_, i) => {
     if (side === 'vip' && JUMPER_PARTS.has(i)) return RAINBOW;
     switch (i) {
       case P.head: return [skin];
@@ -82,6 +113,7 @@ function dress(side: Side): number[][] {
       default: return [trousers];
     }
   });
+  return { bands, face };
 }
 
 const DEG = Math.PI / 180;
@@ -138,8 +170,9 @@ export class Person {
   ) {
     this.side = post.side;
     this.armed = post.side === 'enemy';
-    this.figure = post.side === 'special' ? specialFigure() : STANDARD;
-    this.basePaint = dress(post.side).map((bands) => bands.map((c) => new Color(c)));
+    const look = dress(post.side);
+    this.figure = look.face ? withFace(look.face) : specialFigure();
+    this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
       this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());

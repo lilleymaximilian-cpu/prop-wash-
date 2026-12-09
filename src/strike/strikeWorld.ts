@@ -57,7 +57,7 @@ export class StrikeWorld {
   private readonly vehicles: Vehicle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   private readonly targets = new Set<number>();
-  private readonly parts = new PartRenderer(1400);
+  private readonly parts = new PartRenderer(3200);
   private readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
