@@ -1,19 +1,40 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CatmullRomCurve3, Color, Group, Matrix4, Mesh, Quaternion, Vector3, type MeshLambertMaterial, type Scene } from 'three';
+import {
+  BoxGeometry,
+  CatmullRomCurve3,
+  Color,
+  CylinderGeometry,
+  Group,
+  Matrix4,
+  Mesh,
+  MeshLambertMaterial,
+  Quaternion,
+  Vector3,
+  type Scene,
+} from 'three';
 import { GROUP } from '../physics/collision';
 import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
 import { roadCurve } from '../world/roads';
-import { apcHull, apcTurret, jeep, tankHull, tankTurret, truck, type Draw } from '../world/structures/military';
+import {
+  apcHull, apcTurret, bicycle, car, jeep, mrap, samHull, samLauncher, tankHull, tankTurret, tanker, technical, truck, van,
+} from '../world/structures/vehicles';
 import { terrainHeight } from '../world/terrain';
+import type { PoseKind } from './humanoid';
 import type { Person } from './person';
 
 type Vec3 = [number, number, number];
+type VehicleDraw = (b: StaticBuilder, paint: number) => void;
 
-/** A seat: hip point in vehicle coordinates; `exposed` crew (open-topped jeep) can be hit by a blast directly. */
+/**
+ * A seat: hip point in vehicle coordinates. `exposed` riders (open jeep,
+ * standing gunner, cyclist) can be hit by a blast directly; `pose` is how
+ * they ride (default: sitting armed).
+ */
 export interface Seat {
   hip: Vec3;
   exposed: boolean;
+  pose?: PoseKind;
 }
 
 export interface VehicleKind {
@@ -22,54 +43,125 @@ export interface VehicleKind {
   hp: number;
   /** Collision box half-size; the box sits on the ground. */
   half: Vec3;
-  hull: Draw;
-  turret?: { draw: Draw; centre: Vec3; half: Vec3 };
+  hull: VehicleDraw;
+  /** Paint colours to pick from (civilian vehicles); military ones have their own colours. */
+  paints?: number[];
+  turret?: { draw: VehicleDraw; centre: Vec3; half: Vec3 };
   seats: Seat[];
   /** Driving speed on roads (m/s). */
   speed: number;
   /** Where flames come from when it burns (vehicle coordinates). */
   fireAt: Vec3;
+  /** Wheel centres and radius (vehicle coordinates): a couple of them come off when it's destroyed. */
+  wheels: { at: Vec3[]; r: number; w: number };
+  /** Ammunition aboard: after the fuel goes up, it keeps popping for a few seconds. */
+  cookOff?: boolean;
+  /** Size of the fuel explosion a moment after it's destroyed (fireball radius, m). */
+  secondary: number;
+  /** A civilian vehicle: no points, its occupants count as civilians. */
+  civilian?: boolean;
 }
+
+const wheelsAt = (xs: number[], zs: number[], y: number): Vec3[] => zs.flatMap((z) => xs.map((x): Vec3 => [x, y, z]));
+const CAR_PAINTS = [0xb02a2a, 0x2a4f8c, 0xd8d8d2, 0x1d1d1f, 0x6f7a80, 0x2f6b4a, 0xd8b04a, 0x7a2a4a, 0x9aa3a8];
+const VAN_PAINTS = [0xe8e8e2, 0xd8d8d2, 0x2a4f8c, 0xb02a2a, 0x3d3d3d];
+const BIKE_PAINTS = [0xd83030, 0x2a7ad8, 0x30a050, 0x1d1d1f, 0xe8c040];
 
 export const KINDS = {
   jeep: {
-    name: 'JEEP', hp: 0.4, half: [0.95, 0.65, 2.3], hull: jeep, speed: 13, fireAt: [0, 1.2, -1.4],
+    name: 'JEEP', hp: 0.4, half: [0.95, 0.65, 2.3], hull: jeep, speed: 13, fireAt: [0, 1.2, -1.4], secondary: 2.4,
+    wheels: { at: wheelsAt([-0.95, 0.95], [-1.5, 1.5], 0.42), r: 0.42, w: 0.3 },
     seats: [{ hip: [-0.45, 1.22, 0.25], exposed: true }, { hip: [0.45, 1.22, 0.25], exposed: true }, { hip: [0, 1.22, 1.45], exposed: true }],
   },
+  technical: {
+    name: 'TECHNICAL', hp: 0.45, half: [0.95, 0.8, 2.6], hull: technical, speed: 12, fireAt: [0, 1.3, -1.6], secondary: 2.6,
+    wheels: { at: wheelsAt([-0.95, 0.95], [-1.7, 1.6], 0.42), r: 0.42, w: 0.3 },
+    seats: [{ hip: [0.45, 1.05, -0.3], exposed: false }, { hip: [0, 2.12, 1.45], exposed: true, pose: 'stand' }],
+  },
   truck: {
-    name: 'TRUCK', hp: 0.6, half: [1.25, 1.7, 4.2], hull: truck, speed: 9, fireAt: [0, 2.6, -2.9],
+    name: 'TRUCK', hp: 0.6, half: [1.25, 1.7, 4.2], hull: truck, speed: 9, fireAt: [0, 2.6, -2.9], secondary: 3.2,
+    wheels: { at: wheelsAt([-1.1, 1.1], [-3.1, 0.9, 2.5], 0.55), r: 0.55, w: 0.4 },
     seats: [{ hip: [-0.55, 1.85, -2.8], exposed: false }, { hip: [0.55, 1.85, -2.8], exposed: false }],
   },
+  tanker: {
+    name: 'FUEL TANKER', hp: 0.55, half: [1.25, 1.7, 4.4], hull: tanker, speed: 8, fireAt: [0, 3.0, 1.0], secondary: 7.5,
+    wheels: { at: wheelsAt([-1.1, 1.1], [-3.4, 1.4, 3.0], 0.55), r: 0.55, w: 0.4 },
+    seats: [{ hip: [-0.55, 1.85, -3.1], exposed: false }, { hip: [0.55, 1.85, -3.1], exposed: false }],
+  },
+  mrap: {
+    name: 'MRAP', hp: 0.9, half: [1.3, 1.6, 3.3], hull: mrap, speed: 11, fireAt: [0, 2.6, -1.0], secondary: 3.2, cookOff: true,
+    wheels: { at: wheelsAt([-1.12, 1.12], [-2.2, 1.9], 0.62), r: 0.62, w: 0.45 },
+    seats: [{ hip: [-0.55, 1.85, -1.1], exposed: false }, { hip: [0.55, 1.85, -1.1], exposed: false }, { hip: [0, 3.55, 0.6], exposed: true, pose: 'stand' }],
+  },
   apc: {
-    name: 'APC', hp: 1.0, half: [1.45, 1.5, 3.9], hull: apcHull, speed: 8, fireAt: [0, 2.6, 0.5],
+    name: 'APC', hp: 1.0, half: [1.45, 1.5, 3.9], hull: apcHull, speed: 8, fireAt: [0, 2.6, 0.5], secondary: 3.4, cookOff: true,
+    wheels: { at: wheelsAt([-1.3, 1.3], [-2.6, -1.1, 1.0, 2.5], 0.6), r: 0.6, w: 0.45 },
     turret: { draw: apcTurret, centre: [0, 2.75, -0.4], half: [0.7, 0.3, 0.9] },
     seats: [{ hip: [-0.6, 1.35, -1.6], exposed: false }, { hip: [0.6, 1.35, 1.2], exposed: false }],
   },
+  sam: {
+    name: 'MISSILE LAUNCHER', hp: 0.7, half: [1.25, 2.4, 4.1], hull: samHull, speed: 7, fireAt: [0, 2.4, 1.0], secondary: 4.2, cookOff: true,
+    wheels: { at: wheelsAt([-1.1, 1.1], [-3.2, 1.6, 3.0], 0.55), r: 0.55, w: 0.4 },
+    turret: { draw: samLauncher, centre: [0, 3.4, 1.7], half: [0.75, 1.2, 1.4] },
+    seats: [{ hip: [-0.55, 1.85, -3.0], exposed: false }, { hip: [0.55, 1.85, -3.0], exposed: false }],
+  },
   tank: {
-    name: 'TANK', hp: 1.4, half: [1.75, 1.35, 3.6], hull: tankHull, speed: 6, fireAt: [0, 2.0, 1.5],
+    name: 'TANK', hp: 1.4, half: [1.75, 1.35, 3.6], hull: tankHull, speed: 6, fireAt: [0, 2.0, 1.5], secondary: 3.6, cookOff: true,
+    wheels: { at: [], r: 0, w: 0 },
     turret: { draw: tankTurret, centre: [0, 2.1, 0.4], half: [1.3, 0.45, 1.8] },
     seats: [{ hip: [-0.6, 1.3, -1.8], exposed: false }, { hip: [0.5, 1.4, 0.8], exposed: false }],
+  },
+  car: {
+    name: 'CAR', hp: 0.3, half: [0.9, 0.8, 2.1], hull: car, paints: CAR_PAINTS, speed: 11, fireAt: [0, 1.0, -1.4], secondary: 2.2, civilian: true,
+    wheels: { at: wheelsAt([-0.82, 0.82], [-1.3, 1.3], 0.33), r: 0.33, w: 0.22 },
+    seats: [{ hip: [0.38, 0.95, 0.1], exposed: false, pose: 'drive' }, { hip: [-0.38, 0.95, 0.1], exposed: false, pose: 'drive' }],
+  },
+  van: {
+    name: 'VAN', hp: 0.35, half: [1.0, 1.2, 2.65], hull: van, paints: VAN_PAINTS, speed: 10, fireAt: [0, 1.4, -2.0], secondary: 2.4, civilian: true,
+    wheels: { at: wheelsAt([-0.88, 0.88], [-1.75, 1.6], 0.36), r: 0.36, w: 0.24 },
+    seats: [{ hip: [0.45, 1.25, -1.2], exposed: false, pose: 'drive' }],
+  },
+  bike: {
+    name: 'BICYCLE', hp: 0.05, half: [0.3, 0.9, 0.95], hull: bicycle, paints: BIKE_PAINTS, speed: 5, fireAt: [0, 0.5, 0], secondary: 0, civilian: true,
+    wheels: { at: [[0, 0.35, -0.55], [0, 0.35, 0.55]], r: 0.35, w: 0.04 },
+    seats: [{ hip: [0, 1.0, 0.18], exposed: true, pose: 'cycle' }],
   },
 } satisfies Record<string, VehicleKind>;
 export type KindId = keyof typeof KINDS;
 
-/** Back and forth along a stretch of road: fractions `from`..`to` of ROADS[road]'s length. */
+/**
+ * A stretch of road to drive: fractions `from`..`to` of ROADS[road]'s length,
+ * back and forth (turning round at each end). On a loop road it goes round
+ * and round instead, clockwise or anticlockwise (`reverse`).
+ */
 export interface Route {
   road: number;
   from: number;
   to: number;
+  reverse?: boolean;
 }
 
 const DEG = Math.PI / 180;
 const UP = new Vector3(0, 1, 0);
 const RIGHT = new Vector3(1, 0, 0);
+const FORWARD = new Vector3(0, 0, 1);
 const CHARRED = new Color(0x2a2724);
 const WHITE = new Color(0xffffff);
 const TURN_SEC = 3;
+/** Traffic keeps left: this far left of the centreline (m), or less on narrow roads. */
+const LANE = 1.8;
+/** The wreck's jolt: how long it's in the air (s). */
+const JOLT_SEC = 0.9;
 const tmp = new Vector3();
 const inverse = new Matrix4();
 const qa = new Quaternion();
 const qb = new Quaternion();
+
+/** A loose bit flying off a wreck: a wheel or a torn panel. */
+interface Debris {
+  mesh: Mesh;
+  body: RAPIER.RigidBody;
+}
 
 export class Vehicle {
   readonly group = new Group();
@@ -84,12 +176,24 @@ export class Vehicle {
   private readonly turret: Mesh | null = null;
   private readonly body: RAPIER.RigidBody;
   private turretBody: RAPIER.RigidBody | null = null;
+  private readonly debris: Debris[] = [];
+  private readonly paint: number;
   private heading: number;
   private readonly curve: CatmullRomCurve3 | null = null;
+  private readonly loop: boolean = false;
+  private readonly lane: number = 0;
   private length = 1;
   private u = 0;
   private dir = 1;
   private turning = 0;
+  /** Pedalling / wheel phase, advanced with distance driven. */
+  private phase = 0;
+  /** Seconds since it was wrecked (the jolt plays over the first JOLT_SEC). */
+  private wreckAge = Infinity;
+  private readonly restPos = new Vector3();
+  private readonly restQuat = new Quaternion();
+  private readonly wreckQuat = new Quaternion();
+  private jolt = 0;
 
   constructor(
     readonly kindId: KindId,
@@ -102,10 +206,11 @@ export class Vehicle {
     this.kind = kind;
     this.hp = kind.hp;
     this.heading = home.heading;
-    this.hull = build(kind.hull);
+    this.paint = kind.paints ? kind.paints[Math.floor(Math.random() * kind.paints.length)]! : 0x4b5320;
+    this.hull = build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {
-      const t = build(kind.turret.draw);
+      const t = build(kind.turret.draw, this.paint);
       // Re-centre the turret on its own middle so it can tumble when blown off.
       t.geometry.translate(-kind.turret.centre[0], -kind.turret.centre[1], -kind.turret.centre[2]);
       t.position.set(...kind.turret.centre);
@@ -126,6 +231,9 @@ export class Vehicle {
       if (!road) throw new Error(`Vehicle route: no road ${route.road}`);
       this.curve = roadCurve(road);
       this.length = this.curve.getLength();
+      this.loop = !!road.loop;
+      // Bikes ride near the kerb; everything else in the middle of its lane.
+      this.lane = Math.min(LANE, road.width / 4) * (kindId === 'bike' ? 1.6 : 1);
     }
     this.restore();
   }
@@ -149,11 +257,13 @@ export class Vehicle {
     return out.set(...local).applyMatrix4(this.group.matrixWorld);
   }
 
-  /** Fresh from the depot: full health, back at its start, turret on, paint restored. */
+  /** Fresh from the depot: full health, back at its start, turret on, paint restored, debris cleared. */
   restore(): void {
     this.hp = this.kind.hp;
     this.destroyed = false;
     this.deadFor = 0;
+    this.wreckAge = Infinity;
+    this.hull.visible = true;
     this.setTint(WHITE);
     if (this.turretBody) {
       this.world.removeRigidBody(this.turretBody);
@@ -164,8 +274,15 @@ export class Vehicle {
       this.turret.position.set(...(this.kind.turret?.centre ?? [0, 0, 0]));
       this.turret.quaternion.identity();
     }
+    for (const d of this.debris) {
+      this.scene.remove(d.mesh);
+      d.mesh.geometry.dispose();
+      (d.mesh.material as MeshLambertMaterial).dispose();
+      this.world.removeRigidBody(d.body);
+    }
+    this.debris.length = 0;
     this.u = this.route?.from ?? 0;
-    this.dir = 1;
+    this.dir = this.route?.reverse ? -1 : 1;
     this.turning = 0;
     this.heading = this.home.heading;
     if (this.curve) this.followRoad(0);
@@ -173,15 +290,32 @@ export class Vehicle {
     for (const c of this.crew) c.revive();
   }
 
-  /** Burnt out: blacken, sag, and throw the turret (with a spin) off the hull. */
-  wreck(): void {
+  /**
+   * Destroyed: blacken, jolt up off the ground and come down tilted, throw
+   * the turret (with a spin) and a couple of wheels and panels off. A bicycle
+   * is simply flung away in bits.
+   */
+  wreck(from: Vector3): void {
     this.destroyed = true;
     this.deadFor = 0;
     this.setTint(CHARRED);
-    // Settle at a slight angle, as if a wheel or track has gone.
-    this.group.quaternion.multiply(qa.setFromAxisAngle(RIGHT, (Math.random() - 0.5) * 0.08)).multiply(qb.setFromAxisAngle(new Vector3(0, 0, 1), (Math.random() - 0.5) * 0.1));
-    this.group.updateMatrixWorld();
-    this.body.setNextKinematicRotation(this.group.quaternion);
+    // The jolt: light vehicles jump higher; it lands at a tilt, as if a wheel or track has gone.
+    const light = this.kind.hp < 0.7;
+    this.jolt = (light ? 1.0 : 0.45) + Math.random() * (light ? 0.9 : 0.3);
+    this.restPos.copy(this.group.position);
+    this.restQuat.copy(this.group.quaternion);
+    this.wreckQuat
+      .copy(this.restQuat)
+      .multiply(qa.setFromAxisAngle(RIGHT, (Math.random() - 0.5) * (light ? 0.3 : 0.1)))
+      .multiply(qb.setFromAxisAngle(FORWARD, (Math.random() - 0.5) * (light ? 0.5 : 0.14)))
+      .multiply(qb.setFromAxisAngle(UP, (Math.random() - 0.5) * (light ? 0.6 : 0.1)));
+    this.wreckAge = 0;
+
+    // Away from the blast, mostly up.
+    const away = this.group.position.clone().sub(from).setY(0);
+    if (away.lengthSq() < 0.01) away.set(Math.random() - 0.5, 0, Math.random() - 0.5);
+    away.normalize();
+
     if (this.turret && this.kind.turret) {
       const t = this.turret;
       t.getWorldPosition(tmp);
@@ -192,10 +326,59 @@ export class Vehicle {
         RAPIER.RigidBodyDesc.dynamic().setTranslation(tmp.x, tmp.y, tmp.z).setRotation(qa).setCcdEnabled(true).setAngularDamping(0.4),
       );
       this.world.createCollider(RAPIER.ColliderDesc.cuboid(hx, hy, hz).setDensity(400).setCollisionGroups(GROUP.debris), body);
-      body.setLinvel({ x: (Math.random() - 0.5) * 6, y: 9 + Math.random() * 5, z: (Math.random() - 0.5) * 6 }, true);
-      body.setAngvel({ x: (Math.random() - 0.5) * 5, y: (Math.random() - 0.5) * 3, z: (Math.random() - 0.5) * 5 }, true);
+      body.setLinvel({ x: away.x * 4 + (Math.random() - 0.5) * 5, y: 10 + Math.random() * 6, z: away.z * 4 + (Math.random() - 0.5) * 5 }, true);
+      body.setAngvel({ x: (Math.random() - 0.5) * 6, y: (Math.random() - 0.5) * 4, z: (Math.random() - 0.5) * 6 }, true);
       this.turretBody = body;
     }
+
+    if (this.kindId === 'bike') {
+      // The bike breaks up completely: both wheels and the frame go flying.
+      this.hull.visible = false;
+      for (const w of this.kind.wheels.at) this.throwPiece(new CylinderGeometry(0.35, 0.35, 0.05, 14).rotateZ(Math.PI / 2), w, 0x161616, away, 7);
+      this.throwPiece(new BoxGeometry(0.06, 0.5, 1.0), [0, 0.6, 0], this.paint, away, 6);
+      return;
+    }
+    // Two wheels off (random ones), and a few torn panels.
+    const wheels = [...this.kind.wheels.at].sort(() => Math.random() - 0.5).slice(0, 2);
+    const { r, w } = this.kind.wheels;
+    for (const at of wheels) this.throwPiece(new CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2), at, 0x161616, away, 9);
+    const [hx, hy, hz] = this.kind.half;
+    const panels = this.kind.hp >= 1 ? 3 : 4;
+    for (let i = 0; i < panels; i++) {
+      const size = 0.4 + Math.random() * 0.8;
+      const at: Vec3 = [(Math.random() - 0.5) * hx * 2, hy * (1 + Math.random()), (Math.random() - 0.5) * hz * 2];
+      this.throwPiece(new BoxGeometry(size, 0.06 + Math.random() * 0.08, size * (0.6 + Math.random() * 0.8)), at, 0x2a2724, away, 11);
+    }
+  }
+
+  /** Launch one piece of debris from `local` (vehicle coordinates). */
+  private throwPiece(geo: BoxGeometry | CylinderGeometry, local: Vec3, colour: number, away: Vector3, speed: number): void {
+    const mesh = new Mesh(geo, new MeshLambertMaterial({ color: colour }));
+    mesh.castShadow = true;
+    this.toWorld(local, tmp);
+    this.group.getWorldQuaternion(qa);
+    mesh.position.copy(tmp);
+    mesh.quaternion.copy(qa);
+    this.scene.add(mesh);
+    geo.computeBoundingBox();
+    const box = geo.boundingBox!;
+    const body = this.world.createRigidBody(
+      RAPIER.RigidBodyDesc.dynamic().setTranslation(tmp.x, tmp.y, tmp.z).setRotation(qa).setCcdEnabled(true).setLinearDamping(0.1).setAngularDamping(0.3),
+    );
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(
+        Math.max(0.02, (box.max.x - box.min.x) / 2),
+        Math.max(0.02, (box.max.y - box.min.y) / 2),
+        Math.max(0.02, (box.max.z - box.min.z) / 2),
+      )
+        .setDensity(300)
+        .setCollisionGroups(GROUP.debris),
+      body,
+    );
+    const out = tmp.set(local[0], 0, local[2]).applyQuaternion(qa).setY(0).normalize().multiplyScalar(0.6).add(away);
+    body.setLinvel({ x: out.x * speed * (0.5 + Math.random()), y: speed * (0.6 + Math.random() * 0.6), z: out.z * speed * (0.5 + Math.random()) }, true);
+    body.setAngvel({ x: (Math.random() - 0.5) * 14, y: (Math.random() - 0.5) * 8, z: (Math.random() - 0.5) * 14 }, true);
+    this.debris.push({ mesh, body });
   }
 
   update(dt: number): void {
@@ -205,8 +388,30 @@ export class Vehicle {
       this.turret.position.set(t.x, t.y, t.z);
       this.turret.quaternion.set(r.x, r.y, r.z, r.w);
     }
+    for (const d of this.debris) {
+      const t = d.body.translation();
+      const r = d.body.rotation();
+      d.mesh.position.set(t.x, t.y, t.z);
+      d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
+    }
+    if (this.wreckAge < JOLT_SEC) this.animateJolt(dt);
     if (!this.destroyed && this.curve) this.followRoad(dt);
-    for (const c of this.crew) if (c.alive) c.seat(this.group.matrixWorld, this.seatOf(c));
+    this.kind.seats.forEach((seat, i) => {
+      const c = this.crew[i];
+      if (c?.alive) c.seat(this.group.matrixWorld, seat.hip, seat.pose ?? (c.armed ? 'sit' : 'drive'), this.phase);
+    });
+  }
+
+  /** Up off the ground and back down, turning to the wreck's final tilt; settles slightly lower on burst tyres. */
+  private animateJolt(dt: number): void {
+    this.wreckAge = Math.min(JOLT_SEC, this.wreckAge + dt);
+    const t = this.wreckAge / JOLT_SEC;
+    const lift = this.jolt * 4 * t * (1 - t) - 0.12 * t;
+    this.group.position.set(this.restPos.x, this.restPos.y + lift, this.restPos.z);
+    this.group.quaternion.slerpQuaternions(this.restQuat, this.wreckQuat, Math.min(1, t * 1.6));
+    this.group.updateMatrixWorld();
+    this.body.setNextKinematicTranslation(this.group.position);
+    this.body.setNextKinematicRotation(this.group.quaternion);
   }
 
   seatOf(c: Person): Vec3 {
@@ -217,27 +422,44 @@ export class Vehicle {
     return this.kind.seats[this.crew.indexOf(c)]?.exposed ?? false;
   }
 
-  /** Drive along the route; at either end stop and turn round. */
+  /**
+   * Drive along the route, keeping left. Back-and-forth routes stop and turn
+   * round at each end (swinging across to the other lane as they turn); loop
+   * routes just keep going round.
+   */
   private followRoad(dt: number): void {
     const curve = this.curve;
     const r = this.route;
     if (!curve || !r) return;
-    if (this.turning > 0) {
+    const step = (this.kind.speed * dt) / this.length;
+    let turnK = 0;
+    if (this.loop) {
+      this.u = (((this.u + this.dir * step) % 1) + 1) % 1;
+    } else if (this.turning > 0) {
       this.turning -= dt;
-      if (this.turning <= 0) this.dir = -this.dir;
+      turnK = 1 - Math.max(0, this.turning) / TURN_SEC;
+      if (this.turning <= 0) {
+        this.dir = -this.dir;
+        turnK = 0;
+      }
     } else {
-      this.u += (this.dir * this.kind.speed * dt) / this.length;
+      this.u += this.dir * step;
       if (this.u >= r.to || this.u <= r.from) {
         this.u = Math.min(r.to, Math.max(r.from, this.u));
         this.turning = TURN_SEC;
       }
     }
+    if (this.turning <= 0) this.phase += this.kind.speed * dt * 2.2;
     const p = curve.getPointAt(this.u);
-    const t = curve.getTangentAt(this.u).multiplyScalar(this.dir);
-    let heading = Math.atan2(t.x, -t.z) / DEG;
-    // Turning round: swing through 180° while stopped.
-    if (this.turning > 0) heading += 180 * (1 - this.turning / TURN_SEC);
-    this.placeAt(p.x, p.z, heading);
+    const tan = curve.getTangentAt(this.u);
+    // Keep left of the direction of travel; while turning round, swing across to the other side.
+    const side = -this.dir * (1 - 2 * turnK);
+    const nx = -tan.z;
+    const nz = tan.x;
+    tmp.copy(tan).multiplyScalar(this.dir);
+    let heading = Math.atan2(tmp.x, -tmp.z) / DEG;
+    if (this.turning > 0) heading += 180 * turnK;
+    this.placeAt(p.x - nx * side * this.lane, p.z - nz * side * this.lane, heading);
   }
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
@@ -247,7 +469,7 @@ export class Vehicle {
     const fx = Math.sin(h) * 2;
     const fz = -Math.cos(h) * 2;
     const pitch = Math.atan2(terrainHeight(x + fx, z + fz) - terrainHeight(x - fx, z - fz), 4);
-    this.group.position.set(x, terrainHeight(x, z), z);
+    this.group.position.set(x, terrainHeight(x, z) + 0.1, z);
     this.group.quaternion.setFromAxisAngle(UP, -h).multiply(qa.setFromAxisAngle(RIGHT, pitch));
     this.group.updateMatrixWorld();
     this.body.setNextKinematicTranslation(this.group.position);
@@ -260,9 +482,9 @@ export class Vehicle {
 }
 
 /** One vehicle part as a single merged, vertex-coloured mesh with its own material (so it can be charred). */
-function build(draw: Draw): Mesh {
+function build(draw: VehicleDraw, paint: number): Mesh {
   const b = new StaticBuilder(null, 11);
   b.setFrame(0, 0, 0);
-  draw(b);
+  draw(b, paint);
   return b.build();
 }

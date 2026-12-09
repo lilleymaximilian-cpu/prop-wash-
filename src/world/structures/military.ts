@@ -4,16 +4,13 @@ import { mulberry32, type StaticBuilder } from '../builder';
  * Military props and the forward operating base. Everything is generic and
  * fictional: no insignia, nations or real-world units.
  *
- * Vehicle and prop functions draw at the builder's current frame
- * (local −Z = the way the vehicle faces); use place() to position one.
+ * Prop functions draw at the builder's current frame (local −Z = the way
+ * the prop faces); use place() to position one. Vehicles are in vehicles.ts.
  */
 
 const OLIVE = 0x4b5320;
 const DARK_OLIVE = 0x3a4019;
-const TAN = 0xa89566;
 const CANVAS = 0x6b6a45;
-const TIRE = 0x1c1c1c;
-const GLASS = 0x1f2a30;
 const HESCO = 0xb4a27a;
 const SANDBAG = 0x9c8a62;
 const CONCRETE = 0x9d9a93;
@@ -26,58 +23,6 @@ export function place(b: StaticBuilder, x: number, y: number, z: number, heading
   b.setFrame(x, y, z, headingDeg);
   fn(b);
 }
-
-/** 6×6 cargo truck with a canvas-covered bed. ~8 m long. */
-export const truck: Draw = (b) => {
-  b.box(0, 1.0, 0, 2.2, 0.4, 7.6, DARK_OLIVE);
-  b.box(0, 1.95, -2.9, 2.4, 1.5, 2.0, OLIVE, { jitter: 0.1 });
-  b.box(0, 1.45, -4.15, 2.3, 0.8, 0.6, OLIVE, { jitter: 0.1 });
-  b.box(0, 2.25, -3.91, 2.0, 0.6, 0.05, GLASS, { collide: false });
-  b.box(0, 1.6, 1.3, 2.5, 0.8, 5, OLIVE, { jitter: 0.1 });
-  b.box(0, 2.7, 1.3, 2.45, 1.4, 4.9, CANVAS, { jitter: 0.1 });
-  for (const z of [-3.1, 0.9, 2.5]) for (const x of [-1.1, 1.1]) b.rod(x, 0.55, z, 0.55, 0.4, TIRE, { rollDeg: 90, collide: false });
-};
-
-/** Eight-wheeled armoured personnel carrier hull. ~7.5 m long. Its turret is apcTurret. */
-export const apcHull: Draw = (b) => {
-  b.box(0, 1.6, 0.3, 2.9, 1.6, 6.6, TAN, { jitter: 0.08 });
-  b.box(0, 1.45, -3.4, 2.9, 1.3, 1.2, TAN, { pitchDeg: 35, jitter: 0.08 });
-  for (const z of [-2.6, -1.1, 1.0, 2.5]) for (const x of [-1.3, 1.3]) b.rod(x, 0.6, z, 0.6, 0.45, TIRE, { rollDeg: 90, collide: false });
-};
-
-/** The APC's small turret and cannon, in hull coordinates. */
-export const apcTurret: Draw = (b) => {
-  b.box(0, 2.7, -0.3, 1.4, 0.6, 1.7, TAN, { jitter: 0.08 });
-  b.rod(0, 2.75, -2.1, 0.07, 2.2, STEEL, { pitchDeg: -90, collide: false });
-};
-
-/** Main battle tank hull on tracks. ~7 m long. Its turret is tankTurret. */
-export const tankHull: Draw = (b) => {
-  for (const x of [-1.55, 1.55]) b.box(x, 0.6, 0, 0.75, 1.1, 7.0, 0x2a2a24, { jitter: 0.05 });
-  b.box(0, 1.2, 0.2, 3.4, 0.9, 6.4, 0x5a5e3a, { jitter: 0.06 });
-  b.box(0, 1.25, -3.4, 3.3, 0.8, 1.0, 0x5a5e3a, { pitchDeg: 28, jitter: 0.06 });
-  for (const x of [-1.75, 1.75]) b.box(x, 1.05, 0, 0.08, 0.6, 6.8, 0x50543a, { collide: false }); // side skirts
-};
-
-/** The tank's turret, long gun and commander's hatch, in hull coordinates. */
-export const tankTurret: Draw = (b) => {
-  b.box(0, 2.05, 0.5, 2.6, 0.8, 3.2, 0x5a5e3a, { jitter: 0.06 });
-  b.box(0, 2.05, -1.35, 2.2, 0.7, 0.6, 0x5a5e3a, { pitchDeg: -20 });
-  b.rod(0, 2.1, -3.9, 0.1, 5, 0x4a4d30, { pitchDeg: -90, collide: false });
-  b.box(0.6, 2.6, 1.0, 0.7, 0.3, 0.7, 0x4a4d30);
-};
-
-/** Open-topped light utility vehicle with a roll bar. ~4.6 m long; seats are open, so its crew can be hit. */
-export const jeep: Draw = (b) => {
-  b.box(0, 0.75, 0, 1.9, 0.5, 4.5, OLIVE, { jitter: 0.08 });
-  b.box(0, 1.15, -1.5, 1.8, 0.35, 1.4, OLIVE, { jitter: 0.08 }); // bonnet
-  b.box(0, 1.5, -0.75, 1.7, 0.5, 0.05, GLASS, { pitchDeg: -15 });
-  b.box(0, 1.05, 0.2, 1.7, 0.15, 0.6, DARK_OLIVE); // seat bench
-  b.box(0, 1.05, 1.4, 1.7, 0.15, 0.6, DARK_OLIVE);
-  for (const x of [-0.85, 0.85]) b.box(x, 1.6, 0.8, 0.08, 1.1, 0.08, STEEL);
-  b.box(0, 2.15, 0.8, 1.78, 0.08, 0.08, STEEL); // roll bar
-  for (const z of [-1.5, 1.5]) for (const x of [-0.95, 0.95]) b.rod(x, 0.42, z, 0.42, 0.3, TIRE, { rollDeg: 90, collide: false });
-};
 
 /** Shipping container, 2.44 × 2.6 × 6.06 m. */
 export const container = (color: number): Draw => (b) => b.box(0, 1.3, 0, 2.44, 2.6, 6.06, color, { jitter: 0.12 });

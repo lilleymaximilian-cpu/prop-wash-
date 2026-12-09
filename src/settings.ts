@@ -87,6 +87,9 @@ export interface Settings {
   volume: number;
   motorVolume: number;
   voiceVolume: number;
+  /** Soundtrack volume 0..1, and whether it carries on playing in flight. */
+  musicVolume: number;
+  musicInFlight: boolean;
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -108,6 +111,8 @@ function defaults(): Settings {
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,
     voiceVolume: config.audio.voiceVolume,
+    musicVolume: config.audio.musicVolume,
+    musicInFlight: config.audio.musicInFlight,
   };
 }
 

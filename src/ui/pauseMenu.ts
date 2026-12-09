@@ -1,3 +1,4 @@
+import { music } from '../audio/music';
 import { config } from '../config';
 import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
 import { hoverThrottle } from '../physics/drone';
@@ -58,7 +59,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
       { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
       { kind: 'page', label: 'Graphics', hint: 'Quality: lower it if the framerate drops.', page: () => graphicsPage(hooks) },
-      { kind: 'page', label: 'Audio', hint: 'Master, motor and voice volume.', page: () => audioPage(hooks) },
+      { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
     ],
   };
@@ -334,6 +335,34 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
           settings.voiceVolume = v;
           saveSettings();
           hooks.setVoiceVolume(v);
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Music in flight',
+        hint: 'Keep the boot-screen soundtrack playing while you fly.',
+        options: ['Off', 'On'],
+        get: () => (settings.musicInFlight ? 1 : 0),
+        set: (i) => {
+          settings.musicInFlight = i === 1;
+          saveSettings();
+          if (settings.musicInFlight) music.start();
+          else music.stop();
+        },
+      },
+      {
+        kind: 'slider',
+        label: 'Music volume',
+        hint: 'Soundtrack level, on the boot screen and in flight.',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        format: (v) => `${Math.round(v * 100)}%`,
+        get: () => settings.musicVolume,
+        set: (v) => {
+          settings.musicVolume = v;
+          saveSettings();
+          music.setVolume(v);
         },
       },
     ],

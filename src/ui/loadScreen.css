@@ -80,3 +80,9 @@
 @keyframes boot-out { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
 @keyframes boot-flare { 0% { opacity: 0; } 20% { opacity: 0.8; } 100% { opacity: 0; } }
 @keyframes boot-zoom { to { transform: translate(-50%, -62%) scale(1.25); opacity: 0; filter: blur(4px); } }
+.boot-music {
+  position: absolute; left: 50%; bottom: calc(13vh - 40px); transform: translateX(-50%);
+  color: #ffd24a; font-size: 13px; letter-spacing: 3px; text-shadow: 0 0 8px rgba(255, 210, 74, 0.6);
+  animation: blink 1.4s steps(2) infinite; transition: opacity 0.4s;
+}
+.boot-music.boot-hidden { opacity: 0; animation: none; }

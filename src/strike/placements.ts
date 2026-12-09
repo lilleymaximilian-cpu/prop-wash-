@@ -1,4 +1,4 @@
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, HOUSES, OFF_LICENCE, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
 import { terrainHeight } from '../world/terrain';
 import type { Post, Side } from './person';
@@ -84,6 +84,38 @@ const CIVILIANS: Post[] = [
   stroll('vip', { x: -112, z: -22.5 }, { x: -146, z: -22.5 }),
 ];
 
+/**
+ * Downtown pedestrians on the pavements (which are 0.3 m above the ground),
+ * walking up and down the avenues or standing about outside the shops.
+ */
+const pave = (x: number, z: number) => ({ x, z });
+const paveY = () => terrainHeight(DOWNTOWN.x, DOWNTOWN.z) + 0.3;
+const walk = (side: Side, a: At, b: At): Post => patrol(a, b, paveY(), side);
+/** The plazas are paved 0.12 m above the ground. */
+const plazaY = () => terrainHeight(DOWNTOWN.x, DOWNTOWN.z) + 0.12;
+const S = DOWNTOWN.south + 5.2;
+const N = DOWNTOWN.north - 5.2;
+const DOWNTOWN_PEOPLE: Post[] = [
+  walk('civilian', pave(-100, S), pave(-55, S)),
+  walk('civilian', pave(-58, S), pave(-98, S)),
+  walk('vip', pave(-35, S), pave(10, S)),
+  walk('civilian', pave(8, S), pave(-30, S)),
+  walk('civilian', pave(-100, N), pave(-55, N)),
+  walk('civilian', pave(-30, N), pave(12, N)),
+  walk('civilian', pave(DOWNTOWN.east + 5.2, -205), pave(DOWNTOWN.east + 5.2, -255)),
+  walk('civilian', pave(DOWNTOWN.west - 5.2, -255), pave(DOWNTOWN.west - 5.2, -205)),
+  walk('vip', pave(DOWNTOWN.mid - 5.2, -205), pave(DOWNTOWN.mid - 5.2, -255)),
+  stand('civilian', pave(-96, -189.5), 0, paveY()),
+  stand('civilian', pave(-94.5, -189.8), 300, paveY()),
+  stand('civilian', pave(-12, -189.6), 20, paveY()),
+  stand('vip', pave(-60, -205), 180, plazaY()),
+  // In the plazas.
+  patrol(pave(-98, -205), pave(-98, -224), plazaY(), 'civilian'),
+  patrol(pave(-30, -205), pave(-6, -205), plazaY(), 'civilian'),
+  { kind: 'guard', side: 'civilian', ...pave(-72, -222), y: plazaY(), heading: 200, act: 'smoke' },
+  { kind: 'guard', side: 'civilian', ...pave(-71, -223.2), y: plazaY(), heading: 20, act: 'smoke' },
+];
+
 const SOLDIERS: Post[] = [
   // ---- Base: gate guards behind the sandbags, watchtowers, patrols, vehicle crews standing about.
   guard(at(BASE, -43, -9), 270),
@@ -113,12 +145,21 @@ const SOLDIERS: Post[] = [
   guard(at(BANDO, -6, 2), 90, floorAt(BANDO, 8.8)),
   guard(at(BANDO, 7, 5), 0, floorAt(BANDO, 12.4)),
   guard(at(BANDO, -5, -6), 200),
+  // ---- Downtown: a squad by the tank in the west plaza, a sniper team on the car park roof.
+  guard(pave(-56, -236), 90),
+  guard(pave(-56, -243), 120),
+  patrol(pave(-66, -250), pave(-66, -230)),
+  guard(pave(58, -214), 300, terrainHeight(62, -208) + 16),
+  guard(pave(60, -200), 250, terrainHeight(62, -208) + 16),
+  // ---- Hilltop missile site.
+  guard(at(HILLTOP, 18, 2), 60),
+  guard(at(HILLTOP, 24, 16), 200),
   // ---- Around the outlying houses (not Banjo's).
   patrol(at(HOUSES[2]!, 8, 6), at(HOUSES[2]!, 8, -8)),
   guard(at(HOUSES[3]!, -7, -8), 180),
 ];
 
-export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS];
+export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...DOWNTOWN_PEOPLE];
 
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
 export const PARKED: { kind: KindId; x: number; z: number; heading: number }[] = [
@@ -129,14 +170,45 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number }[] =
   { kind: 'truck', ...at(BASE, 30, -22), heading: 180 },
   { kind: 'truck', ...cp(-9, 10), heading: 90 },
   { kind: 'jeep', ...cp(5, -8), heading: 90 },
+  { kind: 'technical', ...cp(-9, -6), heading: 90 },
+  { kind: 'sam', ...at(BASE, 6, -20), heading: 90 },
+  { kind: 'tanker', ...at(BASE, -32, -12), heading: 0 },
+  { kind: 'mrap', ...at(BASE, 27, -8), heading: 0 },
+  { kind: 'tank', x: -60, z: -240, heading: 0 },
+  { kind: 'sam', ...at(HILLTOP, 22, 9), heading: 40 },
 ];
 
-/** Vehicles driving the roads, with a full crew aboard. */
-export const CONVOYS: { kind: KindId; route: Route }[] = [
+/**
+ * Vehicles driving the roads. Military ones carry an enemy crew in every
+ * seat; civilian ones carry whoever `crew` lists (driver first).
+ */
+export const CONVOYS: { kind: KindId; route: Route; crew?: Side[] }[] = [
   // Main road between the base gate and the start area.
   { kind: 'jeep', route: { road: 0, from: 0.03, to: 0.62 } },
   // East road: warehouse to the base's north gate.
   { kind: 'truck', route: { road: 3, from: 0.04, to: 0.97 } },
   // Warehouse road.
   { kind: 'apc', route: { road: 2, from: 0.06, to: 0.82 } },
+  // South ring road, the road from the houses to downtown, and downtown to the warehouse.
+  { kind: 'technical', route: { road: 9, from: 0.04, to: 0.96 } },
+  { kind: 'mrap', route: { road: 7, from: 0.05, to: 0.95 } },
+  { kind: 'tanker', route: { road: 8, from: 0.08, to: 0.9 } },
+
+  // ---- Civilian traffic. Downtown ring: cars both ways round, a van, two cyclists.
+  { kind: 'car', route: { road: 5, from: 0, to: 1 }, crew: ['civilian', 'civilian'] },
+  { kind: 'car', route: { road: 5, from: 0.33, to: 1 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 5, from: 0.6, to: 1, reverse: true }, crew: ['vip', 'civilian'] },
+  { kind: 'car', route: { road: 5, from: 0.1, to: 1, reverse: true }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 5, from: 0.8, to: 1 }, crew: ['civilian'] },
+  { kind: 'bike', route: { road: 5, from: 0.5, to: 1 }, crew: ['civilian'] },
+  { kind: 'bike', route: { road: 5, from: 0.2, to: 1, reverse: true }, crew: ['civilian'] },
+  { kind: 'bike', route: { road: 6, from: 0.05, to: 0.95 }, crew: ['vip'] },
+  // Out of town.
+  { kind: 'car', route: { road: 9, from: 0.5, to: 0.97 }, crew: ['civilian', 'civilian'] },
+  { kind: 'car', route: { road: 9, from: 0.1, to: 0.6 }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 0, from: 0.65, to: 0.99 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 1, from: 0.02, to: 0.98 }, crew: ['civilian'] },
+  { kind: 'bike', route: { road: 1, from: 0.4, to: 0.95 }, crew: ['civilian'] },
+  { kind: 'bike', route: { road: 10, from: 0.05, to: 0.95 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 7, from: 0.3, to: 0.9 }, crew: ['civilian'] },
 ];

@@ -158,6 +158,16 @@ export class Effects {
     if (at.y - floor < size * 1.5) this.decal(at, floor, size * 0.75, new Color(0x16130f));
   }
 
+  /** Hot sparks and fragments thrown out of a burning wreck (ammunition cooking off). */
+  sparks(at: Vector3, floor: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const v = randomDir().multiplyScalar(4 + Math.random() * 10);
+      v.y = Math.abs(v.y) * 1.4 + 3;
+      const hot = Math.random();
+      this.spawn(at, v, 0.03 + Math.random() * 0.05, new Color(1, 0.45 + hot * 0.45, hot * 0.25), floor, false, 1.2 + Math.random());
+    }
+  }
+
   /** A spray of blood from `at`, mostly along `dir`, landing as splats on `floor`. */
   blood(at: Vector3, dir: Vector3, floor: number, amount: number): void {
     for (let i = 0; i < amount; i++) {

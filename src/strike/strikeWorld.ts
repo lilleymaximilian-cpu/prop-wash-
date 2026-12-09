@@ -4,6 +4,8 @@ import type { BombSpec } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { Effects } from './effects';
+import { Gunfire } from './gunfire';
+import { Helicopter } from './helicopter';
 import { PartRenderer } from './partRenderer';
 import { Person } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
@@ -26,6 +28,8 @@ export interface StrikeResult {
 export interface StrikeSounds {
   /** An explosion at `at`; `size` is its fireball radius (m). */
   boom(at: Vector3, size: number): void;
+  /** A rifle shot at `at`. */
+  shot(at: Vector3): void;
 }
 
 const cfg = config.strike;
@@ -57,10 +61,18 @@ export class StrikeWorld {
   private readonly vehicles: Vehicle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   private readonly targets = new Set<number>();
-  private readonly parts = new PartRenderer(3200);
+  private readonly parts = new PartRenderer(6000);
   private readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
+  /** The patrol helicopter (public so the sound can follow it). */
+  readonly helicopter: Helicopter;
+  /** Where the helicopter's fire burns: follows it down as it falls. */
+  private readonly heliFireAt = new Vector3();
+  private heliFire: { stop(): void } | null = null;
+  private readonly gunfire: Gunfire;
+  /** Where the drone is for the soldiers to shoot at, or null when it isn't flying. Set by the caller each frame. */
+  target: Vector3 | null = null;
 
   constructor(
     scene: Scene,
@@ -75,13 +87,22 @@ export class StrikeWorld {
     for (const p of PARKED) this.vehicles.push(new Vehicle(p.kind, scene, world, p, null));
     for (const c of CONVOYS) {
       const v = new Vehicle(c.kind, scene, world, { x: 0, z: 0, heading: 0 }, c.route);
-      for (let i = 0; i < v.kind.seats.length; i++) {
-        const s = new Person(world, { kind: 'crew', side: 'enemy' });
+      const sides = c.crew ?? v.kind.seats.map(() => 'enemy' as const);
+      for (const side of sides.slice(0, v.kind.seats.length)) {
+        const s = new Person(world, { kind: 'crew', side });
         v.crew.push(s);
         this.people.push(s);
       }
       this.vehicles.push(v);
     }
+    this.helicopter = new Helicopter(scene, world);
+    for (let i = 0; i < 2; i++) {
+      const pilot = new Person(world, { kind: 'crew', side: 'enemy' });
+      this.helicopter.crew.push(pilot);
+      this.people.push(pilot);
+    }
+    this.targets.add(this.helicopter.handle);
+    this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at));
     for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
     for (const v of this.vehicles) this.targets.add(v.handle);
   }
@@ -119,11 +140,25 @@ export class StrikeWorld {
       if (d >= R) continue;
       v.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
       if (v.hp <= 0) {
-        for (const c of this.destroyVehicle(v)) tally(result, c);
+        for (const c of this.destroyVehicle(v, at)) tally(result, c);
+        if (v.kind.civilian) continue;
         result.vehicles.push(v.kind.name);
         result.points += cfg.points[v.kindId];
       } else if (v.hp < v.kind.hp / 2 && !this.fires.has(v)) {
         this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), 1.2, true));
+      }
+    }
+
+    const heli = this.helicopter;
+    if (!heli.destroyed) {
+      const d = heli.distanceTo(at);
+      if (d < R) {
+        heli.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
+        if (heli.hp <= 0) {
+          for (const c of this.destroyHelicopter(at)) tally(result, c);
+          result.vehicles.push(heli.name);
+          result.points += cfg.points.helicopter;
+        }
       }
     }
 
@@ -168,6 +203,21 @@ export class StrikeWorld {
         v.restore();
       }
     }
+    const heli = this.helicopter;
+    heli.update(dt, (p) => this.floorBelow(p), (at) => {
+      const floor = this.floorBelow(at);
+      this.fx.explode(at, 6, floor);
+      this.fx.sparks(at, floor, 50);
+      this.sounds.boom(at, 6);
+    });
+    if (heli.destroyed) {
+      heli.toWorld([0, 3.2, 0.5], this.heliFireAt);
+      if ((heli.deadFor += dt) >= cfg.respawnSec) {
+        this.heliFire?.stop();
+        this.heliFire = null;
+        heli.restore();
+      }
+    }
     // Crew killed in a vehicle that survived (an open jeep) return on the usual timer;
     // a wrecked vehicle brings its whole crew back when it respawns.
     for (const v of this.vehicles) {
@@ -180,6 +230,7 @@ export class StrikeWorld {
       this.ragdolls.shift()?.dispose();
     }
 
+    this.gunfire.update(dt, dt > 0 ? this.target : null);
     this.collision.step(dt);
     this.fx.update(dt);
 
@@ -189,8 +240,28 @@ export class StrikeWorld {
     this.parts.end();
   }
 
-  private vehicleOf(s: Person): Vehicle | undefined {
-    return s.post.kind === 'crew' ? this.vehicles.find((v) => v.crew.includes(s)) : undefined;
+  /** The vehicle (or helicopter) someone is riding in, if any. */
+  private vehicleOf(s: Person): Vehicle | Helicopter | undefined {
+    if (s.post.kind !== 'crew') return undefined;
+    return this.helicopter.crew.includes(s) ? this.helicopter : this.vehicles.find((v) => v.crew.includes(s));
+  }
+
+  /**
+   * Hit the helicopter: a burst of flame, the pilots die, and it goes down
+   * spinning with fire and smoke trailing (the fire follows heliFireAt). It
+   * explodes properly where it lands (see update).
+   */
+  private destroyHelicopter(from: Vector3): Person[] {
+    const heli = this.helicopter;
+    heli.wreck();
+    const centre = heli.toWorld([0, 2, 0], new Vector3());
+    const killed = heli.crew.filter((c) => c.alive);
+    for (const c of killed) this.killPerson(c, from, cfg.throwSpeed * 0.5, false, 0.8);
+    this.fx.explode(centre, 2.6, this.floorBelow(centre));
+    this.sounds.boom(centre, 2.6);
+    heli.toWorld([0, 3.2, 0.5], this.heliFireAt);
+    this.heliFire = this.fx.fire(this.heliFireAt, 1.6, false);
+    return killed;
   }
 
   private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number): void {
@@ -205,23 +276,50 @@ export class StrikeWorld {
     this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.6 + Math.random() * 0.4) });
   }
 
-  /** Wreck a vehicle, kill its crew and set off a secondary explosion. Returns the crew killed. */
-  private destroyVehicle(v: Vehicle): Person[] {
-    v.wreck();
+  /**
+   * Wreck a vehicle (see Vehicle.wreck for the jolt and flying debris), kill
+   * its crew and set it burning. A moment later the fuel goes up (a fuel
+   * tanker in a huge fireball), and armoured vehicles then keep cooking off:
+   * a string of smaller bangs and sparks for a few seconds. Returns the crew killed.
+   */
+  private destroyVehicle(v: Vehicle, from: Vector3): Person[] {
+    v.wreck(from);
     const centre = v.toWorld([0, v.kind.half[1], 0], new Vector3());
     const killed = v.crew.filter((c) => c.alive);
     for (const c of killed) this.killPerson(c, centre, cfg.throwSpeed * 0.7, false, 0.8);
     this.fires.get(v)?.stop();
-    this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), 1.8, false));
-    // Fuel and ammunition go up a moment later.
+    const big = v.kind.secondary > 5;
+    this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), big ? 3.2 : v.kind.secondary > 0 ? 1.8 : 0.6, v.kind.secondary === 0));
+    if (v.kind.secondary <= 0) return killed;
     const boomAt = centre.clone().setY(centre.y + v.kind.half[1] * 0.5);
     this.timers.push({
       t: 0.35 + Math.random() * 0.5,
       run: () => {
-        this.fx.explode(boomAt, 3.2, this.floorBelow(boomAt));
-        this.sounds.boom(boomAt, 3.2);
+        const floor = this.floorBelow(boomAt);
+        this.fx.explode(boomAt, v.kind.secondary, floor);
+        if (big) this.fx.explode(boomAt.clone().setY(boomAt.y + 4), v.kind.secondary * 0.7, floor);
+        this.fx.sparks(boomAt, floor, big ? 60 : 25);
+        this.sounds.boom(boomAt, v.kind.secondary);
       },
     });
+    if (v.kind.cookOff) {
+      const pops = 5 + Math.floor(Math.random() * 5);
+      for (let i = 0; i < pops; i++) {
+        this.timers.push({
+          t: 1.2 + Math.random() * 5,
+          run: () => {
+            if (!v.destroyed) return;
+            const [hx, hy, hz] = v.kind.half;
+            const at = v.toWorld([(Math.random() - 0.5) * hx, hy * (1.2 + Math.random() * 0.6), (Math.random() - 0.5) * hz], new Vector3());
+            const size = 0.5 + Math.random() * 0.7;
+            const floor = this.floorBelow(at);
+            this.fx.explode(at, size, floor);
+            this.fx.sparks(at, floor, 18);
+            this.sounds.boom(at, size);
+          },
+        });
+      }
+    }
     return killed;
   }
 

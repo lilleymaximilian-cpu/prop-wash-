@@ -62,12 +62,15 @@ export const PARTS: PartDef[] = [
 
 /**
  * stand, walk  soldier with rifle at the ready
- * sit          riding in a vehicle
+ * aim          rifle up at the shoulder, pointed `elevation` above level
+ * sit          riding in a vehicle, armed
+ * drive        sitting at a wheel, unarmed (civilian drivers)
+ * cycle        on a bicycle: leaning forward, hands on the bars, pedalling
  * idle, stroll unarmed, arms at the sides (swinging when walking)
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'sit' | 'idle' | 'stroll' | 'smoke' | 'smokeDrink';
+export type PoseKind = 'stand' | 'walk' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'smoke' | 'smokeDrink';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -88,11 +91,24 @@ const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z
 
 /**
  * Fill `a` with a pose. `phase` drives the walk cycle or the smoking rhythm
- * (rad); `look` turns the head (rad) so people glance around.
+ * (rad); `look` turns the head (rad) so people glance around; `elevation`
+ * is how far up an aimed rifle points (rad).
  */
-export function pose(a: Angles, kind: PoseKind, phase: number, look: number): void {
+export function pose(a: Angles, kind: PoseKind, phase: number, look: number, elevation = 0): void {
   a.fill(0);
   set(a, P.head, 0, look);
+  if (kind === 'aim') {
+    // Lean back for high targets; rifle into the shoulder, both arms up to it, head down on the sights.
+    const up = Math.max(-0.3, Math.min(1.3, elevation));
+    set(a, P.torso, -0.35 * Math.max(0, up));
+    set(a, P.armUL, 1.25 + up * 0.6, 0, 0.35);
+    set(a, P.armLL, 0.5);
+    set(a, P.armUR, 0.95 + up * 0.6, 0, -0.15);
+    set(a, P.armLR, 1.25);
+    set(a, P.rifle, up * 0.65 + 0.05, 0.1);
+    set(a, P.head, -0.15 - up * 0.3, 0);
+    return;
+  }
   const armed = kind === 'stand' || kind === 'walk' || kind === 'sit';
   if (armed) {
     // Rifle held across the chest at the ready: both arms forward and bent.
@@ -135,7 +151,20 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number): vo
     set(a, P.armUR, 0.35 + 0.35 * drag, 0, 0.25 * drag);
     set(a, P.armLR, 1.2 + 1.1 * drag);
     set(a, P.head, -0.1 * drag, look);
-  } else if (kind === 'sit') {
+  } else if (kind === 'cycle') {
+    // Pedalling: thighs rise and fall in turn, knees bend most at the top of the stroke.
+    const s = Math.sin(phase);
+    set(a, P.torso, 0.4);
+    set(a, P.legUL, 1.0 + 0.4 * s, 0, -0.05);
+    set(a, P.legUR, 1.0 - 0.4 * s, 0, 0.05);
+    set(a, P.legLL, -1.1 - 0.5 * s);
+    set(a, P.legLR, -1.1 + 0.5 * s);
+    set(a, P.armUL, 0.75, 0, 0.12);
+    set(a, P.armUR, 0.75, 0, -0.12);
+    set(a, P.armLL, 0.25);
+    set(a, P.armLR, 0.25);
+    set(a, P.head, -0.3, look * 0.4);
+  } else if (kind === 'sit' || kind === 'drive') {
     set(a, P.legUL, 1.5, 0, -0.08);
     set(a, P.legUR, 1.5, 0, 0.08);
     set(a, P.legLL, -1.45);

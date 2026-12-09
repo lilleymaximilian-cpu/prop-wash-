@@ -27,7 +27,7 @@ export type Side = 'enemy' | 'civilian' | 'vip' | 'special';
 export type Post =
   | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink' }
   | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number }
-  | { kind: 'crew'; side: 'enemy' };
+  | { kind: 'crew'; side: Side };
 
 const SKIN = [0xe0b896, 0xc69a72, 0x9a6b4a, 0x6b4630];
 const UNIFORM: Record<PartColour, number> = {
@@ -161,6 +161,9 @@ export class Person {
   private target = 1;
   private readonly lookSeed = Math.random() * 10;
   private kind: PoseKind = 'stand';
+  /** Something to shoot at (the drone), or null. Set by Gunfire. */
+  private aimAt: Vector3 | null = null;
+  private elevation = 0;
   private readonly body: RAPIER.RigidBody | null = null;
   private readonly collider: RAPIER.Collider | null = null;
 
@@ -204,6 +207,7 @@ export class Person {
   /** Dead: stop being hittable, and stain the parts nearest the blast. */
   kill(soak: number): void {
     this.alive = false;
+    this.aimAt = null;
     this.deadFor = 0;
     this.collider?.setEnabled(false);
     this.paint.forEach((bands, i) => {
@@ -219,7 +223,16 @@ export class Person {
     let kind: PoseKind = this.armed ? 'stand' : p.kind === 'guard' && p.act ? p.act : 'idle';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
-    if (p.kind === 'patrol') {
+    if (this.aimAt) {
+      // Stop, turn to face the target (quickly but not instantly) and aim up at it.
+      tmp.copy(this.aimAt).sub(this.pos);
+      const want = Math.atan2(tmp.x, -tmp.z) / DEG;
+      const diff = ((want - this.heading + 540) % 360) - 180;
+      this.heading += Math.sign(diff) * Math.min(Math.abs(diff), 240 * dt);
+      this.elevation = Math.atan2(tmp.y - 1.4, Math.hypot(tmp.x, tmp.z));
+      kind = 'aim';
+      look = 0;
+    } else if (p.kind === 'patrol') {
       const [tx, tz] = this.target ? p.b : p.a;
       tmp.set(tx - this.pos.x, 0, tz - this.pos.z);
       const dist = tmp.length();
@@ -236,19 +249,42 @@ export class Person {
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);
     }
     this.kind = kind;
-    pose(this.angles, kind, this.phase, look);
+    pose(this.angles, kind, this.phase, look, this.elevation);
     this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
     solve(this.root, this.angles, this.frames);
     this.body?.setNextKinematicTranslation(this.pos);
     this.body?.setNextKinematicRotation(q);
   }
 
-  /** Sit in a vehicle: `vehicle` is its world matrix, `hip` the seat's hip point in vehicle coordinates. */
-  seat(vehicle: Matrix4, hip: [number, number, number]): void {
-    pose(this.angles, 'sit', 0, 0.3 * Math.sin(performance.now() / 2300 + this.lookSeed));
+  /**
+   * Ride in or on a vehicle: `vehicle` is its world matrix, `hip` the seat's
+   * hip point in vehicle coordinates, `kind` the pose (sitting, driving,
+   * cycling, or standing at a gun) and `phase` the pedalling cycle.
+   */
+  seat(vehicle: Matrix4, hip: [number, number, number], kind: PoseKind = 'sit', phase = 0): void {
+    pose(this.angles, kind, phase, 0.3 * Math.sin(performance.now() / 2300 + this.lookSeed));
+    // A standing gunner's hip point is where his feet go plus the hip height, like everyone else's.
     this.root.multiplyMatrices(vehicle, m.makeTranslation(hip[0], hip[1] - HIP, hip[2]));
-    this.kind = 'sit';
+    this.kind = kind;
     solve(this.root, this.angles, this.frames);
+  }
+
+  /** Aim at `target` (world point), or stop aiming with null. Only soldiers on foot aim. */
+  engage(target: Vector3 | null): void {
+    this.aimAt = this.armed && this.post.kind !== 'crew' ? target : null;
+  }
+
+  /** Facing the target closely enough to fire. */
+  get onTarget(): boolean {
+    if (!this.aimAt) return false;
+    tmp.copy(this.aimAt).sub(this.pos);
+    const want = Math.atan2(tmp.x, -tmp.z) / DEG;
+    return Math.abs(((want - this.heading + 540) % 360) - 180) < 12;
+  }
+
+  /** World position of the rifle's muzzle. */
+  muzzle(out: Vector3): Vector3 {
+    return out.set(0, 0, -0.55).applyMatrix4(this.frames[P.rifle]!);
   }
 
   /** Centre of the chest, for blast distance and line of sight. */

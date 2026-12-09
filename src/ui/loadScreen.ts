@@ -1,10 +1,14 @@
 import './loadScreen.css';
+import { music } from '../audio/music';
+import { settings } from '../settings';
 
 /*
  * Boot screen: a fighter-jet style heads-up display around the title while the
  * game loads. The HUD (pitch ladder, heading, speed and altitude tapes) drifts
  * as if flying, a systems log ticks through the real loading steps, and once
  * everything is ready it waits for A, Start, a click or Enter to launch.
+ * The soundtrack plays underneath; browsers only allow sound after a click or
+ * key press, so until then a hint asks for one.
  *
  * It's its own entry script in index.html, so it shows before the (much
  * larger) game bundle has finished loading; main.ts drives it through
@@ -28,6 +32,7 @@ class LoadScreen {
   private readonly status: HTMLDivElement;
   private readonly clock: HTMLDivElement;
   private readonly arm: HTMLDivElement;
+  private readonly musicHint: HTMLDivElement;
   private readonly hud: Record<'ladder' | 'heading' | 'speed' | 'alt' | 'fpm', SVGGElement>;
   private readonly readouts: Record<'heading' | 'speed' | 'alt' | 'g', SVGTextElement>;
   private readonly started = performance.now();
@@ -54,6 +59,7 @@ class LoadScreen {
         <div class="boot-status">INITIALISING</div>
       </div>
       <div class="boot-corner boot-br">MASTER ARM <span class="boot-arm">SAFE</span></div>
+      <div class="boot-music">&#9834; CLICK FOR SOUNDTRACK</div>
       <div class="boot-flash"></div>`;
     document.body.appendChild(this.root);
     const q = <T extends Element>(sel: string) => this.root.querySelector(sel) as T;
@@ -62,6 +68,7 @@ class LoadScreen {
     this.status = q('.boot-status');
     this.clock = q('.boot-clock');
     this.arm = q('.boot-arm');
+    this.musicHint = q('.boot-music');
     this.bar.innerHTML = '<i></i>'.repeat(32);
 
     const svg = q<SVGSVGElement>('.boot-hud');
@@ -69,6 +76,24 @@ class LoadScreen {
     this.hud = hud;
     this.readouts = readouts;
     requestAnimationFrame(this.animate);
+
+    // Queue the soundtrack now; it becomes audible on the first click or key press.
+    if (settings.musicVolume > 0) {
+      music.setVolume(settings.musicVolume);
+      music.start();
+      const unlock = () => {
+        music.start();
+        window.removeEventListener('pointerdown', unlock);
+        window.removeEventListener('keydown', unlock);
+      };
+      window.addEventListener('pointerdown', unlock);
+      window.addEventListener('keydown', unlock);
+    }
+  }
+
+  /** The "click for soundtrack" hint shows while the browser is still holding the music back. */
+  private get musicBlocked(): boolean {
+    return settings.musicVolume > 0 && !music.audible;
   }
 
   /** How many step() calls the loader will make (for the progress bar). */
@@ -106,7 +131,9 @@ class LoadScreen {
     this.status.classList.add('boot-prompt');
     this.arm.textContent = 'READY';
     this.arm.classList.add('boot-ok');
-    await waitForLaunch();
+    // If the music is still blocked, the first click only starts it; the next one launches.
+    await waitForLaunch(() => this.musicBlocked);
+    if (!settings.musicInFlight) music.stop(1.5);
     this.root.classList.add('boot-launch');
     await wait(750);
     this.running = false;
@@ -139,6 +166,7 @@ class LoadScreen {
   /** Drift the HUD as if flying a gentle weave, and keep the clock running. */
   private readonly animate = (now: number): void => {
     if (!this.running) return;
+    this.musicHint.classList.toggle('boot-hidden', !this.musicBlocked);
     const t = now / 1000;
     const roll = 7 * Math.sin(t * 0.37);
     const pitch = 3 + 5 * Math.sin(t * 0.23 + 1);
@@ -247,21 +275,34 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Resolves after the browser has drawn the current state (two animation frames). */
 const nextPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
-/** Resolves on a click, Enter or Space, or A / Start on any controller. */
-function waitForLaunch(): Promise<void> {
+/**
+ * Resolves on a click, Enter or Space, or A / Start on any controller. While
+ * `swallow()` is true the first click or key press is ignored (it unlocks sound instead).
+ */
+function waitForLaunch(swallow: () => boolean): Promise<void> {
   return new Promise((resolve) => {
     let finished = false;
+    let swallowed = false;
+    const gesture = () => {
+      if (!swallowed && swallow()) {
+        swallowed = true;
+        return;
+      }
+      go();
+    };
     const go = () => {
       if (finished) return;
       finished = true;
-      window.removeEventListener('pointerdown', go);
+      window.removeEventListener('pointerdown', gesture);
       window.removeEventListener('keydown', onKey);
       resolve();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.code === 'Enter' || e.code === 'Space') go();
+      if (e.code === 'Enter' || e.code === 'Space') gesture();
     };
-    window.addEventListener('pointerdown', go);
+    // Registered after the constructor's unlock listener, so by the time these run
+    // the music has had its chance to start from this same click.
+    window.addEventListener('pointerdown', gesture);
     window.addEventListener('keydown', onKey);
     // Poll controllers for A (0) or Start (9). Chrome only reveals a controller once a
     // button has been pressed, so the press that connects it launches too.

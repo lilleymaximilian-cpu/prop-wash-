@@ -32,6 +32,10 @@ export class DroneSound {
   private readonly windFilter: BiquadFilterNode;
   private readonly windGain: GainNode;
   private readonly noise: AudioBuffer;
+  /** The helicopter's rotor: band-passed noise chopped by a square-wave LFO at the blade rate. */
+  private readonly heliGain: GainNode;
+  private readonly heliFilter: BiquadFilterNode;
+  private readonly heliChop: GainNode;
   private started = false;
 
   constructor(volume: number, motorVolume: number) {
@@ -70,6 +74,14 @@ export class DroneSound {
     this.windFilter = ctx.createBiquadFilter();
     this.windFilter.type = 'lowpass';
     this.windFilter.connect(this.windGain);
+
+    this.heliGain = gain(ctx, 0, this.master);
+    this.heliChop = gain(ctx, 0.55, this.heliGain);
+    this.heliFilter = ctx.createBiquadFilter();
+    this.heliFilter.type = 'bandpass';
+    this.heliFilter.frequency.value = 180;
+    this.heliFilter.Q.value = 1.1;
+    this.heliFilter.connect(this.heliChop);
 
     const unlock = () => this.start();
     window.addEventListener('pointerdown', unlock);
@@ -113,6 +125,38 @@ export class DroneSound {
     const w = Math.min(1, airspeed / cfg.windFullSpeed);
     this.windFilter.frequency.setTargetAtTime(300 + 1400 * w, t, GLIDE);
     this.windGain.gain.setTargetAtTime(0.35 * w * w, t, 0.1);
+  }
+
+  /**
+   * Helicopter rotor loudness from its distance (m), or null when there is
+   * none flying (it gets quieter, and duller, with distance).
+   */
+  setHelicopter(distance: number | null): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    const level = distance === null ? 0 : 0.9 / (1 + (distance / 70) ** 2);
+    this.heliGain.gain.setTargetAtTime(level, t, 0.15);
+    this.heliFilter.frequency.setTargetAtTime(distance === null ? 180 : 140 + 200 / (1 + distance / 60), t, 0.2);
+  }
+
+  /** A distant rifle shot: a short, bright pop that arrives late and quiet the further away it is. */
+  gunshot(distance: number): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + distance / 343;
+    const level = 0.35 / (1 + distance / 25);
+    const src = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 900 + 1500 / (1 + distance / 50);
+    bp.Q.value = 0.7;
+    src.connect(bp);
+    const g = gain(ctx, 0, this.master, bp);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(level, t + 0.003);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09 + distance / 2000);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.2 + distance / 2000);
   }
 
   /** Impact: a burst of crunching noise and a low thump, scaled by `strength` 0..1. */
@@ -231,6 +275,18 @@ export class DroneSound {
     const wind = this.noiseSource();
     wind.connect(this.windFilter);
     wind.start(this.ctx.currentTime, 0.7); // offset so wind and wash aren't the same noise
+    const rotor = this.noiseSource();
+    rotor.connect(this.heliFilter);
+    rotor.start(this.ctx.currentTime, 1.3);
+    // Blade slap: about 17 Hz (four blades at ~260 rpm), as a square wave so it chops hard.
+    const lfo = this.ctx.createOscillator();
+    lfo.type = 'square';
+    lfo.frequency.value = 17;
+    const depth = this.ctx.createGain();
+    depth.gain.value = 0.45;
+    lfo.connect(depth);
+    depth.connect(this.heliChop.gain);
+    lfo.start();
   }
 
   private noiseSource(): AudioBufferSourceNode {

@@ -1,0 +1,365 @@
+import type { StaticBuilder } from '../builder';
+import type { Draw } from './military';
+
+/*
+ * Military vehicle models, all generic and fictional (no insignia or real
+ * designs). Each draws at the builder's frame on the ground: local −Z is the
+ * front, +X the right-hand side, y up. A vehicle with a turret has it as a
+ * separate Draw in hull coordinates, so it can be blown off.
+ *
+ * The details (hubs, lights, hatches, stowage, antennas) are small parts with
+ * no colliders: the vehicle's one moving box does the colliding.
+ */
+
+const OLIVE = 0x4b5320;
+const DARK_OLIVE = 0x3a4019;
+const TAN = 0xa89566;
+const DARK_TAN = 0x8a7a52;
+const GREEN_GREY = 0x5a5e3a;
+const CANVAS = 0x6b6a45;
+const TYRE = 0x1c1c1c;
+const HUB = 0x3a3d33;
+const GLASS = 0x1f2a30;
+const STEEL = 0x50555b;
+const GUNMETAL = 0x2a2c2e;
+const LAMP = 0xf2e6b0;
+const TAIL = 0x8c1a1a;
+
+const nc = { collide: false } as const;
+
+/** A wheel on the left or right side: tyre, hub and a few wheel nuts. */
+function wheel(b: StaticBuilder, x: number, y: number, z: number, r: number, w: number): void {
+  b.rod(x, y, z, r, w, TYRE, { rollDeg: 90, collide: false });
+  const out = Math.sign(x) * (w / 2 + 0.01);
+  b.rod(x + out * 0.5, y, z, r * 0.55, w * 0.55, HUB, { rollDeg: 90, collide: false });
+  b.rod(x + out, y, z, r * 0.18, 0.04, STEEL, { rollDeg: 90, collide: false });
+}
+
+/** A pair of headlights at the front face z, with a guard each side. */
+function headlights(b: StaticBuilder, x: number, y: number, z: number): void {
+  for (const s of [-1, 1]) {
+    b.box(s * x, y, z, 0.24, 0.16, 0.06, LAMP, nc);
+    b.box(s * x, y + 0.12, z - 0.04, 0.3, 0.04, 0.12, STEEL, nc);
+  }
+}
+
+function tailLights(b: StaticBuilder, x: number, y: number, z: number): void {
+  for (const s of [-1, 1]) b.box(s * x, y, z, 0.16, 0.1, 0.04, TAIL, nc);
+}
+
+/** A whip antenna from (x, y, z), slightly swept back. */
+function antenna(b: StaticBuilder, x: number, y: number, z: number, len: number): void {
+  b.box(x, y + 0.05, z, 0.12, 0.1, 0.12, GUNMETAL, nc);
+  b.box(x, y + len / 2, z + len * 0.08, 0.025, len, 0.025, 0x1a1a1a, { collide: false, pitchDeg: 9 });
+}
+
+/** Jerrycans in a row along X, standing upright. */
+function jerrycans(b: StaticBuilder, x0: number, y: number, z: number, n: number): void {
+  for (let i = 0; i < n; i++) b.box(x0 + i * 0.2, y + 0.24, z, 0.17, 0.48, 0.34, i % 2 ? DARK_OLIVE : 0x4f5a2a, nc);
+}
+
+/** A light machine gun on a pintle at (x, y, z) pointing forwards, with an ammo box and a gun shield. */
+function pintleGun(b: StaticBuilder, x: number, y: number, z: number, shield: boolean): void {
+  b.rod(x, y + 0.35, z, 0.05, 0.7, GUNMETAL, nc);
+  b.box(x, y + 0.75, z, 0.16, 0.18, 0.9, GUNMETAL, nc);
+  b.rod(x, y + 0.78, z - 0.85, 0.035, 0.9, GUNMETAL, { pitchDeg: -90, collide: false });
+  b.box(x + 0.16, y + 0.7, z + 0.05, 0.16, 0.14, 0.26, DARK_OLIVE, nc);
+  if (shield) b.box(x, y + 0.85, z - 0.45, 0.9, 0.55, 0.05, DARK_OLIVE, nc);
+}
+
+/** Open-topped light utility vehicle with a roll bar. ~4.6 m long; seats are open, so its crew can be hit. */
+export const jeep: Draw = (b) => {
+  b.box(0, 0.55, 0, 1.5, 0.18, 4.3, GUNMETAL, nc); // chassis
+  b.box(0, 0.85, 0.35, 1.9, 0.5, 3.3, OLIVE, { jitter: 0.08 }); // body tub
+  b.box(0, 1.0, -1.55, 1.75, 0.42, 1.35, OLIVE, { jitter: 0.08 }); // bonnet
+  for (let i = -3; i <= 3; i++) b.box(i * 0.2, 0.95, -2.24, 0.06, 0.36, 0.04, GUNMETAL, nc); // grille slats
+  b.box(0, 0.6, -2.35, 1.95, 0.18, 0.15, STEEL, nc); // bumper
+  headlights(b, 0.62, 1.0, -2.25);
+  for (const s of [-1, 1]) {
+    b.box(s * 0.92, 1.12, -1.55, 0.24, 0.08, 1.4, DARK_OLIVE, nc); // front wings
+    b.box(s * 0.98, 0.95, 1.5, 0.12, 0.3, 1.1, DARK_OLIVE, nc); // rear wings
+    b.box(s * 0.96, 1.42, -0.85, 0.12, 0.1, 0.06, GUNMETAL, nc); // mirrors
+  }
+  b.box(0, 1.5, -0.82, 1.7, 0.5, 0.05, GLASS, { collide: false, pitchDeg: -15 }); // windscreen
+  b.box(0, 1.76, -0.88, 1.75, 0.06, 0.08, OLIVE, nc);
+  b.box(0, 1.05, 0.2, 1.7, 0.15, 0.6, 0x2a2a22, nc); // seats
+  b.box(0, 1.05, 1.4, 1.7, 0.15, 0.6, 0x2a2a22, nc);
+  for (const x of [-0.85, 0.85]) b.box(x, 1.6, 0.8, 0.08, 1.1, 0.08, STEEL, nc);
+  b.box(0, 2.15, 0.8, 1.78, 0.08, 0.08, STEEL, nc); // roll bar
+  b.rod(0, 1.15, 2.2, 0.38, 0.25, TYRE, { pitchDeg: 90, collide: false }); // spare wheel
+  jerrycans(b, -0.85, 0.85, 1.95, 2);
+  tailLights(b, 0.8, 0.85, 2.02);
+  antenna(b, 0.8, 1.1, 1.9, 2.4);
+  for (const z of [-1.5, 1.5]) for (const x of [-0.95, 0.95]) wheel(b, x, 0.42, z, 0.42, 0.3);
+};
+
+/** Armed pickup: cab, open bed with a pintle machine gun and a standing gunner, bull bar. ~5.3 m long. */
+export const technical: Draw = (b) => {
+  const paint = 0xb3a27c;
+  b.box(0, 0.55, 0, 1.5, 0.18, 5.0, GUNMETAL, nc);
+  b.box(0, 0.95, -1.7, 1.85, 0.55, 1.6, paint, { jitter: 0.1 }); // bonnet
+  b.box(0, 1.35, -0.35, 1.85, 1.1, 1.3, paint, { jitter: 0.1 }); // cab
+  b.box(0, 1.6, -1.02, 1.6, 0.55, 0.05, GLASS, { collide: false, pitchDeg: -20 });
+  for (const s of [-1, 1]) b.box(s * 0.93, 1.55, -0.35, 0.04, 0.45, 0.9, GLASS, nc);
+  b.box(0, 0.9, 1.45, 1.85, 0.5, 2.2, paint, { jitter: 0.1 }); // bed
+  b.box(0, 1.2, 2.55, 1.85, 0.3, 0.05, paint, nc); // tailgate
+  for (let i = -2; i <= 2; i++) b.box(i * 0.3, 0.85, -2.56, 0.08, 0.5, 0.08, STEEL, nc); // bull bar
+  b.box(0, 1.1, -2.56, 1.7, 0.08, 0.08, STEEL, nc);
+  headlights(b, 0.65, 1.0, -2.52);
+  tailLights(b, 0.8, 1.0, 2.58);
+  pintleGun(b, 0, 1.15, 1.0, true);
+  b.rod(0.6, 1.4, 2.1, 0.35, 0.22, TYRE, { rollDeg: 0, collide: false }); // spare wheel in the bed
+  antenna(b, -0.8, 1.9, -0.1, 2);
+  for (const z of [-1.7, 1.6]) for (const x of [-0.95, 0.95]) wheel(b, x, 0.42, z, 0.42, 0.3);
+};
+
+/** 6×6 cargo truck with a canvas-covered bed. ~8 m long. */
+export const truck: Draw = (b) => {
+  b.box(0, 0.95, 0, 1.3, 0.3, 7.6, GUNMETAL, nc); // chassis rails
+  b.box(0, 1.95, -2.9, 2.4, 1.5, 2.0, OLIVE, { jitter: 0.1 }); // cab
+  b.box(0, 1.45, -4.15, 2.3, 0.8, 0.6, OLIVE, { jitter: 0.1 }); // nose
+  for (let i = -4; i <= 4; i++) b.box(i * 0.2, 1.45, -4.46, 0.06, 0.55, 0.04, GUNMETAL, nc); // grille
+  b.box(0, 0.85, -4.55, 2.4, 0.25, 0.2, STEEL, nc); // bumper
+  headlights(b, 0.85, 1.35, -4.47);
+  b.box(0, 2.25, -3.91, 2.0, 0.6, 0.05, GLASS, nc); // windscreen
+  for (const s of [-1, 1]) {
+    b.box(s * 1.21, 2.25, -2.9, 0.04, 0.55, 1.1, GLASS, nc); // door windows
+    b.box(s * 1.32, 2.3, -3.7, 0.08, 0.35, 0.22, GUNMETAL, nc); // mirrors
+    b.box(s * 1.15, 1.05, -2.2, 0.35, 0.25, 0.6, GUNMETAL, nc); // steps
+    b.rod(s * 1.0, 1.05, -1.0, 0.28, 1.0, STEEL, { pitchDeg: 90, collide: false }); // fuel tanks
+  }
+  b.box(0.6, 2.75, -2.9, 0.6, 0.12, 0.6, DARK_OLIVE, nc); // roof hatch
+  b.rod(-1.1, 2.6, -1.95, 0.08, 1.8, GUNMETAL, nc); // exhaust stack
+  b.rod(0, 2.2, -1.75, 0.5, 0.3, TYRE, { pitchDeg: 90, collide: false }); // spare wheel behind the cab
+  b.box(0, 1.6, 1.3, 2.5, 0.8, 5, OLIVE, { jitter: 0.1 }); // bed
+  b.box(0, 2.7, 1.3, 2.45, 1.4, 4.9, CANVAS, { jitter: 0.1 }); // canvas tilt
+  for (const z of [-0.8, 0.4, 1.6, 2.8]) b.box(0, 3.42, z, 2.5, 0.06, 0.12, 0x5a593a, nc); // hoops showing through
+  b.box(0, 1.6, 3.82, 2.45, 0.7, 0.06, DARK_OLIVE, nc); // tailgate
+  tailLights(b, 1.0, 1.2, 3.85);
+  for (const s of [-1, 1]) b.box(s * 1.0, 0.6, 3.6, 0.4, 0.5, 0.03, TYRE, nc); // mudflaps
+  antenna(b, 1.0, 2.7, -2.4, 2.6);
+  for (const z of [-3.1, 0.9, 2.5]) for (const x of [-1.1, 1.1]) wheel(b, x, 0.55, z, 0.55, 0.4);
+};
+
+/** 6×6 fuel tanker: truck cab and a big cylindrical tank with a walkway and hazard stripes. ~8.5 m long. */
+export const tanker: Draw = (b) => {
+  b.box(0, 0.95, 0, 1.3, 0.3, 8.2, GUNMETAL, nc);
+  b.box(0, 1.95, -3.2, 2.4, 1.5, 2.0, DARK_OLIVE, { jitter: 0.1 });
+  b.box(0, 1.45, -4.45, 2.3, 0.8, 0.6, DARK_OLIVE, { jitter: 0.1 });
+  for (let i = -4; i <= 4; i++) b.box(i * 0.2, 1.45, -4.76, 0.06, 0.55, 0.04, GUNMETAL, nc);
+  b.box(0, 0.85, -4.85, 2.4, 0.25, 0.2, STEEL, nc);
+  headlights(b, 0.85, 1.35, -4.77);
+  b.box(0, 2.25, -4.21, 2.0, 0.6, 0.05, GLASS, nc);
+  for (const s of [-1, 1]) b.box(s * 1.21, 2.25, -3.2, 0.04, 0.55, 1.1, GLASS, nc);
+  b.rod(-1.1, 2.6, -2.25, 0.08, 1.8, GUNMETAL, nc);
+  // The tank: a long cylinder lying along Z with end caps, a top walkway and manholes.
+  b.rod(0, 2.15, 1.0, 1.15, 5.6, 0x6d7046, { pitchDeg: 90, jitter: 0.05 });
+  for (const z of [-1.85, 3.85]) b.rod(0, 2.15, z, 1.05, 0.15, 0x5d603c, { pitchDeg: 90, collide: false });
+  b.box(0, 3.33, 1.0, 0.7, 0.06, 5.2, STEEL, nc);
+  for (const z of [-0.6, 1.0, 2.6]) b.rod(0, 3.3, z, 0.3, 0.15, GUNMETAL, nc);
+  for (const z of [-1.4, 3.4]) for (const s of [-1, 1]) b.box(s * 0.35, 3.6, z, 0.04, 0.6, 0.04, STEEL, nc);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 6; i++) b.box(s * 1.16, 1.25, -1.4 + i * 0.95, 0.03, 0.18, 0.45, i % 2 ? 0x1a1a1a : 0xd8b020, nc); // hazard stripes
+    b.box(s * 1.0, 1.0, 2.0, 0.3, 0.3, 2.4, STEEL, nc); // hose lockers
+  }
+  tailLights(b, 1.0, 1.2, 4.12);
+  for (const z of [-3.4, 1.4, 3.0]) for (const x of [-1.1, 1.1]) wheel(b, x, 0.55, z, 0.55, 0.4);
+};
+
+/** Mine-resistant patrol vehicle: tall armoured 4×4 with small thick windows and a roof gun. ~6.5 m long. */
+export const mrap: Draw = (b) => {
+  const paint = DARK_TAN;
+  b.box(0, 0.95, 0, 1.6, 0.4, 6.0, GUNMETAL, nc);
+  b.box(0, 1.05, 0.2, 2.2, 0.5, 5.0, paint, { pitchDeg: 0, jitter: 0.08 }); // V-hull belly
+  b.box(0, 2.05, 0.4, 2.5, 1.6, 4.6, paint, { jitter: 0.08 }); // armoured body
+  b.box(0, 1.6, -2.5, 2.4, 0.9, 1.4, paint, { jitter: 0.08 }); // engine bay
+  b.box(0, 2.3, -1.95, 2.3, 0.9, 0.5, paint, { pitchDeg: -25, jitter: 0.08 }); // sloped front of the cab
+  b.box(0, 2.45, -2.13, 1.9, 0.45, 0.06, GLASS, { collide: false, pitchDeg: -25 });
+  for (const s of [-1, 1]) {
+    for (const z of [-1.2, 0.2, 1.5]) b.box(s * 1.26, 2.4, z, 0.05, 0.4, 0.55, GLASS, nc);
+    b.box(s * 1.32, 1.35, -0.4, 0.25, 0.12, 1.2, GUNMETAL, nc); // steps
+    b.box(s * 1.3, 2.1, 2.2, 0.15, 0.9, 0.9, DARK_OLIVE, nc); // stowage
+  }
+  b.box(0, 2.0, 2.73, 1.1, 1.4, 0.06, 0x6f6448, nc); // rear door
+  for (let i = -4; i <= 4; i++) b.box(i * 0.22, 1.6, -3.22, 0.06, 0.55, 0.04, GUNMETAL, nc);
+  b.box(0, 1.0, -3.3, 2.5, 0.3, 0.25, STEEL, nc);
+  headlights(b, 0.9, 1.6, -3.22);
+  tailLights(b, 1.05, 1.6, 2.72);
+  // Roof turret ring with a shielded gun.
+  b.rod(0, 2.92, 0.6, 0.7, 0.14, GUNMETAL, nc);
+  pintleGun(b, 0, 2.95, 0.6, true);
+  for (const s of [-1, 1]) b.box(s * 0.62, 3.25, 0.6, 0.05, 0.55, 0.9, paint, nc); // side shields
+  antenna(b, -1.0, 2.85, 2.2, 2.6);
+  antenna(b, 1.0, 2.85, 2.2, 2.2);
+  for (const z of [-2.2, 1.9]) for (const x of [-1.12, 1.12]) wheel(b, x, 0.62, z, 0.62, 0.45);
+};
+
+/** Eight-wheeled armoured personnel carrier hull. ~7.5 m long. Its turret is apcTurret. */
+export const apcHull: Draw = (b) => {
+  b.box(0, 1.1, 0.3, 2.5, 0.6, 6.6, DARK_TAN, { jitter: 0.06 }); // lower hull
+  b.box(0, 1.85, 0.3, 2.9, 1.0, 6.6, TAN, { jitter: 0.08 }); // upper hull
+  b.box(0, 1.45, -3.4, 2.9, 1.3, 1.2, TAN, { pitchDeg: 35, jitter: 0.08 }); // glacis
+  b.box(0, 1.6, -3.6, 2.6, 0.12, 0.6, DARK_TAN, { pitchDeg: 35, collide: false }); // trim vane
+  headlights(b, 1.0, 1.7, -3.15);
+  for (const s of [-1, 1]) {
+    for (const z of [-1.6, 0.4, 2.2]) b.box(s * 1.48, 1.95, z, 0.12, 0.5, 1.4, DARK_TAN, nc); // stowage bins
+    b.box(s * 1.47, 2.35, 0.3, 0.06, 0.06, 6.2, STEEL, nc); // tow cable
+  }
+  b.box(0, 1.85, 3.62, 1.4, 1.0, 0.06, DARK_TAN, nc); // rear ramp
+  b.box(-0.8, 2.38, -2.1, 0.7, 0.08, 0.7, DARK_TAN, nc); // driver's hatch
+  for (const x of [-1.05, -0.8, -0.55]) b.box(x, 2.45, -2.5, 0.14, 0.1, 0.08, GLASS, nc); // periscopes
+  b.box(0.7, 2.38, 2.4, 0.9, 0.08, 0.9, DARK_TAN, nc); // troop hatches
+  b.box(-0.7, 2.38, 2.4, 0.9, 0.08, 0.9, DARK_TAN, nc);
+  tailLights(b, 1.2, 1.9, 3.63);
+  antenna(b, -1.2, 2.35, 3.2, 2.8);
+  for (const z of [-2.6, -1.1, 1.0, 2.5]) for (const x of [-1.3, 1.3]) wheel(b, x, 0.6, z, 0.6, 0.45);
+};
+
+/** The APC's small turret and cannon, in hull coordinates. */
+export const apcTurret: Draw = (b) => {
+  b.box(0, 2.7, -0.3, 1.4, 0.6, 1.7, TAN, { jitter: 0.08 });
+  b.box(0, 2.65, -1.25, 1.2, 0.45, 0.4, TAN, { pitchDeg: -25, collide: false });
+  b.box(0, 2.75, -1.45, 0.4, 0.35, 0.3, DARK_TAN, nc); // mantlet
+  b.rod(0, 2.75, -2.6, 0.07, 2.2, STEEL, { pitchDeg: -90, collide: false });
+  b.rod(0, 2.75, -3.7, 0.11, 0.25, GUNMETAL, { pitchDeg: -90, collide: false }); // muzzle brake
+  b.rod(0.25, 2.72, -1.9, 0.03, 0.8, GUNMETAL, { pitchDeg: -90, collide: false }); // coaxial gun
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.rod(s * 0.62, 2.85 + i * 0.12, -0.9, 0.05, 0.3, DARK_OLIVE, { pitchDeg: -60, collide: false }); // smoke launchers
+  b.box(0.35, 3.12, 0.1, 0.3, 0.25, 0.3, GUNMETAL, nc); // sight
+  antenna(b, -0.5, 3.0, 0.4, 2.2);
+};
+
+/** Main battle tank hull on tracks. ~7 m long. Its turret is tankTurret. */
+export const tankHull: Draw = (b) => {
+  for (const s of [-1, 1]) {
+    const x = s * 1.55;
+    b.box(x, 0.6, 0, 0.75, 1.1, 7.0, 0x2a2a24, { jitter: 0.05 }); // track
+    for (let i = 0; i < 7; i++) b.rod(x + s * 0.02, 0.45, -2.7 + i * 0.9, 0.38, 0.72, 0x3a3c30, { rollDeg: 90, collide: false }); // road wheels
+    b.rod(x + s * 0.02, 0.8, -3.35, 0.45, 0.72, 0x34362b, { rollDeg: 90, collide: false }); // idler
+    b.rod(x + s * 0.02, 0.8, 3.35, 0.45, 0.72, 0x34362b, { rollDeg: 90, collide: false }); // drive sprocket
+    b.box(s * 1.78, 1.05, 0, 0.08, 0.6, 6.8, 0x50543a, nc); // side skirts
+    for (let i = 0; i < 5; i++) b.box(s * 1.83, 1.05, -2.8 + i * 1.4, 0.03, 0.56, 0.05, 0x3f4230, nc); // skirt panel joins
+  }
+  b.box(0, 1.2, 0.2, 3.4, 0.9, 6.4, GREEN_GREY, { jitter: 0.06 });
+  b.box(0, 1.25, -3.4, 3.3, 0.8, 1.0, GREEN_GREY, { pitchDeg: 28, jitter: 0.06 }); // glacis
+  headlights(b, 1.3, 1.5, -3.75);
+  b.box(-0.9, 1.68, -2.6, 0.7, 0.06, 0.6, 0x4a4d30, nc); // driver's hatch
+  // Engine deck: grilles and exhausts; fuel drums on the back.
+  for (let i = 0; i < 6; i++) b.box(0, 1.66, 1.8 + i * 0.25, 2.4, 0.03, 0.1, 0x2a2c22, nc);
+  for (const s of [-1, 1]) b.box(s * 1.1, 1.3, 3.42, 0.5, 0.25, 0.06, GUNMETAL, nc);
+  for (const s of [-1, 1]) b.rod(s * 0.6, 1.55, 3.65, 0.3, 1.0, 0x3d4a2a, { rollDeg: 90, collide: false });
+  b.box(0, 1.25, 3.42, 3.0, 0.08, 0.08, STEEL, nc); // tow bar
+};
+
+/** The tank's turret, long gun and commander's hatch, in hull coordinates. */
+export const tankTurret: Draw = (b) => {
+  b.box(0, 2.05, 0.5, 2.6, 0.8, 3.2, GREEN_GREY, { jitter: 0.06 });
+  b.box(0, 2.05, -1.35, 2.2, 0.7, 0.6, GREEN_GREY, { pitchDeg: -20 });
+  // Armour blocks on the turret front.
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.box(s * (0.55 + i * 0.32), 2.15, -1.05, 0.28, 0.5, 0.25, 0x4f5333, { collide: false, yawDeg: s * 18 });
+  b.box(0, 2.05, -1.55, 0.7, 0.55, 0.3, 0x4a4d30, nc); // mantlet
+  b.rod(0, 2.1, -3.9, 0.1, 5, 0x4a4d30, { pitchDeg: -90, collide: false });
+  b.rod(0, 2.1, -3.2, 0.16, 0.7, 0x4a4d30, { pitchDeg: -90, collide: false }); // fume extractor
+  b.rod(0, 2.1, -6.3, 0.13, 0.2, GUNMETAL, { pitchDeg: -90, collide: false }); // muzzle
+  // Commander's cupola with a machine gun, loader's hatch, sights.
+  b.rod(0.6, 2.5, 1.0, 0.38, 0.3, 0x4a4d30, nc);
+  pintleGun(b, 0.6, 2.6, 1.0, false);
+  b.box(-0.6, 2.47, 0.9, 0.6, 0.06, 0.6, 0x4a4d30, nc);
+  b.box(-0.9, 2.6, -0.4, 0.35, 0.35, 0.4, GUNMETAL, nc);
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.rod(s * 1.3, 2.25 + i * 0.1, -0.3, 0.05, 0.3, DARK_OLIVE, { pitchDeg: -55, collide: false });
+  // Bustle rack with stowed kit.
+  b.box(0, 2.25, 2.3, 2.4, 0.06, 0.8, GUNMETAL, nc);
+  b.box(-0.5, 2.5, 2.3, 0.9, 0.4, 0.6, CANVAS, nc);
+  b.box(0.6, 2.45, 2.3, 0.6, 0.35, 0.6, DARK_OLIVE, nc);
+  antenna(b, -1.0, 2.45, 1.8, 3);
+  antenna(b, 1.0, 2.45, 1.8, 2.4);
+};
+
+/** Missile launcher truck hull: 6×6 chassis, cab and launcher base. Its launcher (four tubes) is samLauncher. */
+export const samHull: Draw = (b) => {
+  b.box(0, 0.95, 0, 1.3, 0.3, 8.0, GUNMETAL, nc);
+  b.box(0, 1.95, -3.0, 2.4, 1.5, 2.0, OLIVE, { jitter: 0.1 });
+  b.box(0, 1.45, -4.25, 2.3, 0.8, 0.6, OLIVE, { jitter: 0.1 });
+  for (let i = -4; i <= 4; i++) b.box(i * 0.2, 1.45, -4.56, 0.06, 0.55, 0.04, GUNMETAL, nc);
+  headlights(b, 0.85, 1.35, -4.57);
+  b.box(0, 2.25, -4.01, 2.0, 0.6, 0.05, GLASS, nc);
+  b.box(0, 1.55, 1.2, 2.5, 0.7, 5.4, OLIVE, { jitter: 0.1 }); // flatbed
+  b.box(0, 2.1, 0.8, 1.2, 0.4, 1.2, DARK_OLIVE, nc); // turntable
+  for (const s of [-1, 1]) {
+    b.box(s * 1.3, 0.7, 3.3, 0.2, 0.9, 0.2, STEEL, nc); // stabiliser legs
+    b.box(s * 1.3, 0.25, 3.3, 0.5, 0.1, 0.5, STEEL, nc);
+  }
+  b.box(0, 2.6, -1.6, 1.6, 0.8, 0.8, DARK_OLIVE, nc); // radar housing behind the cab
+  b.box(0, 3.3, -1.6, 1.5, 0.9, 0.08, 0xb0b4a8, { collide: false, pitchDeg: -15 }); // radar face
+  tailLights(b, 1.0, 1.3, 3.92);
+  for (const z of [-3.2, 1.6, 3.0]) for (const x of [-1.1, 1.1]) wheel(b, x, 0.55, z, 0.55, 0.4);
+};
+
+/** The four-tube missile launcher, raised at 55° over the cab, in hull coordinates. */
+export const samLauncher: Draw = (b) => {
+  const pitch = -35;
+  const half = 1.8;
+  const a = (pitch * Math.PI) / 180;
+  for (const x of [-0.42, 0.42]) {
+    for (const y of [3.35, 3.95]) {
+      b.rod(x, y, 1.6, 0.27, half * 2, 0x5e6340, { pitchDeg: pitch, jitter: 0.05 });
+      b.rod(x, y + Math.cos(a) * half, 1.6 + Math.sin(a) * half, 0.2, 0.05, 0xd84020, { pitchDeg: pitch, collide: false }); // red end caps
+    }
+  }
+  b.box(0, 2.5, 2.2, 1.5, 0.5, 1.4, DARK_OLIVE, nc); // cradle
+};
+
+/*
+ * Civilian vehicles take a paint colour, picked per vehicle.
+ */
+
+/** Family hatchback, ~4.2 m: body, glasshouse, roof, bumpers, lights and mirrors. Right-hand drive. */
+export const car = (b: StaticBuilder, paint: number): void => {
+  b.box(0, 0.6, 0, 1.75, 0.6, 4.1, paint, { jitter: 0.05 });
+  b.box(0, 0.78, -1.6, 1.7, 0.25, 0.9, paint, { pitchDeg: 8, collide: false }); // bonnet slope
+  b.box(0, 1.2, 0.35, 1.6, 0.62, 2.3, GLASS, nc); // windows all round
+  b.box(0, 1.53, 0.45, 1.62, 0.06, 2.0, paint, nc); // roof
+  for (const s of [-1, 1]) b.box(s * 0.78, 1.2, -0.75, 0.06, 0.62, 0.12, paint, nc); // A-pillars
+  b.box(0, 1.2, 1.45, 1.62, 0.62, 0.12, paint, nc); // tailgate pillar
+  for (const s of [-1, 1]) {
+    b.box(s * 0.92, 1.0, -0.7, 0.12, 0.08, 0.06, 0x1a1a1a, nc); // mirrors
+    b.box(s * 0.6, 0.72, -2.06, 0.32, 0.12, 0.04, LAMP, nc);
+    b.box(s * 0.65, 0.78, 2.06, 0.28, 0.14, 0.04, TAIL, nc);
+  }
+  b.box(0, 0.42, -2.08, 1.78, 0.2, 0.08, 0x2a2a2a, nc); // bumpers
+  b.box(0, 0.42, 2.08, 1.78, 0.2, 0.08, 0x2a2a2a, nc);
+  b.box(0, 0.58, -2.07, 0.5, 0.1, 0.02, 0xe8e8e0, nc); // number plates
+  b.box(0, 0.58, 2.07, 0.5, 0.1, 0.02, 0xe8c84a, nc);
+  for (const z of [-1.3, 1.3]) for (const x of [-0.82, 0.82]) wheel(b, x, 0.33, z, 0.33, 0.22);
+};
+
+/** Delivery van, ~5 m: tall load box, cab glass, sliding door line. */
+export const van = (b: StaticBuilder, paint: number): void => {
+  b.box(0, 1.25, 0.3, 1.95, 1.9, 4.2, paint, { jitter: 0.05 });
+  b.box(0, 0.8, -2.15, 1.9, 0.9, 0.9, paint, { jitter: 0.05 }); // nose
+  b.box(0, 1.6, -1.76, 1.8, 0.75, 0.08, GLASS, { collide: false, pitchDeg: -25 });
+  for (const s of [-1, 1]) {
+    b.box(s * 0.98, 1.55, -1.25, 0.03, 0.6, 0.8, GLASS, nc);
+    b.box(s * 0.99, 1.2, 0.3, 0.02, 1.6, 0.04, 0x2a2a2a, nc); // door shut lines
+    b.box(s * 1.05, 1.4, -1.65, 0.12, 0.2, 0.06, 0x1a1a1a, nc);
+    b.box(s * 0.65, 0.95, -2.61, 0.3, 0.14, 0.04, LAMP, nc);
+    b.box(s * 0.8, 0.9, 2.41, 0.2, 0.3, 0.04, TAIL, nc);
+  }
+  b.box(0, 0.45, -2.62, 1.95, 0.22, 0.1, 0x2a2a2a, nc);
+  b.box(0, 0.45, 2.45, 1.95, 0.22, 0.1, 0x2a2a2a, nc);
+  for (const z of [-1.75, 1.6]) for (const x of [-0.88, 0.88]) wheel(b, x, 0.36, z, 0.36, 0.24);
+};
+
+/** Bicycle, ~1.8 m: two thin wheels, a diamond frame, saddle and bars. */
+export const bicycle = (b: StaticBuilder, paint: number): void => {
+  for (const z of [-0.55, 0.55]) {
+    b.rod(0, 0.35, z, 0.35, 0.04, 0x161616, { rollDeg: 90, collide: false });
+    b.rod(0, 0.35, z, 0.05, 0.08, STEEL, { rollDeg: 90, collide: false });
+  }
+  b.box(0, 0.62, -0.05, 0.04, 0.04, 0.85, paint, { collide: false, pitchDeg: 8 }); // top tube
+  b.box(0, 0.5, 0.12, 0.04, 0.55, 0.04, paint, { collide: false, pitchDeg: -15 }); // seat tube
+  b.box(0, 0.48, -0.3, 0.04, 0.04, 0.65, paint, { collide: false, pitchDeg: -35 }); // down tube
+  b.box(0, 0.35, 0.35, 0.04, 0.04, 0.45, paint, nc); // chain stay
+  b.box(0, 0.6, -0.5, 0.04, 0.5, 0.04, STEEL, { collide: false, pitchDeg: 15 }); // fork
+  b.box(0, 0.9, -0.5, 0.55, 0.04, 0.04, 0x1a1a1a, nc); // handlebars
+  b.box(0, 0.92, 0.2, 0.12, 0.05, 0.24, 0x1a1a1a, nc); // saddle
+};

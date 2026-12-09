@@ -26,6 +26,9 @@ export const config = {
     volume: 0.7,
     motorVolume: 0.6,
     voiceVolume: 1,
+    /** Soundtrack (audio/music.ts): volume 0..1, and whether it keeps playing after launch. */
+    musicVolume: 0.5,
+    musicInFlight: false,
     /** Motor rotation frequency (Hz) at zero and full motor output. Real 5-inch motors: ~60 Hz idle to ~500 Hz flat out. */
     rotHzMin: 40,
     rotHzMax: 520,
@@ -182,8 +185,19 @@ export const config = {
     /** Walking speed (m/s): soldiers on patrol, and civilians strolling. */
     walkSpeed: 1.4,
     civilianWalkSpeed: 1.1,
-    /** Score per kill. Civilians score nothing; they're counted as civilian casualties. */
-    points: { hostile: 100, vip: 500, special: 1000, civilian: 0, jeep: 150, truck: 200, apc: 400, tank: 600 },
+    /** Score per kill. Civilians (and their cars, vans and bikes) score nothing; they're counted as civilian casualties. */
+    points: {
+      hostile: 100, vip: 500, special: 1000, civilian: 0,
+      jeep: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
+      car: 0, van: 0, bike: 0,
+    },
+    /**
+     * Soldiers fire at the drone but never hit it. Within `range` (m) with a
+     * clear line of sight they shoot bursts of burstMin..burstMax rounds,
+     * `shotGap` s apart, then pause pauseMin..pauseMax s. A `tracerChance`
+     * of shots show a tracer, aimed `missBy` m or more off the drone.
+     */
+    gunfire: { range: 140, burstMin: 3, burstMax: 5, shotGap: 0.11, pauseMin: 2, pauseMax: 5, tracerChance: 0.3, missBy: 3 },
     /** Name on the special target's kill screen ("<name> ELIMINATED XD"). */
     specialName: 'THE OFF-LICENCE OPERATIVE',
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */

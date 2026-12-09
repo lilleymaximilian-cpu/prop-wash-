@@ -53,6 +53,7 @@ await loadScreen.step('TARGETS AND VEHICLES');
 const strike = new StrikeWorld(scene, collision, {
   // Secondary explosions (vehicles cooking off) are quieter the further they are from the camera.
   boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
+  shot: (at) => sound.gunshot(at.distanceTo(rig.camera.position)),
 });
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
@@ -170,7 +171,10 @@ function frame(now: number): void {
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
   // feed-loss static, in slow motion at the start of the aftermath.
+  // Soldiers shoot at the drone while it's flying (they can't hit it).
+  strike.target = drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   strike.update(menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
+  sound.setHelicopter(strike.helicopter.crashed || menu.isOpen ? null : strike.helicopter.position.distanceTo(rig.camera.position));
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
