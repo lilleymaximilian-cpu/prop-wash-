@@ -229,8 +229,18 @@ export const config = {
   },
 
   graphics: {
-    /** Cap on device pixel ratio. Retina screens are 2; rendering at 1.5 keeps the framerate steady. */
-    maxPixelRatio: 1.5,
+    /**
+     * Quality presets (Graphics menu page):
+     *   pixelRatio     cap on device pixel ratio (Retina screens are 2; lower renders fewer pixels)
+     *   shadows        sun shadows on or off
+     *   shadowMapSize  shadow texture resolution: bigger = sharper shadows, more GPU work
+     */
+    quality: {
+      low: { label: 'Low', pixelRatio: 1, shadows: false, shadowMapSize: 1024 },
+      medium: { label: 'Medium', pixelRatio: 1.25, shadows: true, shadowMapSize: 1024 },
+      high: { label: 'High', pixelRatio: 1.5, shadows: true, shadowMapSize: 2048 },
+    },
+    defaultQuality: 'high' as 'low' | 'medium' | 'high',
     /** Sky colour at the horizon (also the fog colour) and straight up. */
     horizonColor: 0xc9dcea,
     zenithColor: 0x4f86c6,
@@ -241,7 +251,6 @@ export const config = {
     fogFar: 750,
     /** Shadows are drawn only within this distance of the drone (m); smaller = sharper. */
     shadowRange: 70,
-    shadowMapSize: 2048,
   },
 
   /** Race gates. Opening size in metres; colours for each state. */

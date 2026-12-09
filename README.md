@@ -20,8 +20,23 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 | FPV / chase camera | Y | C |
 | Angle (self-level) mode | X | E |
 | Controller test + input settings | View | T |
-| Pause menu (spawn point, hangar, physics, controller, audio) | Start (☰) | Esc |
+| Pause menu | Start (☰) | Esc |
 | Skip the strike aftermath | A or B | R or Space |
+
+## OSD, menus and saving
+
+The OSD shows flight mode and camera (top left), the flight timer and FPS (top right), the lap clock with last and best lap, or the strike tally when a bomb is fitted (top centre), throttle (bottom left), speed and altitude (bottom right), and DISARMED in the middle. The flight timer counts time armed and resets with the drone.
+
+The pause menu is fully controller-driven (D-pad or stick to move, left/right to adjust, A select, B back, Start close):
+
+- **Spawn point**, **Hangar** (drone, paint, bomb)
+- **Rates**: RC rate, super rate and expo per axis, with the full-stick rate shown live
+- **Camera**: FPV uptilt and field of view, chase camera distance
+- **Physics**, **Controller**, **Audio**
+- **Graphics**: quality Low / Medium / High (resolution and shadows)
+- **Reset best lap**
+
+Every setting saves to the browser's localStorage as you change it, and so does your best lap.
 
 ## The map
 

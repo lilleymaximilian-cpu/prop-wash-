@@ -1,10 +1,11 @@
 import { Fog, PCFSoftShadowMap, Scene, WebGLRenderer } from 'three';
 import { config } from '../config';
+import { graphicsPreset } from '../settings';
 
 /** Creates the WebGL renderer and scene, and keeps the canvas sized to the window. */
 export function createRenderer(parent: HTMLElement): { renderer: WebGLRenderer; scene: Scene } {
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, config.graphics.maxPixelRatio));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphicsPreset().pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFSoftShadowMap;

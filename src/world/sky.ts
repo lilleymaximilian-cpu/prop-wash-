@@ -10,6 +10,7 @@ import {
   type Scene,
 } from 'three';
 import { config } from '../config';
+import { graphicsPreset } from '../settings';
 
 const DEG = Math.PI / 180;
 
@@ -24,7 +25,7 @@ export class Sky {
   private readonly dome: Mesh;
   private readonly sun: DirectionalLight;
   private readonly sunDir: Vector3;
-  private readonly texel: number;
+  private texel = 1;
 
   constructor(scene: Scene) {
     const g = config.graphics;
@@ -70,7 +71,6 @@ export class Sky {
     scene.add(new HemisphereLight(0xcfe3ff, 0x5a6b44, 1.1));
 
     this.sun = new DirectionalLight(0xfff1d6, 2.2);
-    this.sun.castShadow = true;
     const r = g.shadowRange;
     const cam = this.sun.shadow.camera;
     cam.left = -r;
@@ -79,11 +79,23 @@ export class Sky {
     cam.bottom = -r;
     cam.near = 1;
     cam.far = 600;
-    this.sun.shadow.mapSize.set(g.shadowMapSize, g.shadowMapSize);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
-    this.texel = (2 * r) / g.shadowMapSize;
+    const preset = graphicsPreset();
+    this.setShadows(preset.shadows, preset.shadowMapSize);
     scene.add(this.sun, this.sun.target);
+  }
+
+  /** Turn sun shadows on or off and set their resolution (Graphics quality). */
+  setShadows(on: boolean, mapSize: number): void {
+    this.sun.castShadow = on;
+    if (this.sun.shadow.mapSize.x !== mapSize) {
+      this.sun.shadow.mapSize.set(mapSize, mapSize);
+      // The old shadow texture is the wrong size: drop it and let three.js make a new one.
+      this.sun.shadow.map?.dispose();
+      this.sun.shadow.map = null;
+    }
+    this.texel = (2 * config.graphics.shadowRange) / mapSize;
   }
 
   /** Keep the dome around the camera and the shadow area around the drone. */

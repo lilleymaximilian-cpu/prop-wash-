@@ -5,7 +5,7 @@ import { Controls, type Action } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
-import { settings } from './settings';
+import { graphicsPreset, loadBestLap, saveBestLap, settings } from './settings';
 import { bombId, currentBomb, currentModel, modelId, paint } from './loadout';
 import { Drone, DroneState } from './physics/drone';
 import { CollisionWorld, initCollision } from './physics/collision';
@@ -66,7 +66,14 @@ const rootMenu = pauseMenu({
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
   loadoutChanged: () => applyLoadout(),
+  graphicsChanged: () => applyGraphics(),
+  bestLap: () => map.race.bestLap,
+  resetBestLap: () => {
+    map.race.bestLap = null;
+    saveBestLap(null);
+  },
 });
+map.race.bestLap = loadBestLap();
 
 /** The launch pad chosen in the pause menu. */
 const currentSpawn = () => map.spawns[settings.spawnIndex % map.spawns.length] ?? map.spawns[0]!;
@@ -87,6 +94,8 @@ let last = performance.now();
 let fps = 60;
 /** Simulation clock (s): advances only with physics steps, so it stops while paused or crashed. */
 let simTime = 0;
+/** Time spent armed since the last reset (s): the OSD flight timer. */
+let flightTime = 0;
 /** Seconds since the last crash, or null while flying. */
 let crashedFor: number | null = null;
 /**
@@ -129,6 +138,7 @@ function frame(now: number): void {
     const contact = resolveCollisions(drone, prev.pos, collision, STEP);
     accumulator -= STEP;
     simTime += STEP;
+    if (drone.armed) flightTime += STEP;
     // Armed with a bomb aboard: touching an enemy, or any crash, sets it off.
     const live = drone.armed && bombId() !== 'none';
     if (live && contact.collider >= 0 && (strike.isTarget(contact.collider) || contact.impact >= config.crash.speed)) {
@@ -142,6 +152,7 @@ function frame(now: number): void {
     hardestBump = Math.max(hardestBump, contact.impact);
     const event = map.race.check(prev.pos, drone.state.pos, simTime);
     if (event) sound.beep(event);
+    if (event === 'lap' && map.race.bestLap === map.race.lastLap) saveBestLap(map.race.bestLap);
   }
   if (hardestBump > 1.5) {
     rumble(input.pad, 0, Math.min(1, hardestBump / config.crash.speed), 90);
@@ -179,6 +190,7 @@ function frame(now: number): void {
     fps,
     race: map.race,
     simTime,
+    flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
     strike:
@@ -273,6 +285,7 @@ function respawn(): void {
   crashFx.hide();
   drone.reset(currentSpawn());
   map.race.reset();
+  flightTime = 0;
   prev.copy(drone.state);
   accumulator = 0;
   rig.snap();
@@ -319,6 +332,14 @@ function callout(r: StrikeResult): string {
     else parts.push('Civilian casualties.');
   }
   return parts.join(' ');
+}
+
+/** Apply the Graphics quality preset: render resolution and sun shadows. */
+function applyGraphics(): void {
+  const g = graphicsPreset();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  map.setShadows(g.shadows, g.shadowMapSize);
 }
 
 function currentLook(): DroneLook {

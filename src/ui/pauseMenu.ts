@@ -1,15 +1,20 @@
 import { config } from '../config';
 import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
 import { hoverThrottle } from '../physics/drone';
+import { stickToRate, type AxisRates } from '../physics/rates';
 import {
+  GRAPHICS_QUALITIES,
   resetPhysics,
+  resetRates,
   saveSettings,
   settings,
   THROTTLE_SOURCE_LABELS,
   THROTTLE_SOURCES,
+  type CameraSettings,
   type PhysicsSettings,
 } from '../settings';
 import type { MenuItem, MenuPage } from './menu';
+import { formatLap } from './osd';
 
 export interface PauseMenuHooks {
   resume: () => void;
@@ -23,6 +28,11 @@ export interface PauseMenuHooks {
   setVoiceVolume: (v: number) => void;
   /** Called after any Hangar change: rebuild the drone. */
   loadoutChanged: () => void;
+  /** Called after the Graphics quality changes: apply it. */
+  graphicsChanged: () => void;
+  /** The saved best lap (s), or null. */
+  bestLap: () => number | null;
+  resetBestLap: () => void;
 }
 
 export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
@@ -43,9 +53,13 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
         },
       },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
+      { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
+      { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
       { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
+      { kind: 'page', label: 'Graphics', hint: 'Quality: lower it if the framerate drops.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Master, motor and voice volume.', page: () => audioPage(hooks) },
+      { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
     ],
   };
 }
@@ -108,6 +122,116 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
         label: 'All-up weight',
         text: () => `${Math.round(massAndThrust(settings.physics).total * 1000)} g · hover ≈ ${Math.round(hoverThrottle(settings.physics) * 100)}%`,
       },
+    ],
+  };
+}
+
+const AXES = [
+  ['roll', 'Roll'],
+  ['pitch', 'Pitch'],
+  ['yaw', 'Yaw'],
+] as const;
+
+function ratesPage(): MenuPage {
+  const rateSlider = (axis: AxisRates, axisLabel: string, key: keyof AxisRates): MenuItem => {
+    const spec = {
+      rcRate: { label: 'RC rate', min: 0.5, max: 2.5, step: 0.05, hint: 'Overall sensitivity: the slope of the curve around centre stick.' },
+      superRate: { label: 'Super rate', min: 0, max: 0.95, step: 0.01, hint: 'Steepens the ends of the stick: raises full-stick rate without making centre twitchier.' },
+      expo: { label: 'Expo', min: 0, max: 1, step: 0.05, hint: 'Softens the centre for fine control; full-stick rate is unchanged.' },
+    }[key];
+    return {
+      kind: 'slider',
+      label: `${axisLabel} ${spec.label}`,
+      hint: () => `${spec.hint} ${axisLabel} at full stick: ${Math.round(stickToRate(1, axis))}°/s.`,
+      min: spec.min,
+      max: spec.max,
+      step: spec.step,
+      format: (v) => v.toFixed(2),
+      get: () => axis[key],
+      set: (v) => {
+        axis[key] = v;
+        saveSettings();
+      },
+    };
+  };
+  const r = settings.rates;
+  return {
+    title: 'RATES',
+    items: [
+      { kind: 'info', label: 'Full-stick rate', text: () => AXES.map(([k, l]) => `${l[0]} ${Math.round(stickToRate(1, r[k]))}`).join(' · ') + ' °/s' },
+      ...AXES.flatMap(([k, l]) => (['rcRate', 'superRate', 'expo'] as const).map((key) => rateSlider(r[k], l, key))),
+      { kind: 'action', label: 'Reset rates to defaults', hint: 'RC rate 1.00, super rate 0.70, expo 0.00 on every axis (≈ 667°/s).', run: resetRates },
+    ],
+  };
+}
+
+function cameraPage(): MenuPage {
+  const c = settings.camera;
+  const slider = (key: keyof CameraSettings, label: string, min: number, max: number, step: number, format: (v: number) => string, hint: string): MenuItem => ({
+    kind: 'slider',
+    label,
+    hint,
+    min,
+    max,
+    step,
+    format,
+    get: () => c[key],
+    set: (v) => {
+      c[key] = v;
+      saveSettings();
+    },
+  });
+  return {
+    title: 'CAMERA',
+    items: [
+      slider('uptiltDeg', 'FPV uptilt', 0, 60, 1, (v) => `${v}°`, 'Camera tilt up from the frame. More uptilt suits faster flying (the quad leans further forward).'),
+      slider('fovDeg', 'FPV field of view', 80, 150, 1, (v) => `${v}°`, 'Horizontal field of view. Wider shows more, but makes speed and distance look stretched.'),
+      slider('chaseDistance', 'Chase distance', 0.8, 5, 0.1, (v) => `${v.toFixed(1)} m`, 'How far behind the drone the chase camera (Y) sits.'),
+      {
+        kind: 'action',
+        label: 'Reset camera to defaults',
+        hint: `${config.camera.fpvUptiltDeg}° uptilt, ${config.camera.fpvFovDeg}° field of view, ${config.camera.chase.distance} m chase distance.`,
+        run: () => {
+          Object.assign(c, { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance });
+          saveSettings();
+        },
+      },
+    ],
+  };
+}
+
+const QUALITY_HINTS = {
+  low: 'Low: no shadows, lower resolution. For the smoothest framerate.',
+  medium: 'Medium: softer shadows, slightly lower resolution.',
+  high: 'High: sharp shadows, full resolution (capped at 1.5× on Retina screens).',
+} as const;
+
+function graphicsPage(hooks: PauseMenuHooks): MenuPage {
+  return {
+    title: 'GRAPHICS',
+    items: [
+      {
+        kind: 'choice',
+        label: 'Quality',
+        hint: () => QUALITY_HINTS[settings.graphics.quality] ?? '',
+        options: GRAPHICS_QUALITIES.map((q) => config.graphics.quality[q].label),
+        get: () => Math.max(0, GRAPHICS_QUALITIES.indexOf(settings.graphics.quality)),
+        set: (i) => {
+          settings.graphics.quality = GRAPHICS_QUALITIES[i] ?? config.graphics.defaultQuality;
+          saveSettings();
+          hooks.graphicsChanged();
+        },
+      },
+    ],
+  };
+}
+
+function resetBestLapPage(hooks: PauseMenuHooks): MenuPage {
+  return {
+    title: 'RESET BEST LAP',
+    items: [
+      { kind: 'info', label: 'Best lap', text: () => { const b = hooks.bestLap(); return b === null ? 'none' : formatLap(b); } },
+      { kind: 'action', label: 'Clear best lap', hint: 'Press A to clear it, or B to go back.', run: hooks.resetBestLap },
     ],
   };
 }

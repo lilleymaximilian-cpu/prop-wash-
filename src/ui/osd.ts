@@ -9,6 +9,8 @@ export interface OsdInfo {
   race: Race;
   /** Current simulation time (s), for the running lap clock. */
   simTime: number;
+  /** Time spent armed since the last reset (s), like Betaflight's flight timer. */
+  flightTime: number;
   /** Height above the launch pad (m), like a real flight controller's baro altitude. */
   altitude: number;
   /** Browser hasn't allowed audio yet: show a hint to click. */
@@ -63,7 +65,7 @@ export class Osd {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
     this.set('tl', `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
-    this.set('tr', `${Math.round(i.fps)} FPS`);
+    this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS`);
     this.set('tc', i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : '');
     this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
@@ -89,6 +91,12 @@ export function formatLap(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, '0')}`;
+}
+
+/** Flight timer as m:ss. */
+function formatTimer(sec: number): string {
+  const m = Math.floor(sec / 60);
+  return `${m}:${String(Math.floor(sec - m * 60)).padStart(2, '0')}`;
 }
 
 function strikeLine(s: NonNullable<OsdInfo['strike']>): string {

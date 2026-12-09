@@ -210,7 +210,7 @@ export class Drone {
    * and the rate target is whatever rotates the drone toward that tilt.
    */
   private computeTargetRates(input: StickInput): void {
-    const r = config.rates;
+    const r = settings.rates;
     const yawRate = -stickToRate(input.yaw, r.yaw) * DEG;
 
     if (!this.angleMode) {

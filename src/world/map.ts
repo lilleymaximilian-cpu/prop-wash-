@@ -27,6 +27,8 @@ export interface GameMap {
   /** Launch pads, in the order of layout.ts SPAWNS. */
   spawns: SpawnPoint[];
   race: Race;
+  /** Sun shadows on or off, and their resolution (Graphics quality). */
+  setShadows(on: boolean, mapSize: number): void;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
   update(time: number, dt: number, cameraPos: Vector3, dronePos: Vector3): void;
 }
@@ -86,6 +88,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   return {
     spawns,
     race,
+    setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
     update(time, dt, cameraPos, dronePos) {
       sky.update(cameraPos, dronePos);
       race.updateLooks(time);

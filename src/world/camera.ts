@@ -1,15 +1,18 @@
 import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { config } from '../config';
 import type { DroneState } from '../physics/drone';
+import { settings } from '../settings';
 
 const cam = config.camera;
 
 /** Camera mount position on the drone, in body coordinates (slightly up and forward of centre). */
 const FPV_OFFSET = new Vector3(0, 0.02, -0.05);
 
+const X_AXIS = new Vector3(1, 0, 0);
+
 /**
- * FPV camera rigidly fixed to the drone (tilted up by `fpvUptiltDeg`),
- * or a chase camera that follows from behind.
+ * FPV camera rigidly fixed to the drone (tilted up by the Camera page's
+ * uptilt), or a chase camera that follows from behind.
  */
 export class CameraRig {
   readonly camera = new PerspectiveCamera(cam.chase.fovDeg, 1, cam.near, cam.far);
@@ -20,11 +23,6 @@ export class CameraRig {
   private readonly heading = new Vector3(0, 0, -1);
   private readonly tmp = new Vector3();
   private snapChase = true;
-
-  constructor() {
-    // Rotating the camera about its +X axis by a positive angle tilts the view up.
-    this.uptilt.setFromAxisAngle(new Vector3(1, 0, 0), cam.fpvUptiltDeg * MathUtils.DEG2RAD);
-  }
 
   toggle(): void {
     this.mode = this.mode === 'fpv' ? 'chase' : 'fpv';
@@ -49,9 +47,11 @@ export class CameraRig {
 
     if (this.mode === 'fpv') {
       // three.js wants vertical FOV; FPV cameras are specified by horizontal FOV.
-      const hfov = cam.fpvFovDeg * MathUtils.DEG2RAD;
+      const hfov = settings.camera.fovDeg * MathUtils.DEG2RAD;
       setLens(c, 2 * Math.atan(Math.tan(hfov / 2) / aspect) * MathUtils.RAD2DEG, aspect);
       c.position.copy(FPV_OFFSET).applyQuaternion(drone.quat).add(drone.pos);
+      // Rotating the camera about its +X axis by a positive angle tilts the view up.
+      this.uptilt.setFromAxisAngle(X_AXIS, settings.camera.uptiltDeg * MathUtils.DEG2RAD);
       c.quaternion.copy(drone.quat).multiply(this.uptilt);
       return;
     }
@@ -63,8 +63,8 @@ export class CameraRig {
     if (this.tmp.lengthSq() > 0.01) this.heading.copy(this.tmp.normalize());
     const target = this.tmp
       .copy(drone.pos)
-      .addScaledVector(this.heading, -cam.chase.distance)
-      .setY(drone.pos.y + cam.chase.height);
+      .addScaledVector(this.heading, -settings.camera.chaseDistance)
+      .setY(drone.pos.y + cam.chase.height * (settings.camera.chaseDistance / cam.chase.distance));
     if (this.snapChase) this.chasePos.copy(target);
     else this.chasePos.lerp(target, 1 - Math.exp(-cam.chase.followRate * dt));
     this.snapChase = false;

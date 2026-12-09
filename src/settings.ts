@@ -1,4 +1,5 @@
 import { config } from './config';
+import type { AxisRates } from './physics/rates';
 
 /**
  * Player-adjustable settings: defaults come from config.ts,
@@ -53,10 +54,33 @@ export interface DroneSettings {
   bomb: string;
 }
 
+/** Acro rates per axis (Rates menu page). */
+export interface RateSettings {
+  roll: AxisRates;
+  pitch: AxisRates;
+  yaw: AxisRates;
+}
+
+/** Camera menu page. */
+export interface CameraSettings {
+  /** FPV camera tilt above the drone's horizontal plane (deg). */
+  uptiltDeg: number;
+  /** FPV horizontal field of view (deg). */
+  fovDeg: number;
+  /** Chase camera distance behind the drone (m). */
+  chaseDistance: number;
+}
+
+export type GraphicsQuality = keyof typeof config.graphics.quality;
+export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['low', 'medium', 'high'];
+
 export interface Settings {
   input: InputSettings;
   physics: PhysicsSettings;
   drone: DroneSettings;
+  rates: RateSettings;
+  camera: CameraSettings;
+  graphics: { quality: GraphicsQuality };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
@@ -77,11 +101,19 @@ function defaults(): Settings {
     },
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
+    rates: defaultRates(),
+    camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
+    graphics: { quality: config.graphics.defaultQuality },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,
     voiceVolume: config.audio.voiceVolume,
   };
+}
+
+function defaultRates(): RateSettings {
+  const r = config.rates;
+  return { roll: { ...r.roll }, pitch: { ...r.pitch }, yaw: { ...r.yaw } };
 }
 
 function defaultPhysics(): PhysicsSettings {
@@ -132,6 +164,39 @@ export function saveSettings(): void {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
   } catch {
     // Storage full or blocked (private mode): settings still apply this session.
+  }
+}
+
+/** Put every Rates-page value back to its config.ts default. */
+export function resetRates(): void {
+  Object.assign(settings.rates, defaultRates());
+  saveSettings();
+}
+
+/** The chosen graphics preset (falls back to the default if storage held something unknown). */
+export function graphicsPreset(): (typeof config.graphics.quality)[GraphicsQuality] {
+  const q = config.graphics.quality;
+  return q[settings.graphics.quality] ?? q[config.graphics.defaultQuality];
+}
+
+const RECORDS_KEY = 'propwash.records.v1';
+
+/** Best race lap (s) kept between sessions, or null if none yet. */
+export function loadBestLap(): number | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(RECORDS_KEY) ?? 'null');
+    const lap = isPlain(saved) ? saved['bestLap'] : null;
+    return typeof lap === 'number' && lap > 0 ? lap : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBestLap(lap: number | null): void {
+  try {
+    localStorage.setItem(RECORDS_KEY, JSON.stringify({ bestLap: lap }));
+  } catch {
+    // Storage full or blocked: the record lasts for this session only.
   }
 }
 
