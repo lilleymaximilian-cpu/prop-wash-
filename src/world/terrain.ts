@@ -62,9 +62,10 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position') as BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
-  const grass = new Color(0x5d7f3a);
-  const dry = new Color(0x8f9455);
-  const dark = new Color(0x3f5f2c);
+  // Muted, dry olive tones for a military-training-ground look.
+  const grass = new Color(0x5f7038);
+  const dry = new Color(0x948a5c);
+  const dark = new Color(0x3d5129);
   const c = new Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);

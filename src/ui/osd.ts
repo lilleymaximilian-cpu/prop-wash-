@@ -11,6 +11,8 @@ export interface OsdInfo {
   simTime: number;
   /** Height above the launch pad (m), like a real flight controller's baro altitude. */
   altitude: number;
+  /** Browser hasn't allowed audio yet: show a hint to click. */
+  soundOff: boolean;
 }
 
 const FLASH_SEC = 1.5;
@@ -18,8 +20,8 @@ const FLASH_SEC = 1.5;
 /** FPV-style on-screen display: corners of telemetry plus centred warnings. */
 export class Osd {
   private readonly el: HTMLDivElement;
-  private readonly parts: Record<'tl' | 'tc' | 'tr' | 'bl' | 'br' | 'centre', HTMLDivElement>;
-  private readonly last = { tl: '', tc: '', tr: '', bl: '', br: '', centre: '' };
+  private readonly parts: Record<'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br' | 'centre', HTMLDivElement>;
+  private readonly last = { tl: '', tc: '', tr: '', bl: '', bc: '', br: '', centre: '' };
   private flashText = '';
   private flashUntil = 0;
 
@@ -37,6 +39,7 @@ export class Osd {
       tc: make('osd-tc'),
       tr: make('osd-tr'),
       bl: make('osd-bl'),
+      bc: make('osd-bc osd-warn'),
       br: make('osd-br'),
       centre: make('osd-centre osd-warn'),
     };
@@ -55,6 +58,7 @@ export class Osd {
     this.set('tl', `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `${Math.round(i.fps)} FPS`);
     this.set('tc', raceLine(i.race, i.simTime));
+    this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : '');
     this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
     this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
 

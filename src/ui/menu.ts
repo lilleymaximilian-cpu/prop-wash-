@@ -15,6 +15,8 @@ export type MenuItem =
       step: number;
       format: (v: number) => string;
     }
+  /** Pick one of several options with left/right. */
+  | { kind: 'choice'; label: string; hint?: string; options: readonly string[]; get: () => number; set: (i: number) => void }
   /** Read-only line, skipped by the cursor. */
   | { kind: 'info'; label: string; text: () => string };
 
@@ -75,6 +77,10 @@ export class Menu {
       const v = item.get() + (nav.right ? item.step : -item.step);
       item.set(roundTo(Math.min(item.max, Math.max(item.min, v)), item.step));
     }
+    if (item?.kind === 'choice' && (nav.left || nav.right)) {
+      const n = item.options.length;
+      item.set((item.get() + (nav.right ? 1 : -1) + n) % n);
+    }
     if (nav.confirm && item) {
       if (item.kind === 'action') item.run();
       else if (item.kind === 'page') {
@@ -99,6 +105,8 @@ export class Menu {
           const bar = '█'.repeat(filled) + '·'.repeat(SLIDER_CELLS - filled);
           return `<div class="row${sel}"><span>${item.label}</span><span>‹ ${bar} › ${item.format(item.get())}</span></div>`;
         }
+        case 'choice':
+          return `<div class="row${sel}"><span>${item.label}</span><span>‹ ${item.options[item.get()] ?? ''} ›</span></div>`;
         case 'page':
           return `<div class="row${sel}"><span>${item.label}</span><span>›</span></div>`;
         case 'action':

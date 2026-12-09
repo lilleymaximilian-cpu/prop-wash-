@@ -104,6 +104,31 @@ export class StaticBuilder {
   }
 
   /**
+   * Cylinder by its centre, rotated with opts (pitch/roll/yaw): wheels, gun
+   * barrels, pipes. Axis is local Y before rotation, so rollDeg 90 lays it
+   * along X and pitchDeg −90 points it along −Z.
+   */
+  rod(
+    cx: number, cy: number, cz: number,
+    radius: number, length: number,
+    color: ColorRepresentation,
+    opts: PartOptions = {},
+  ): this {
+    const { center, rot } = this.place(cx, cy, cz, opts);
+    const geo = new CylinderGeometry(radius, radius, length, 12).applyMatrix4(new Matrix4().compose(center, rot, ONE));
+    this.add(geo, color, opts.jitter);
+    if (opts.collide !== false) this.collision.addCylinderAt(center, rot, length, radius);
+    return this;
+  }
+
+  /** Invisible collision box (for runs of small parts that share one collider). */
+  collider(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, opts: PartOptions = {}): this {
+    const { center, rot } = this.place(cx, cy, cz, opts);
+    this.collision.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
+    return this;
+  }
+
+  /**
    * Gable roof: a triangular prism whose base is w (local X) by d (local Z),
    * with the ridge running along Z at height h above `baseY`.
    */

@@ -130,10 +130,13 @@ export class Controls {
     s.device = pad && !(kbActive && this.keyboard.lastActivity > this.lastPadActivity) ? 'gamepad' : 'keyboard';
 
     if (s.device === 'gamepad' && pad) {
+      const src = settings.input.throttleSource;
       s.throttle =
-        settings.input.throttleSource === 'rightTrigger'
+        src === 'rightTrigger'
           ? (pad.buttons[PadButton.RT]?.value ?? 0)
-          : (s.left.y + 1) / 2;
+          : src === 'leftStickY'
+            ? (s.left.y + 1) / 2
+            : Math.max(0, s.left.y);
       s.yaw = s.left.x;
       s.pitch = s.right.y;
       s.roll = s.right.x;

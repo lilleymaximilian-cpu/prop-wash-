@@ -4,7 +4,19 @@ import { config } from './config';
  * Player-adjustable settings: defaults come from config.ts,
  * saved changes are layered on top from localStorage.
  */
-export type ThrottleSource = 'rightTrigger' | 'leftStickY';
+/**
+ * Where gamepad throttle comes from:
+ *   rightTrigger    RT, 0–100%
+ *   leftStickY      left stick full travel: bottom 0%, centre 50%, top 100%
+ *   leftStickUpper  left stick: centre (and below) 0%, top 100%
+ */
+export type ThrottleSource = 'rightTrigger' | 'leftStickY' | 'leftStickUpper';
+export const THROTTLE_SOURCES: readonly ThrottleSource[] = ['rightTrigger', 'leftStickY', 'leftStickUpper'];
+export const THROTTLE_SOURCE_LABELS: Record<ThrottleSource, string> = {
+  rightTrigger: 'Right trigger',
+  leftStickY: 'Left stick, centre = 50%',
+  leftStickUpper: 'Left stick, centre = 0%',
+};
 
 export interface InputSettings {
   deadzoneLeft: number;
@@ -36,6 +48,10 @@ export interface PhysicsSettings {
 export interface Settings {
   input: InputSettings;
   physics: PhysicsSettings;
+  /** Index into the map's spawn points (world/layout.ts SPAWNS). */
+  spawnIndex: number;
+  /** Master volume 0..1. */
+  volume: number;
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -49,6 +65,8 @@ function defaults(): Settings {
       throttleSource: config.input.throttleSource,
     },
     physics: defaultPhysics(),
+    spawnIndex: 0,
+    volume: config.audio.volume,
   };
 }
 

@@ -8,8 +8,8 @@ export const config = {
     /** Radial deadzone per stick, 0..1 of full deflection. */
     deadzoneLeft: 0.05,
     deadzoneRight: 0.05,
-    /** Where throttle comes from on a gamepad: 'rightTrigger' (0..100%) or 'leftStickY' (centre = 50%). */
-    throttleSource: 'rightTrigger' as 'rightTrigger' | 'leftStickY',
+    /** Where throttle comes from on a gamepad (see settings.ts ThrottleSource). */
+    throttleSource: 'rightTrigger' as 'rightTrigger' | 'leftStickY' | 'leftStickUpper',
     /** A device counts as "active" if it saw input within this many seconds; the most recent one drives the drone. */
     deviceSwitchHoldSec: 1.0,
     keyboard: {
@@ -18,6 +18,19 @@ export const config = {
       /** How fast yaw/pitch/roll ramp toward full deflection (and back to centre) per second. */
       stickRampPerSec: 5,
     },
+  },
+
+  /** Synthesized drone sound. See audio/droneSound.ts. */
+  audio: {
+    /** Default master volume, 0..1. */
+    volume: 0.7,
+    /** Motor rotation frequency (Hz) at zero and full motor output. Real 5-inch motors: ~60 Hz idle to ~500 Hz flat out. */
+    rotHzMin: 40,
+    rotHzMax: 520,
+    /** Props have 3 blades, so the dominant buzz is 3× the rotation frequency. */
+    blades: 3,
+    /** Speed (m/s) at which wind noise is at full level. */
+    windFullSpeed: 45,
   },
 
   /** Fixed-timestep simulation. Physics runs at `hz` regardless of the display refresh rate. */
@@ -66,6 +79,8 @@ export const config = {
     maxAngularAccel: { pitch: 16000, roll: 20000, yaw: 6000 },
     /** [menu] Time constant (s) for torque to follow the controller: motors can't change speed instantly. Higher feels heavier. */
     torqueTau: 0.015,
+    /** How far each motor's speed moves with full roll/pitch/yaw demand, as a fraction of full speed (sound only). */
+    mixShare: 0.25,
     /** Throttle must be below this to arm. */
     armThrottleMax: 0.03,
   },
@@ -76,8 +91,8 @@ export const config = {
     speed: 6,
     /** How long the crash static lasts before respawning (s). */
     respawnDelay: 1,
-    /** Collision box half-size (m): props span about ±0.12, frame height about ±0.03. */
-    droneHalfExtents: { x: 0.12, y: 0.03, z: 0.12 },
+    /** Collision box half-size (m): props span about ±0.12; ±0.075 vertically covers the slung payload. */
+    droneHalfExtents: { x: 0.12, y: 0.075, z: 0.12 },
     /** Gap kept between the drone and surfaces (m), so it never starts a step inside geometry. */
     skin: 0.002,
     /** Fraction of impact speed returned as bounce. */
@@ -141,8 +156,8 @@ export const config = {
 
   /** Race gates. Opening size in metres; colours for each state. */
   gates: {
-    width: 3,
-    height: 2.4,
+    width: 5,
+    height: 3.8,
     /** Height of the bottom of the opening above the ground. */
     bottom: 0.6,
     /** Thickness of the frame bars. */

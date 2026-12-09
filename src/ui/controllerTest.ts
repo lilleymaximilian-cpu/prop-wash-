@@ -1,6 +1,6 @@
 import { PadAxis, PadButton } from '../input/gamepad';
 import { ACTIONS, ACTION_KEY, type Action, type ControlState } from '../input/controls';
-import { saveSettings, settings, type ThrottleSource } from '../settings';
+import { saveSettings, settings, THROTTLE_SOURCE_LABELS, THROTTLE_SOURCES, type ThrottleSource } from '../settings';
 
 const BUTTON_LABELS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D↑', 'D↓', 'D←', 'D→', 'Guide'];
 
@@ -59,8 +59,7 @@ export class ControllerTest {
         </div>
         <label>Throttle source
           <select data-set="throttleSource">
-            <option value="rightTrigger">Right trigger (0–100%)</option>
-            <option value="leftStickY">Left stick Y (centre = 50%)</option>
+            ${THROTTLE_SOURCES.map((t) => `<option value="${t}">${THROTTLE_SOURCE_LABELS[t]}</option>`).join('')}
           </select>
         </label>
       </div>
@@ -108,11 +107,15 @@ export class ControllerTest {
     }
     const sel = this.q<HTMLSelectElement>('select[data-set="throttleSource"]');
     sel.value = inp.throttleSource;
+    this.syncThrottleSelect = () => (sel.value = inp.throttleSource);
     sel.addEventListener('change', () => {
       inp.throttleSource = sel.value as ThrottleSource;
       saveSettings();
     });
   }
+
+  /** Refresh the dropdown when the setting is changed from the pause menu. */
+  private syncThrottleSelect: () => void = () => undefined;
 
   get visible(): boolean {
     return !this.root.hidden;
@@ -120,6 +123,7 @@ export class ControllerTest {
 
   toggle(): void {
     this.root.hidden = !this.root.hidden;
+    if (!this.root.hidden) this.syncThrottleSelect();
   }
 
   update(s: ControlState): void {

@@ -33,10 +33,14 @@ export class Race {
     this.passed.fill(false);
   }
 
-  /** Call once per physics step with the drone's motion for that step. */
-  check(from: Vector3, to: Vector3, simTime: number): void {
+  /**
+   * Call once per physics step with the drone's motion for that step.
+   * Returns 'lap' when a lap is completed, 'gate' for any other gate passed, else null.
+   */
+  check(from: Vector3, to: Vector3, simTime: number): 'gate' | 'lap' | null {
     const gate = this.gates[this.next];
-    if (!gate || !gate.crossed(from, to)) return;
+    if (!gate || !gate.crossed(from, to)) return null;
+    let event: 'gate' | 'lap' = 'gate';
 
     if (this.next === 0) {
       if (this.lapStart !== null) {
@@ -44,12 +48,14 @@ export class Race {
         this.lastLap = lap;
         this.bestLap = this.bestLap === null ? lap : Math.min(this.bestLap, lap);
         this.laps++;
+        event = 'lap';
       }
       this.lapStart = simTime;
       this.passed.fill(false);
     }
     this.passed[this.next] = true;
     this.next = (this.next + 1) % this.gates.length;
+    return event;
   }
 
   /** Update gate colours: passed = green, next = pulsing, others idle. */

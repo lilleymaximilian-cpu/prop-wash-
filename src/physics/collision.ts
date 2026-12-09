@@ -46,6 +46,14 @@ export class CollisionWorld {
     this.dirty = true;
   }
 
+  /** Cylinder by centre and orientation (its axis is the rotated Y axis). */
+  addCylinderAt(center: Vector3, rotation: Quaternion, height: number, radius: number): void {
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cylinder(height / 2, radius).setTranslation(center.x, center.y, center.z).setRotation(rotation),
+    );
+    this.dirty = true;
+  }
+
   /** Ball (sphere), given its centre. */
   addBall(center: Vector3, radius: number): void {
     this.world.createCollider(RAPIER.ColliderDesc.ball(radius).setTranslation(center.x, center.y, center.z));

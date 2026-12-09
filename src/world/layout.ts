@@ -15,7 +15,7 @@ export interface GateSpot extends Spot {
   headingDeg: number;
 }
 
-/** Launch pad: just south of the start/finish gate, facing it. */
+/** Launch pad for the race: just south of the start/finish gate, facing it. */
 export const SPAWN: GateSpot = { x: 0, z: 22, headingDeg: 0 };
 
 export const WAREHOUSE: Spot = { x: 60, z: -110 };
@@ -32,6 +32,35 @@ export const HOUSES: GateSpot[] = [
 /** Power line running north–south. */
 export const POWER_LINE = { x: 150, zStart: -300, zEnd: 300, span: 40 };
 export const FOREST = { x: -100, z: 125, radius: 85 };
+/** Forward operating base: fortified compound with vehicles and a helipad. */
+export const BASE: Spot = { x: 250, z: 150 };
+/** Road checkpoint west of the start. */
+export const CHECKPOINT: GateSpot = { x: -42, z: 34, headingDeg: 90 };
+/** Lookout hill on the high ground at the edge of the map. */
+export const HILLTOP: Spot = { x: -300, z: -350 };
+
+/**
+ * Roads as polylines (smoothed when built). Asphalt roads join everything up;
+ * dirt tracks lead into the forest.
+ */
+export interface Road {
+  points: [number, number][];
+  width: number;
+  dirt?: boolean;
+}
+
+export const ROADS: Road[] = [
+  // Main road: base → past the bando → start area → checkpoint → house street.
+  { width: 7, points: [[230, 150], [180, 125], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
+  // House street, in front of Banjo's house.
+  { width: 6, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
+  // Warehouse road: from the main road north to the warehouse yard and west door.
+  { width: 7, points: [[20, 44], [22, 0], [26, -50], [28, -95], [20, -110]] },
+  // East road: warehouse → under the power line → up to the base.
+  { width: 7, points: [[90, -112], [130, -125], [175, -115], [230, -60], [262, 20], [262, 105]] },
+  // Dirt track into the forest clearing.
+  { width: 4, dirt: true, points: [[-60, 22], [-72, 60], [-92, 95], [-100, 115]] },
+];
 
 /**
  * The race: gate 1 is start/finish. The lap goes through the warehouse,
@@ -47,8 +76,28 @@ export const GATES: GateSpot[] = [
   { x: 40, z: 112, headingDeg: 270 }, // 6  meadow
   { x: -100, z: 118, headingDeg: 270 }, // 7  forest clearing
   { x: -178, z: 10, headingDeg: 20 }, // 8  west hill
-  { x: -130, z: -70, headingDeg: 90 }, // 9  behind Banjo's smoking area
+  { x: -130, z: -80, headingDeg: 90 }, // 9  behind Banjo's smoking area
   { x: -50, z: 20, headingDeg: 110 }, // 10 back towards the start
+];
+
+/** A named place the drone can start from (chosen in the pause menu). */
+export interface SpawnSpot {
+  name: string;
+  /** Ground-level launch pad, or a pad on a structure at this height above the ground. */
+  x: number;
+  z: number;
+  headingDeg: number;
+  /** Height of the pad above the terrain (0 = on the ground). */
+  raised: number;
+}
+
+export const SPAWNS: SpawnSpot[] = [
+  { name: 'Race start', x: SPAWN.x, z: SPAWN.z, headingDeg: SPAWN.headingDeg, raised: 0 },
+  { name: 'Base helipad', x: BASE.x - 14, z: BASE.z - 12, headingDeg: 270, raised: 0.15 },
+  { name: "Banjo's garden", x: -130, z: -66, headingDeg: 180, raised: 0 },
+  { name: 'Warehouse roof', x: 60 - 21, z: -110 + 9.75, headingDeg: 90, raised: 10.2 },
+  { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
+  { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },
 ];
 
 /** Areas the terrain is flattened for, so buildings and gates sit level. */
@@ -61,5 +110,8 @@ export const FLAT_ZONES: FlatZone[] = [
   { ...WAREHOUSE, radius: 36 },
   { ...BANDO, radius: 22 },
   { x: -130, z: -62, radius: 55 }, // house cluster
+  { ...BASE, radius: 50 },
+  { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
+  { ...HILLTOP, radius: 14 },
   ...GATES.map((g) => ({ x: g.x, z: g.z, radius: 6 })),
 ];

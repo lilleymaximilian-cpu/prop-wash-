@@ -53,6 +53,12 @@ export class Drone {
   motor = 0;
   /** Current thrust (N), for the OSD and debugging. */
   thrust = 0;
+  /**
+   * Approximate speed of each motor, 0..1 (front-right, front-left, rear-right,
+   * rear-left), for sound. Collective output plus each motor's share of the
+   * torque the controller is asking for, as a real quad's mixer would do.
+   */
+  readonly motorOutputs: [number, number, number, number] = [0, 0, 0, 0];
 
   /** Angular acceleration the motors are currently producing (body, rad/s²), lagging the PID command. */
   private readonly angAccel = new Vector3();
@@ -159,6 +165,18 @@ export class Drone {
     // Max thrust is defined against Earth weight, so raising gravity also lowers the effective thrust-to-weight.
     const maxThrust = p.thrustToWeight * p.massKg * cfg.gravity;
     this.thrust = maxThrust * Math.pow(this.motor, cfg.thrustExponent) * inflowFactor;
+
+    // Motor mix (sound only): roll, pitch and yaw demand as a fraction of full authority.
+    const r = this.angAccel.z / this.maxAccel.z;
+    const pt = this.angAccel.x / this.maxAccel.x;
+    const y = this.angAccel.y / this.maxAccel.y;
+    const k = cfg.mixShare;
+    const mix = (sr: number, sp: number, sy: number) =>
+      this.armed ? clamp(this.motor + k * (sr * r + sp * pt + sy * y), 0, 1) : 0;
+    this.motorOutputs[0] = mix(-1, -1, 1);
+    this.motorOutputs[1] = mix(1, -1, -1);
+    this.motorOutputs[2] = mix(-1, 1, -1);
+    this.motorOutputs[3] = mix(1, 1, 1);
 
     // ---- 5. Forces (world frame) -------------------------------------------------------
     // Thrust along body +Y.
