@@ -1,0 +1,82 @@
+/* Boot screen: fighter-jet HUD symbology in phosphor green over a dark scope. */
+.boot {
+  --hud: #7dffa0;
+  --hud-dim: rgba(125, 255, 160, 0.45);
+  position: fixed; inset: 0; z-index: 1000; overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(20, 60, 40, 0.35), transparent 60%),
+    radial-gradient(ellipse at 50% 50%, #08110e 0%, #020403 75%);
+  color: var(--hud);
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  text-shadow: 0 0 6px rgba(125, 255, 160, 0.55);
+  user-select: none; cursor: pointer;
+}
+/* Faint grid and scanlines over everything. */
+.boot::before, .boot::after { content: ''; position: absolute; inset: 0; pointer-events: none; }
+.boot::before {
+  background:
+    repeating-linear-gradient(0deg, rgba(125, 255, 160, 0.035) 0 1px, transparent 1px 48px),
+    repeating-linear-gradient(90deg, rgba(125, 255, 160, 0.035) 0 1px, transparent 1px 48px);
+}
+.boot::after {
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+  box-shadow: inset 0 0 180px rgba(0, 0, 0, 0.9);
+}
+
+.boot-hud { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 3px rgba(125, 255, 160, 0.6)); }
+.hud-line { fill: none; stroke: var(--hud); stroke-width: 1.6; }
+.hud-bold { stroke-width: 2.4; }
+.hud-dash { stroke-dasharray: 10 6; }
+.hud-box { fill: rgba(0, 10, 4, 0.75); stroke: var(--hud); stroke-width: 1.6; }
+.hud-text { fill: var(--hud); font: 600 17px ui-monospace, 'SF Mono', Menlo, monospace; }
+.hud-small { font-size: 12px; fill: var(--hud-dim); }
+
+.boot-title {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -62%);
+  text-align: center; pointer-events: none; animation: boot-in 1.2s ease-out both;
+}
+.boot-name {
+  font-family: 'DIN Condensed', 'DIN Alternate', 'Bahnschrift', 'Arial Narrow', sans-serif;
+  font-weight: 700; font-size: clamp(56px, 10vw, 150px); letter-spacing: 0.28em; margin-right: -0.28em; line-height: 1;
+  color: #e9fff0; text-shadow: 0 0 18px rgba(125, 255, 160, 0.75), 0 0 2px #fff;
+}
+.boot-sub {
+  display: flex; align-items: center; justify-content: center; gap: 18px; margin-top: 10px;
+  font-size: clamp(14px, 1.9vw, 26px); letter-spacing: 0.55em; margin-right: -0.55em;
+}
+.boot-sub span { display: block; width: clamp(40px, 8vw, 120px); height: 2px; background: var(--hud); box-shadow: 0 0 8px var(--hud); }
+.boot-tag { margin-top: 14px; font-size: 11px; letter-spacing: 0.4em; color: var(--hud-dim); }
+@keyframes boot-in { from { opacity: 0; letter-spacing: 0.6em; filter: blur(6px); } to { opacity: 1; filter: none; } }
+
+.boot-corner { position: absolute; font-size: 12px; line-height: 1.7; letter-spacing: 0.12em; color: var(--hud-dim); }
+.boot-tl { top: 26px; left: 34px; }
+.boot-tr { top: 26px; right: 34px; text-align: right; }
+.boot-br { bottom: 30px; right: 34px; }
+.boot-clock { color: var(--hud); }
+.boot-arm { color: #ffb347; }
+.boot-arm.boot-ok { color: var(--hud); }
+
+.boot-log { position: absolute; left: 34px; bottom: 30px; width: min(360px, 34vw); font-size: 12px; line-height: 1.75; }
+.boot-line { display: flex; gap: 8px; color: var(--hud-dim); animation: boot-type 0.25s steps(8) both; }
+.boot-line b { flex: 1; border-bottom: 1px dotted rgba(125, 255, 160, 0.3); margin-bottom: 6px; }
+.boot-line em { font-style: normal; animation: blink 0.5s steps(2) infinite; }
+.boot-line.boot-ok { color: var(--hud); }
+.boot-line.boot-ok em { animation: none; }
+@keyframes boot-type { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+
+.boot-bottom { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); text-align: center; }
+.boot-bar { display: flex; gap: 3px; justify-content: center; }
+.boot-bar i { width: 9px; height: 14px; border: 1px solid var(--hud-dim); transition: background 0.2s; }
+.boot-bar i.on { background: var(--hud); box-shadow: 0 0 6px var(--hud); }
+.boot-status { margin-top: 12px; font-size: 14px; letter-spacing: 0.3em; margin-right: -0.3em; }
+.boot-prompt { color: #e9fff0; font-size: 16px; animation: blink 1.1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* Launch: the screen flares and fades into the game. */
+.boot-flash { position: absolute; inset: 0; background: radial-gradient(circle, rgba(200, 255, 215, 0.9), rgba(125, 255, 160, 0.2) 60%, transparent); opacity: 0; pointer-events: none; }
+.boot-launch { animation: boot-out 0.75s ease-in forwards; }
+.boot-launch .boot-flash { animation: boot-flare 0.75s ease-out forwards; }
+.boot-launch .boot-title { animation: boot-zoom 0.75s ease-in forwards; }
+@keyframes boot-out { 0%, 35% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes boot-flare { 0% { opacity: 0; } 20% { opacity: 0.8; } 100% { opacity: 0; } }
+@keyframes boot-zoom { to { transform: translate(-50%, -62%) scale(1.25); opacity: 0; filter: blur(4px); } }

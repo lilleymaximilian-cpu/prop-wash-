@@ -1,4 +1,4 @@
-# Propwash
+# Shifters FPV Simulator
 
 Browser FPV acro drone simulator. Vite + TypeScript + three.js. The flight model is custom (`src/physics/drone.ts`); Rapier is used only for collision queries.
 

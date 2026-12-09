@@ -12,6 +12,7 @@ import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
 import { StrikeWorld, type StrikeResult } from './strike/strikeWorld';
 import { AftermathOverlay, multiKillName } from './ui/aftermath';
+import { loadScreen } from './ui/loadScreen';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
 import { CrashFx } from './ui/crashFx';
@@ -28,9 +29,12 @@ import { terrainHeight } from './world/terrain';
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
 
+loadScreen.begin(5);
+await loadScreen.step('PHYSICS CORE');
 await initCollision();
 const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
+await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
 const rig = new CameraRig();
 
@@ -45,6 +49,7 @@ const hangar = new Hangar();
 const sound = new DroneSound(settings.volume, settings.motorVolume);
 const voice = new Voice();
 voice.setVolume(settings.voiceVolume);
+await loadScreen.step('TARGETS AND VEHICLES');
 const strike = new StrikeWorld(scene, collision, {
   // Secondary explosions (vehicles cooking off) are quieter the further they are from the camera.
   boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
@@ -78,6 +83,7 @@ map.race.bestLap = loadBestLap();
 /** The launch pad chosen in the pause menu. */
 const currentSpawn = () => map.spawns[settings.spawnIndex % map.spawns.length] ?? map.spawns[0]!;
 
+await loadScreen.step('FLIGHT CONTROLLER');
 const drone = new Drone();
 drone.reset(currentSpawn());
 /** State at the start of the latest physics step; rendering interpolates from here to drone.state. */
@@ -355,4 +361,9 @@ function applyLoadout(): void {
   collision.setDroneSize(config.models[modelId()].half);
 }
 
+// Compile every shader now, behind the boot screen, so the first seconds of flight don't stutter.
+await loadScreen.step('SHADER WARM-UP');
+renderer.compile(scene, rig.camera);
+await loadScreen.ready();
+last = performance.now();
 requestAnimationFrame(frame);
