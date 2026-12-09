@@ -1,12 +1,13 @@
-import { BANDO, BASE, CHECKPOINT, HOUSES, WAREHOUSE, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, HOUSES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, SMOKERS_CORNER } from '../world/structures/houses';
 import { terrainHeight } from '../world/terrain';
-import type { Post } from './soldier';
+import type { Post, Side } from './person';
 import type { KindId, Route } from './vehicle';
 
 /*
- * Strike-mode targets. Coordinates are world metres unless built with `at`,
- * which offsets from a landmark (and its floor height for upper storeys).
- * Nobody is placed at Banjo's house or within ~12 m of a spawn pad.
+ * Strike-mode people and vehicles. Coordinates are world metres unless built
+ * with `at` (an offset from a landmark) or `rel` (a point in a house's own
+ * frame, turned with the house). Nobody stands within ~12 m of a spawn pad.
  */
 
 /** Offset from a landmark; `floor` is a height above the landmark's ground. */
@@ -16,12 +17,71 @@ const floorAt = (spot: Spot, height: number) => terrainHeight(spot.x, spot.z) + 
 /** The checkpoint's local frame (as in buildCheckpoint): +lz runs west along the road, +lx to its south side. */
 const cp = (lx: number, lz: number) => ({ x: CHECKPOINT.x - lz, z: CHECKPOINT.z + lx });
 
-const guard = (p: { x: number; z: number }, heading: number, y?: number): Post =>
-  y === undefined ? { kind: 'guard', ...p, heading } : { kind: 'guard', ...p, heading, y };
-const patrol = (a: { x: number; z: number }, b: { x: number; z: number }, y?: number): Post =>
-  y === undefined ? { kind: 'patrol', a: [a.x, a.z], b: [b.x, b.z] } : { kind: 'patrol', a: [a.x, a.z], b: [b.x, b.z], y };
+const DEG = Math.PI / 180;
+/** A point in a house's frame (x across the front, −z out of the front door), in world coordinates. */
+const rel = (house: GateSpot, lx: number, lz: number) => {
+  const a = -house.headingDeg * DEG;
+  return { x: house.x + lx * Math.cos(a) + lz * Math.sin(a), z: house.z - lx * Math.sin(a) + lz * Math.cos(a) };
+};
+/** Heading of someone in a house's frame facing local direction (dx, dz). */
+const relHeading = (house: GateSpot, dx: number, dz: number) => house.headingDeg + Math.atan2(dx, -dz) / DEG;
 
-export const SOLDIERS: Post[] = [
+type At = { x: number; z: number };
+const guard = (p: At, heading: number, y?: number, side: Side = 'enemy'): Post =>
+  y === undefined ? { kind: 'guard', side, ...p, heading } : { kind: 'guard', side, ...p, heading, y };
+const patrol = (a: At, b: At, y?: number, side: Side = 'enemy'): Post =>
+  y === undefined ? { kind: 'patrol', side, a: [a.x, a.z], b: [b.x, b.z] } : { kind: 'patrol', side, a: [a.x, a.z], b: [b.x, b.z], y };
+/** Someone standing about, or strolling between two points, who isn't a soldier. */
+const stand = (side: Side, p: At, heading: number, y?: number): Post => guard(p, heading, y, side);
+const stroll = (side: Side, a: At, b: At): Post => patrol(a, b, undefined, side);
+const smoker = (side: Side, p: At, heading: number): Post => ({ kind: 'guard', side, ...p, heading, act: 'smoke' });
+
+const BANJO = BANJOS_HOUSE;
+const ground = (s: Spot) => terrainHeight(s.x, s.z);
+
+/** On a house's front balcony, `lx` along it, facing the street. */
+function onBalcony(houseIndex: number, lx: number, side: Side): Post {
+  const h = HOUSES[houseIndex]!;
+  const d = HOUSE_STYLES[houseIndex]!.depth;
+  return stand(side, rel(h, lx, -d / 2 - BALCONY.depth / 2), h.headingDeg + (lx > 0 ? -20 : 20), ground(h) + BALCONY.floorY);
+}
+
+/** Banjo's smokers stand in a loose ring round the ashtray, facing in, out in the open. */
+function smokersRing(): Post[] {
+  const sides: Side[] = ['civilian', 'vip', 'civilian', 'civilian', 'civilian'];
+  return sides.map((side, i) => {
+    const a = (i / sides.length) * Math.PI * 2 + 0.4;
+    const lx = SMOKERS_CORNER.x + Math.cos(a) * 1.3;
+    const lz = SMOKERS_CORNER.z + Math.sin(a) * 1.3;
+    return smoker(side, rel(BANJO, lx, lz), relHeading(BANJO, SMOKERS_CORNER.x - lx, SMOKERS_CORNER.z - lz));
+  });
+}
+
+const banjoBalconyZ = -BANJO_BALCONY.houseDepth / 2 - BANJO_BALCONY.depth / 2;
+
+/** Civilians (no points, counted as civilian casualties) and VIPs (bonus points), in and around the houses. */
+const CIVILIANS: Post[] = [
+  // Banjo's house: smokers out on the lawn, two on the balcony, one inside, two chatting out front.
+  ...smokersRing(),
+  stand('civilian', rel(BANJO, -1.6, banjoBalconyZ), BANJO.headingDeg + 15, ground(BANJO) + BANJO_BALCONY.floorY),
+  stand('vip', rel(BANJO, 1.4, banjoBalconyZ), BANJO.headingDeg - 10, ground(BANJO) + BANJO_BALCONY.floorY),
+  stand('civilian', rel(BANJO, -2, 0.5), relHeading(BANJO, -1, -1), ground(BANJO) + 0.15),
+  stand('civilian', rel(BANJO, -6, -10), relHeading(BANJO, 1, -0.6)),
+  stand('civilian', rel(BANJO, -4.9, -10.7), relHeading(BANJO, -1, 0.6)),
+  // Balconies of the two-storey houses.
+  onBalcony(0, -0.8, 'civilian'),
+  onBalcony(0, 0.9, 'vip'),
+  onBalcony(2, 0.6, 'civilian'),
+  // Front gardens and back yards.
+  stand('civilian', rel(HOUSES[1]!, 2.5, -7), relHeading(HOUSES[1]!, 0.3, -1)),
+  stroll('civilian', rel(HOUSES[3]!, -3.5, 7), rel(HOUSES[3]!, 3.5, 7)),
+  stroll('civilian', rel(HOUSES[0]!, -3, -8), rel(HOUSES[0]!, 3, -8)),
+  // The street in front of Banjo's.
+  stroll('civilian', { x: -152, z: -24 }, { x: -110, z: -24 }),
+  stroll('vip', { x: -112, z: -22.5 }, { x: -146, z: -22.5 }),
+];
+
+const SOLDIERS: Post[] = [
   // ---- Base: gate guards behind the sandbags, watchtowers, patrols, vehicle crews standing about.
   guard(at(BASE, -43, -9), 270),
   guard(at(BASE, -43, 9), 270),
@@ -54,6 +114,8 @@ export const SOLDIERS: Post[] = [
   patrol(at(HOUSES[2]!, 8, 6), at(HOUSES[2]!, 8, -8)),
   guard(at(HOUSES[3]!, -7, -8), 180),
 ];
+
+export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS];
 
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
 export const PARKED: { kind: KindId; x: number; z: number; heading: number }[] = [

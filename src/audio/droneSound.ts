@@ -7,15 +7,16 @@ const GLIDE = 0.02;
 /**
  * Synthesized FPV quad sound, built from Web Audio nodes:
  *
- *   4 motor voices ─┐
- *                   ├─ lowpass (opens with throttle) ─┐
- *   prop-wash noise ┘                                  ├─ master volume → compressor → speakers
- *   wind noise (rises with airspeed) ──────────────────┘
+ *   4 motor voices → lowpass (opens gently with throttle) ─┐
+ *                                                          ├─ motor volume ─┐
+ *   prop-wash noise ───────────────────────────────────────┘                ├─ master volume → compressor → speakers
+ *   wind noise (rises with airspeed) ───────────────────────────────────────┘
  *
- * Each motor voice is a sawtooth at the blade-pass frequency (rotation × 3,
- * the buzzy whine) plus a quieter square wave at the rotation frequency (the
- * growl). Motors change speed independently as the quad rolls, flips and
- * yaws, which gives the characteristic warble.
+ * Each motor voice is a triangle wave at the blade-pass frequency (rotation
+ * × 3, the whine) plus a sine at the rotation frequency (the hum). Triangles
+ * and sines have few harsh overtones, and the lowpass stays fairly closed, so
+ * the sound is a smooth hum rather than a buzz. Motors change speed
+ * independently as the quad rolls, flips and yaws, which gives the warble.
  *
  * Browsers only allow sound after a click or key press on the page (a gamepad
  * button doesn't count), so audio starts on the first click or key.
@@ -24,7 +25,8 @@ export class DroneSound {
   private readonly ctx = new AudioContext();
   private readonly master: GainNode;
   private readonly motorFilter: BiquadFilterNode;
-  private readonly voices: { saw: OscillatorNode; sq: OscillatorNode; gain: GainNode }[] = [];
+  private readonly motorBus: GainNode;
+  private readonly voices: { whine: OscillatorNode; hum: OscillatorNode; gain: GainNode }[] = [];
   private readonly washFilter: BiquadFilterNode;
   private readonly washGain: GainNode;
   private readonly windFilter: BiquadFilterNode;
@@ -32,32 +34,33 @@ export class DroneSound {
   private readonly noise: AudioBuffer;
   private started = false;
 
-  constructor(volume: number) {
+  constructor(volume: number, motorVolume: number) {
     const ctx = this.ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.connect(ctx.destination);
     this.master = gain(ctx, volume, comp);
+    this.motorBus = gain(ctx, motorVolume, this.master);
 
     this.motorFilter = ctx.createBiquadFilter();
     this.motorFilter.type = 'lowpass';
-    this.motorFilter.Q.value = 0.9;
-    this.motorFilter.connect(this.master);
+    this.motorFilter.Q.value = 0.5;
+    this.motorFilter.connect(this.motorBus);
     for (let i = 0; i < 4; i++) {
       const g = gain(ctx, 0, this.motorFilter);
-      const saw = ctx.createOscillator();
-      saw.type = 'sawtooth';
-      saw.connect(g);
-      const sq = ctx.createOscillator();
-      sq.type = 'square';
-      gain(ctx, 0.22, g, sq);
-      this.voices.push({ saw, sq, gain: g });
+      const whine = ctx.createOscillator();
+      whine.type = 'triangle';
+      whine.connect(g);
+      const hum = ctx.createOscillator();
+      hum.type = 'sine';
+      gain(ctx, 0.6, g, hum);
+      this.voices.push({ whine, hum, gain: g });
     }
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const data = this.noise.getChannelData(0);
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 
-    this.washGain = gain(ctx, 0, this.master);
+    this.washGain = gain(ctx, 0, this.motorBus);
     this.washFilter = ctx.createBiquadFilter();
     this.washFilter.type = 'bandpass';
     this.washFilter.Q.value = 0.8;
@@ -82,6 +85,11 @@ export class DroneSound {
     this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
   }
 
+  /** Motor and prop-wash level, relative to the master volume. */
+  setMotorVolume(v: number): void {
+    this.motorBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+  }
+
   /**
    * Per-frame update.
    * @param motors per-motor speed 0..1 (all 0 when disarmed)
@@ -95,13 +103,13 @@ export class DroneSound {
       const m = motors[i] ?? 0;
       avg += m / 4;
       const rot = cfg.rotHzMin + (cfg.rotHzMax - cfg.rotHzMin) * m;
-      v.saw.frequency.setTargetAtTime(rot * cfg.blades, t, GLIDE);
-      v.sq.frequency.setTargetAtTime(rot, t, GLIDE);
-      v.gain.gain.setTargetAtTime(m > 0 ? 0.035 + 0.11 * m : 0, t, GLIDE);
+      v.whine.frequency.setTargetAtTime(rot * cfg.blades, t, GLIDE);
+      v.hum.frequency.setTargetAtTime(rot, t, GLIDE);
+      v.gain.gain.setTargetAtTime(m > 0 ? 0.03 + 0.08 * m : 0, t, GLIDE);
     });
-    this.motorFilter.frequency.setTargetAtTime(900 + 5500 * avg, t, GLIDE);
-    this.washFilter.frequency.setTargetAtTime(350 + 2200 * avg, t, GLIDE);
-    this.washGain.gain.setTargetAtTime(avg > 0 ? 0.05 + 0.4 * avg ** 1.5 : 0, t, GLIDE);
+    this.motorFilter.frequency.setTargetAtTime(500 + 1800 * avg, t, GLIDE);
+    this.washFilter.frequency.setTargetAtTime(250 + 1200 * avg, t, GLIDE);
+    this.washGain.gain.setTargetAtTime(avg > 0 ? 0.03 + 0.22 * avg ** 1.5 : 0, t, GLIDE);
     const w = Math.min(1, airspeed / cfg.windFullSpeed);
     this.windFilter.frequency.setTargetAtTime(300 + 1400 * w, t, GLIDE);
     this.windGain.gain.setTargetAtTime(0.35 * w * w, t, 0.1);
@@ -214,8 +222,8 @@ export class DroneSound {
     this.started = true;
     void this.ctx.resume();
     for (const v of this.voices) {
-      v.saw.start();
-      v.sq.start();
+      v.whine.start();
+      v.hum.start();
     }
     const wash = this.noiseSource();
     wash.connect(this.washFilter);

@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { GROUP } from '../physics/collision';
-import { PARTS } from './humanoid';
+import { P, PARTS } from './humanoid';
 import type { PartRenderer } from './partRenderer';
 
 /** How a body is thrown: away from `origin` at up to `speed` m/s. */
@@ -20,21 +20,27 @@ const m = new Matrix4();
 const dir = new Vector3();
 
 /**
- * A dead soldier: one Rapier rigid body per body part, joined like a skeleton
+ * A dead person: one Rapier rigid body per body part, joined like a skeleton
  * (ball joints at hips, shoulders, neck and waist; limited hinges at knees and
  * elbows), starting exactly in the pose the soldier died in.
  */
 export class Ragdoll {
   age = 0;
-  private readonly bodies: RAPIER.RigidBody[] = [];
+  /** One body per part; null for a part they don't have (an unarmed person's rifle). */
+  private readonly bodies: (RAPIER.RigidBody | null)[] = [];
 
   constructor(
     private readonly world: RAPIER.World,
     frames: Matrix4[],
-    private readonly colours: Color[],
+    private readonly paint: Color[][],
+    armed: boolean,
     t: Throw,
   ) {
     PARTS.forEach((p, i) => {
+      if (i === P.rifle && !armed) {
+        this.bodies.push(null);
+        return;
+      }
       // Body origin at the box centre, oriented like the part.
       m.copy(frames[i]!).multiply(centre.makeTranslation(...p.center));
       m.decompose(pos, rot, scl);
@@ -68,12 +74,14 @@ export class Ragdoll {
     PARTS.forEach((p, i) => {
       if (p.joint === 'root' || p.joint === 'loose') return;
       if (t.gib && p.limb && Math.random() < 0.5) return;
+      const child = this.bodies[i];
+      if (!child) return;
       const parent = PARTS[p.parent]!;
       // Joint point in each body's own frame: the child's pivot, relative to each box centre.
       const a1 = { x: p.pivot[0] - parent.center[0], y: p.pivot[1] - parent.center[1], z: p.pivot[2] - parent.center[2] };
       const a2 = { x: -p.center[0], y: -p.center[1], z: -p.center[2] };
       const data = p.joint === 'hinge' ? RAPIER.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }) : RAPIER.JointData.spherical(a1, a2);
-      const joint = world.createImpulseJoint(data, this.bodies[p.parent]!, this.bodies[i]!, true);
+      const joint = world.createImpulseJoint(data, this.bodies[p.parent]!, child, true);
       // Limits only take effect when set on the created joint (not on its JointData).
       if (p.limits && joint instanceof RAPIER.RevoluteImpulseJoint) joint.setLimits(p.limits[0], p.limits[1]);
     });
@@ -88,6 +96,7 @@ export class Ragdoll {
   /** Give the whole body an extra shove (a later blast nearby). */
   push(origin: Vector3, speed: number): void {
     for (const b of this.bodies) {
+      if (!b) continue;
       const t = b.translation();
       dir.set(t.x - origin.x, t.y - origin.y, t.z - origin.z).normalize();
       const v = b.linvel();
@@ -97,17 +106,18 @@ export class Ragdoll {
 
   draw(r: PartRenderer): void {
     this.bodies.forEach((b, i) => {
+      if (!b) return;
       const t = b.translation();
       const q = b.rotation();
       const p = PARTS[i]!;
       m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size));
-      r.push(m, this.colours[i]!);
+      r.pushBands(m, this.paint[i]!);
     });
   }
 
   /** Remove from the physics world (joints go with their bodies). */
   dispose(): void {
-    for (const b of this.bodies) this.world.removeRigidBody(b);
+    for (const b of this.bodies) if (b) this.world.removeRigidBody(b);
     this.bodies.length = 0;
   }
 }

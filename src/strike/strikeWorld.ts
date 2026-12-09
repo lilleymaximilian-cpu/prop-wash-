@@ -5,16 +5,20 @@ import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { Effects } from './effects';
 import { PartRenderer } from './partRenderer';
-import { CONVOYS, PARKED, SOLDIERS } from './placements';
+import { Person } from './person';
+import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
-import { Soldier } from './soldier';
 import { Vehicle } from './vehicle';
 
 /** What one detonation did. */
 export interface StrikeResult {
-  kills: number;
+  /** Enemy soldiers killed (on foot or in vehicles). */
+  hostiles: number;
+  vips: number;
+  civilians: number;
   /** Names of vehicles destroyed, e.g. ['TRUCK']. */
   vehicles: string[];
+  points: number;
 }
 
 export interface StrikeSounds {
@@ -30,7 +34,8 @@ const chest = new Vector3();
 const probe = new Vector3();
 
 /**
- * Enemy soldiers and vehicles, and what happens when a bomb goes off near them.
+ * Everyone on the map (soldiers, civilians, VIPs) and the enemy vehicles, and
+ * what happens when a bomb goes off near them.
  *
  * Blast model (per target, distance d from the blast, bomb radius R):
  *   people:   damage = lethality × (1 − d/R), × cover if a wall is in the way.
@@ -43,10 +48,10 @@ const probe = new Vector3();
  * The dead and the wrecked come back after `respawnSec`.
  */
 export class StrikeWorld {
-  kills = 0;
-  vehiclesDestroyed = 0;
+  /** Running totals since the page loaded. */
+  readonly totals = { hostiles: 0, vips: 0, civilians: 0, vehicles: 0, score: 0 };
 
-  private readonly soldiers: Soldier[] = [];
+  private readonly people: Person[] = [];
   private readonly vehicles: Vehicle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   private readonly targets = new Set<number>();
@@ -64,42 +69,34 @@ export class StrikeWorld {
     this.fx = new Effects(scene);
     scene.add(this.parts.mesh);
 
-    for (const post of SOLDIERS) this.soldiers.push(new Soldier(world, post));
+    for (const post of PEOPLE) this.people.push(new Person(world, post));
     for (const p of PARKED) this.vehicles.push(new Vehicle(p.kind, scene, world, p, null));
     for (const c of CONVOYS) {
       const v = new Vehicle(c.kind, scene, world, { x: 0, z: 0, heading: 0 }, c.route);
       for (let i = 0; i < v.kind.seats.length; i++) {
-        const s = new Soldier(world, { kind: 'crew' });
+        const s = new Person(world, { kind: 'crew', side: 'enemy' });
         v.crew.push(s);
-        this.soldiers.push(s);
+        this.people.push(s);
       }
       this.vehicles.push(v);
     }
-    for (const s of this.soldiers) if (s.handle >= 0) this.targets.add(s.handle);
+    for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
     for (const v of this.vehicles) this.targets.add(v.handle);
   }
 
-  /** Is this collider an enemy soldier or vehicle? (Touching one sets the bomb off.) */
+  /** Is this collider a person or an enemy vehicle? (Touching one sets the bomb off.) */
   isTarget(handle: number): boolean {
     return this.targets.has(handle);
   }
 
-  get hostilesLeft(): number {
-    return this.soldiers.filter((s) => s.alive).length;
-  }
-
-  get vehiclesLeft(): number {
-    return this.vehicles.filter((v) => !v.destroyed).length;
-  }
-
   /** Set off `bomb` at `at`. Returns what it killed and destroyed. */
   detonate(at: Vector3, bomb: BombSpec): StrikeResult {
-    const result: StrikeResult = { kills: 0, vehicles: [] };
+    const result: StrikeResult = { hostiles: 0, vips: 0, civilians: 0, vehicles: [], points: 0 };
     this.fx.explode(at, bomb.fireball, this.floorBelow(at));
     const R = bomb.radius;
     if (R <= 0) return result;
 
-    for (const s of this.soldiers) {
+    for (const s of this.people) {
       if (!s.alive) continue;
       const vehicle = this.vehicleOf(s);
       // Crew inside an armoured vehicle are only hurt if the vehicle goes.
@@ -110,8 +107,8 @@ export class StrikeWorld {
       const falloff = 1 - d / R;
       const damage = bomb.personnel * falloff * (this.lineOfSight(at, chest) ? 1 : bomb.cover);
       if (damage < cfg.killThreshold) continue;
-      this.killSoldier(s, at, cfg.throwSpeed * falloff + 2, d < R * cfg.gibFraction * bomb.personnel, falloff);
-      result.kills++;
+      this.killPerson(s, at, cfg.throwSpeed * falloff + 2, d < R * cfg.gibFraction * bomb.personnel, falloff);
+      tally(result, s);
     }
 
     for (const v of this.vehicles) {
@@ -120,8 +117,9 @@ export class StrikeWorld {
       if (d >= R) continue;
       v.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
       if (v.hp <= 0) {
-        result.kills += this.destroyVehicle(v);
+        for (const c of this.destroyVehicle(v)) tally(result, c);
         result.vehicles.push(v.kind.name);
+        result.points += cfg.points[v.kindId];
       } else if (v.hp < v.kind.hp / 2 && !this.fires.has(v)) {
         this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), 1.2, true));
       }
@@ -133,13 +131,17 @@ export class StrikeWorld {
       if (d < R) r.push(at, cfg.throwSpeed * 0.6 * (1 - d / R));
     }
 
-    this.kills += result.kills;
-    this.vehiclesDestroyed += result.vehicles.length;
+    const t = this.totals;
+    t.hostiles += result.hostiles;
+    t.vips += result.vips;
+    t.civilians += result.civilians;
+    t.vehicles += result.vehicles.length;
+    t.score += result.points;
     return result;
   }
 
   /**
-   * Advance soldiers, vehicles, ragdolls and effects by `dt` (scaled for slow
+   * Advance people, vehicles, ragdolls and effects by `dt` (scaled for slow
    * motion by the caller), then step the physics world.
    */
   update(dt: number, time: number): void {
@@ -151,7 +153,7 @@ export class StrikeWorld {
         timer.run();
       }
     }
-    for (const s of this.soldiers) {
+    for (const s of this.people) {
       if (s.alive) s.update(dt, time);
       else if (!this.vehicleOf(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
@@ -179,18 +181,18 @@ export class StrikeWorld {
     this.fx.update(dt);
 
     this.parts.begin();
-    for (const s of this.soldiers) if (s.alive) s.draw(this.parts);
+    for (const s of this.people) if (s.alive) s.draw(this.parts);
     for (const r of this.ragdolls) r.draw(this.parts);
     this.parts.end();
   }
 
-  private vehicleOf(s: Soldier): Vehicle | undefined {
+  private vehicleOf(s: Person): Vehicle | undefined {
     return s.post.kind === 'crew' ? this.vehicles.find((v) => v.crew.includes(s)) : undefined;
   }
 
-  private killSoldier(s: Soldier, from: Vector3, speed: number, gib: boolean, falloff: number): void {
+  private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number): void {
     s.kill(gib ? 0.9 : falloff * 0.8);
-    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.colours, { origin: from, speed, gib });
+    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, { origin: from, speed, gib });
     this.ragdolls.push(ragdoll);
     s.chest(chest);
     dir.copy(chest).sub(from).normalize();
@@ -200,16 +202,12 @@ export class StrikeWorld {
     this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.6 + Math.random() * 0.4) });
   }
 
-  /** Wreck a vehicle, kill its crew and set off a secondary explosion. Returns crew killed. */
-  private destroyVehicle(v: Vehicle): number {
+  /** Wreck a vehicle, kill its crew and set off a secondary explosion. Returns the crew killed. */
+  private destroyVehicle(v: Vehicle): Person[] {
     v.wreck();
     const centre = v.toWorld([0, v.kind.half[1], 0], new Vector3());
-    let killed = 0;
-    for (const c of v.crew) {
-      if (!c.alive) continue;
-      this.killSoldier(c, centre, cfg.throwSpeed * 0.7, false, 0.8);
-      killed++;
-    }
+    const killed = v.crew.filter((c) => c.alive);
+    for (const c of killed) this.killPerson(c, centre, cfg.throwSpeed * 0.7, false, 0.8);
     this.fires.get(v)?.stop();
     this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), 1.8, false));
     // Fuel and ammunition go up a moment later.
@@ -239,4 +237,12 @@ export class StrikeWorld {
     const d = this.collision.rayStatic(probe, DOWN, 60);
     return d === null ? terrainHeight(p.x, p.z) : probe.y - d;
   }
+}
+
+/** Count a death in a strike result. */
+function tally(r: StrikeResult, s: Person): void {
+  if (s.side === 'enemy') r.hostiles++;
+  else if (s.side === 'vip') r.vips++;
+  else r.civilians++;
+  r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];
 }

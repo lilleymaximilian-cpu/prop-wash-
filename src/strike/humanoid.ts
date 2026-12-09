@@ -60,7 +60,16 @@ export const PARTS: PartDef[] = [
   { parent: P.torso, pivot: [0.1, 0.28, -0.24], center: [0, 0, -0.12], size: [0.06, 0.1, 0.8], colour: 'rifle', joint: 'loose' },
 ];
 
-export type PoseKind = 'stand' | 'walk' | 'sit';
+/**
+ * stand, walk  soldier with rifle at the ready
+ * sit          riding in a vehicle
+ * idle, stroll unarmed, arms at the sides (swinging when walking)
+ * smoke        unarmed, cigarette hand coming up to the mouth now and then
+ */
+export type PoseKind = 'stand' | 'walk' | 'sit' | 'idle' | 'stroll' | 'smoke';
+
+/** Parts drawn in horizontal stripes when a person wears a striped jumper. */
+export const JUMPER_PARTS: ReadonlySet<number> = new Set([P.torso, P.armUL, P.armLL, P.armUR, P.armLR]);
 
 /** Joint angles (rad, XYZ Euler) for every part, three numbers per part. */
 export type Angles = Float32Array;
@@ -69,25 +78,46 @@ export const newAngles = (): Angles => new Float32Array(PARTS.length * 3);
 const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
 
 /**
- * Fill `a` with a pose. `phase` drives the walk cycle (rad); `look` turns the
- * head (rad) so idle guards scan around.
+ * Fill `a` with a pose. `phase` drives the walk cycle or the smoking rhythm
+ * (rad); `look` turns the head (rad) so people glance around.
  */
 export function pose(a: Angles, kind: PoseKind, phase: number, look: number): void {
   a.fill(0);
   set(a, P.head, 0, look);
-  // Rifle held across the chest at the ready: both arms forward and bent.
-  set(a, P.armUL, 0.55, 0, 0.25);
-  set(a, P.armLL, 1.1);
-  set(a, P.armUR, 0.35, 0, -0.1);
-  set(a, P.armLR, 1.3);
-  set(a, P.rifle, 0.25, 0.35);
-  if (kind === 'walk') {
+  const armed = kind === 'stand' || kind === 'walk' || kind === 'sit';
+  if (armed) {
+    // Rifle held across the chest at the ready: both arms forward and bent.
+    set(a, P.armUL, 0.55, 0, 0.25);
+    set(a, P.armLL, 1.1);
+    set(a, P.armUR, 0.35, 0, -0.1);
+    set(a, P.armLR, 1.3);
+    set(a, P.rifle, 0.25, 0.35);
+  } else {
+    // Arms hanging relaxed, slightly away from the body (positive Z swings the left arm out, negative the right).
+    set(a, P.armUL, 0.05, 0, 0.1);
+    set(a, P.armUR, 0.05, 0, -0.1);
+    set(a, P.armLL, 0.2);
+    set(a, P.armLR, 0.2);
+  }
+  if (kind === 'walk' || kind === 'stroll') {
     const s = Math.sin(phase);
     set(a, P.legUL, 0.45 * s);
     set(a, P.legUR, -0.45 * s);
     set(a, P.legLL, -0.7 * Math.max(0, -Math.cos(phase)));
     set(a, P.legLR, -0.7 * Math.max(0, Math.cos(phase)));
     set(a, P.torso, 0.06);
+    if (kind === 'stroll') {
+      set(a, P.armUL, -0.4 * s, 0, 0.08);
+      set(a, P.armUR, 0.4 * s, 0, -0.08);
+    }
+  } else if (kind === 'smoke') {
+    // Left arm folded across the waist; right hand drifts up to the mouth for a drag, then back down.
+    const drag = Math.max(0, Math.sin(phase)) ** 2;
+    set(a, P.armUL, 0.35, 0, -0.35);
+    set(a, P.armLL, 1.5);
+    set(a, P.armUR, 0.35 + 0.35 * drag, 0, 0.25 * drag);
+    set(a, P.armLR, 1.2 + 1.1 * drag);
+    set(a, P.head, -0.1 * drag, look);
   } else if (kind === 'sit') {
     set(a, P.legUL, 1.5, 0, -0.08);
     set(a, P.legUR, 1.5, 0, 0.08);

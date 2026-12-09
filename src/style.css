@@ -119,3 +119,12 @@ canvas { display: block; }
 .am-title { color: #ff4d3a; font-size: 22px; letter-spacing: 3px; }
 .am-bomb { color: #c9c9c9; font-size: 12px; letter-spacing: 2px; margin-bottom: 6px; }
 .am-skip { position: absolute; bottom: calc(9vh + 14px); left: 50%; transform: translateX(-50%); font-size: 14px; color: #d0d0d0; }
+.am-multi {
+  position: absolute; top: 30%; left: 50%; transform: translateX(-50%);
+  font-size: 46px; letter-spacing: 6px; color: #ffd24a; text-shadow: 0 0 14px rgba(255, 160, 40, 0.8), 2px 2px 0 #000;
+  animation: am-pop 0.35s ease-out both;
+}
+@keyframes am-pop { from { transform: translateX(-50%) scale(1.8); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+.am-vip { color: #ff6ad5; }
+.am-civ { color: #ffb347; }
+.am-points { color: #7dff8a; }

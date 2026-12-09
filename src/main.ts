@@ -4,13 +4,14 @@ import { config } from './config';
 import { Controls, type Action } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
+import { Voice } from './audio/voice';
 import { settings } from './settings';
 import { bombId, currentBomb, currentModel, modelId, paint } from './loadout';
 import { Drone, DroneState } from './physics/drone';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
-import { StrikeWorld } from './strike/strikeWorld';
-import { AftermathOverlay } from './ui/aftermath';
+import { StrikeWorld, type StrikeResult } from './strike/strikeWorld';
+import { AftermathOverlay, multiKillName } from './ui/aftermath';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
 import { CrashFx } from './ui/crashFx';
@@ -41,7 +42,9 @@ const crashFx = new CrashFx(app);
 const aftermathUi = new AftermathOverlay(app);
 const menu = new Menu(app);
 const hangar = new Hangar();
-const sound = new DroneSound(settings.volume);
+const sound = new DroneSound(settings.volume, settings.motorVolume);
+const voice = new Voice();
+voice.setVolume(settings.voiceVolume);
 const strike = new StrikeWorld(scene, collision, {
   // Secondary explosions (vehicles cooking off) are quieter the further they are from the camera.
   boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
@@ -60,6 +63,8 @@ const rootMenu = pauseMenu({
   spawnNames: map.spawns.map((s) => s.name),
   respawn: () => respawn(),
   setVolume: (v) => sound.setVolume(v),
+  setMotorVolume: (v) => sound.setMotorVolume(v),
+  setVoiceVolume: (v) => voice.setVolume(v),
   loadoutChanged: () => applyLoadout(),
 });
 
@@ -179,7 +184,7 @@ function frame(now: number): void {
     strike:
       bombId() === 'none'
         ? null
-        : { bomb: currentBomb().label, kills: strike.kills, vehicles: strike.vehiclesDestroyed, hostilesLeft: strike.hostilesLeft, vehiclesLeft: strike.vehiclesLeft },
+        : { bomb: currentBomb().label, ...strike.totals },
   });
   prompt.update(input.pad);
   tester.update(input);
@@ -251,12 +256,13 @@ function detonate(pad: Gamepad | null): void {
   accumulator = 0;
   prev.copy(drone.state);
   drone.disarm();
-  if (result.kills === 0 && result.vehicles.length === 0) {
+  if (result.hostiles + result.vips + result.civilians === 0 && result.vehicles.length === 0) {
     crashedFor = 0;
     return;
   }
   aftermath = { at, approach, t: 0 };
   aftermathUi.show(result, bomb.label);
+  voice.say(callout(result));
 }
 
 /** Back to the launch pad, disarmed. Used after a crash and by the reset button. */
@@ -283,8 +289,13 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
     if (drone.armed) {
       drone.disarm();
       sound.beep('disarm');
-    } else if (drone.tryArm(throttle)) sound.beep('arm');
-    else {
+    } else if (drone.tryArm(throttle)) {
+      sound.beep('arm');
+      if (bombId() !== 'none') {
+        osd.flash('BOMB ARMED');
+        voice.say('Bomb armed.');
+      }
+    } else {
       osd.flash('THROTTLE NOT ZERO');
       sound.beep('error');
     }
@@ -293,6 +304,20 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
   if (pressed.angleMode) drone.angleMode = !drone.angleMode;
   if (pressed.tester) tester.toggle();
   if (pressed.menu) menu.open(rootMenu);
+}
+
+/** What the radio says after a strike: the multi-kill, a VIP, or plain confirmation. */
+function callout(r: StrikeResult): string {
+  const parts: string[] = [];
+  const multi = multiKillName(r);
+  if (multi) parts.push(multi.replace(/ ×\d+$/, '').toLowerCase() + '.');
+  if (r.vips) parts.push(r.vips > 1 ? 'High value targets eliminated.' : 'High value target eliminated.');
+  if (!parts.length) {
+    if (r.hostiles) parts.push('Target down.');
+    else if (r.vehicles.length) parts.push('Vehicle destroyed.');
+    else parts.push('Civilian casualties.');
+  }
+  return parts.join(' ');
 }
 
 function currentLook(): DroneLook {

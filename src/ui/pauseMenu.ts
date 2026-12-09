@@ -19,6 +19,8 @@ export interface PauseMenuHooks {
   /** Called after the spawn point changes: move the drone there. */
   respawn: () => void;
   setVolume: (v: number) => void;
+  setMotorVolume: (v: number) => void;
+  setVoiceVolume: (v: number) => void;
   /** Called after any Hangar change: rebuild the drone. */
   loadoutChanged: () => void;
 }
@@ -43,7 +45,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
       { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
-      { kind: 'page', label: 'Audio', hint: 'Sound volume.', page: () => audioPage(hooks) },
+      { kind: 'page', label: 'Audio', hint: 'Master, motor and voice volume.', page: () => audioPage(hooks) },
     ],
   };
 }
@@ -178,6 +180,36 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
           settings.volume = v;
           saveSettings();
           hooks.setVolume(v);
+        },
+      },
+      {
+        kind: 'slider',
+        label: 'Motors',
+        hint: 'Motor hum and prop wash, relative to the master volume.',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        format: (v) => `${Math.round(v * 100)}%`,
+        get: () => settings.motorVolume,
+        set: (v) => {
+          settings.motorVolume = v;
+          saveSettings();
+          hooks.setMotorVolume(v);
+        },
+      },
+      {
+        kind: 'slider',
+        label: 'Voice',
+        hint: 'Radio callouts: BOMB ARMED, DOUBLE KILL and so on. 0% turns them off.',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        format: (v) => `${Math.round(v * 100)}%`,
+        get: () => settings.voiceVolume,
+        set: (v) => {
+          settings.voiceVolume = v;
+          saveSettings();
+          hooks.setVoiceVolume(v);
         },
       },
     ],

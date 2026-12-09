@@ -17,7 +17,28 @@ export interface HouseStyle {
   height: number;
   wall: number;
   roof: number;
+  /** Two-storey houses can have a balcony over the front door. */
+  balcony?: boolean;
 }
+
+/** Looks of the outlying houses, in the order of HOUSES (layout.ts). */
+export const HOUSE_STYLES: HouseStyle[] = [
+  { width: 8, depth: 10, height: 5.2, wall: 0xd9c9a8, roof: 0x6e3b2e, balcony: true },
+  { width: 9, depth: 8, height: 3.4, wall: 0xb9c4c9, roof: 0x3f4448 },
+  { width: 7, depth: 9, height: 5.4, wall: 0xcfa98a, roof: 0x4b2f26, balcony: true },
+  { width: 10, depth: 8, height: 3.6, wall: 0xe3e0d6, roof: 0x5c3a2c },
+];
+
+/**
+ * Balcony over the front door of a two-storey house, in the house's frame:
+ * floor top `floorY` above the ground, from the front wall out `depth` metres,
+ * `width` wide and centred on the door. People stand on it in strike mode.
+ */
+export const BALCONY = { floorY: 3, depth: 1.6, width: 3.6 };
+/** Banjo's smokers' corner, on open grass beside the patio (house frame). */
+export const SMOKERS_CORNER = { x: 13.5, z: 12 };
+/** Banjo's balcony: over the open frontage, reached through an open upstairs doorway. */
+export const BANJO_BALCONY = { floorY: 4.3, depth: 2, width: 6, houseDepth: 13 };
 
 /**
  * A simple house centred on the builder's frame, front door facing the
@@ -34,6 +55,12 @@ export function buildHouse(b: StaticBuilder, s: HouseStyle): void {
   b.box(0, 1.1, -d / 2 - 0.03, 1.1, 2.2, 0.08, DOOR, { collide: false });
   b.box(0, 0.08, -d / 2 - 0.5, 1.8, 0.16, 0.9, PAVING, { collide: false });
 
+  if (s.balcony) {
+    const { floorY, depth, width } = BALCONY;
+    balcony(b, -d / 2, floorY, depth, width);
+    b.box(0, floorY + 1.05, -d / 2 - 0.03, 1.1, 2.1, 0.06, GLASS, { collide: false }); // balcony door
+  }
+
   // Windows on every face: ground floor and, for taller houses, upstairs too.
   const rows = h > 5 ? [1.6, 4.4] : [1.6];
   for (const y of rows) {
@@ -49,9 +76,27 @@ export function buildHouse(b: StaticBuilder, s: HouseStyle): void {
 }
 
 /**
+ * A balcony on the wall at local z = `wallZ` (sticking out towards −Z): a
+ * floor slab with its top at `floorY`, corner posts and a thin top rail, so
+ * people standing on it are in the open.
+ */
+function balcony(b: StaticBuilder, wallZ: number, floorY: number, depth: number, width: number): void {
+  const z = wallZ - depth / 2;
+  b.box(0, floorY - 0.1, z, width, 0.2, depth, PAVING);
+  for (const x of [-width / 2 + 0.05, width / 2 - 0.05]) {
+    b.box(x, floorY + 0.5, wallZ - depth + 0.05, 0.08, 1, 0.08, STEEL);
+    b.box(x, floorY + 1, z, 0.06, 0.06, depth, STEEL, { collide: false });
+  }
+  b.box(0, floorY + 1, wallZ - depth + 0.05, width, 0.06, 0.06, STEEL);
+  for (let x = -width / 2 + 0.4; x < width / 2 - 0.2; x += 0.4) b.box(x, floorY + 0.5, wallZ - depth + 0.05, 0.03, 1, 0.03, STEEL, { collide: false });
+}
+
+/**
  * Banjo's house: a big two-storey house (18 × 13 m) you can fly through:
  * in the wide front door, across the open-plan ground floor and out through
  * the open back doors onto the smoking area.
+ *
+ * Upstairs, a wide open doorway leads onto a balcony over the entrance.
  *
  * Smoking area: a 12 m deep paved patio under a tall open-sided shelter (4 m
  * clearance, so you can fly under it), picnic tables, chairs, ashtray bins,
@@ -73,7 +118,7 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   const frontWin = (x: number, y: number) => ({ a0: x - 0.9, a1: x + 0.9, b0: y - 0.7, b1: y + 0.7 });
   // Front: a 7 m wide open frontage (fly straight in and out the back) and windows.
   b.wall('x', -d / 2, -w / 2, w / 2, 0, h, T, WALL,
-    [{ a0: -3.5, a1: 3.5, b0: 0.15, b1: 3.6 }, frontWin(-5.5, 1.7), frontWin(5.5, 1.7), frontWin(-5.5, 6.3), frontWin(0, 6.3), frontWin(5.5, 6.3)],
+    [{ a0: -3.5, a1: 3.5, b0: 0.15, b1: 3.6 }, frontWin(-5.5, 1.7), frontWin(5.5, 1.7), frontWin(-5.5, 6.3), { a0: -1.4, a1: 1.4, b0: floor1 + 0.15, b1: 7.1 }, frontWin(5.5, 6.3)],
     { jitter: 0.04 });
   // Back: three big open bifold doorways onto the patio.
   b.wall('x', d / 2, -w / 2, w / 2, 0, h, T, WALL,
@@ -85,7 +130,9 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   b.wall('z', w / 2, -d / 2, d / 2, 0, h, T, WALL, sideWin, { jitter: 0.04 });
   // Glass in the windows (solid: you can't fly through glass).
   for (const x of [-5.5, 5.5]) b.box(x, 1.7, -d / 2, 1.8, 1.4, 0.05, GLASS);
-  for (const x of [-5.5, 0, 5.5]) b.box(x, 6.3, -d / 2, 1.8, 1.4, 0.05, GLASS);
+  for (const x of [-5.5, 5.5]) b.box(x, 6.3, -d / 2, 1.8, 1.4, 0.05, GLASS);
+  // Front balcony over the entrance, through the open upstairs doorway.
+  balcony(b, -d / 2, BANJO_BALCONY.floorY, BANJO_BALCONY.depth, BANJO_BALCONY.width);
   for (const x of [-5.5, 5.5]) b.box(x, 6.3, d / 2, 1.8, 1.4, 0.05, GLASS);
   for (const sx of [-w / 2, w / 2]) for (const z of [-3, 3]) for (const y of [1.7, 6.3]) b.box(sx, y, z, 0.05, 1.4, 1.8, GLASS);
   // Upstairs floor (with a stairwell gap) and the roof.
@@ -134,6 +181,8 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   b.cylinder(0, 2.3, z0 + 7.5, 0.45, 0.2, STEEL);
   b.box(8.2, 0.32, z1 - 1, 0.6, 0.38, 0.42, 0xd9a12b);
   b.box(8.2, 0.7, z1 - 1, 0.6, 0.38, 0.42, 0x2f7d4a);
+  // Smokers' corner: a standing ashtray out on the open lawn beside the patio.
+  b.cylinder(SMOKERS_CORNER.x, 0, SMOKERS_CORNER.z, 0.12, 1.0, STEEL);
   // Low planter along one side (the rest of the area is open).
   b.box(-w / 2 + 0.4, 0.4, (z0 + z1) / 2, 0.6, 0.6, 8, BRICK, { jitter: 0.1 });
 
@@ -159,7 +208,7 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   smoking.quaternion.copy(b.rotation);
   decor.push(smoking);
 
-  const smokes = [new Smoke(b.toWorld(-3.6, 1.0, z0 + 5)), new Smoke(b.toWorld(4.3, 1.0, z0 + 5.2))];
+  const smokes = [new Smoke(b.toWorld(-3.6, 1.0, z0 + 5)), new Smoke(b.toWorld(4.3, 1.0, z0 + 5.2)), new Smoke(b.toWorld(SMOKERS_CORNER.x, 1.6, SMOKERS_CORNER.z))];
   decor.push(...smokes.map((s) => s.group));
 
   // Neon flicker: mostly steady, with the odd stutter.

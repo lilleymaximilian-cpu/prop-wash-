@@ -14,7 +14,7 @@ export interface OsdInfo {
   /** Browser hasn't allowed audio yet: show a hint to click. */
   soundOff: boolean;
   /** Carrying a bomb: strike tally instead of the race line. */
-  strike: { bomb: string; kills: number; vehicles: number; hostilesLeft: number; vehiclesLeft: number } | null;
+  strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
 }
 
 const FLASH_SEC = 1.5;
@@ -92,7 +92,7 @@ export function formatLap(sec: number): string {
 }
 
 function strikeLine(s: NonNullable<OsdInfo['strike']>): string {
-  return `${s.bomb.toUpperCase()}  KIA ${s.kills}  VEH ${s.vehicles}\nHOSTILES ${s.hostilesLeft}  VEHICLES ${s.vehiclesLeft}`;
+  return `${s.bomb.toUpperCase()}  SCORE ${s.score}\nKIA ${s.hostiles}  VIP ${s.vips}  VEH ${s.vehicles}  CIV ${s.civilians}`;
 }
 
 function raceLine(r: Race, now: number): string {

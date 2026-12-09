@@ -31,12 +31,15 @@ Spawn points (pick one in the pause menu): race start, base helipad, Banjo's gar
 
 ## Strike mode
 
-Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its colours, with a live preview). Armed and carrying a bomb, the drone detonates when it touches an enemy soldier or vehicle, or on any crash.
+Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its colours, with a live preview). Armed and carrying a bomb ("BOMB ARMED" shows as you arm), the drone detonates when it touches a person or an enemy vehicle, or on any crash.
 
 - Enemies guard the base and the checkpoint, patrol the warehouse, the bando and the outlying houses, and drive the roads in a jeep, a truck and an APC.
+- Civilians live in and around the houses, some up on balconies; Banjo's smokers stand out on the open lawn beside the patio. Hitting them scores nothing and counts as civilian casualties.
+- VIPs (rainbow jumpers, dyed hair) are worth extra points. Scores: soldier 100, VIP 500, jeep 150, truck 200, APC 400, tank 600.
 - Bombs: fragmentation (wide radius against people), anti-armour (small, but kills tanks), thermobaric (huge, reaches round cover, heavy to carry). The bomb's weight slows the drone down.
 - People hit by the blast become ragdolls; vehicles take damage, smoke, then burn with their turret blown off and their crew thrown out.
-- If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments. A or B skips it.
+- If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments, with DOUBLE / TRIPLE / QUAD KILL banners and a radio callout. A or B skips it.
+- Pause menu → Audio has separate master, motor and voice volumes (the callouts use the browser's built-in speech).
 - The dead and the wrecked respawn after 30 seconds. With no bomb fitted, crashes are just crashes, for racing.
 
 All tunable values live in `src/config.ts` (strike tuning under `strike`, `bombs` and `models`).

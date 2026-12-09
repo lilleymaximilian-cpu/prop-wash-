@@ -5,7 +5,7 @@ import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
 import { apcHull, apcTurret, jeep, tankHull, tankTurret, truck, type Draw } from '../world/structures/military';
 import { terrainHeight } from '../world/terrain';
-import type { Soldier } from './soldier';
+import type { Person } from './person';
 
 type Vec3 = [number, number, number];
 
@@ -74,7 +74,7 @@ export class Vehicle {
   readonly group = new Group();
   readonly kind: VehicleKind;
   readonly handle: number;
-  readonly crew: Soldier[] = [];
+  readonly crew: Person[] = [];
   hp: number;
   destroyed = false;
   deadFor = 0;
@@ -91,7 +91,7 @@ export class Vehicle {
   private turning = 0;
 
   constructor(
-    kindId: KindId,
+    readonly kindId: KindId,
     private readonly scene: Scene,
     private readonly world: RAPIER.World,
     private readonly home: { x: number; z: number; heading: number },
@@ -208,11 +208,11 @@ export class Vehicle {
     for (const c of this.crew) if (c.alive) c.seat(this.group.matrixWorld, this.seatOf(c));
   }
 
-  seatOf(c: Soldier): Vec3 {
+  seatOf(c: Person): Vec3 {
     return this.kind.seats[this.crew.indexOf(c)]?.hip ?? [0, 1.2, 0];
   }
 
-  seatExposed(c: Soldier): boolean {
+  seatExposed(c: Person): boolean {
     return this.kind.seats[this.crew.indexOf(c)]?.exposed ?? false;
   }
 

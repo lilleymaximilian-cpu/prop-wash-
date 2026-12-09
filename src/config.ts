@@ -22,8 +22,10 @@ export const config = {
 
   /** Synthesized drone sound. See audio/droneSound.ts. */
   audio: {
-    /** Default master volume, 0..1. */
+    /** Default volumes, 0..1: everything, the motors on their own, and the radio callouts. */
     volume: 0.7,
+    motorVolume: 0.6,
+    voiceVolume: 1,
     /** Motor rotation frequency (Hz) at zero and full motor output. Real 5-inch motors: ~60 Hz idle to ~500 Hz flat out. */
     rotHzMin: 40,
     rotHzMax: 520,
@@ -177,8 +179,11 @@ export const config = {
     throwSpeed: 16,
     /** Closer than this fraction of the kill radius, limbs can come off. */
     gibFraction: 0.3,
-    /** Patrol walking speed (m/s). */
+    /** Walking speed (m/s): soldiers on patrol, and civilians strolling. */
     walkSpeed: 1.4,
+    civilianWalkSpeed: 1.1,
+    /** Score per kill. Civilians score nothing; they're counted as civilian casualties. */
+    points: { hostile: 100, vip: 500, civilian: 0, jeep: 150, truck: 200, apc: 400, tank: 600 },
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */
     ragdollLifeSec: 45,
     maxRagdolls: 12,

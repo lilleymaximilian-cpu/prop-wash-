@@ -59,8 +59,10 @@ export interface Settings {
   drone: DroneSettings;
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
-  /** Master volume 0..1. */
+  /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
   volume: number;
+  motorVolume: number;
+  voiceVolume: number;
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -77,6 +79,8 @@ function defaults(): Settings {
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
     spawnIndex: 0,
     volume: config.audio.volume,
+    motorVolume: config.audio.motorVolume,
+    voiceVolume: config.audio.voiceVolume,
   };
 }
 

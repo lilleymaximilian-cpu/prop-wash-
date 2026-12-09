@@ -8,7 +8,7 @@ import { Race } from './race';
 import { buildRoads } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
-import { buildBanjosHouse, buildHouse, type HouseStyle } from './structures/houses';
+import { HOUSE_STYLES, buildBanjosHouse, buildHouse } from './structures/houses';
 import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildWarehouse } from './structures/warehouse';
@@ -30,13 +30,6 @@ export interface GameMap {
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
   update(time: number, dt: number, cameraPos: Vector3, dronePos: Vector3): void;
 }
-
-const HOUSE_STYLES: HouseStyle[] = [
-  { width: 8, depth: 10, height: 5.2, wall: 0xd9c9a8, roof: 0x6e3b2e },
-  { width: 9, depth: 8, height: 3.4, wall: 0xb9c4c9, roof: 0x3f4448 },
-  { width: 7, depth: 9, height: 5.4, wall: 0xcfa98a, roof: 0x4b2f26 },
-  { width: 10, depth: 8, height: 3.6, wall: 0xe3e0d6, roof: 0x5c3a2c },
-];
 
 /** Builds the whole outdoor map into `scene` and `collision`. */
 export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: CollisionWorld): GameMap {
