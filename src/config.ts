@@ -31,29 +31,29 @@ export const config = {
   drone: {
     massKg: 0.65,
     gravity: 9.81,
-    /** Max static thrust divided by weight. 5:1 → about 32 N total. */
-    thrustToWeight: 5,
+    /** Max static thrust divided by weight. 8:1 → about 51 N total (a punchy 6S freestyle build). */
+    thrustToWeight: 8,
     /**
      * Thrust = maxThrust · motor^thrustExponent. Prop thrust grows faster than linearly
-     * with motor command, which also moves hover from ~20% to ~28% throttle.
+     * with motor command, which keeps fine control low down and puts hover around 26% throttle.
      */
-    thrustExponent: 1.4,
+    thrustExponent: 1.7,
     /** Motor output with throttle at zero while armed (Betaflight "idle"), 0..1. Keeps authority at zero throttle. */
     motorIdle: 0.05,
     /** Motor spool time constants (s): how fast thrust follows the throttle up and down. */
-    spoolUpTau: 0.03,
-    spoolDownTau: 0.04,
+    spoolUpTau: 0.02,
+    spoolDownTau: 0.03,
     /**
      * Air speed through the props (m/s) at which they stop producing thrust.
      * Climbing or diving into the props reduces thrust linearly toward this,
      * which is what caps top speed and makes punch-outs taper off.
      */
-    propPitchSpeed: 70,
+    propPitchSpeed: 85,
     /**
      * Quadratic drag, F = −k · v · |v| on each body axis (N per (m/s)²).
      * Forward is the slipperiest; side has the arms and camera; vertical has the prop disks.
      */
-    drag: { forward: 0.006, side: 0.012, vertical: 0.012 },
+    drag: { forward: 0.010, side: 0.03, vertical: 0.02 },
     /** Aerodynamic angular damping (1/s): rotation decays by this fraction per second with no control input. */
     angularDamping: 1.5,
     /** Max angular acceleration the motors can produce per axis (deg/s²). Yaw is weaker: it only uses prop drag. */
