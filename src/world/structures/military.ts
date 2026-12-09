@@ -19,7 +19,7 @@ const SANDBAG = 0x9c8a62;
 const CONCRETE = 0x9d9a93;
 const STEEL = 0x50555b;
 
-type Draw = (b: StaticBuilder) => void;
+export type Draw = (b: StaticBuilder) => void;
 
 /** Draw `fn` with the builder's frame moved to world (x, y, z) at `headingDeg`. */
 export function place(b: StaticBuilder, x: number, y: number, z: number, headingDeg: number, fn: Draw): void {
@@ -38,25 +38,45 @@ export const truck: Draw = (b) => {
   for (const z of [-3.1, 0.9, 2.5]) for (const x of [-1.1, 1.1]) b.rod(x, 0.55, z, 0.55, 0.4, TIRE, { rollDeg: 90, collide: false });
 };
 
-/** Eight-wheeled armoured personnel carrier with a small turret. ~7.5 m long. */
-export const apc: Draw = (b) => {
+/** Eight-wheeled armoured personnel carrier hull. ~7.5 m long. Its turret is apcTurret. */
+export const apcHull: Draw = (b) => {
   b.box(0, 1.6, 0.3, 2.9, 1.6, 6.6, TAN, { jitter: 0.08 });
   b.box(0, 1.45, -3.4, 2.9, 1.3, 1.2, TAN, { pitchDeg: 35, jitter: 0.08 });
-  b.box(0, 2.7, -0.3, 1.4, 0.6, 1.7, TAN, { jitter: 0.08 });
-  b.rod(0, 2.75, -2.1, 0.07, 2.2, STEEL, { pitchDeg: -90, collide: false });
   for (const z of [-2.6, -1.1, 1.0, 2.5]) for (const x of [-1.3, 1.3]) b.rod(x, 0.6, z, 0.6, 0.45, TIRE, { rollDeg: 90, collide: false });
 };
 
-/** Main battle tank: hull on tracks, turret and long gun. ~7 m hull. */
-export const tank: Draw = (b) => {
+/** The APC's small turret and cannon, in hull coordinates. */
+export const apcTurret: Draw = (b) => {
+  b.box(0, 2.7, -0.3, 1.4, 0.6, 1.7, TAN, { jitter: 0.08 });
+  b.rod(0, 2.75, -2.1, 0.07, 2.2, STEEL, { pitchDeg: -90, collide: false });
+};
+
+/** Main battle tank hull on tracks. ~7 m long. Its turret is tankTurret. */
+export const tankHull: Draw = (b) => {
   for (const x of [-1.55, 1.55]) b.box(x, 0.6, 0, 0.75, 1.1, 7.0, 0x2a2a24, { jitter: 0.05 });
   b.box(0, 1.2, 0.2, 3.4, 0.9, 6.4, 0x5a5e3a, { jitter: 0.06 });
   b.box(0, 1.25, -3.4, 3.3, 0.8, 1.0, 0x5a5e3a, { pitchDeg: 28, jitter: 0.06 });
   for (const x of [-1.75, 1.75]) b.box(x, 1.05, 0, 0.08, 0.6, 6.8, 0x50543a, { collide: false }); // side skirts
+};
+
+/** The tank's turret, long gun and commander's hatch, in hull coordinates. */
+export const tankTurret: Draw = (b) => {
   b.box(0, 2.05, 0.5, 2.6, 0.8, 3.2, 0x5a5e3a, { jitter: 0.06 });
   b.box(0, 2.05, -1.35, 2.2, 0.7, 0.6, 0x5a5e3a, { pitchDeg: -20 });
   b.rod(0, 2.1, -3.9, 0.1, 5, 0x4a4d30, { pitchDeg: -90, collide: false });
-  b.box(0.6, 2.6, 1.0, 0.7, 0.3, 0.7, 0x4a4d30); // commander's hatch
+  b.box(0.6, 2.6, 1.0, 0.7, 0.3, 0.7, 0x4a4d30);
+};
+
+/** Open-topped light utility vehicle with a roll bar. ~4.6 m long; seats are open, so its crew can be hit. */
+export const jeep: Draw = (b) => {
+  b.box(0, 0.75, 0, 1.9, 0.5, 4.5, OLIVE, { jitter: 0.08 });
+  b.box(0, 1.15, -1.5, 1.8, 0.35, 1.4, OLIVE, { jitter: 0.08 }); // bonnet
+  b.box(0, 1.5, -0.75, 1.7, 0.5, 0.05, GLASS, { pitchDeg: -15 });
+  b.box(0, 1.05, 0.2, 1.7, 0.15, 0.6, DARK_OLIVE); // seat bench
+  b.box(0, 1.05, 1.4, 1.7, 0.15, 0.6, DARK_OLIVE);
+  for (const x of [-0.85, 0.85]) b.box(x, 1.6, 0.8, 0.08, 1.1, 0.08, STEEL);
+  b.box(0, 2.15, 0.8, 1.78, 0.08, 0.08, STEEL); // roll bar
+  for (const z of [-1.5, 1.5]) for (const x of [-0.95, 0.95]) b.rod(x, 0.42, z, 0.42, 0.3, TIRE, { rollDeg: 90, collide: false });
 };
 
 /** Shipping container, 2.44 × 2.6 × 6.06 m. */
@@ -110,7 +130,8 @@ export const watchtower: Draw = (b) => {
  * Forward operating base, ~80 × 64 m inside a HESCO wall, centred on the
  * builder frame. Entrances on the west (main road) and north (east road).
  * Helipad (a spawn point), tents, containers, watchtowers, a vehicle park
- * under camo netting with a tank and an APC, trucks, a radio mast, fuel drums.
+ * under camo netting, a radio mast, fuel drums. The vehicles themselves are
+ * strike targets (strike/placements.ts), not part of the static scenery.
  */
 export function buildBase(b: StaticBuilder, x: number, y: number, z: number): void {
   const W = 40;
@@ -157,18 +178,11 @@ export function buildBase(b: StaticBuilder, x: number, y: number, z: number): vo
   at(10, 22, 90, container(0x3d5566));
   place(b, x + 4, y + 2.6, z + 22, 90, container(0x5c4a3a));
 
-  // Vehicle park under camo netting: tank and APC.
+  // Vehicle park under camo netting (the tank and APC under it are targets).
   at(20, 10, 0, (bb) => {
     for (const px of [-7, 7]) for (const pz of [-5, 5]) bb.box(px, 2, pz, 0.15, 4, 0.15, 0x6b5a45);
     bb.box(0, 4.05, 0, 14.4, 0.1, 10.4, 0x3d4a2a, { jitter: 0.1 });
   });
-  at(16, 10, 0, tank);
-  at(24.5, 10, 0, apc);
-
-  // Trucks by the tents, and one by the main gate.
-  at(-30, 6, 90, truck);
-  at(-30, 0, 90, truck);
-  at(30, -22, 180, truck);
 
   // Radio mast and a cluster of fuel drums.
   at(-34, -26, 0, (bb) => {
@@ -181,9 +195,9 @@ export function buildBase(b: StaticBuilder, x: number, y: number, z: number): vo
 }
 
 /**
- * Road checkpoint: a chicane of jersey barriers across the road, a sandbag
- * position at the roadside and a truck pulled over. Drawn at the builder frame,
- * with local −Z along the road.
+ * Road checkpoint: a chicane of jersey barriers across the road and a sandbag
+ * position at the roadside. Drawn at the builder frame, with local −Z along
+ * the road. Its vehicles and guards are strike targets.
  */
 export function buildCheckpoint(b: StaticBuilder, x: number, y: number, z: number, headingDeg: number): void {
   const at = (lx: number, lz: number, fn: Draw) => {
@@ -200,5 +214,4 @@ export function buildCheckpoint(b: StaticBuilder, x: number, y: number, z: numbe
     bb.box(0, 2.0, 0, 4.2, 0.12, 4.2, DARK_OLIVE);
     for (const px of [-1.9, 1.9]) for (const pz of [-1.6, 1.6]) bb.box(px, 1.5, pz, 0.12, 1, 0.12, 0x6b5a45, { collide: false });
   });
-  at(-9, 10, truck);
 }

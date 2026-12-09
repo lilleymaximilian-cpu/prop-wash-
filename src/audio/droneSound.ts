@@ -133,6 +133,54 @@ export class DroneSound {
     thump.stop(t + 0.4);
   }
 
+  /**
+   * An explosion: a roar of noise whose brightness falls away (lowpass sweeping
+   * down), a deep sub-bass boom, and a sharp crack at the start. `size` is the
+   * fireball radius (m): bigger booms are lower and longer. `level` 0..1 for
+   * distance.
+   */
+  explosion(size: number, level = 1): void {
+    if (!this.started || level <= 0.01) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const s = Math.min(1, Math.max(0.1, size / 6));
+    const tail = 0.5 + 2.2 * s;
+
+    const roar = this.noiseSource();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(5000 - 2500 * s, t);
+    lp.frequency.exponentialRampToValueAtTime(140, t + tail);
+    const rg = gain(ctx, 0, this.master);
+    roar.connect(lp).connect(rg);
+    rg.gain.setValueAtTime(0.0001, t);
+    rg.gain.exponentialRampToValueAtTime(1.1 * level, t + 0.008);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+    roar.start(t, Math.random());
+    roar.stop(t + tail + 0.1);
+
+    const boom = ctx.createOscillator();
+    boom.frequency.setValueAtTime(70 - 25 * s, t);
+    boom.frequency.exponentialRampToValueAtTime(22, t + 0.4 + s);
+    const bg = gain(ctx, 0, this.master, boom);
+    bg.gain.setValueAtTime(0.0001, t);
+    bg.gain.exponentialRampToValueAtTime(1.0 * level, t + 0.01);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.5 + 1.2 * s);
+    boom.start(t);
+    boom.stop(t + 0.6 + 1.2 * s);
+
+    const crack = this.noiseSource();
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2200;
+    const cg = gain(ctx, 0, this.master);
+    crack.connect(hp).connect(cg);
+    cg.gain.setValueAtTime(0.7 * level, t);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    crack.start(t, Math.random());
+    crack.stop(t + 0.15);
+  }
+
   /** Short flight-controller style beeps. */
   beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void {
     if (!this.started) return;

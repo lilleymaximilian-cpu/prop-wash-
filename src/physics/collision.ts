@@ -12,22 +12,60 @@ export interface SweepHit {
   toi: number;
   /** World-space surface normal, pointing out of the obstacle toward the drone. */
   normal: Vector3;
+  /** Handle of the collider hit (see StrikeWorld.isTarget). */
+  collider: number;
 }
 
 /**
- * Static world geometry for collision queries only. Rapier never simulates
- * anything here: the drone's motion is ours, and we just ask Rapier
- * "if the drone moves from A to B this step, what does it hit first?"
+ * Collision groups (Rapier packs membership in the high 16 bits, filter in the low 16).
+ * Ragdoll parts and debris hit the world and vehicles but not each other, so
+ * jointed limbs don't fight; soldiers' capsules exist only for the drone's sweep.
+ */
+export const GROUP = {
+  debris: (0x0002 << 16) | 0x0005,
+  vehicle: (0x0004 << 16) | 0xffff,
+  soldier: (0x0008 << 16) | 0x0000,
+};
+
+/**
+ * All collision geometry. The world itself is static colliders, used for
+ * queries only: the drone's motion is ours, and we just ask Rapier "if the
+ * drone moves from A to B this step, what does it hit first?"
+ *
+ * Strike mode also keeps kinematic bodies here (vehicles and soldiers, moved
+ * by their own code) and dynamic ones (ragdolls and debris), which Rapier
+ * does simulate, under gravity, in step().
  */
 export class CollisionWorld {
-  private readonly world = new RAPIER.World({ x: 0, y: 0, z: 0 });
-  private readonly droneShape: RAPIER.Cuboid;
-  private readonly hit: SweepHit = { toi: 0, normal: new Vector3() };
+  readonly world = new RAPIER.World({ x: 0, y: -config.drone.gravity, z: 0 });
+  private droneShape = new RAPIER.Cuboid(0.12, 0.075, 0.12);
+  private readonly hit: SweepHit = { toi: 0, normal: new Vector3(), collider: -1 };
+  private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private dirty = true;
 
-  constructor() {
-    const h = config.crash.droneHalfExtents;
+  /** Size of the drone's collision box (half-extents, m). Changes with the chosen frame. */
+  setDroneSize(h: { x: number; y: number; z: number }): void {
     this.droneShape = new RAPIER.Cuboid(h.x, h.y, h.z);
+  }
+
+  /** Advance ragdolls and debris by `dt` and move kinematic bodies to their new targets. */
+  step(dt: number): void {
+    if (dt <= 0) return;
+    this.world.timestep = Math.min(dt, 1 / 30);
+    this.world.step();
+    this.dirty = false;
+  }
+
+  /**
+   * Distance along a ray through static geometry only (terrain, buildings), or
+   * null if nothing within `max`. `dir` must be normalised.
+   */
+  rayStatic(from: Vector3, dir: Vector3, max: number): number | null {
+    this.updateQueries();
+    this.ray.origin = from;
+    this.ray.dir = dir;
+    const hit = this.world.castRay(this.ray, max, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+    return hit ? hit.timeOfImpact : null;
   }
 
   /** Axis-aligned or rotated box, given its centre and half-extents. */
@@ -100,15 +138,20 @@ export class CollisionWorld {
    * can't tunnel through thin objects no matter how fast it goes.
    */
   sweep(from: Vector3, to: Vector3, quat: Quaternion): SweepHit | null {
-    if (this.dirty) {
-      this.world.updateSceneQueries();
-      this.dirty = false;
-    }
+    this.updateQueries();
     const motion = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-    const res = this.world.castShape(from, quat, motion, this.droneShape, config.crash.skin, 1, false);
+    // Flying debris and ragdolls don't stop the drone; everything else (world, vehicles, soldiers) does.
+    const res = this.world.castShape(from, quat, motion, this.droneShape, config.crash.skin, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC);
     if (!res) return null;
     this.hit.toi = res.time_of_impact;
     this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);
+    this.hit.collider = res.collider.handle;
     return this.hit;
+  }
+
+  private updateQueries(): void {
+    if (!this.dirty) return;
+    this.world.updateSceneQueries();
+    this.dirty = false;
   }
 }

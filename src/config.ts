@@ -91,8 +91,6 @@ export const config = {
     speed: 6,
     /** How long the crash static lasts before respawning (s). */
     respawnDelay: 1,
-    /** Collision box half-size (m): props span about ±0.12; ±0.075 vertically covers the slung payload. */
-    droneHalfExtents: { x: 0.12, y: 0.075, z: 0.12 },
     /** Gap kept between the drone and surfaces (m), so it never starts a step inside geometry. */
     skin: 0.002,
     /** Fraction of impact speed returned as bounce. */
@@ -105,6 +103,91 @@ export const config = {
     spinKick: 1.2,
     /** Spin damping while disarmed and touching something (1/s). */
     contactSpinDamping: 8,
+  },
+
+  /**
+   * Drone frames to choose from in the Hangar. Each scales the Physics-page
+   * values (which describe the 5-inch): `massScale` × frame weight,
+   * `thrustScale` × power (thrust-to-weight of the bare frame), `agility` ×
+   * how fast it can start and stop rotating, `dragScale` × air drag.
+   * Sizes are for the 3D model and the collision box.
+   */
+  models: {
+    freestyle5: {
+      label: '5-inch freestyle',
+      massScale: 1, thrustScale: 1, agility: 1, dragScale: 1,
+      /** Motor distance from centre, prop radius, centre-body size (m). */
+      arm: 0.11, prop: 0.0635, body: [0.05, 0.035, 0.12],
+      /** Collision box half-size (m): props, frame and the slung payload. */
+      half: { x: 0.12, y: 0.075, z: 0.12 },
+    },
+    longRange7: {
+      label: '7-inch long range',
+      massScale: 1.5, thrustScale: 0.8, agility: 0.65, dragScale: 1.25,
+      arm: 0.16, prop: 0.089, body: [0.06, 0.04, 0.15],
+      half: { x: 0.17, y: 0.08, z: 0.17 },
+    },
+    heavy10: {
+      label: '10-inch heavy lifter',
+      massScale: 3, thrustScale: 0.6, agility: 0.4, dragScale: 1.6,
+      arm: 0.23, prop: 0.127, body: [0.09, 0.06, 0.22],
+      half: { x: 0.24, y: 0.1, z: 0.24 },
+    },
+  },
+
+  /**
+   * Payloads. The bomb's weight is carried on top of the frame (thrust doesn't
+   * grow with it, so a heavy bomb makes any drone slower and more sluggish).
+   *   radius     blast radius (m): nothing beyond it is hurt
+   *   personnel  0..1 lethality against people (scales the kill radius)
+   *   armour     0..1 damage against vehicles
+   *   cover      damage multiplier for targets behind walls
+   *   fireball   fireball size (m)
+   */
+  bombs: {
+    none: { label: 'None', massKg: 0, radius: 0, personnel: 0, armour: 0, cover: 0, fireball: 0 },
+    frag: { label: 'Fragmentation', massKg: 0.25, radius: 9, personnel: 1, armour: 0.35, cover: 0.25, fireball: 2.5 },
+    antiArmour: { label: 'Anti-armour', massKg: 0.4, radius: 5, personnel: 0.7, armour: 1, cover: 0.2, fireball: 2 },
+    thermobaric: { label: 'Thermobaric', massKg: 0.55, radius: 14, personnel: 1, armour: 0.6, cover: 0.7, fireball: 6 },
+  },
+
+  /** Paint choices for the frame and the accent parts (front arms, camera). */
+  colours: [
+    { name: 'Olive', hex: 0x3b4122 },
+    { name: 'Orange', hex: 0xff5a1f },
+    { name: 'Black', hex: 0x1b1d20 },
+    { name: 'Sand', hex: 0xb59b6a },
+    { name: 'Grey', hex: 0x6c737a },
+    { name: 'White', hex: 0xe8e8e4 },
+    { name: 'Red', hex: 0xc81e1e },
+    { name: 'Blue', hex: 0x2457c5 },
+    { name: 'Green', hex: 0x2fb34a },
+    { name: 'Pink', hex: 0xff3df2 },
+  ],
+
+  /** Strike mode: enemies, vehicles, blasts and the aftermath camera. See strike/. */
+  strike: {
+    /** Dead enemies and destroyed vehicles come back after this long (s). */
+    respawnSec: 30,
+    /** A soldier dies when blast damage (lethality × (1 − distance / radius), less behind cover) reaches this. */
+    killThreshold: 0.3,
+    /** Vehicle damage = armour × (1 − distance / radius) × this, against hit points of 0.4 (jeep) to 1.4 (tank). */
+    vehicleDamageScale: 2.2,
+    /** Speed bodies are thrown at by a blast right next to them (m/s). */
+    throwSpeed: 16,
+    /** Closer than this fraction of the kill radius, limbs can come off. */
+    gibFraction: 0.3,
+    /** Patrol walking speed (m/s). */
+    walkSpeed: 1.4,
+    /** Ragdolls stay this long before clearing (s), and at most this many at once. */
+    ragdollLifeSec: 45,
+    maxRagdolls: 12,
+    /** Analogue static when the drone goes up, before the aftermath camera (s). */
+    feedLossSec: 0.35,
+    /** Aftermath camera: total length, then slow motion for the first part at this speed. */
+    aftermathSec: 7,
+    slowMoSec: 1.8,
+    slowMo: 0.3,
   },
 
   /**

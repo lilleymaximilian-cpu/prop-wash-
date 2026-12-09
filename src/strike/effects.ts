@@ -1,0 +1,363 @@
+import {
+  AdditiveBlending,
+  BoxGeometry,
+  CanvasTexture,
+  CircleGeometry,
+  Color,
+  Euler,
+  InstancedMesh,
+  Matrix4,
+  MeshLambertMaterial,
+  PointLight,
+  Quaternion,
+  Sprite,
+  SpriteMaterial,
+  Vector3,
+  type Scene,
+} from 'three';
+import { puffTexture } from '../world/smoke';
+
+/** A flying bit: explosion debris (lands and rests) or a blood drop (lands as a flat splat). */
+interface Particle {
+  alive: boolean;
+  pos: Vector3;
+  vel: Vector3;
+  rot: Euler;
+  spin: Vector3;
+  size: number;
+  colour: Color;
+  floor: number;
+  landed: boolean;
+  splat: boolean;
+  life: number;
+}
+
+interface Decal {
+  pos: Vector3;
+  yaw: number;
+  radius: number;
+  target: number;
+  colour: Color;
+}
+
+interface Blast {
+  /** Soft additive flame puffs: a white-hot core then a rolling orange ball. */
+  flames: { sprite: Sprite; offset: Vector3; grow: number; life: number; delay: number }[];
+  puffs: { sprite: Sprite; vel: Vector3; grow: number }[];
+  origin: Vector3;
+  /** Surface under the blast: flames and smoke are kept above it rather than cut off by it. */
+  floor: number;
+  size: number;
+  age: number;
+}
+
+/** A burning (or just smoking) wreck. */
+export interface Fire {
+  stop(): void;
+}
+
+const MAX_PARTICLES = 1500;
+const MAX_DECALS = 160;
+const BLAST_LIFE = 6;
+const SMOKE_LIFE = 5;
+
+const m = new Matrix4();
+const q = new Quaternion();
+const s = new Vector3();
+const UP = new Vector3(0, 1, 0);
+
+/**
+ * Every short-lived visual in strike mode. Debris, blood and decals are pooled
+ * in instanced meshes (one draw call each); fireballs and smoke are a handful
+ * of meshes and sprites created per explosion and removed when done. One
+ * point light, always in the scene so shaders never recompile, gives the flash.
+ */
+export class Effects {
+  private readonly particles: Particle[] = [];
+  private nextParticle = 0;
+  private readonly bits: InstancedMesh;
+  private readonly decals: Decal[] = [];
+  private nextDecal = 0;
+  private readonly decalMesh: InstancedMesh;
+  private readonly blasts: Blast[] = [];
+  private readonly fires: { update: (dt: number) => boolean }[] = [];
+  private readonly flash = new PointLight(0xffb066, 0, 0, 2);
+  private flashLevel = 0;
+
+  constructor(private readonly scene: Scene) {
+    this.bits = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial(), MAX_PARTICLES);
+    this.bits.frustumCulled = false;
+    this.bits.setColorAt(0, new Color());
+    this.bits.count = 0;
+    scene.add(this.bits);
+
+    const disc = new CircleGeometry(1, 18).rotateX(-Math.PI / 2);
+    // Soft, ragged-edged stain tinted per decal; polygonOffset keeps it from flickering into the surface.
+    const decalMat = new MeshLambertMaterial({
+      map: stainTexture(),
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -3,
+      polygonOffsetUnits: -3,
+    });
+    this.decalMesh = new InstancedMesh(disc, decalMat, MAX_DECALS);
+    this.decalMesh.frustumCulled = false;
+    this.decalMesh.receiveShadow = true;
+    this.decalMesh.setColorAt(0, new Color());
+    this.decalMesh.count = 0;
+    scene.add(this.decalMesh);
+
+    scene.add(this.flash);
+  }
+
+  /**
+   * Fireball, smoke, flying debris, a light flash and a scorch mark.
+   * `size` is the fireball radius (m); `floor` the surface height under it.
+   */
+  explode(at: Vector3, size: number, floor: number): void {
+    const flames: Blast['flames'] = [];
+    for (let i = 0; i < 16; i++) {
+      const core = i < 3;
+      const sprite = new Sprite(
+        new SpriteMaterial({ map: puffTexture(), color: core ? 0xfff3c8 : 0xff8c2e, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false, opacity: 0 }),
+      );
+      sprite.position.copy(at);
+      this.scene.add(sprite);
+      flames.push({
+        sprite,
+        offset: core ? new Vector3() : randomDir().multiplyScalar(size * (0.2 + Math.random() * 0.5)),
+        grow: size * (core ? 2.6 : 1.1 + Math.random() * 0.9),
+        life: core ? 0.25 : 0.7 + Math.random() * 0.6,
+        delay: core ? 0 : Math.random() * 0.08,
+      });
+    }
+
+    const puffs: Blast['puffs'] = [];
+    for (let i = 0; i < 12; i++) {
+      const sprite = new Sprite(new SpriteMaterial({ map: puffTexture(), color: 0x2e2b28, transparent: true, depthWrite: false, opacity: 0 }));
+      const out = randomDir().multiplyScalar(size * (0.8 + Math.random() * 1.6));
+      out.y = Math.abs(out.y) * 0.8 + size * 0.6;
+      sprite.position.copy(at);
+      this.scene.add(sprite);
+      puffs.push({ sprite, vel: out, grow: size * (1.4 + Math.random()) });
+    }
+    this.blasts.push({ flames, puffs, origin: at.clone(), floor, size, age: 0 });
+
+    this.flash.position.copy(at);
+    this.flashLevel = Math.max(this.flashLevel, 900 * size);
+
+    const n = Math.round(20 + size * 10);
+    for (let i = 0; i < n; i++) {
+      const v = randomDir();
+      v.y = Math.abs(v.y) + 0.2;
+      v.multiplyScalar(6 + Math.random() * 14);
+      const grey = 0.12 + Math.random() * 0.25;
+      this.spawn(at, v, 0.04 + Math.random() * 0.14, new Color(grey, grey * 0.9, grey * 0.8), floor, false, 20);
+    }
+    if (at.y - floor < size * 1.5) this.decal(at, floor, size * 0.75, new Color(0x16130f));
+  }
+
+  /** A spray of blood from `at`, mostly along `dir`, landing as splats on `floor`. */
+  blood(at: Vector3, dir: Vector3, floor: number, amount: number): void {
+    for (let i = 0; i < amount; i++) {
+      const v = randomDir().multiplyScalar(1.5 + Math.random() * 2.5).addScaledVector(dir, 2 + Math.random() * 5);
+      v.y += 1.5;
+      const r = 0.35 + Math.random() * 0.2;
+      this.spawn(at, v, 0.03 + Math.random() * 0.06, new Color(r, 0.02, 0.02), floor, true, 90);
+    }
+  }
+
+  /** A pool of blood spreading under a body. */
+  pool(at: Vector3, floor: number, radius: number): void {
+    this.decal(at, floor, radius, new Color(0x3d0505), 0.05);
+  }
+
+  /** Flames and a smoke column at `at` (a burning wreck), or just smoke if `smokeOnly`. */
+  fire(at: Vector3, size: number, smokeOnly: boolean): Fire {
+    const sprites: { sprite: Sprite; age: number; flame: boolean; drift: Vector3 }[] = [];
+    const add = (flame: boolean, age: number) => {
+      const sprite = new Sprite(
+        new SpriteMaterial({
+          map: puffTexture(),
+          color: flame ? 0xff8a2a : 0x262321,
+          transparent: true,
+          depthWrite: false,
+          blending: flame ? AdditiveBlending : undefined,
+          toneMapped: !flame,
+        }),
+      );
+      this.scene.add(sprite);
+      sprites.push({ sprite, age, flame, drift: new Vector3((Math.random() - 0.5) * 0.6, 0, (Math.random() - 0.5) * 0.6) });
+    };
+    if (!smokeOnly) for (let i = 0; i < 7; i++) add(true, Math.random());
+    for (let i = 0; i < 12; i++) add(false, (i / 12) * SMOKE_LIFE);
+    let stopped = false;
+    this.fires.push({
+      update: (dt) => {
+        for (const p of sprites) {
+          p.age += dt;
+          if (p.flame) {
+            const k = (p.age * 2.2) % 1;
+            p.sprite.position.set(at.x + p.drift.x * size, at.y + k * size * 1.2, at.z + p.drift.z * size);
+            p.sprite.scale.setScalar(size * (1.1 - 0.7 * k) * (0.8 + Math.random() * 0.4));
+            p.sprite.material.opacity = stopped ? 0 : 0.9 * (1 - k);
+          } else {
+            const t = (p.age % SMOKE_LIFE) / SMOKE_LIFE;
+            p.sprite.position.set(at.x + p.drift.x * p.age, at.y + size * 0.6 + t * size * 7, at.z + p.drift.z * p.age);
+            p.sprite.scale.setScalar(size * (0.8 + t * 3.5));
+            p.sprite.material.opacity = (smokeOnly ? 0.35 : 0.6) * Math.sin(Math.PI * t);
+          }
+        }
+        if (!stopped) return true;
+        for (const p of sprites) {
+          this.scene.remove(p.sprite);
+          p.sprite.material.dispose();
+        }
+        return false;
+      },
+    });
+    return { stop: () => (stopped = true) };
+  }
+
+  update(dt: number): void {
+    this.updateBlasts(dt);
+    for (let i = this.fires.length - 1; i >= 0; i--) if (!this.fires[i]!.update(dt)) this.fires.splice(i, 1);
+    this.flashLevel *= Math.exp(-dt / 0.09);
+    this.flash.intensity = this.flashLevel < 1 ? 0 : this.flashLevel;
+    this.updateParticles(dt);
+    this.updateDecals(dt);
+  }
+
+  private updateBlasts(dt: number): void {
+    for (let i = this.blasts.length - 1; i >= 0; i--) {
+      const b = this.blasts[i]!;
+      b.age += dt;
+      const t = b.age;
+      for (const f of b.flames) {
+        // Each puff swells fast, rises a little, cools from orange to deep red and fades.
+        const k = Math.max(0, (t - f.delay) / f.life);
+        const swell = 1 - Math.exp(-k * 5);
+        f.sprite.position.copy(b.origin).addScaledVector(f.offset, 0.4 + swell).y += k * b.size * 0.4;
+        f.sprite.scale.setScalar(Math.max(0.01, f.grow * (0.25 + 0.75 * swell)));
+        f.sprite.position.y = Math.max(f.sprite.position.y, b.floor + f.sprite.scale.y * 0.35);
+        f.sprite.material.opacity = k >= 1 || t < f.delay ? 0 : 1 - k * k;
+        if (f.life > 0.3) f.sprite.material.color.setRGB(1, 0.55 - 0.35 * Math.min(1, k), 0.18 * (1 - Math.min(1, k)));
+      }
+      for (const p of b.puffs) {
+        const k = Math.min(1, t / SMOKE_LIFE);
+        p.sprite.position.addScaledVector(p.vel, dt * Math.exp(-t * 1.2));
+        p.sprite.position.y += dt * 0.6;
+        p.sprite.scale.setScalar(b.size * 0.5 + p.grow * Math.sqrt(k) * 1.6);
+        p.sprite.position.y = Math.max(p.sprite.position.y, b.floor + p.sprite.scale.y * 0.3);
+        p.sprite.material.opacity = t < 0.12 ? 0 : 0.8 * (1 - k);
+      }
+      if (t < BLAST_LIFE) continue;
+      const sprites = [...b.flames, ...b.puffs].map((p) => p.sprite);
+      this.scene.remove(...sprites);
+      for (const sprite of sprites) sprite.material.dispose();
+      this.blasts.splice(i, 1);
+    }
+  }
+
+  private spawn(at: Vector3, vel: Vector3, size: number, colour: Color, floor: number, splat: boolean, life: number): void {
+    let p = this.particles[this.nextParticle];
+    if (!p) {
+      p = { alive: false, pos: new Vector3(), vel: new Vector3(), rot: new Euler(), spin: new Vector3(), size: 0, colour: new Color(), floor: 0, landed: false, splat: false, life: 0 };
+      this.particles[this.nextParticle] = p;
+    }
+    this.nextParticle = (this.nextParticle + 1) % MAX_PARTICLES;
+    p.alive = true;
+    p.pos.copy(at);
+    p.vel.copy(vel);
+    p.rot.set(Math.random() * 6, Math.random() * 6, Math.random() * 6);
+    p.spin.copy(randomDir()).multiplyScalar(10);
+    p.size = size;
+    p.colour.copy(colour);
+    p.floor = floor;
+    p.landed = false;
+    p.splat = splat;
+    p.life = life;
+  }
+
+  private updateParticles(dt: number): void {
+    let n = 0;
+    for (const p of this.particles) {
+      if (!p.alive) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.alive = false;
+        continue;
+      }
+      if (!p.landed) {
+        p.vel.y -= 9.81 * dt;
+        p.vel.multiplyScalar(Math.exp(-0.4 * dt));
+        p.pos.addScaledVector(p.vel, dt);
+        p.rot.x += p.spin.x * dt;
+        p.rot.y += p.spin.y * dt;
+        p.rot.z += p.spin.z * dt;
+        if (p.pos.y <= p.floor + p.size * 0.5) {
+          p.landed = true;
+          p.pos.y = p.floor + (p.splat ? 0.015 : p.size * 0.5);
+          if (p.splat) p.rot.set(0, Math.random() * 6, 0);
+        }
+      }
+      // A landed blood drop flattens into a splat a few times its size.
+      if (p.splat && p.landed) s.set(p.size * 3, 0.01, p.size * 3);
+      else s.setScalar(p.size);
+      m.compose(p.pos, q.setFromEuler(p.rot), s);
+      this.bits.setMatrixAt(n, m);
+      this.bits.setColorAt(n, p.colour);
+      n++;
+    }
+    this.bits.count = n;
+    this.bits.instanceMatrix.needsUpdate = true;
+    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+  }
+
+  private decal(at: Vector3, floor: number, radius: number, colour: Color, startFraction = 1): void {
+    const d: Decal = { pos: new Vector3(at.x, floor + 0.02 + Math.random() * 0.01, at.z), yaw: Math.random() * 6, radius: radius * startFraction, target: radius, colour };
+    this.decals[this.nextDecal] = d;
+    this.nextDecal = (this.nextDecal + 1) % MAX_DECALS;
+  }
+
+  private updateDecals(dt: number): void {
+    this.decals.forEach((d, i) => {
+      d.radius += (d.target - d.radius) * (1 - Math.exp(-dt / 2.5));
+      m.compose(d.pos, q.setFromAxisAngle(UP, d.yaw), s.set(d.radius, 1, d.radius));
+      this.decalMesh.setMatrixAt(i, m);
+      this.decalMesh.setColorAt(i, d.colour);
+    });
+    this.decalMesh.count = this.decals.length;
+    this.decalMesh.instanceMatrix.needsUpdate = true;
+    if (this.decalMesh.instanceColor) this.decalMesh.instanceColor.needsUpdate = true;
+  }
+}
+
+/** White blotch fading to transparent with an irregular edge; decals tint it by instance colour. */
+function stainTexture(): CanvasTexture {
+  const size = 128;
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = size;
+  const g = cv.getContext('2d');
+  if (!g) throw new Error('2D canvas unavailable');
+  const c = size / 2;
+  for (let i = 0; i < 26; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * c * 0.45;
+    const r = c * (0.25 + Math.random() * 0.3);
+    const grad = g.createRadialGradient(c + Math.cos(a) * d, c + Math.sin(a) * d, 0, c + Math.cos(a) * d, c + Math.sin(a) * d, r);
+    grad.addColorStop(0, 'rgba(255,255,255,0.35)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, size, size);
+  }
+  return new CanvasTexture(cv);
+}
+
+function randomDir(): Vector3 {
+  const u = Math.random() * 2 - 1;
+  const a = Math.random() * Math.PI * 2;
+  const r = Math.sqrt(1 - u * u);
+  return new Vector3(r * Math.cos(a), u, r * Math.sin(a));
+}

@@ -1,0 +1,131 @@
+import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+
+/*
+ * A low-poly soldier as a chain of boxes. Each part has a pivot (its joint)
+ * given in its parent's frame, and a box centred `center` from that pivot.
+ * Living soldiers are posed by setting joint angles (forward kinematics);
+ * on death the same parts become a Rapier ragdoll (ragdoll.ts).
+ *
+ * Soldier frame: origin between the feet, +Y up, facing −Z.
+ */
+
+export type PartColour = 'uniform' | 'vest' | 'skin' | 'helmet' | 'boot' | 'rifle';
+/**
+ * How a part attaches when it becomes a ragdoll:
+ *   ball   free rotation (hips, shoulders, neck, waist)
+ *   hinge  one axis with limits (knees, elbows)
+ *   loose  no joint: falls free (helmet, rifle)
+ */
+export type JointKind = 'root' | 'ball' | 'hinge' | 'loose';
+
+export interface PartDef {
+  parent: number;
+  pivot: [number, number, number];
+  center: [number, number, number];
+  size: [number, number, number];
+  colour: PartColour;
+  joint: JointKind;
+  /** Hinge limits (rad) about the part's X axis. */
+  limits?: [number, number];
+  /** May detach in a very close blast. */
+  limb?: boolean;
+}
+
+/** Hip height above the feet (m). */
+export const HIP = 0.95;
+
+export const P = {
+  pelvis: 0, torso: 1, head: 2, helmet: 3,
+  armUL: 4, armLL: 5, armUR: 6, armLR: 7,
+  legUL: 8, legLL: 9, legUR: 10, legLR: 11, rifle: 12,
+} as const;
+
+/**
+ * Positive X rotation swings a hanging limb forward (towards −Z).
+ * Knees only bend backwards (negative), elbows only forwards (positive).
+ */
+export const PARTS: PartDef[] = [
+  { parent: -1, pivot: [0, HIP, 0], center: [0, 0.02, 0], size: [0.34, 0.2, 0.21], colour: 'uniform', joint: 'root' },
+  { parent: P.pelvis, pivot: [0, 0.1, 0], center: [0, 0.27, 0], size: [0.42, 0.52, 0.27], colour: 'vest', joint: 'ball' },
+  { parent: P.torso, pivot: [0, 0.56, 0], center: [0, 0.13, -0.01], size: [0.2, 0.25, 0.23], colour: 'skin', joint: 'ball' },
+  { parent: P.head, pivot: [0, 0, 0], center: [0, 0.26, 0.01], size: [0.27, 0.13, 0.29], colour: 'helmet', joint: 'loose' },
+  { parent: P.torso, pivot: [-0.27, 0.5, 0], center: [0, -0.15, 0], size: [0.11, 0.31, 0.11], colour: 'uniform', joint: 'ball', limb: true },
+  { parent: P.armUL, pivot: [0, -0.31, 0], center: [0, -0.15, 0], size: [0.1, 0.3, 0.1], colour: 'uniform', joint: 'hinge', limits: [0, 2.4] },
+  { parent: P.torso, pivot: [0.27, 0.5, 0], center: [0, -0.15, 0], size: [0.11, 0.31, 0.11], colour: 'uniform', joint: 'ball', limb: true },
+  { parent: P.armUR, pivot: [0, -0.31, 0], center: [0, -0.15, 0], size: [0.1, 0.3, 0.1], colour: 'uniform', joint: 'hinge', limits: [0, 2.4] },
+  { parent: P.pelvis, pivot: [-0.1, -0.04, 0], center: [0, -0.22, 0], size: [0.15, 0.44, 0.16], colour: 'uniform', joint: 'ball', limb: true },
+  { parent: P.legUL, pivot: [0, -0.44, 0], center: [0, -0.23, 0], size: [0.13, 0.46, 0.14], colour: 'boot', joint: 'hinge', limits: [-2.4, 0] },
+  { parent: P.pelvis, pivot: [0.1, -0.04, 0], center: [0, -0.22, 0], size: [0.15, 0.44, 0.16], colour: 'uniform', joint: 'ball', limb: true },
+  { parent: P.legUR, pivot: [0, -0.44, 0], center: [0, -0.23, 0], size: [0.13, 0.46, 0.14], colour: 'boot', joint: 'hinge', limits: [-2.4, 0] },
+  { parent: P.torso, pivot: [0.1, 0.28, -0.24], center: [0, 0, -0.12], size: [0.06, 0.1, 0.8], colour: 'rifle', joint: 'loose' },
+];
+
+export type PoseKind = 'stand' | 'walk' | 'sit';
+
+/** Joint angles (rad, XYZ Euler) for every part, three numbers per part. */
+export type Angles = Float32Array;
+export const newAngles = (): Angles => new Float32Array(PARTS.length * 3);
+
+const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
+
+/**
+ * Fill `a` with a pose. `phase` drives the walk cycle (rad); `look` turns the
+ * head (rad) so idle guards scan around.
+ */
+export function pose(a: Angles, kind: PoseKind, phase: number, look: number): void {
+  a.fill(0);
+  set(a, P.head, 0, look);
+  // Rifle held across the chest at the ready: both arms forward and bent.
+  set(a, P.armUL, 0.55, 0, 0.25);
+  set(a, P.armLL, 1.1);
+  set(a, P.armUR, 0.35, 0, -0.1);
+  set(a, P.armLR, 1.3);
+  set(a, P.rifle, 0.25, 0.35);
+  if (kind === 'walk') {
+    const s = Math.sin(phase);
+    set(a, P.legUL, 0.45 * s);
+    set(a, P.legUR, -0.45 * s);
+    set(a, P.legLL, -0.7 * Math.max(0, -Math.cos(phase)));
+    set(a, P.legLR, -0.7 * Math.max(0, Math.cos(phase)));
+    set(a, P.torso, 0.06);
+  } else if (kind === 'sit') {
+    set(a, P.legUL, 1.5, 0, -0.08);
+    set(a, P.legUR, 1.5, 0, 0.08);
+    set(a, P.legLL, -1.45);
+    set(a, P.legLR, -1.45);
+    // Hands forward on a wheel or weapon.
+    set(a, P.armUL, 0.9, 0, 0.15);
+    set(a, P.armUR, 0.9, 0, -0.15);
+    set(a, P.armLL, 0.6);
+    set(a, P.armLR, 0.6);
+  }
+}
+
+const euler = new Euler();
+const q = new Quaternion();
+const v = new Vector3();
+const ONE = new Vector3(1, 1, 1);
+const local = new Matrix4();
+
+/**
+ * Forward kinematics: world frame of every part's pivot, given the soldier's
+ * root matrix (feet position and heading) and joint angles.
+ */
+export function solve(root: Matrix4, a: Angles, out: Matrix4[]): void {
+  PARTS.forEach((p, i) => {
+    euler.set(a[i * 3] ?? 0, a[i * 3 + 1] ?? 0, a[i * 3 + 2] ?? 0, 'XYZ');
+    local.compose(v.set(...p.pivot), q.setFromEuler(euler), ONE);
+    const parent = p.parent < 0 ? root : out[p.parent];
+    out[i]!.multiplyMatrices(parent!, local);
+  });
+}
+
+const scale = new Vector3();
+const offset = new Matrix4();
+
+/** The drawn box of part `i`: its pivot frame, moved to the box centre and scaled to its size. */
+export function partMatrix(i: number, frame: Matrix4, out: Matrix4): Matrix4 {
+  const p = PARTS[i]!;
+  offset.makeTranslation(...p.center).scale(scale.set(...p.size));
+  return out.multiplyMatrices(frame, offset);
+}

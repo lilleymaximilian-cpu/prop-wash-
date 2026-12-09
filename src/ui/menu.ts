@@ -1,13 +1,16 @@
 import type { NavKey } from '../input/menuNav';
 
-/** One row of a menu page. `hint` is shown under the list while the row is selected. */
+/** Help text shown under the list while a row is selected; a function for text that changes. */
+type Hint = string | (() => string);
+
+/** One row of a menu page. */
 export type MenuItem =
-  | { kind: 'action'; label: string; hint?: string; run: () => void }
-  | { kind: 'page'; label: string; hint?: string; page: () => MenuPage }
+  | { kind: 'action'; label: string; hint?: Hint; run: () => void }
+  | { kind: 'page'; label: string; hint?: Hint; page: () => MenuPage }
   | {
       kind: 'slider';
       label: string;
-      hint?: string;
+      hint?: Hint;
       get: () => number;
       set: (v: number) => void;
       min: number;
@@ -16,13 +19,15 @@ export type MenuItem =
       format: (v: number) => string;
     }
   /** Pick one of several options with left/right. */
-  | { kind: 'choice'; label: string; hint?: string; options: readonly string[]; get: () => number; set: (i: number) => void }
+  | { kind: 'choice'; label: string; hint?: Hint; options: readonly string[]; get: () => number; set: (i: number) => void }
   /** Read-only line, skipped by the cursor. */
   | { kind: 'info'; label: string; text: () => string };
 
 export interface MenuPage {
   title: string;
   items: MenuItem[];
+  /** 'hangar': menu on the left over the drone preview (see ui/hangar.ts). */
+  layout?: 'hangar';
 }
 
 const SLIDER_CELLS = 16;
@@ -44,6 +49,11 @@ export class Menu {
 
   get isOpen(): boolean {
     return this.stack.length > 0;
+  }
+
+  /** The page currently shown, or null when closed. */
+  get page(): MenuPage | null {
+    return this.stack[this.stack.length - 1]?.page ?? null;
   }
 
   open(root: MenuPage): void {
@@ -113,8 +123,10 @@ export class Menu {
           return `<div class="row${sel}"><span>${item.label}</span><span></span></div>`;
       }
     });
+    this.el.classList.toggle('hangar', top.page.layout === 'hangar');
     const current = top.page.items[top.index];
-    const hint = current && current.kind !== 'info' ? (current.hint ?? '') : '';
+    const h = current && current.kind !== 'info' ? current.hint : undefined;
+    const hint = typeof h === 'function' ? h() : (h ?? '');
     this.el.innerHTML = `
       <div class="menu-panel">
         <div class="menu-title">${top.page.title}</div>

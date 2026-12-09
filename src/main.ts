@@ -1,22 +1,28 @@
 import './style.css';
+import { Group, Vector3 } from 'three';
 import { config } from './config';
 import { Controls, type Action } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { settings } from './settings';
+import { bombId, currentBomb, currentModel, modelId, paint } from './loadout';
 import { Drone, DroneState } from './physics/drone';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
+import { StrikeWorld } from './strike/strikeWorld';
+import { AftermathOverlay } from './ui/aftermath';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
 import { CrashFx } from './ui/crashFx';
+import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
 import { pauseMenu } from './ui/pauseMenu';
 import { CameraRig } from './world/camera';
-import { createDroneModel } from './world/droneModel';
+import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
+import { terrainHeight } from './world/terrain';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
@@ -25,8 +31,6 @@ await initCollision();
 const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
 const map = buildMap(scene, renderer, collision);
-const model = createDroneModel();
-scene.add(model);
 const rig = new CameraRig();
 
 const controls = new Controls();
@@ -34,8 +38,19 @@ const osd = new Osd(app);
 const prompt = new ConnectPrompt(app);
 const tester = new ControllerTest(app);
 const crashFx = new CrashFx(app);
+const aftermathUi = new AftermathOverlay(app);
 const menu = new Menu(app);
+const hangar = new Hangar();
 const sound = new DroneSound(settings.volume);
+const strike = new StrikeWorld(scene, collision, {
+  // Secondary explosions (vehicles cooking off) are quieter the further they are from the camera.
+  boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
+});
+
+/** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
+let model = new Group();
+applyLoadout();
+
 const rootMenu = pauseMenu({
   resume: () => menu.close(),
   openControllerTest: () => {
@@ -45,6 +60,7 @@ const rootMenu = pauseMenu({
   spawnNames: map.spawns.map((s) => s.name),
   respawn: () => respawn(),
   setVolume: (v) => sound.setVolume(v),
+  loadoutChanged: () => applyLoadout(),
 });
 
 /** The launch pad chosen in the pause menu. */
@@ -60,6 +76,7 @@ prev.copy(drone.state);
 
 const STEP = 1 / config.sim.hz;
 const SILENT = [0, 0, 0, 0] as const;
+const sc = config.strike;
 let accumulator = 0;
 let last = performance.now();
 let fps = 60;
@@ -67,6 +84,12 @@ let fps = 60;
 let simTime = 0;
 /** Seconds since the last crash, or null while flying. */
 let crashedFor: number | null = null;
+/**
+ * After a strike that killed something: the blast point, the direction the
+ * drone came from, and time since detonation (the first `feedLossSec` show
+ * static, then the aftermath camera).
+ */
+let aftermath: { at: Vector3; approach: Vector3; t: number } | null = null;
 
 function frame(now: number): void {
   // Clamp so a backgrounded tab doesn't produce a huge catch-up.
@@ -81,11 +104,13 @@ function frame(now: number): void {
   if (menu.isOpen) menu.handle(input.nav);
   else {
     handleActions(input.pressed, input.throttle);
-    if (crashedFor === null) accumulator += dt;
+    if (aftermath) {
+      aftermath.t += dt;
+      if (aftermath.t >= sc.feedLossSec + sc.aftermathSec) respawn();
+    } else if (crashedFor === null) accumulator += dt;
     else {
       // Crashed: the drone is frozen while the static plays, then respawns.
       crashedFor += dt;
-      crashFx.draw(Math.min(1, crashedFor / config.crash.respawnDelay));
       if (crashedFor >= config.crash.respawnDelay) respawn();
     }
   }
@@ -96,14 +121,20 @@ function frame(now: number): void {
   while (accumulator >= STEP) {
     prev.copy(drone.state);
     drone.step(STEP, input);
-    const impact = resolveCollisions(drone, prev.pos, collision, STEP);
+    const contact = resolveCollisions(drone, prev.pos, collision, STEP);
     accumulator -= STEP;
     simTime += STEP;
-    if (impact >= config.crash.speed) {
+    // Armed with a bomb aboard: touching an enemy, or any crash, sets it off.
+    const live = drone.armed && bombId() !== 'none';
+    if (live && contact.collider >= 0 && (strike.isTarget(contact.collider) || contact.impact >= config.crash.speed)) {
+      detonate(input.pad);
+      break;
+    }
+    if (contact.impact >= config.crash.speed) {
       crash(input.pad);
       break;
     }
-    hardestBump = Math.max(hardestBump, impact);
+    hardestBump = Math.max(hardestBump, contact.impact);
     const event = map.race.check(prev.pos, drone.state.pos, simTime);
     if (event) sound.beep(event);
   }
@@ -111,9 +142,13 @@ function frame(now: number): void {
     rumble(input.pad, 0, Math.min(1, hardestBump / config.crash.speed), 90);
     sound.impact((0.5 * hardestBump) / config.crash.speed);
   }
-  // Motors fall silent while crashed or paused.
-  const silent = crashedFor !== null || menu.isOpen;
+  // Motors fall silent while crashed, blown up or paused.
+  const silent = crashedFor !== null || aftermath !== null || menu.isOpen;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
+
+  // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
+  // feed-loss static, in slow motion at the start of the aftermath.
+  strike.update(menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
@@ -122,15 +157,70 @@ function frame(now: number): void {
   shown.quat.slerpQuaternions(prev.quat, drone.state.quat, alpha);
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
-  model.visible = rig.mode === 'chase';
+  model.visible = rig.mode === 'chase' && aftermath === null;
   rig.update(shown, dt);
-  map.update(now / 1000, dt, rig.camera.position, shown.pos);
+  if (aftermath) aftermathCamera(aftermath);
+  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : shown.pos);
 
-  renderer.render(scene, rig.camera);
-  osd.update({ drone, throttle: input.throttle, camera: rig.mode, fps, race: map.race, simTime, altitude: shown.pos.y - currentSpawn().y, soundOff: !sound.running });
+  drawStatic();
+  const inHangar = menu.page?.layout === 'hangar';
+  if (inHangar) hangar.render(renderer, dt);
+  else renderer.render(scene, rig.camera);
+  osd.setVisible(!inHangar && aftermath === null);
+  osd.update({
+    drone,
+    throttle: input.throttle,
+    camera: rig.mode,
+    fps,
+    race: map.race,
+    simTime,
+    altitude: shown.pos.y - currentSpawn().y,
+    soundOff: !sound.running,
+    strike:
+      bombId() === 'none'
+        ? null
+        : { bomb: currentBomb().label, kills: strike.kills, vehicles: strike.vehiclesDestroyed, hostilesLeft: strike.hostilesLeft, vehiclesLeft: strike.vehiclesLeft },
+  });
   prompt.update(input.pad);
   tester.update(input);
   requestAnimationFrame(frame);
+}
+
+/** Analogue static: a crash, or the moment the drone's own feed dies in a strike. */
+function drawStatic(): void {
+  if (crashedFor !== null) crashFx.draw(Math.min(1, crashedFor / config.crash.respawnDelay));
+  else if (aftermath && aftermath.t < sc.feedLossSec) crashFx.draw((0.25 * aftermath.t) / sc.feedLossSec);
+  else crashFx.hide();
+}
+
+/** Strike-world time rate: 0 during feed loss, then slow motion, then easing back to real time. */
+function strikeTimeScale(): number {
+  if (!aftermath) return 1;
+  const t = aftermath.t - sc.feedLossSec;
+  if (t < 0) return 0;
+  if (t < sc.slowMoSec) return sc.slowMo;
+  return Math.min(1, sc.slowMo + (t - sc.slowMoSec) * 1.5);
+}
+
+const camFrom = new Vector3();
+const camAt = new Vector3();
+const UP = new Vector3(0, 1, 0);
+
+/**
+ * The aftermath camera stands back from the blast, behind and to one side of
+ * the drone's approach, and slowly circles it. A ray from the blast keeps it
+ * from ending up inside a wall.
+ */
+function aftermathCamera(a: { at: Vector3; approach: Vector3; t: number }): void {
+  const dist = 7 + currentBomb().radius * 0.5;
+  const t = Math.max(0, a.t - sc.feedLossSec);
+  camFrom.copy(a.approach).multiplyScalar(-dist).applyAxisAngle(UP, 0.6 + t * 0.1).addScaledVector(UP, dist * 0.45);
+  camAt.copy(a.at).addScaledVector(UP, 0.6);
+  const len = camFrom.length();
+  const hit = collision.rayStatic(camAt, camFrom.normalize(), len);
+  camFrom.multiplyScalar(hit === null ? len : Math.max(2, hit - 0.5)).add(camAt);
+  camFrom.y = Math.max(camFrom.y, terrainHeight(camFrom.x, camFrom.z) + 1);
+  rig.look(camFrom, camAt);
 }
 
 function crash(pad: Gamepad | null): void {
@@ -139,12 +229,41 @@ function crash(pad: Gamepad | null): void {
   // Freeze the picture at the impact point rather than mid-interpolation.
   prev.copy(drone.state);
   rumble(pad, 1, 1, 350);
-  sound.impact(1);
+  // A short bang: battery and props going.
+  sound.explosion(0.8, 0.55);
+}
+
+/**
+ * The bomb goes off where the drone is. If it got anyone, cut to the
+ * aftermath camera; otherwise it's a crash like any other (but louder).
+ */
+function detonate(pad: Gamepad | null): void {
+  const at = drone.state.pos.clone();
+  const approach = drone.state.vel.clone().setY(0);
+  if (approach.lengthSq() < 1) approach.set(0, 0, -1).applyQuaternion(drone.state.quat).setY(0);
+  if (approach.lengthSq() < 1e-6) approach.set(0, 0, -1);
+  approach.normalize();
+
+  const bomb = currentBomb();
+  const result = strike.detonate(at, bomb);
+  sound.explosion(bomb.fireball);
+  rumble(pad, 1, 1, 700);
+  accumulator = 0;
+  prev.copy(drone.state);
+  drone.disarm();
+  if (result.kills === 0 && result.vehicles.length === 0) {
+    crashedFor = 0;
+    return;
+  }
+  aftermath = { at, approach, t: 0 };
+  aftermathUi.show(result, bomb.label);
 }
 
 /** Back to the launch pad, disarmed. Used after a crash and by the reset button. */
 function respawn(): void {
   crashedFor = null;
+  aftermath = null;
+  aftermathUi.hide();
   crashFx.hide();
   drone.reset(currentSpawn());
   map.race.reset();
@@ -155,6 +274,10 @@ function respawn(): void {
 
 function handleActions(pressed: Record<Action, boolean>, throttle: number): void {
   if (pressed.reset) respawn();
+  if (aftermath) {
+    if (pressed.arm) respawn(); // B skips the aftermath too
+    return;
+  }
   if (crashedFor !== null) return;
   if (pressed.arm) {
     if (drone.armed) {
@@ -170,6 +293,19 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
   if (pressed.angleMode) drone.angleMode = !drone.angleMode;
   if (pressed.tester) tester.toggle();
   if (pressed.menu) menu.open(rootMenu);
+}
+
+function currentLook(): DroneLook {
+  return { model: currentModel(), frame: paint(settings.drone.frameColour), accent: paint(settings.drone.accentColour), bomb: bombId() };
+}
+
+/** Rebuild the drone (world and Hangar models, collision box) for the current Hangar choices. */
+function applyLoadout(): void {
+  scene.remove(model);
+  model = createDroneModel(currentLook());
+  scene.add(model);
+  hangar.setModel(createDroneModel(currentLook()));
+  collision.setDroneSize(config.models[modelId()].half);
 }
 
 requestAnimationFrame(frame);

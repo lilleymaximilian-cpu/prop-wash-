@@ -40,7 +40,8 @@ const ONE = new Vector3(1, 1, 1);
 /**
  * Collects many simple parts (boxes, cylinders, roof prisms) into ONE mesh
  * with per-vertex colours, so a whole building is a single draw call, and adds
- * a collider for each part as it goes.
+ * a collider for each part as it goes. With no collision world it builds the
+ * mesh only (used for vehicles, which have their own moving colliders).
  *
  * Parts are given in local coordinates of the current frame (see setFrame),
  * so a building can be described once and placed anywhere at any heading.
@@ -52,7 +53,7 @@ export class StaticBuilder {
   private readonly rand: () => number;
 
   constructor(
-    private readonly collision: CollisionWorld,
+    private readonly collision: CollisionWorld | null,
     seed = 1,
   ) {
     this.rand = mulberry32(seed);
@@ -85,7 +86,7 @@ export class StaticBuilder {
     const { center, rot } = this.place(cx, cy, cz, opts);
     const geo = new BoxGeometry(sx, sy, sz).applyMatrix4(new Matrix4().compose(center, rot, ONE));
     this.add(geo, color, opts.jitter);
-    if (opts.collide !== false) this.collision.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
+    if (opts.collide !== false) this.collision?.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
     return this;
   }
 
@@ -99,7 +100,7 @@ export class StaticBuilder {
     const base = new Vector3(cx, baseY, cz).applyMatrix4(this.frame);
     const geo = new CylinderGeometry(radius, radius, height, 10).translate(base.x, base.y + height / 2, base.z);
     this.add(geo, color, opts.jitter);
-    if (opts.collide !== false) this.collision.addCylinder(base, height, radius);
+    if (opts.collide !== false) this.collision?.addCylinder(base, height, radius);
     return this;
   }
 
@@ -117,14 +118,14 @@ export class StaticBuilder {
     const { center, rot } = this.place(cx, cy, cz, opts);
     const geo = new CylinderGeometry(radius, radius, length, 12).applyMatrix4(new Matrix4().compose(center, rot, ONE));
     this.add(geo, color, opts.jitter);
-    if (opts.collide !== false) this.collision.addCylinderAt(center, rot, length, radius);
+    if (opts.collide !== false) this.collision?.addCylinderAt(center, rot, length, radius);
     return this;
   }
 
   /** Invisible collision box (for runs of small parts that share one collider). */
   collider(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, opts: PartOptions = {}): this {
     const { center, rot } = this.place(cx, cy, cz, opts);
-    this.collision.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
+    this.collision?.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
     return this;
   }
 
@@ -151,7 +152,7 @@ export class StaticBuilder {
     geo.setAttribute('position', new BufferAttribute(pos, 3));
     geo.computeVertexNormals();
     this.add(geo, color);
-    this.collision.addConvexHull(new Float32Array(p.flatMap((v) => v.toArray())));
+    this.collision?.addConvexHull(new Float32Array(p.flatMap((v) => v.toArray())));
     return this;
   }
 

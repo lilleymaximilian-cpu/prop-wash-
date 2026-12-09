@@ -13,6 +13,8 @@ export interface OsdInfo {
   altitude: number;
   /** Browser hasn't allowed audio yet: show a hint to click. */
   soundOff: boolean;
+  /** Carrying a bomb: strike tally instead of the race line. */
+  strike: { bomb: string; kills: number; vehicles: number; hostilesLeft: number; vehiclesLeft: number } | null;
 }
 
 const FLASH_SEC = 1.5;
@@ -46,6 +48,11 @@ export class Osd {
     parent.appendChild(this.el);
   }
 
+  /** Hidden behind full-screen pages such as the Hangar. */
+  setVisible(v: boolean): void {
+    this.el.hidden = !v;
+  }
+
   /** Show a centred warning for a moment, e.g. "THROTTLE NOT ZERO". */
   flash(text: string): void {
     this.flashText = text;
@@ -57,7 +64,7 @@ export class Osd {
     const kmh = s.vel.length() * 3.6;
     this.set('tl', `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `${Math.round(i.fps)} FPS`);
-    this.set('tc', raceLine(i.race, i.simTime));
+    this.set('tc', i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : '');
     this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
     this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
@@ -82,6 +89,10 @@ export function formatLap(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec - m * 60;
   return `${m}:${s.toFixed(2).padStart(5, '0')}`;
+}
+
+function strikeLine(s: NonNullable<OsdInfo['strike']>): string {
+  return `${s.bomb.toUpperCase()}  KIA ${s.kills}  VEH ${s.vehicles}\nHOSTILES ${s.hostilesLeft}  VEHICLES ${s.vehiclesLeft}`;
 }
 
 function raceLine(r: Race, now: number): string {

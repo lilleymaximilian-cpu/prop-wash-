@@ -45,9 +45,18 @@ export interface PhysicsSettings {
   rotationLagMs: number;
 }
 
+/** Hangar choices. Ids are keys of config.models / config.bombs; colours index config.colours. */
+export interface DroneSettings {
+  model: string;
+  frameColour: number;
+  accentColour: number;
+  bomb: string;
+}
+
 export interface Settings {
   input: InputSettings;
   physics: PhysicsSettings;
+  drone: DroneSettings;
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Master volume 0..1. */
@@ -65,6 +74,7 @@ function defaults(): Settings {
       throttleSource: config.input.throttleSource,
     },
     physics: defaultPhysics(),
+    drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
     spawnIndex: 0,
     volume: config.audio.volume,
   };

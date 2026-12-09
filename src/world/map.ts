@@ -1,5 +1,5 @@
 import type { Scene, Vector3, WebGLRenderer } from 'three';
-import { config } from '../config';
+import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
@@ -73,8 +73,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     const top = ground(sp.x, sp.z) + sp.raised;
     b.setFrame(sp.x, top, sp.z, sp.headingDeg);
     b.box(0, 0.03, 0, 1, 0.06, 1, 0x2b2f36);
-    // Rest on the pad: pad top (0.06) + half the drone's collision box height + a little air.
-    const y = top + 0.06 + config.crash.droneHalfExtents.y + 0.01;
+    // Rest on the pad: pad top (0.06) + half the tallest drone's collision box + a little air.
+    const y = top + 0.06 + MAX_HALF_HEIGHT + 0.01;
     return { name: sp.name, x: sp.x, y, z: sp.z, headingDeg: sp.headingDeg };
   });
 

@@ -51,7 +51,7 @@ export interface Road {
 
 export const ROADS: Road[] = [
   // Main road: base → past the bando → start area → checkpoint → house street.
-  { width: 7, points: [[230, 150], [180, 125], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
+  { width: 7, points: [[230, 150], [198, 150], [170, 128], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
   // House street, in front of Banjo's house.
   { width: 6, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
   // Warehouse road: from the main road north to the warehouse yard and west door.

@@ -1,0 +1,113 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Color, Matrix4, Quaternion, Vector3 } from 'three';
+import { GROUP } from '../physics/collision';
+import { PARTS } from './humanoid';
+import type { PartRenderer } from './partRenderer';
+
+/** How a body is thrown: away from `origin` at up to `speed` m/s. */
+export interface Throw {
+  origin: Vector3;
+  speed: number;
+  /** Detach some limbs (a blast right on top of them). */
+  gib: boolean;
+}
+
+const pos = new Vector3();
+const rot = new Quaternion();
+const scl = new Vector3();
+const centre = new Matrix4();
+const m = new Matrix4();
+const dir = new Vector3();
+
+/**
+ * A dead soldier: one Rapier rigid body per body part, joined like a skeleton
+ * (ball joints at hips, shoulders, neck and waist; limited hinges at knees and
+ * elbows), starting exactly in the pose the soldier died in.
+ */
+export class Ragdoll {
+  age = 0;
+  private readonly bodies: RAPIER.RigidBody[] = [];
+
+  constructor(
+    private readonly world: RAPIER.World,
+    frames: Matrix4[],
+    private readonly colours: Color[],
+    t: Throw,
+  ) {
+    PARTS.forEach((p, i) => {
+      // Body origin at the box centre, oriented like the part.
+      m.copy(frames[i]!).multiply(centre.makeTranslation(...p.center));
+      m.decompose(pos, rot, scl);
+      const body = world.createRigidBody(
+        RAPIER.RigidBodyDesc.dynamic()
+          .setTranslation(pos.x, pos.y, pos.z)
+          .setRotation(rot)
+          .setLinearDamping(0.05)
+          .setAngularDamping(1.2)
+          .setCcdEnabled(true),
+      );
+      world.createCollider(
+        RAPIER.ColliderDesc.cuboid(p.size[0] / 2, p.size[1] / 2, p.size[2] / 2)
+          .setDensity(900)
+          .setFriction(0.9)
+          .setRestitution(0.05)
+          .setCollisionGroups(GROUP.debris),
+        body,
+      );
+      // Thrown outward and up, harder the closer to the blast, with some spin.
+      dir.copy(pos).sub(t.origin);
+      const d = Math.max(0.3, dir.length());
+      dir.normalize();
+      const speed = t.speed * (0.75 + 0.5 * Math.random());
+      body.setLinvel({ x: dir.x * speed, y: dir.y * speed + speed * 0.45, z: dir.z * speed }, true);
+      const spin = (speed / d) * 0.6;
+      body.setAngvel({ x: (Math.random() - 0.5) * spin, y: (Math.random() - 0.5) * spin, z: (Math.random() - 0.5) * spin }, true);
+      this.bodies.push(body);
+    });
+
+    PARTS.forEach((p, i) => {
+      if (p.joint === 'root' || p.joint === 'loose') return;
+      if (t.gib && p.limb && Math.random() < 0.5) return;
+      const parent = PARTS[p.parent]!;
+      // Joint point in each body's own frame: the child's pivot, relative to each box centre.
+      const a1 = { x: p.pivot[0] - parent.center[0], y: p.pivot[1] - parent.center[1], z: p.pivot[2] - parent.center[2] };
+      const a2 = { x: -p.center[0], y: -p.center[1], z: -p.center[2] };
+      const data = p.joint === 'hinge' ? RAPIER.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }) : RAPIER.JointData.spherical(a1, a2);
+      const joint = world.createImpulseJoint(data, this.bodies[p.parent]!, this.bodies[i]!, true);
+      // Limits only take effect when set on the created joint (not on its JointData).
+      if (p.limits && joint instanceof RAPIER.RevoluteImpulseJoint) joint.setLimits(p.limits[0], p.limits[1]);
+    });
+  }
+
+  /** Centre of the torso, for blood pools and camera framing. */
+  torso(out: Vector3): Vector3 {
+    const t = this.bodies[1]!.translation();
+    return out.set(t.x, t.y, t.z);
+  }
+
+  /** Give the whole body an extra shove (a later blast nearby). */
+  push(origin: Vector3, speed: number): void {
+    for (const b of this.bodies) {
+      const t = b.translation();
+      dir.set(t.x - origin.x, t.y - origin.y, t.z - origin.z).normalize();
+      const v = b.linvel();
+      b.setLinvel({ x: v.x + dir.x * speed, y: v.y + dir.y * speed + speed * 0.4, z: v.z + dir.z * speed }, true);
+    }
+  }
+
+  draw(r: PartRenderer): void {
+    this.bodies.forEach((b, i) => {
+      const t = b.translation();
+      const q = b.rotation();
+      const p = PARTS[i]!;
+      m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size));
+      r.push(m, this.colours[i]!);
+    });
+  }
+
+  /** Remove from the physics world (joints go with their bodies). */
+  dispose(): void {
+    for (const b of this.bodies) this.world.removeRigidBody(b);
+    this.bodies.length = 0;
+  }
+}

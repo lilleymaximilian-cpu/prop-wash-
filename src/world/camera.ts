@@ -36,6 +36,13 @@ export class CameraRig {
     this.snapChase = true;
   }
 
+  /** Free camera at `from` looking at `at` (the aftermath view). */
+  look(from: Vector3, at: Vector3): void {
+    setLens(this.camera, cam.chase.fovDeg, window.innerWidth / window.innerHeight);
+    this.camera.position.copy(from);
+    this.camera.lookAt(at);
+  }
+
   update(drone: DroneState, dt: number): void {
     const c = this.camera;
     const aspect = window.innerWidth / window.innerHeight;

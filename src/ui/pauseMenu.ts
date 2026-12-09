@@ -1,3 +1,5 @@
+import { config } from '../config';
+import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
 import { hoverThrottle } from '../physics/drone';
 import {
   resetPhysics,
@@ -17,6 +19,8 @@ export interface PauseMenuHooks {
   /** Called after the spawn point changes: move the drone there. */
   respawn: () => void;
   setVolume: (v: number) => void;
+  /** Called after any Hangar change: rebuild the drone. */
+  loadoutChanged: () => void;
 }
 
 export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
@@ -36,9 +40,72 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
           hooks.respawn();
         },
       },
+      { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
       { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Sound volume.', page: () => audioPage(hooks) },
+    ],
+  };
+}
+
+const BOMB_HINTS: Record<string, string> = {
+  none: 'No payload: crashes are just crashes. Use this for racing.',
+  frag: 'Fragmentation: wide lethal radius against people, light damage to vehicles.',
+  antiArmour: 'Anti-armour: small blast, but a hit right on a tank or APC destroys it.',
+  thermobaric: 'Thermobaric: huge blast that reaches round cover. Heavy: the drone gets sluggish.',
+};
+
+function hangarPage(hooks: PauseMenuHooks): MenuPage {
+  const d = settings.drone;
+  const changed = () => {
+    saveSettings();
+    hooks.loadoutChanged();
+  };
+  const colourNames = config.colours.map((c) => c.name);
+  const colour = (key: 'frameColour' | 'accentColour', label: string, hint: string): MenuItem => ({
+    kind: 'choice',
+    label,
+    hint,
+    options: colourNames,
+    get: () => d[key] % colourNames.length,
+    set: (i) => {
+      d[key] = i;
+      changed();
+    },
+  });
+  return {
+    title: 'HANGAR',
+    layout: 'hangar',
+    items: [
+      {
+        kind: 'choice',
+        label: 'Drone',
+        hint: 'Bigger frames carry bombs more easily but turn and flip more slowly.',
+        options: MODEL_IDS.map((id) => config.models[id].label),
+        get: () => MODEL_IDS.indexOf(modelId()),
+        set: (i) => {
+          d.model = MODEL_IDS[i] ?? 'freestyle5';
+          changed();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Bomb',
+        hint: () => BOMB_HINTS[bombId()] ?? '',
+        options: BOMB_IDS.map((id) => config.bombs[id].label),
+        get: () => BOMB_IDS.indexOf(bombId()),
+        set: (i) => {
+          d.bomb = BOMB_IDS[i] ?? 'none';
+          changed();
+        },
+      },
+      colour('frameColour', 'Frame colour', 'Colour of the frame and rear arms.'),
+      colour('accentColour', 'Accent colour', 'Front arms and camera: shows which way the drone faces.'),
+      {
+        kind: 'info',
+        label: 'All-up weight',
+        text: () => `${Math.round(massAndThrust(settings.physics).total * 1000)} g · hover ≈ ${Math.round(hoverThrottle(settings.physics) * 100)}%`,
+      },
     ],
   };
 }
@@ -123,7 +190,7 @@ function physicsPage(): MenuPage {
     items: [
       { kind: 'info', label: 'Hover throttle', text: () => `≈ ${Math.round(hoverThrottle(settings.physics) * 100)}%` },
       slider('massKg', 'Weight', 0.4, 1.5, 0.025, (v) => `${Math.round(v * 1000)} g`,
-        'Heavier carries more momentum through turns and dives. Thrust scales with weight, so power stays the same.'),
+        'Weight of a bare 5-inch frame (bigger frames scale from it; the bomb adds its own). Thrust scales with it, so power stays the same.'),
       slider('thrustToWeight', 'Power', 3, 15, 0.5, (v) => `${v.toFixed(1)} : 1`,
         'Max thrust as a multiple of weight. Higher = harder punch-outs, lower hover throttle.'),
       slider('gravityScale', 'Gravity', 0.5, 2, 0.05, (v) => `${v.toFixed(2)} ×`,

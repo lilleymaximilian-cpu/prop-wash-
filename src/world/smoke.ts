@@ -12,7 +12,7 @@ export class Smoke {
   constructor(origin: Vector3) {
     this.group.position.copy(origin);
     const rand = mulberry32(5);
-    const tex = new CanvasTexture(puffCanvas());
+    const tex = puffTexture();
     for (let i = 0; i < PUFFS; i++) {
       const mat = new SpriteMaterial({ map: tex, color: 0xc8c8c8, transparent: true, depthWrite: false });
       const sprite = new Sprite(mat);
@@ -31,6 +31,14 @@ export class Smoke {
       p.sprite.material.opacity = 0.45 * Math.sin(Math.PI * t);
     }
   }
+}
+
+let shared: CanvasTexture | null = null;
+
+/** Soft round white puff, shared by every smoke and fire sprite. */
+export function puffTexture(): CanvasTexture {
+  shared ??= new CanvasTexture(puffCanvas());
+  return shared;
 }
 
 function puffCanvas(): HTMLCanvasElement {

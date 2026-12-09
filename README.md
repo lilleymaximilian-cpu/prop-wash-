@@ -20,7 +20,8 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 | FPV / chase camera | Y | C |
 | Angle (self-level) mode | X | E |
 | Controller test + input settings | View | T |
-| Pause menu (spawn point, physics, controller, audio) | Start (☰) | Esc |
+| Pause menu (spawn point, hangar, physics, controller, audio) | Start (☰) | Esc |
+| Skip the strike aftermath | A or B | R or Space |
 
 ## The map
 
@@ -28,4 +29,14 @@ Rolling hills linked by roads, a forest, a house cluster (including Banjo's hous
 
 Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof and the hilltop. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
-All tunable values live in `src/config.ts`.
+## Strike mode
+
+Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its colours, with a live preview). Armed and carrying a bomb, the drone detonates when it touches an enemy soldier or vehicle, or on any crash.
+
+- Enemies guard the base and the checkpoint, patrol the warehouse, the bando and the outlying houses, and drive the roads in a jeep, a truck and an APC.
+- Bombs: fragmentation (wide radius against people), anti-armour (small, but kills tanks), thermobaric (huge, reaches round cover, heavy to carry). The bomb's weight slows the drone down.
+- People hit by the blast become ragdolls; vehicles take damage, smoke, then burn with their turret blown off and their crew thrown out.
+- If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments. A or B skips it.
+- The dead and the wrecked respawn after 30 seconds. With no bomb fitted, crashes are just crashes, for racing.
+
+All tunable values live in `src/config.ts` (strike tuning under `strike`, `bombs` and `models`).
