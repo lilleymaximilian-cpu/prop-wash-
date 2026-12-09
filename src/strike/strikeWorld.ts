@@ -195,7 +195,7 @@ export class StrikeWorld {
 
   private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number): void {
     s.kill(gib ? 0.9 : falloff * 0.8);
-    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.build, { origin: from, speed, gib });
+    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, { origin: from, speed, gib });
     this.ragdolls.push(ragdoll);
     s.chest(chest);
     dir.copy(chest).sub(from).normalize();

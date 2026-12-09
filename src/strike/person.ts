@@ -4,6 +4,7 @@ import { config } from '../config';
 import { GROUP } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
+import { SPECIAL_COAT, SPECIAL_SKIN, STANDARD, specialFigure, type Figure } from './figure';
 import type { PartRenderer } from './partRenderer';
 
 /**
@@ -42,9 +43,6 @@ const TROUSERS = [0x2b3445, 0x4a3d2e, 0x5c5c5c, 0x1f2328, 0x6d6450];
 const HAIR = [0x2a1d14, 0x4a3020, 0x111111, 0x8a6a3a, 0x9a9a9a];
 const DYED_HAIR = [0xff4fb3, 0x3fa9ff, 0x46e06a, 0xa04fff, 0xff8a2a];
 const RAINBOW = [0xe0302c, 0xf28a1e, 0xf4d63a, 0x3fae4a, 0x2f6fd0, 0x7a3fb0];
-const COAT = 0x1e1e22;
-/** Body proportions (x = width, y = height, z = depth) per side: the special target is short and stocky. */
-const BUILD: Record<Side, [number, number, number]> = { enemy: [1, 1, 1], civilian: [1, 1, 1], vip: [1, 1, 1], special: [1.18, 0.86, 1.2] };
 /** Blast-soaked parts are tinted towards this. */
 const BLOOD = new Color(0x5a0808);
 
@@ -52,22 +50,22 @@ const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.
 
 /** Colour bands for every part: one colour for a plain part, several for stripes (bottom to top). */
 function dress(side: Side): number[][] {
+  if (side === 'special') {
+    // Long black coat (see figure.ts for its shape), black hair, dark trousers and shoes.
+    return PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [SPECIAL_SKIN];
+        case P.helmet: return [0x0d0d0d];
+        case P.legLL: case P.legLR: return [0x26262a];
+        default: return [SPECIAL_COAT];
+      }
+    });
+  }
   const skin = pick(SKIN);
   if (side === 'enemy') {
     // Small per-soldier shade variation so a squad doesn't look cloned.
     const shade = 0.9 + Math.random() * 0.2;
     return PARTS.map((p) => [p.colour === 'skin' ? skin : new Color(UNIFORM[p.colour]).multiplyScalar(shade).getHex()]);
-  }
-  if (side === 'special') {
-    // Long black coat down to the knees, black hair, dark trousers and shoes.
-    return PARTS.map((_, i) => {
-      switch (i) {
-        case P.head: return [skin];
-        case P.helmet: return [0x0b0b0b];
-        case P.legLL: case P.legLR: return [0x26262a];
-        default: return [COAT];
-      }
-    });
   }
   const shirt = pick(SHIRTS);
   const trousers = pick(TROUSERS);
@@ -98,9 +96,10 @@ const X = new Vector3(1, 0, 0);
 const propScale = new Vector3();
 const prop = new Matrix4();
 
-/** Props for the smoke-and-drink pose: a plastic cup of something brown, and a cigarette. */
-const CUP = { size: [0.085, 0.11, 0.085] as const, colour: new Color(0xe9eef0) };
-const DRINK = { size: [0.072, 0.012, 0.072] as const, colour: new Color(0x5a3515) };
+/** Props for the smoke-and-drink pose: a can of beer (green, gold band, silver top) and a cigarette. */
+const CAN = { size: [0.068, 0.122, 0.068] as const, colour: new Color(0x2f6b3a) };
+const CAN_BAND = { size: [0.07, 0.03, 0.07] as const, colour: new Color(0xd4a634) };
+const CAN_TOP = { size: [0.062, 0.008, 0.062] as const, colour: new Color(0xc9ced2) };
 const CIGARETTE = { size: [0.012, 0.012, 0.085] as const, colour: new Color(0xf2efe6) };
 const EMBER = { size: [0.014, 0.014, 0.014] as const, colour: new Color(0xff6a1a) };
 
@@ -112,8 +111,8 @@ export class Person {
   readonly side: Side;
   /** Carries a rifle (soldiers only). */
   readonly armed: boolean;
-  /** Body proportions (width, height, depth) relative to a standard figure. */
-  readonly build: Vector3;
+  /** Body shape relative to the standard figure (see figure.ts). */
+  readonly figure: Figure;
   /** World frames of each part's pivot, updated by update() or seat(). */
   readonly frames = PARTS.map(() => new Matrix4());
   /** Current colour bands per part (bloodied on death). */
@@ -139,7 +138,7 @@ export class Person {
   ) {
     this.side = post.side;
     this.armed = post.side === 'enemy';
-    this.build = new Vector3(...BUILD[post.side]);
+    this.figure = post.side === 'special' ? specialFigure() : STANDARD;
     this.basePaint = dress(post.side).map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
@@ -205,7 +204,7 @@ export class Person {
     }
     this.kind = kind;
     pose(this.angles, kind, this.phase, look);
-    this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading * DEG), this.build);
+    this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
     solve(this.root, this.angles, this.frames);
     this.body?.setNextKinematicTranslation(this.pos);
     this.body?.setNextKinematicRotation(q);
@@ -227,22 +226,26 @@ export class Person {
   draw(r: PartRenderer): void {
     this.frames.forEach((f, i) => {
       if (i === P.rifle && !this.armed) return;
-      r.pushBands(partMatrix(i, f, m), this.paint[i]!);
+      r.pushBands(partMatrix(i, f, m, this.figure.bulk[i]), this.paint[i]!);
     });
+    for (const e of this.figure.extras) {
+      r.push(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
+    }
     if (this.kind === 'smokeDrink') this.drawProps(r);
   }
 
   /**
-   * Cup in the left hand, kept upright except when tipped towards the mouth for
-   * a sip; cigarette in the right hand, pointing out from the fingers.
+   * Beer can in the left hand, kept upright except when tipped towards the
+   * mouth for a sip; cigarette in the right hand, pointing out from the fingers.
    */
   private drawProps(r: PartRenderer): void {
     const { sip } = smokeDrinkLift(this.phase);
     propQ.setFromAxisAngle(UP, -this.heading * DEG).multiply(tilt.setFromAxisAngle(X, 1.1 * sip));
     hand.set(0, -0.33, -0.06).applyMatrix4(this.frames[P.armLL]!);
-    r.push(prop.compose(hand, propQ, propScale.set(...CUP.size)), CUP.colour);
-    hand.add(tmp.set(0, CUP.size[1] / 2 - 0.012, 0).applyQuaternion(propQ));
-    r.push(prop.compose(hand, propQ, propScale.set(...DRINK.size)), DRINK.colour);
+    r.push(prop.compose(hand, propQ, propScale.set(...CAN.size)), CAN.colour);
+    r.push(prop.compose(hand, propQ, propScale.set(...CAN_BAND.size)), CAN_BAND.colour);
+    hand.add(tmp.set(0, CAN.size[1] / 2, 0).applyQuaternion(propQ));
+    r.push(prop.compose(hand, propQ, propScale.set(...CAN_TOP.size)), CAN_TOP.colour);
 
     const f = this.frames[P.armLR]!;
     r.push(prop.multiplyMatrices(f, m.makeTranslation(0, -0.33, -0.06).scale(propScale.set(...CIGARETTE.size))), CIGARETTE.colour);

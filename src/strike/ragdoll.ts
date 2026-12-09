@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { GROUP } from '../physics/collision';
 import { P, PARTS } from './humanoid';
+import type { Figure } from './figure';
 import type { PartRenderer } from './partRenderer';
 
 /** How a body is thrown: away from `origin` at up to `speed` m/s. */
@@ -18,6 +19,9 @@ const scl = new Vector3();
 const centre = new Matrix4();
 const m = new Matrix4();
 const dir = new Vector3();
+const off = new Vector3();
+const extra = new Matrix4();
+const ONE = new Vector3(1, 1, 1);
 
 /**
  * A dead person: one Rapier rigid body per body part, joined like a skeleton
@@ -34,11 +38,13 @@ export class Ragdoll {
     frames: Matrix4[],
     private readonly paint: Color[][],
     armed: boolean,
-    /** Body proportions (width, height, depth), as the living person had. */
-    private readonly build: Vector3,
+    /** Body shape, as the living person had (build, per-part bulk, extras). */
+    private readonly figure: Figure,
     t: Throw,
   ) {
+    const build = figure.build;
     PARTS.forEach((p, i) => {
+      const bulk = figure.bulk[i]!;
       if (i === P.rifle && !armed) {
         this.bodies.push(null);
         return;
@@ -55,7 +61,7 @@ export class Ragdoll {
           .setCcdEnabled(true),
       );
       world.createCollider(
-        RAPIER.ColliderDesc.cuboid((p.size[0] * build.x) / 2, (p.size[1] * build.y) / 2, (p.size[2] * build.z) / 2)
+        RAPIER.ColliderDesc.cuboid((p.size[0] * build.x * bulk.x) / 2, (p.size[1] * build.y * bulk.y) / 2, (p.size[2] * build.z * bulk.z) / 2)
           .setDensity(900)
           .setFriction(0.9)
           .setRestitution(0.05)
@@ -86,6 +92,8 @@ export class Ragdoll {
       const joint = world.createImpulseJoint(data, this.bodies[p.parent]!, child, true);
       // Limits only take effect when set on the created joint (not on its JointData).
       if (p.limits && joint instanceof RAPIER.RevoluteImpulseJoint) joint.setLimits(p.limits[0], p.limits[1]);
+      // Joined parts may overlap (a broad torso and its arms); they mustn't push each other apart.
+      joint.setContactsEnabled(false);
     });
   }
 
@@ -112,8 +120,17 @@ export class Ragdoll {
       const t = b.translation();
       const q = b.rotation();
       const p = PARTS[i]!;
-      m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size).multiply(this.build));
+      const { build, bulk, extras } = this.figure;
+      m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size).multiply(build).multiply(bulk[i]!));
       r.pushBands(m, this.paint[i]!);
+      // Extras ride on their part: offset from the part's box centre, scaled with the build.
+      for (const e of extras) {
+        if (e.part !== i) continue;
+        m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), ONE);
+        off.set(e.at[0] - p.center[0], e.at[1] - p.center[1], e.at[2] - p.center[2]).multiply(build);
+        m.multiply(extra.makeTranslation(off.x, off.y, off.z).scale(scl.set(...e.size).multiply(build)));
+        r.push(m, e.colour);
+      }
     });
   }
 

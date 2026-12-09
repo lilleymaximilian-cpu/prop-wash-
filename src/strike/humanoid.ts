@@ -170,9 +170,11 @@ export function solve(root: Matrix4, a: Angles, out: Matrix4[]): void {
 const scale = new Vector3();
 const offset = new Matrix4();
 
-/** The drawn box of part `i`: its pivot frame, moved to the box centre and scaled to its size. */
-export function partMatrix(i: number, frame: Matrix4, out: Matrix4): Matrix4 {
+/** The drawn box of part `i`: its pivot frame, moved to the box centre and scaled to its size (× `bulk`). */
+export function partMatrix(i: number, frame: Matrix4, out: Matrix4, bulk?: Vector3): Matrix4 {
   const p = PARTS[i]!;
-  offset.makeTranslation(...p.center).scale(scale.set(...p.size));
+  scale.set(...p.size);
+  if (bulk) scale.multiply(bulk);
+  offset.makeTranslation(...p.center).scale(scale);
   return out.multiplyMatrices(frame, offset);
 }
