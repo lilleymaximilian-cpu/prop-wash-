@@ -1,5 +1,5 @@
 import { Quaternion, Vector3, type MeshBasicMaterial, type Object3D } from 'three';
-import type { StaticBuilder } from '../builder';
+import { mulberry32, type StaticBuilder } from '../builder';
 import { makeSign } from '../sign';
 import { Smoke } from '../smoke';
 
@@ -227,9 +227,12 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
  * strip of pavement out front. The shopfront faces the frame's heading.
  * Returns the sign meshes and a smoke wisp for whoever smokes out front.
  */
+/** Off-licence footprint depth (m), front to back. */
+const OFF_LICENCE_DEPTH = 7;
+
 export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: (dt: number) => void } {
   const w = 9;
-  const d = 7;
+  const d = OFF_LICENCE_DEPTH;
   const h = 3.8;
   b.box(0, h / 2, 0, w, h, d, 0x7d8a8f, { jitter: 0.05 });
   b.box(0, h + 0.3, 0, w + 0.2, 0.6, d + 0.2, 0x4b5257); // parapet
@@ -250,6 +253,7 @@ export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: 
   b.box(0, 3.2, -d / 2 - 0.2, w - 0.6, 0.35, 0.35, 0x8d9396, { collide: false });
   // Pavement and a step.
   b.box(0, 0.06, -d / 2 - 2, w + 4, 0.12, 4, 0xa39e94, { collide: false });
+  buildShopRubbish(b, w);
 
   const sign = makeSign('OFF LICENCE', 7.6, 0.9, '#101820', '#4dd8ff', true);
   sign.position.copy(b.toWorld(0, 3.65, -d / 2 - 0.39));
@@ -258,6 +262,63 @@ export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: 
 
   const smoke = new Smoke(b.toWorld(OFF_LICENCE_SPOT.x - 0.35, 1.55, OFF_LICENCE_SPOT.z - 0.15));
   return { decor: [sign, smoke.group], update: (dt) => smoke.update(dt) };
+}
+
+/**
+ * Bins along the off-licence's east wall (two big commercial wheelie bins,
+ * two household ones, bin bags and flattened boxes) and litter blown along
+ * the kerb on that side of the shopfront: cans, bottles, crisp packets, cups
+ * and fag ends. Shop frame: front at −Z, east wall at x = w / 2.
+ */
+function buildShopRubbish(b: StaticBuilder, w: number): void {
+  const wallX = w / 2;
+  // Commercial bins (lids slightly bigger than the body), on little wheels.
+  for (const [z, body, lid] of [[-1.7, 0x2f4a3a, 0x24382c], [-0.2, 0x3a3f45, 0x2b2f34]] as const) {
+    b.box(wallX + 0.7, 0.7, z, 1.0, 1.2, 1.3, body, { jitter: 0.05 });
+    b.box(wallX + 0.7, 1.34, z, 1.08, 0.08, 1.38, lid);
+    for (const dz of [-0.5, 0.5]) for (const dx of [-0.38, 0.38]) b.box(wallX + 0.7 + dx, 0.05, z + dz, 0.08, 0.1, 0.1, 0x111111, { collide: false });
+  }
+  // Household wheelie bins, one with its lid propped open on a bag.
+  b.box(wallX + 0.5, 0.52, 1.2, 0.6, 1.04, 0.72, 0x2e6b3a, { yawDeg: 8 });
+  b.box(wallX + 0.5, 1.07, 1.2, 0.62, 0.06, 0.75, 0x245a30, { yawDeg: 8 });
+  b.box(wallX + 0.5, 0.52, 2.05, 0.6, 1.04, 0.72, 0x2b2b2f, { yawDeg: -5 });
+  b.box(wallX + 0.5, 1.2, 1.78, 0.62, 0.06, 0.75, 0x202024, { yawDeg: -5, pitchDeg: 55, collide: false });
+  b.box(wallX + 0.5, 1.12, 2.05, 0.42, 0.2, 0.5, 0x151515, { collide: false });
+  // Bin bags slumped beside them, and flattened boxes leaning on the wall.
+  b.box(wallX + 1.6, 0.22, -2.75, 0.6, 0.44, 0.55, 0x151515, { yawDeg: 25, rollDeg: 6, jitter: 0.1 });
+  b.box(wallX + 1.15, 0.17, -2.95, 0.45, 0.34, 0.45, 0x1c1c1c, { yawDeg: -15, collide: false });
+  b.box(wallX + 1.9, 0.14, -2.25, 0.4, 0.28, 0.42, 0x3c6ea8, { yawDeg: 40, collide: false });
+  b.box(wallX + 0.1, 0.5, 2.95, 0.04, 0.95, 0.75, 0xb08a5a, { rollDeg: -14, collide: false });
+  b.box(wallX + 0.12, 0.42, 3.4, 0.04, 0.8, 0.6, 0xa37f52, { rollDeg: -18, yawDeg: 6, collide: false });
+
+  // Litter: scattered along the kerb east of the door and round the bins. Seeded, so it's the same every run.
+  const rand = mulberry32(731);
+  const pick = <T>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)]!;
+  const PAVEMENT_TOP = 0.12;
+  const kinds = [
+    { size: [0.066, 0.066, 0.12], colours: [0xc22a2a, 0x2a62c2, 0xd8d8d8, 0x2f8a3a, 0xe0b030] }, // crushed cans, lying down
+    { size: [0.075, 0.075, 0.28], colours: [0x2f5d2a, 0x6a3a14, 0xb8c8c0] }, // bottles
+    { size: [0.16, 0.012, 0.22], colours: [0xe03a8a, 0x3a9ae0, 0xf0c020, 0x29a34a, 0xd04020] }, // crisp packets and wrappers
+    { size: [0.08, 0.1, 0.08], colours: [0xf0f0ea, 0xc9a07a] }, // cups
+    { size: [0.2, 0.004, 0.28], colours: [0xe8e4d8, 0xd8cfa8] }, // paper and receipts
+    { size: [0.012, 0.012, 0.03], colours: [0xe8d9b0, 0xd9c08a] }, // fag ends
+  ] as const;
+  const front = -OFF_LICENCE_DEPTH / 2; // shopfront wall: the pavement runs from here to the kerb
+  const d0 = OFF_LICENCE_DEPTH / 2 + 4; // the kerb: front edge of the pavement
+  const scatter = (count: number, x0: number, x1: number, z0: number, z1: number) => {
+    for (let i = 0; i < count; i++) {
+      const k = pick(kinds);
+      const x = x0 + rand() * (x1 - x0);
+      const z = z0 + rand() * (z1 - z0);
+      // On the pavement (x within its width, z behind the kerb) or on the grass beyond it.
+      const onPavement = Math.abs(x) < w / 2 + 2 && z > -d0 && z < front;
+      const y = (onPavement ? PAVEMENT_TOP : 0) + k.size[1] / 2;
+      b.box(x, y, z, k.size[0], k.size[1], k.size[2], pick(k.colours), { yawDeg: rand() * 360, collide: false });
+    }
+  };
+  scatter(26, 0.9, w / 2 + 2, -d0 - 0.4, -d0 + 0.9); // along the kerb, east of the door
+  scatter(14, 0.9, w / 2 + 2.5, -d0 - 2.2, -d0 - 0.4); // blown onto the grass verge
+  scatter(18, wallX + 0.2, wallX + 2.4, -3.4, 3.6); // round the bins
 }
 
 /** Where the special target stands outside the off-licence (shop frame): on the pavement left of the door. */
