@@ -10,11 +10,16 @@ export class ConnectPrompt {
     parent.appendChild(this.el);
   }
 
-  update(pad: Gamepad | null): void {
+  /**
+   * `soundBlocked`: the browser hasn't let sound start yet. It needs a click or
+   * key press on the page; controller buttons don't count.
+   */
+  update(pad: Gamepad | null, soundBlocked: boolean): void {
     let text = '';
     if (!pad) text = 'Press any button to connect controller';
     else if (pad.mapping !== 'standard')
       text = `Controller "${pad.id}" has no standard mapping; buttons may be wrong. Try another USB port or browser restart.`;
+    else if (soundBlocked) text = 'Click anywhere on the page to turn on sound';
     if (text === this.shown) return;
     this.shown = text;
     this.el.textContent = text;

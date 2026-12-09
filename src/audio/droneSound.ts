@@ -86,6 +86,8 @@ export class DroneSound {
     const unlock = () => this.start();
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    // A click on the boot screen (before this existed) already counts: start now if there was one.
+    if (navigator.userActivation?.hasBeenActive) this.start();
   }
 
   /** True once the browser has let audio start. */

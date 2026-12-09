@@ -213,7 +213,7 @@ function frame(now: number): void {
         ? null
         : { bomb: currentBomb().label, ...strike.totals },
   });
-  prompt.update(input.pad);
+  prompt.update(input.pad, !sound.running);
   tester.update(input);
   requestAnimationFrame(frame);
 }
