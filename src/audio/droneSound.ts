@@ -139,6 +139,50 @@ export class DroneSound {
     this.heliFilter.frequency.setTargetAtTime(distance === null ? 180 : 140 + 200 / (1 + distance / 60), t, 0.2);
   }
 
+  /**
+   * A man's whimper (three shaky falling cries, "uh-uh-uhhh") with a small
+   * dog's two sharp yelps over the top, quieter the further away.
+   */
+  whimper(distance: number): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const level = 0.5 / (1 + distance / 30);
+    const cry = (start: number, len: number, from: number, to: number, type: OscillatorType, formant: number, peak: number) => {
+      const t = ctx.currentTime + start;
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, t);
+      osc.frequency.exponentialRampToValueAtTime(to, t + len);
+      // Wobble: a quick vibrato makes it sound shaky rather than synthetic.
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 7 + Math.random() * 2;
+      const depth = ctx.createGain();
+      depth.gain.value = from * 0.035;
+      lfo.connect(depth).connect(osc.frequency);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = formant;
+      bp.Q.value = 1.4;
+      osc.connect(bp);
+      const g = gain(ctx, 0, this.master, bp);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(level * peak, t + 0.03);
+      g.gain.setValueAtTime(level * peak, t + len * 0.6);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      osc.start(t);
+      lfo.start(t);
+      osc.stop(t + len + 0.05);
+      lfo.stop(t + len + 0.05);
+    };
+    // The man: three falling cries, the last longest.
+    cry(0.1, 0.22, 560, 430, 'sawtooth', 950, 1);
+    cry(0.38, 0.22, 540, 410, 'sawtooth', 900, 1);
+    cry(0.68, 0.6, 520, 330, 'sawtooth', 850, 1.1);
+    // The dog: two high yelps.
+    cry(0, 0.12, 1500, 800, 'triangle', 1300, 0.9);
+    cry(0.2, 0.16, 1400, 650, 'triangle', 1200, 0.8);
+  }
+
   /** A distant rifle shot: a short, bright pop that arrives late and quiet the further away it is. */
   gunshot(distance: number): void {
     if (!this.started) return;

@@ -14,8 +14,10 @@ import type { PartRenderer } from './partRenderer';
  *   vip       unarmed high-value target in a rainbow jumper, worth extra points
  *   special   the special target outside the off-licence: short and stocky,
  *             long black coat, smoking and drinking; worth the most
+ *   gremlin   a second special target: blond, green jumper, walking about
+ *             downtown with a small white dog in his arms (see dog.ts)
  */
-export type Side = 'enemy' | 'civilian' | 'vip' | 'special';
+export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin';
 
 /**
  * Where a person is. `y` is an absolute floor height (a watchtower platform,
@@ -44,6 +46,8 @@ const HAIR = [0x2a1d14, 0x4a3020, 0x111111, 0x8a6a3a, 0x9a9a9a];
 const DYED_HAIR = [0xff4fb3, 0x3fa9ff, 0x46e06a, 0xa04fff, 0xff8a2a];
 const EYES = [0x4a2f1c, 0x2e1d12, 0x3f6a8a, 0x5a7040, 0x6b5a3a];
 const LIPSTICK = [0xb0283c, 0x8c2a4a, 0xc2506a];
+const GREMLIN_SKIN = 0xe8c4a8;
+const GREMLIN_HAIR = 0xe3c46a;
 const RAINBOW = [0xe0302c, 0xf28a1e, 0xf4d63a, 0x3fae4a, 0x2f6fd0, 0x7a3fb0];
 /** Blast-soaked parts are tinted towards this. */
 const BLOOD = new Color(0x5a0808);
@@ -90,6 +94,20 @@ function dress(side: Side): Look {
     return { bands, face: null }; // her face is part of specialFigure()
   }
   const skin = pick(SKIN);
+  if (side === 'gremlin') {
+    // Blond, green jumper, blue jeans, white trainers.
+    const jumper = 0x3d7a3a;
+    const bands = PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [GREMLIN_SKIN];
+        case P.helmet: return [GREMLIN_HAIR];
+        case P.torso: case P.armUL: case P.armUR: case P.armLL: case P.armLR: return [jumper];
+        case P.legLL: case P.legLR: return [0xe8e6e0, 0x2f4a6e, 0x2f4a6e, 0x2f4a6e];
+        default: return [0x2f4a6e];
+      }
+    });
+    return { bands, face: { skin: GREMLIN_SKIN, hair: GREMLIN_HAIR, brow: 0xb89a50, eyes: 0x3f6a8a, beard: 'none', glasses: false } };
+  }
   if (side === 'enemy') {
     // Small per-soldier shade variation so a squad doesn't look cloned.
     const shade = 0.9 + Math.random() * 0.2;
@@ -220,7 +238,7 @@ export class Person {
   update(dt: number, time: number): void {
     const p = this.post;
     if (!this.alive || p.kind === 'crew') return;
-    let kind: PoseKind = this.armed ? 'stand' : p.kind === 'guard' && p.act ? p.act : 'idle';
+    let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : p.kind === 'guard' && p.act ? p.act : 'idle';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
     if (this.aimAt) {
@@ -243,7 +261,7 @@ export class Person {
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
         this.phase += step * 3.2;
-        kind = this.armed ? 'walk' : 'stroll';
+        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : 'stroll';
         look *= 0.3;
       }
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);

@@ -70,7 +70,7 @@ export const PARTS: PartDef[] = [
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'smoke' | 'smokeDrink';
+export type PoseKind = 'stand' | 'walk' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'smoke' | 'smokeDrink';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -135,6 +135,19 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
       set(a, P.armUL, -0.4 * s, 0, 0.08);
       set(a, P.armUR, 0.4 * s, 0, -0.08);
     }
+  }
+  if (kind === 'carry') {
+    // Walking with a small dog held against the chest: both forearms up and across in front.
+    const s = Math.sin(phase);
+    set(a, P.legUL, 0.4 * s);
+    set(a, P.legUR, -0.4 * s);
+    set(a, P.legLL, -0.6 * Math.max(0, -Math.cos(phase)));
+    set(a, P.legLR, -0.6 * Math.max(0, Math.cos(phase)));
+    set(a, P.armUL, 0.45, 0, -0.15);
+    set(a, P.armLL, 1.45, 0.45);
+    set(a, P.armUR, 0.45, 0, 0.15);
+    set(a, P.armLR, 1.45, -0.45);
+    set(a, P.head, -0.2, look * 0.5);
   } else if (kind === 'smokeDrink') {
     // Both forearms forward, cup held at the waist; each hand comes up to the mouth in turn.
     const { drag, sip } = smokeDrinkLift(phase);

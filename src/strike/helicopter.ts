@@ -7,16 +7,39 @@ import { terrainHeight } from '../world/terrain';
 import type { Person } from './person';
 
 /**
- * Patrol circuit, in world (x, z): round the base, over the bando and the
- * warehouse, north of downtown, west of the houses, over the forest and home.
- * It flies ALTITUDE above the ground, smoothed so it doesn't follow every bump.
+ * A patrol circuit: waypoints in world (x, z), flown at `altitude` above the
+ * ground (smoothed so it doesn't follow every bump) at `speed` m/s.
  */
-const ROUTE: [number, number][] = [
-  [270, 90], [200, -40], [110, -165], [20, -340], [-120, -335], [-215, -240], [-230, -110],
-  [-180, 30], [-70, 150], [60, 180], [180, 230], [290, 190],
+export interface Patrol {
+  route: [number, number][];
+  altitude: number;
+  speed: number;
+}
+
+/**
+ * The two patrols. The first circles wide: round the base, over the bando and
+ * the warehouse, north of downtown, west of the houses, over the forest and
+ * home. The second flies lower and slower round a tighter loop that skirts
+ * the south edge of downtown (clear of the towers), over the houses, the
+ * start and the warehouse.
+ */
+export const PATROLS: Patrol[] = [
+  {
+    route: [
+      [270, 90], [200, -40], [110, -165], [20, -340], [-120, -335], [-215, -240], [-230, -110],
+      [-180, 30], [-70, 150], [60, 180], [180, 230], [290, 190],
+    ],
+    altitude: 48,
+    speed: 32,
+  },
+  {
+    route: [
+      [40, -160], [90, -80], [60, 20], [-30, 60], [-150, 30], [-215, -60], [-170, -150], [-60, -170],
+    ],
+    altitude: 40,
+    speed: 26,
+  },
 ];
-const ALTITUDE = 48;
-const SPEED = 32;
 /** Main and tail rotor speeds (rad/s) in flight. */
 const ROTOR = 28;
 const TAIL = 70;
@@ -69,7 +92,10 @@ export class Helicopter {
   private readonly vel = new Vector3();
   private spin = 0;
 
-  constructor(scene: Scene, world: RAPIER.World) {
+  private readonly speed: number;
+
+  constructor(scene: Scene, world: RAPIER.World, patrol: Patrol) {
+    this.speed = patrol.speed;
     this.body = build(helicopterBody);
     this.rotor = build(mainRotor);
     this.rotor.position.set(...MAST_TOP);
@@ -79,14 +105,14 @@ export class Helicopter {
     scene.add(this.group);
 
     // The circuit at flying height: sample the ground under it, then smooth.
-    const flat = new CatmullRomCurve3(ROUTE.map(([x, z]) => new Vector3(x, 0, z)), true);
+    const flat = new CatmullRomCurve3(patrol.route.map(([x, z]) => new Vector3(x, 0, z)), true);
     const n = 240;
     const pts = flat.getSpacedPoints(n).slice(0, n);
     const ground = pts.map((p) => terrainHeight(p.x, p.z));
     pts.forEach((p, i) => {
       let sum = 0;
       for (let k = -8; k <= 8; k++) sum += ground[(i + k + n) % n]!;
-      p.y = sum / 17 + ALTITUDE;
+      p.y = sum / 17 + patrol.altitude;
     });
     this.path = new CatmullRomCurve3(pts, true);
     this.length = this.path.getLength();
@@ -167,7 +193,7 @@ export class Helicopter {
   /** Follow the circuit, banking into turns (roll from the turn rate) with the nose slightly down. */
   private fly(dt: number): void {
     prev.copy(this.group.position);
-    this.u = (this.u + (SPEED * dt) / this.length) % 1;
+    this.u = (this.u + (this.speed * dt) / this.length) % 1;
     const p = this.path.getPointAt(this.u);
     const t = this.path.getTangentAt(this.u);
     const yaw = Math.atan2(-t.x, -t.z);
@@ -176,7 +202,7 @@ export class Helicopter {
     this.yaw = yaw;
     const turnRate = dt > 0 ? dYaw / dt : 0;
     // Coordinated turn: tan(bank) = speed × turn rate / g, smoothed.
-    const target = Math.atan((SPEED * turnRate) / 9.81);
+    const target = Math.atan((this.speed * turnRate) / 9.81);
     this.bank += (target - this.bank) * Math.min(1, dt * 2);
     this.group.position.copy(p);
     this.group.quaternion.setFromAxisAngle(UP, yaw).multiply(qa.setFromAxisAngle(X, -0.12)).multiply(qb.setFromAxisAngle(Z, this.bank));

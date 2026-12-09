@@ -1,12 +1,14 @@
-import { Vector3, type Scene } from 'three';
+import { Matrix4, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import type { BombSpec } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
+import { Dog } from './dog';
 import { Effects } from './effects';
 import { Gunfire } from './gunfire';
-import { Helicopter } from './helicopter';
+import { Helicopter, PATROLS } from './helicopter';
 import { PartRenderer } from './partRenderer';
+import { P } from './humanoid';
 import { Person } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
@@ -17,8 +19,10 @@ export interface StrikeResult {
   /** Enemy soldiers killed (on foot or in vehicles). */
   hostiles: number;
   vips: number;
-  /** The special target outside the off-licence. */
-  specials: number;
+  /** Kill-screen names of special targets killed (see config.strike.specialNames). */
+  specials: string[];
+  /** A dog died in the blast. */
+  dogs: number;
   civilians: number;
   /** Names of vehicles destroyed, e.g. ['TRUCK']. */
   vehicles: string[];
@@ -30,6 +34,8 @@ export interface StrikeSounds {
   boom(at: Vector3, size: number): void;
   /** A rifle shot at `at`. */
   shot(at: Vector3): void;
+  /** A man's whimper and a dog's yelp at `at`. */
+  whimper(at: Vector3): void;
 }
 
 const cfg = config.strike;
@@ -38,6 +44,7 @@ const tmp = new Vector3();
 const dir = new Vector3();
 const chest = new Vector3();
 const probe = new Vector3();
+const IDENTITY = new Matrix4();
 
 /**
  * Everyone on the map (soldiers, civilians, VIPs) and the enemy vehicles, and
@@ -61,15 +68,16 @@ export class StrikeWorld {
   private readonly vehicles: Vehicle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   private readonly targets = new Set<number>();
+  /** Dogs carried in someone's arms, by owner. */
+  private readonly dogs = new Map<Person, Dog>();
   private readonly parts = new PartRenderer(6000);
   private readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
-  /** The patrol helicopter (public so the sound can follow it). */
-  readonly helicopter: Helicopter;
-  /** Where the helicopter's fire burns: follows it down as it falls. */
-  private readonly heliFireAt = new Vector3();
-  private heliFire: { stop(): void } | null = null;
+  /** The patrol helicopters (public so the sound can follow them). */
+  readonly helicopters: Helicopter[] = [];
+  /** A falling or crashed helicopter's fire, and where it burns (it follows the wreck down). */
+  private readonly heliFires = new Map<Helicopter, { at: Vector3; fire: { stop(): void } }>();
   private readonly gunfire: Gunfire;
   /** Where the drone is for the soldiers to shoot at, or null when it isn't flying. Set by the caller each frame. */
   target: Vector3 | null = null;
@@ -95,14 +103,18 @@ export class StrikeWorld {
       }
       this.vehicles.push(v);
     }
-    this.helicopter = new Helicopter(scene, world);
-    for (let i = 0; i < 2; i++) {
-      const pilot = new Person(world, { kind: 'crew', side: 'enemy' });
-      this.helicopter.crew.push(pilot);
-      this.people.push(pilot);
+    for (const patrol of PATROLS) {
+      const heli = new Helicopter(scene, world, patrol);
+      for (let i = 0; i < 2; i++) {
+        const pilot = new Person(world, { kind: 'crew', side: 'enemy' });
+        heli.crew.push(pilot);
+        this.people.push(pilot);
+      }
+      this.helicopters.push(heli);
+      this.targets.add(heli.handle);
     }
-    this.targets.add(this.helicopter.handle);
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at));
+    for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, world));
     for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
     for (const v of this.vehicles) this.targets.add(v.handle);
   }
@@ -114,7 +126,7 @@ export class StrikeWorld {
 
   /** Set off `bomb` at `at`. Returns what it killed and destroyed. */
   detonate(at: Vector3, bomb: BombSpec): StrikeResult {
-    const result: StrikeResult = { hostiles: 0, vips: 0, specials: 0, civilians: 0, vehicles: [], points: 0 };
+    const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], points: 0 };
     this.fx.explode(at, bomb.fireball, this.floorBelow(at));
     const R = bomb.radius;
     if (R <= 0) return result;
@@ -132,6 +144,14 @@ export class StrikeWorld {
       if (damage < cfg.killThreshold) continue;
       this.killPerson(s, at, cfg.throwSpeed * falloff + 2, d < R * cfg.gibFraction * bomb.personnel, falloff);
       tally(result, s);
+      const dog = this.dogs.get(s);
+      if (dog) {
+        const where = dog.kill(at, cfg.throwSpeed * falloff + 2, new Vector3());
+        this.fx.blood(where, dir.copy(where).sub(at).normalize(), this.floorBelow(where), 25);
+        this.sounds.whimper(where);
+        result.dogs++;
+        this.timers.push({ t: 2.5, run: () => this.fx.pool(dog.position(tmp), this.floorBelow(tmp), 0.3) });
+      }
     }
 
     for (const v of this.vehicles) {
@@ -149,16 +169,15 @@ export class StrikeWorld {
       }
     }
 
-    const heli = this.helicopter;
-    if (!heli.destroyed) {
+    for (const heli of this.helicopters) {
+      if (heli.destroyed) continue;
       const d = heli.distanceTo(at);
-      if (d < R) {
-        heli.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
-        if (heli.hp <= 0) {
-          for (const c of this.destroyHelicopter(at)) tally(result, c);
-          result.vehicles.push(heli.name);
-          result.points += cfg.points.helicopter;
-        }
+      if (d >= R) continue;
+      heli.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
+      if (heli.hp <= 0) {
+        for (const c of this.destroyHelicopter(heli, at)) tally(result, c);
+        result.vehicles.push(heli.name);
+        result.points += cfg.points.helicopter;
       }
     }
 
@@ -171,7 +190,7 @@ export class StrikeWorld {
     const t = this.totals;
     t.hostiles += result.hostiles;
     t.vips += result.vips;
-    t.specials += result.specials;
+    t.specials += result.specials.length;
     t.civilians += result.civilians;
     t.vehicles += result.vehicles.length;
     t.score += result.points;
@@ -195,6 +214,11 @@ export class StrikeWorld {
       if (s.alive) s.update(dt, time);
       else if (!this.vehicleOf(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
+    for (const [owner, dog] of this.dogs) {
+      if (owner.alive && dog.dead) dog.revive();
+      if (owner.alive) dog.carry(owner.frames[P.torso] ?? IDENTITY);
+      else dog.update();
+    }
     for (const v of this.vehicles) {
       v.update(dt);
       if (v.destroyed && (v.deadFor += dt) >= cfg.respawnSec) {
@@ -203,18 +227,19 @@ export class StrikeWorld {
         v.restore();
       }
     }
-    const heli = this.helicopter;
-    heli.update(dt, (p) => this.floorBelow(p), (at) => {
-      const floor = this.floorBelow(at);
-      this.fx.explode(at, 6, floor);
-      this.fx.sparks(at, floor, 50);
-      this.sounds.boom(at, 6);
-    });
-    if (heli.destroyed) {
-      heli.toWorld([0, 3.2, 0.5], this.heliFireAt);
+    for (const heli of this.helicopters) {
+      heli.update(dt, (p) => this.floorBelow(p), (at) => {
+        const floor = this.floorBelow(at);
+        this.fx.explode(at, 6, floor);
+        this.fx.sparks(at, floor, 50);
+        this.sounds.boom(at, 6);
+      });
+      if (!heli.destroyed) continue;
+      const fire = this.heliFires.get(heli);
+      if (fire) heli.toWorld([0, 3.2, 0.5], fire.at);
       if ((heli.deadFor += dt) >= cfg.respawnSec) {
-        this.heliFire?.stop();
-        this.heliFire = null;
+        fire?.fire.stop();
+        this.heliFires.delete(heli);
         heli.restore();
       }
     }
@@ -243,24 +268,23 @@ export class StrikeWorld {
   /** The vehicle (or helicopter) someone is riding in, if any. */
   private vehicleOf(s: Person): Vehicle | Helicopter | undefined {
     if (s.post.kind !== 'crew') return undefined;
-    return this.helicopter.crew.includes(s) ? this.helicopter : this.vehicles.find((v) => v.crew.includes(s));
+    return this.helicopters.find((h) => h.crew.includes(s)) ?? this.vehicles.find((v) => v.crew.includes(s));
   }
 
   /**
    * Hit the helicopter: a burst of flame, the pilots die, and it goes down
-   * spinning with fire and smoke trailing (the fire follows heliFireAt). It
+   * spinning with fire and smoke trailing (the fire follows it down). It
    * explodes properly where it lands (see update).
    */
-  private destroyHelicopter(from: Vector3): Person[] {
-    const heli = this.helicopter;
+  private destroyHelicopter(heli: Helicopter, from: Vector3): Person[] {
     heli.wreck();
     const centre = heli.toWorld([0, 2, 0], new Vector3());
     const killed = heli.crew.filter((c) => c.alive);
     for (const c of killed) this.killPerson(c, from, cfg.throwSpeed * 0.5, false, 0.8);
     this.fx.explode(centre, 2.6, this.floorBelow(centre));
     this.sounds.boom(centre, 2.6);
-    heli.toWorld([0, 3.2, 0.5], this.heliFireAt);
-    this.heliFire = this.fx.fire(this.heliFireAt, 1.6, false);
+    const at = heli.toWorld([0, 3.2, 0.5], new Vector3());
+    this.heliFires.set(heli, { at, fire: this.fx.fire(at, 1.6, false) });
     return killed;
   }
 
@@ -344,7 +368,8 @@ export class StrikeWorld {
 function tally(r: StrikeResult, s: Person): void {
   if (s.side === 'enemy') r.hostiles++;
   else if (s.side === 'vip') r.vips++;
-  else if (s.side === 'special') r.specials++;
+  else if (s.side === 'special') r.specials.push(cfg.specialNames.operative);
+  else if (s.side === 'gremlin') r.specials.push(cfg.specialNames.gremlin);
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];
 }

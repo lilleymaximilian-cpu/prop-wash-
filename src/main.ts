@@ -54,6 +54,7 @@ const strike = new StrikeWorld(scene, collision, {
   // Secondary explosions (vehicles cooking off) are quieter the further they are from the camera.
   boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
   shot: (at) => sound.gunshot(at.distanceTo(rig.camera.position)),
+  whimper: (at) => sound.whimper(at.distanceTo(rig.camera.position)),
 });
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
@@ -174,7 +175,10 @@ function frame(now: number): void {
   // Soldiers shoot at the drone while it's flying (they can't hit it).
   strike.target = drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   strike.update(menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
-  sound.setHelicopter(strike.helicopter.crashed || menu.isOpen ? null : strike.helicopter.position.distanceTo(rig.camera.position));
+  // The rotor sound follows the nearest helicopter still in the air.
+  let heliDistance = Infinity;
+  for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
+  sound.setHelicopter(menu.isOpen || heliDistance === Infinity ? null : heliDistance);
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
@@ -278,7 +282,7 @@ function detonate(pad: Gamepad | null): void {
   accumulator = 0;
   prev.copy(drone.state);
   drone.disarm();
-  if (result.hostiles + result.vips + result.specials + result.civilians === 0 && result.vehicles.length === 0) {
+  if (result.hostiles + result.vips + result.specials.length + result.civilians === 0 && result.vehicles.length === 0) {
     crashedFor = 0;
     return;
   }
@@ -333,7 +337,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
 function callout(r: StrikeResult): string {
   const parts: string[] = [];
   const multi = multiKillName(r);
-  if (r.specials) parts.push(`${config.strike.specialName.toLowerCase()} eliminated.`);
+  for (const name of r.specials) parts.push(`${name.toLowerCase()} eliminated.`);
   if (multi) parts.push(multi.replace(/ ×\d+$/, '').toLowerCase() + '.');
   if (r.vips) parts.push(r.vips > 1 ? 'High value targets eliminated.' : 'High value target eliminated.');
   if (!parts.length) {

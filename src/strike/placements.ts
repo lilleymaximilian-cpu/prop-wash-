@@ -109,7 +109,8 @@ const DOWNTOWN_PEOPLE: Post[] = [
   stand('civilian', pave(-94.5, -189.8), 300, paveY()),
   stand('civilian', pave(-12, -189.6), 20, paveY()),
   stand('vip', pave(-60, -205), 180, plazaY()),
-  // In the plazas.
+  // In the plazas. The delivery gremlin walks his dog up and down the east plaza, past the crane.
+  patrol(pave(6, -250), pave(6, -212), plazaY(), 'gremlin'),
   patrol(pave(-98, -205), pave(-98, -224), plazaY(), 'civilian'),
   patrol(pave(-30, -205), pave(-6, -205), plazaY(), 'civilian'),
   { kind: 'guard', side: 'civilian', ...pave(-72, -222), y: plazaY(), heading: 200, act: 'smoke' },

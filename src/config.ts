@@ -187,7 +187,7 @@ export const config = {
     civilianWalkSpeed: 1.1,
     /** Score per kill. Civilians (and their cars, vans and bikes) score nothing; they're counted as civilian casualties. */
     points: {
-      hostile: 100, vip: 500, special: 1000, civilian: 0,
+      hostile: 100, vip: 500, special: 1000, gremlin: 750, civilian: 0,
       jeep: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
       car: 0, van: 0, bike: 0,
     },
@@ -198,8 +198,11 @@ export const config = {
      * of shots show a tracer, aimed `missBy` m or more off the drone.
      */
     gunfire: { range: 140, burstMin: 3, burstMax: 5, shotGap: 0.11, pauseMin: 2, pauseMax: 5, tracerChance: 0.3, missBy: 3 },
-    /** Name on the special target's kill screen ("<name> ELIMINATED XD"). */
-    specialName: 'THE OFF-LICENCE OPERATIVE',
+    /** Names on the special targets' kill screens ("<name> ELIMINATED XD"). */
+    specialNames: {
+      operative: 'THE OFF-LICENCE OPERATIVE',
+      gremlin: 'THE DELIVERY GREMLIN',
+    },
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */
     ragdollLifeSec: 45,
     maxRagdolls: 12,
