@@ -34,6 +34,8 @@ export class Ragdoll {
     frames: Matrix4[],
     private readonly paint: Color[][],
     armed: boolean,
+    /** Body proportions (width, height, depth), as the living person had. */
+    private readonly build: Vector3,
     t: Throw,
   ) {
     PARTS.forEach((p, i) => {
@@ -53,7 +55,7 @@ export class Ragdoll {
           .setCcdEnabled(true),
       );
       world.createCollider(
-        RAPIER.ColliderDesc.cuboid(p.size[0] / 2, p.size[1] / 2, p.size[2] / 2)
+        RAPIER.ColliderDesc.cuboid((p.size[0] * build.x) / 2, (p.size[1] * build.y) / 2, (p.size[2] * build.z) / 2)
           .setDensity(900)
           .setFriction(0.9)
           .setRestitution(0.05)
@@ -78,8 +80,8 @@ export class Ragdoll {
       if (!child) return;
       const parent = PARTS[p.parent]!;
       // Joint point in each body's own frame: the child's pivot, relative to each box centre.
-      const a1 = { x: p.pivot[0] - parent.center[0], y: p.pivot[1] - parent.center[1], z: p.pivot[2] - parent.center[2] };
-      const a2 = { x: -p.center[0], y: -p.center[1], z: -p.center[2] };
+      const a1 = { x: (p.pivot[0] - parent.center[0]) * build.x, y: (p.pivot[1] - parent.center[1]) * build.y, z: (p.pivot[2] - parent.center[2]) * build.z };
+      const a2 = { x: -p.center[0] * build.x, y: -p.center[1] * build.y, z: -p.center[2] * build.z };
       const data = p.joint === 'hinge' ? RAPIER.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }) : RAPIER.JointData.spherical(a1, a2);
       const joint = world.createImpulseJoint(data, this.bodies[p.parent]!, child, true);
       // Limits only take effect when set on the created joint (not on its JointData).
@@ -110,7 +112,7 @@ export class Ragdoll {
       const t = b.translation();
       const q = b.rotation();
       const p = PARTS[i]!;
-      m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size));
+      m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size).multiply(this.build));
       r.pushBands(m, this.paint[i]!);
     });
   }

@@ -3,12 +3,12 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, GATES, HOUSES, SPAWNS, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, GATES, HOUSES, OFF_LICENCE, SPAWNS, WAREHOUSE } from './layout';
 import { Race } from './race';
 import { buildRoads } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
-import { HOUSE_STYLES, buildBanjosHouse, buildHouse } from './structures/houses';
+import { HOUSE_STYLES, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
 import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildWarehouse } from './structures/warehouse';
@@ -50,6 +50,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const banjo = buildBanjosHouse(b);
   scene.add(...banjo.decor);
 
+  b.setFrame(OFF_LICENCE.x, ground(OFF_LICENCE.x, OFF_LICENCE.z), OFF_LICENCE.z, OFF_LICENCE.headingDeg);
+  const offLicence = buildOffLicence(b);
+  scene.add(...offLicence.decor);
+
   HOUSES.forEach((h, i) => {
     b.setFrame(h.x, ground(h.x, h.z), h.z, h.headingDeg);
     buildHouse(b, HOUSE_STYLES[i % HOUSE_STYLES.length] ?? HOUSE_STYLES[0]!);
@@ -86,6 +90,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       sky.update(cameraPos, dronePos);
       race.updateLooks(time);
       banjo.update(time, dt);
+      offLicence.update(dt);
     },
   };
 }

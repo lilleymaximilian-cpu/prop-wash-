@@ -256,7 +256,7 @@ function detonate(pad: Gamepad | null): void {
   accumulator = 0;
   prev.copy(drone.state);
   drone.disarm();
-  if (result.hostiles + result.vips + result.civilians === 0 && result.vehicles.length === 0) {
+  if (result.hostiles + result.vips + result.specials + result.civilians === 0 && result.vehicles.length === 0) {
     crashedFor = 0;
     return;
   }
@@ -310,6 +310,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
 function callout(r: StrikeResult): string {
   const parts: string[] = [];
   const multi = multiKillName(r);
+  if (r.specials) parts.push('Special target eliminated.');
   if (multi) parts.push(multi.replace(/ ×\d+$/, '').toLowerCase() + '.');
   if (r.vips) parts.push(r.vips > 1 ? 'High value targets eliminated.' : 'High value target eliminated.');
   if (!parts.length) {

@@ -35,7 +35,9 @@ Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its
 
 - Enemies guard the base and the checkpoint, patrol the warehouse, the bando and the outlying houses, and drive the roads in a jeep, a truck and an APC.
 - Civilians live in and around the houses, some up on balconies; Banjo's smokers stand out on the open lawn beside the patio. Hitting them scores nothing and counts as civilian casualties.
-- VIPs (rainbow jumpers, dyed hair) are worth extra points. Scores: soldier 100, VIP 500, jeep 150, truck 200, APC 400, tank 600.
+- VIPs (rainbow jumpers, dyed hair) are worth extra points.
+- A special target stands outside the off-licence on the house street, smoking and sipping from a plastic cup. Taking her out brings up her own kill screen (rename it with `strike.specialName` in `src/config.ts`).
+- Scores: soldier 100, VIP 500, special target 1000, jeep 150, truck 200, APC 400, tank 600.
 - Bombs: fragmentation (wide radius against people), anti-armour (small, but kills tanks), thermobaric (huge, reaches round cover, heavy to carry). The bomb's weight slows the drone down.
 - People hit by the blast become ragdolls; vehicles take damage, smoke, then burn with their turret blown off and their crew thrown out.
 - If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments, with DOUBLE / TRIPLE / QUAD KILL banners and a radio callout. A or B skips it.

@@ -1,8 +1,9 @@
+import { config } from '../config';
 import type { StrikeResult } from '../strike/strikeWorld';
 
-/** DOUBLE KILL, TRIPLE KILL...: enemies (soldiers and VIPs) killed by one bomb, or '' for fewer than two. */
+/** DOUBLE KILL, TRIPLE KILL...: targets (soldiers, VIPs, the special target) killed by one bomb, or '' for fewer than two. */
 export function multiKillName(r: StrikeResult): string {
-  const n = r.hostiles + r.vips;
+  const n = r.hostiles + r.vips + r.specials;
   if (n < 2) return '';
   return n === 2 ? 'DOUBLE KILL' : n === 3 ? 'TRIPLE KILL' : n === 4 ? 'QUAD KILL' : `MULTI KILL ×${n}`;
 }
@@ -26,6 +27,7 @@ export class AftermathOverlay {
     const lines: string[] = [];
     if (r.hostiles) lines.push(`${r.hostiles} × HOSTILE KIA`);
     if (r.vips) lines.push(`<span class="am-vip">${r.vips} × VIP ELIMINATED</span>`);
+    if (r.specials) lines.push(`<span class="am-vip">${config.strike.specialName} ELIMINATED</span>`);
     const counts = new Map<string, number>();
     for (const v of r.vehicles) counts.set(v, (counts.get(v) ?? 0) + 1);
     for (const [name, n] of counts) lines.push(`${n > 1 ? `${n} × ` : ''}${name} DESTROYED`);
@@ -36,7 +38,8 @@ export class AftermathOverlay {
       <div class="am-bar am-top"></div>
       <div class="am-bar am-bottom"></div>
       <div class="am-tag"><span class="am-dot">●</span> AFTERMATH</div>
-      ${multi ? `<div class="am-multi">${multi}</div>` : ''}
+      ${r.specials ? `<div class="am-special">${config.strike.specialName}<br>ELIMINATED XD</div>` : ''}
+      ${multi ? `<div class="am-multi${r.specials ? ' am-multi-low' : ''}">${multi}</div>` : ''}
       <div class="am-report">
         <div class="am-title">STRIKE CONFIRMED</div>
         <div class="am-bomb">${bomb.toUpperCase()}</div>

@@ -220,3 +220,45 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   };
   return { decor, update };
 }
+
+/**
+ * A small single-storey off-licence (9 × 7 m) with a flat roof, a glowing
+ * fascia sign, a glass shopfront with bottles on the shelves inside and a
+ * strip of pavement out front. The shopfront faces the frame's heading.
+ * Returns the sign meshes and a smoke wisp for whoever smokes out front.
+ */
+export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: (dt: number) => void } {
+  const w = 9;
+  const d = 7;
+  const h = 3.8;
+  b.box(0, h / 2, 0, w, h, d, 0x7d8a8f, { jitter: 0.05 });
+  b.box(0, h + 0.3, 0, w + 0.2, 0.6, d + 0.2, 0x4b5257); // parapet
+  // Shopfront: dark frame, two big windows either side of a glass door.
+  b.box(0, 1.5, -d / 2 - 0.04, w - 0.6, 2.9, 0.08, 0x1d2226, { collide: false });
+  for (const x of [-2.6, 2.6]) b.box(x, 1.6, -d / 2 - 0.08, 3, 2, 0.04, 0x3a5566, { collide: false });
+  b.box(0, 1.1, -d / 2 - 0.08, 1.1, 2.1, 0.04, 0x2c4250, { collide: false });
+  // Bottles on two shelves in each window, and a security shutter box above.
+  const bottleColours = [0x2f6b3a, 0x7a2a1e, 0xd8b04a, 0x3b5f8a, 0xe2e2e2];
+  let n = 0;
+  for (const side of [-1, 1]) {
+    for (const y of [1.05, 1.75]) {
+      for (let x = 1.4; x <= 3.85; x += 0.35) {
+        b.box(side * x, y, -d / 2 - 0.1, 0.12, 0.32, 0.02, bottleColours[n++ % bottleColours.length]!, { collide: false });
+      }
+    }
+  }
+  b.box(0, 3.2, -d / 2 - 0.2, w - 0.6, 0.35, 0.35, 0x8d9396, { collide: false });
+  // Pavement and a step.
+  b.box(0, 0.06, -d / 2 - 2, w + 4, 0.12, 4, 0xa39e94, { collide: false });
+
+  const sign = makeSign('OFF LICENCE', 7.6, 0.9, '#101820', '#4dd8ff', true);
+  sign.position.copy(b.toWorld(0, 3.65, -d / 2 - 0.39));
+  sign.quaternion.copy(b.rotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI));
+  b.box(0, 3.65, -d / 2 - 0.3, 7.9, 1.1, 0.12, 0x101820);
+
+  const smoke = new Smoke(b.toWorld(OFF_LICENCE_SPOT.x - 0.35, 1.55, OFF_LICENCE_SPOT.z - 0.15));
+  return { decor: [sign, smoke.group], update: (dt) => smoke.update(dt) };
+}
+
+/** Where the special target stands outside the off-licence (shop frame): on the pavement left of the door. */
+export const OFF_LICENCE_SPOT = { x: -2.2, z: -5.2 };

@@ -1,5 +1,5 @@
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, HOUSES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
-import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, SMOKERS_CORNER } from '../world/structures/houses';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, HOUSES, OFF_LICENCE, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
 import { terrainHeight } from '../world/terrain';
 import type { Post, Side } from './person';
 import type { KindId, Route } from './vehicle';
@@ -59,7 +59,7 @@ function smokersRing(): Post[] {
 
 const banjoBalconyZ = -BANJO_BALCONY.houseDepth / 2 - BANJO_BALCONY.depth / 2;
 
-/** Civilians (no points, counted as civilian casualties) and VIPs (bonus points), in and around the houses. */
+/** Civilians (no points, counted as civilian casualties), VIPs and the special target (bonus points), in and around the houses. */
 const CIVILIANS: Post[] = [
   // Banjo's house: smokers out on the lawn, two on the balcony, one inside, two chatting out front.
   ...smokersRing(),
@@ -76,6 +76,9 @@ const CIVILIANS: Post[] = [
   stand('civilian', rel(HOUSES[1]!, 2.5, -7), relHeading(HOUSES[1]!, 0.3, -1)),
   stroll('civilian', rel(HOUSES[3]!, -3.5, 7), rel(HOUSES[3]!, 3.5, 7)),
   stroll('civilian', rel(HOUSES[0]!, -3, -8), rel(HOUSES[0]!, 3, -8)),
+  // The off-licence: the special target smoking and drinking out front, a customer coming and going.
+  { kind: 'guard', side: 'special', ...rel(OFF_LICENCE, OFF_LICENCE_SPOT.x, OFF_LICENCE_SPOT.z), heading: OFF_LICENCE.headingDeg + 25, act: 'smokeDrink' },
+  stroll('civilian', rel(OFF_LICENCE, 0.4, -4.4), rel(OFF_LICENCE, 6, -10.5)),
   // The street in front of Banjo's.
   stroll('civilian', { x: -152, z: -24 }, { x: -110, z: -24 }),
   stroll('vip', { x: -112, z: -22.5 }, { x: -146, z: -22.5 }),

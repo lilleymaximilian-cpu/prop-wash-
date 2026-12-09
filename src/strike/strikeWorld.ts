@@ -15,6 +15,8 @@ export interface StrikeResult {
   /** Enemy soldiers killed (on foot or in vehicles). */
   hostiles: number;
   vips: number;
+  /** The special target outside the off-licence. */
+  specials: number;
   civilians: number;
   /** Names of vehicles destroyed, e.g. ['TRUCK']. */
   vehicles: string[];
@@ -49,7 +51,7 @@ const probe = new Vector3();
  */
 export class StrikeWorld {
   /** Running totals since the page loaded. */
-  readonly totals = { hostiles: 0, vips: 0, civilians: 0, vehicles: 0, score: 0 };
+  readonly totals = { hostiles: 0, vips: 0, specials: 0, civilians: 0, vehicles: 0, score: 0 };
 
   private readonly people: Person[] = [];
   private readonly vehicles: Vehicle[] = [];
@@ -91,7 +93,7 @@ export class StrikeWorld {
 
   /** Set off `bomb` at `at`. Returns what it killed and destroyed. */
   detonate(at: Vector3, bomb: BombSpec): StrikeResult {
-    const result: StrikeResult = { hostiles: 0, vips: 0, civilians: 0, vehicles: [], points: 0 };
+    const result: StrikeResult = { hostiles: 0, vips: 0, specials: 0, civilians: 0, vehicles: [], points: 0 };
     this.fx.explode(at, bomb.fireball, this.floorBelow(at));
     const R = bomb.radius;
     if (R <= 0) return result;
@@ -134,6 +136,7 @@ export class StrikeWorld {
     const t = this.totals;
     t.hostiles += result.hostiles;
     t.vips += result.vips;
+    t.specials += result.specials;
     t.civilians += result.civilians;
     t.vehicles += result.vehicles.length;
     t.score += result.points;
@@ -192,7 +195,7 @@ export class StrikeWorld {
 
   private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number): void {
     s.kill(gib ? 0.9 : falloff * 0.8);
-    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, { origin: from, speed, gib });
+    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.build, { origin: from, speed, gib });
     this.ragdolls.push(ragdoll);
     s.chest(chest);
     dir.copy(chest).sub(from).normalize();
@@ -243,6 +246,7 @@ export class StrikeWorld {
 function tally(r: StrikeResult, s: Person): void {
   if (s.side === 'enemy') r.hostiles++;
   else if (s.side === 'vip') r.vips++;
+  else if (s.side === 'special') r.specials++;
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];
 }

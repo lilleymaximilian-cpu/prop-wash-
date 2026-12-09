@@ -65,8 +65,17 @@ export const PARTS: PartDef[] = [
  * sit          riding in a vehicle
  * idle, stroll unarmed, arms at the sides (swinging when walking)
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
+ * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'sit' | 'idle' | 'stroll' | 'smoke';
+export type PoseKind = 'stand' | 'walk' | 'sit' | 'idle' | 'stroll' | 'smoke' | 'smokeDrink';
+
+/**
+ * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
+ * in the smokeDrink pose: a drag on the cigarette, then a sip, in turn.
+ */
+export function smokeDrinkLift(phase: number): { drag: number; sip: number } {
+  return { drag: Math.max(0, Math.sin(phase)) ** 2, sip: Math.max(0, Math.sin(phase + Math.PI)) ** 2 };
+}
 
 /** Parts drawn in horizontal stripes when a person wears a striped jumper. */
 export const JUMPER_PARTS: ReadonlySet<number> = new Set([P.torso, P.armUL, P.armLL, P.armUR, P.armLR]);
@@ -110,6 +119,14 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number): vo
       set(a, P.armUL, -0.4 * s, 0, 0.08);
       set(a, P.armUR, 0.4 * s, 0, -0.08);
     }
+  } else if (kind === 'smokeDrink') {
+    // Both forearms forward, cup held at the waist; each hand comes up to the mouth in turn.
+    const { drag, sip } = smokeDrinkLift(phase);
+    set(a, P.armUL, 0.35 + 0.35 * sip, 0, -0.25 * sip);
+    set(a, P.armLL, 1.2 + 1.1 * sip);
+    set(a, P.armUR, 0.35 + 0.35 * drag, 0, 0.25 * drag);
+    set(a, P.armLR, 1.2 + 1.1 * drag);
+    set(a, P.head, -0.1 * drag - 0.18 * sip, look * 0.3);
   } else if (kind === 'smoke') {
     // Left arm folded across the waist; right hand drifts up to the mouth for a drag, then back down.
     const drag = Math.max(0, Math.sin(phase)) ** 2;

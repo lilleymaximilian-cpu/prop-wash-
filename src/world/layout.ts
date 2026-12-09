@@ -29,6 +29,8 @@ export const HOUSES: GateSpot[] = [
   { x: -168, z: -88, headingDeg: 90 },
   { x: -95, z: -92, headingDeg: 270 },
 ];
+/** Off-licence on the house street, its shopfront facing the road (north). */
+export const OFF_LICENCE: GateSpot = { x: -158, z: -5, headingDeg: 0 };
 /** Power line running north–south. */
 export const POWER_LINE = { x: 150, zStart: -300, zEnd: 300, span: 40 };
 export const FOREST = { x: -100, z: 125, radius: 85 };
@@ -110,6 +112,7 @@ export const FLAT_ZONES: FlatZone[] = [
   { ...WAREHOUSE, radius: 36 },
   { ...BANDO, radius: 22 },
   { x: -130, z: -62, radius: 55 }, // house cluster
+  { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },
