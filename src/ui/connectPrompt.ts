@@ -1,0 +1,22 @@
+/** Banner shown until a controller is detected, plus a warning for non-standard mappings. */
+export class ConnectPrompt {
+  private readonly el: HTMLDivElement;
+  private shown = '';
+
+  constructor(parent: HTMLElement) {
+    this.el = document.createElement('div');
+    this.el.className = 'connect-prompt';
+    parent.appendChild(this.el);
+  }
+
+  update(pad: Gamepad | null): void {
+    let text = '';
+    if (!pad) text = 'Press any button to connect controller';
+    else if (pad.mapping !== 'standard')
+      text = `Controller "${pad.id}" has no standard mapping; buttons may be wrong. Try another USB port or browser restart.`;
+    if (text === this.shown) return;
+    this.shown = text;
+    this.el.textContent = text;
+    this.el.hidden = text === '';
+  }
+}

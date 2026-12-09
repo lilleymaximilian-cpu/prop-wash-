@@ -1,0 +1,147 @@
+import { config } from '../config';
+import { settings } from '../settings';
+import { GamepadReader, PadAxis, PadButton } from './gamepad';
+import { Keyboard } from './keyboard';
+
+/** Discrete actions. Each has a gamepad button and a keyboard key. */
+export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu';
+export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu'];
+
+const ACTION_BUTTON: Record<Action, number> = {
+  arm: PadButton.B,
+  reset: PadButton.A,
+  camera: PadButton.Y,
+  angleMode: PadButton.X,
+  menu: PadButton.Menu,
+};
+export const ACTION_KEY: Record<Action, string> = {
+  arm: 'Space',
+  reset: 'KeyR',
+  camera: 'KeyC',
+  angleMode: 'KeyE',
+  menu: 'Escape',
+};
+
+export interface Stick {
+  x: number;
+  y: number;
+}
+
+/**
+ * Everything the rest of the game needs from input, in one snapshot per frame.
+ * Sign conventions (Mode 2):
+ *   throttle 0..1
+ *   yaw   -1..1  (+ = right)          left stick X
+ *   pitch -1..1  (+ = stick forward)  right stick Y
+ *   roll  -1..1  (+ = right)          right stick X
+ */
+export interface ControlState {
+  device: 'gamepad' | 'keyboard';
+  /** Raw snapshot of the connected pad, or null. */
+  pad: Gamepad | null;
+  /** Sticks after deadzone + invert, with +y = up. Zero when no pad. */
+  left: Stick;
+  right: Stick;
+  throttle: number;
+  yaw: number;
+  pitch: number;
+  roll: number;
+  /** Action button currently held. */
+  held: Record<Action, boolean>;
+  /** Action button went down this frame (edge). */
+  pressed: Record<Action, boolean>;
+}
+
+const actionRecord = (): Record<Action, boolean> => ({
+  arm: false,
+  reset: false,
+  camera: false,
+  angleMode: false,
+  menu: false,
+});
+
+/**
+ * Radial deadzone: zero inside the circle of radius `dz`, then rescale so
+ * output still starts at 0 at the edge of the deadzone and reaches 1 at full
+ * deflection. Radial (rather than per-axis) keeps diagonal moves smooth.
+ */
+export function radialDeadzone(x: number, y: number, dz: number): Stick {
+  const mag = Math.hypot(x, y);
+  if (mag <= dz) return { x: 0, y: 0 };
+  const k = (mag - dz) / (1 - dz) / mag;
+  return { x: clampUnit(x * k), y: clampUnit(y * k) };
+}
+
+const clampUnit = (v: number) => Math.min(1, Math.max(-1, v));
+
+export class Controls {
+  private readonly gamepads = new GamepadReader();
+  private readonly keyboard = new Keyboard();
+  private lastPadActivity = -Infinity;
+  private readonly prevHeld = actionRecord();
+
+  readonly state: ControlState = {
+    device: 'keyboard',
+    pad: null,
+    left: { x: 0, y: 0 },
+    right: { x: 0, y: 0 },
+    throttle: 0,
+    yaw: 0,
+    pitch: 0,
+    roll: 0,
+    held: actionRecord(),
+    pressed: actionRecord(),
+  };
+
+  /** Call exactly once per rendered frame. */
+  update(dt: number): ControlState {
+    const s = this.state;
+    const now = performance.now() / 1000;
+    const pad = this.gamepads.poll();
+    s.pad = pad;
+    this.keyboard.update(dt);
+
+    if (pad) {
+      const inp = settings.input;
+      const axis = (i: number) => pad.axes[i] ?? 0;
+      const inv = (v: number, flag: boolean) => (flag ? -v : v);
+      // The Gamepad API reports Y as +down; flip so +y = stick pushed up.
+      s.left = radialDeadzone(inv(axis(PadAxis.LX), inp.invert.lx), inv(-axis(PadAxis.LY), inp.invert.ly), inp.deadzoneLeft);
+      s.right = radialDeadzone(inv(axis(PadAxis.RX), inp.invert.rx), inv(-axis(PadAxis.RY), inp.invert.ry), inp.deadzoneRight);
+      const rt = pad.buttons[PadButton.RT]?.value ?? 0;
+      if (s.left.x || s.left.y || s.right.x || s.right.y || rt > 0.02 || pad.buttons.some((b) => b.pressed)) {
+        this.lastPadActivity = now;
+      }
+    } else {
+      s.left = { x: 0, y: 0 };
+      s.right = { x: 0, y: 0 };
+    }
+
+    // The most recently used device drives the drone; with no pad, always the keyboard.
+    const kbActive = this.keyboard.anyFlightKey || now - this.keyboard.lastActivity < config.input.deviceSwitchHoldSec;
+    s.device = pad && !(kbActive && this.keyboard.lastActivity > this.lastPadActivity) ? 'gamepad' : 'keyboard';
+
+    if (s.device === 'gamepad' && pad) {
+      s.throttle =
+        settings.input.throttleSource === 'rightTrigger'
+          ? (pad.buttons[PadButton.RT]?.value ?? 0)
+          : (s.left.y + 1) / 2;
+      s.yaw = s.left.x;
+      s.pitch = s.right.y;
+      s.roll = s.right.x;
+    } else {
+      s.throttle = this.keyboard.throttle;
+      s.yaw = this.keyboard.yaw;
+      s.pitch = this.keyboard.pitch;
+      s.roll = this.keyboard.roll;
+    }
+
+    for (const a of ACTIONS) {
+      const held = (pad?.buttons[ACTION_BUTTON[a]]?.pressed ?? false) || this.keyboard.isDown(ACTION_KEY[a]);
+      s.pressed[a] = held && !this.prevHeld[a];
+      s.held[a] = held;
+      this.prevHeld[a] = held;
+    }
+    return s;
+  }
+}
