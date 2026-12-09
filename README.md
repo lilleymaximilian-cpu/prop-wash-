@@ -20,5 +20,6 @@ Open in Chrome, plug in an Xbox controller and press any button on it.
 | FPV / chase camera | Y | C |
 | Angle (self-level) mode | X | E |
 | Controller test + input settings | View | T |
+| Pause menu (physics tuning) | Start (☰) | Esc |
 
 All tunable values live in `src/config.ts`.

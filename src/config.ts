@@ -27,11 +27,16 @@ export const config = {
     maxFrameTime: 0.1,
   },
 
-  /** Physical model of a 5-inch freestyle quad. See physics/drone.ts for how each value is used. */
+  /**
+   * Physical model of a 5-inch freestyle quad. See physics/drone.ts for how each value is used.
+   * Values marked [menu] are defaults for the in-game Physics page; the player's saved values override them.
+   */
   drone: {
+    /** [menu] */
     massKg: 0.8,
     gravity: 9.81,
     /** Max static thrust divided by weight. 8:1 at 0.8 kg → about 63 N total (a 6S freestyle build carrying an action camera). */
+    /** [menu] */
     thrustToWeight: 8,
     /**
      * Thrust = maxThrust · motor^thrustExponent. Prop thrust grows faster than linearly
@@ -40,9 +45,10 @@ export const config = {
     thrustExponent: 1.7,
     /** Motor output with throttle at zero while armed (Betaflight "idle"), 0..1. Keeps authority at zero throttle. */
     motorIdle: 0.05,
-    /** Motor spool time constants (s): how fast thrust follows the throttle up and down. */
+    /** [menu] Motor spool-up time constant (s): how fast thrust follows the throttle. */
     spoolUpTau: 0.02,
-    spoolDownTau: 0.03,
+    /** Spooling down is slower than up by this factor (props aren't actively braked). */
+    spoolDownFactor: 1.5,
     /**
      * Air speed through the props (m/s) at which they stop producing thrust.
      * Climbing or diving into the props reduces thrust linearly toward this,
@@ -58,7 +64,7 @@ export const config = {
     angularDamping: 1.5,
     /** Max angular acceleration the motors can produce per axis (deg/s²). Yaw is weaker: it only uses prop drag. */
     maxAngularAccel: { pitch: 16000, roll: 20000, yaw: 6000 },
-    /** Time constant (s) for torque to follow the controller: motors can't change speed instantly. */
+    /** [menu] Time constant (s) for torque to follow the controller: motors can't change speed instantly. Higher feels heavier. */
     torqueTau: 0.015,
     /** Throttle must be below this to arm. */
     armThrottleMax: 0.03,

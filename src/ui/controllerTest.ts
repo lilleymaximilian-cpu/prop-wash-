@@ -64,7 +64,7 @@ export class ControllerTest {
           </select>
         </label>
       </div>
-      <p class="ct-help">Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · Space arm · R reset · C camera · E angle · T this screen</p>
+      <p class="ct-help">Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · Space arm · R reset · C camera · E angle · T this screen · Esc menu</p>
     `;
     parent.appendChild(this.root);
     this.q = <T extends HTMLElement>(sel: string) => {

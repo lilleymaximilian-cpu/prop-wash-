@@ -14,8 +14,28 @@ export interface InputSettings {
   throttleSource: ThrottleSource;
 }
 
+/**
+ * Flight-feel values tunable from the Physics menu page. Multipliers are
+ * relative to the defaults in config.ts (1 = default).
+ */
+export interface PhysicsSettings {
+  massKg: number;
+  thrustToWeight: number;
+  /** Gravity as a multiple of Earth's. */
+  gravityScale: number;
+  /** Multiplier on all air drag. */
+  dragScale: number;
+  /** Motor spool-up time constant (ms). */
+  spoolMs: number;
+  /** Multiplier on the rate-controller gains: higher = rotation locks in harder. */
+  rotationResponse: number;
+  /** Torque lag (ms): how long the motors take to change rotation. Higher feels heavier. */
+  rotationLagMs: number;
+}
+
 export interface Settings {
   input: InputSettings;
+  physics: PhysicsSettings;
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -28,6 +48,20 @@ function defaults(): Settings {
       invert: { lx: false, ly: false, rx: false, ry: false },
       throttleSource: config.input.throttleSource,
     },
+    physics: defaultPhysics(),
+  };
+}
+
+function defaultPhysics(): PhysicsSettings {
+  const d = config.drone;
+  return {
+    massKg: d.massKg,
+    thrustToWeight: d.thrustToWeight,
+    gravityScale: 1,
+    dragScale: 1,
+    spoolMs: d.spoolUpTau * 1000,
+    rotationResponse: 1,
+    rotationLagMs: d.torqueTau * 1000,
   };
 }
 
@@ -67,4 +101,10 @@ export function saveSettings(): void {
   } catch {
     // Storage full or blocked (private mode): settings still apply this session.
   }
+}
+
+/** Put every Physics-page value back to its config.ts default. */
+export function resetPhysics(): void {
+  Object.assign(settings.physics, defaultPhysics());
+  saveSettings();
 }

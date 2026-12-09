@@ -2,6 +2,7 @@ import { config } from '../config';
 import { settings } from '../settings';
 import { GamepadReader, PadAxis, PadButton } from './gamepad';
 import { Keyboard } from './keyboard';
+import { MenuNav, type NavKey } from './menuNav';
 
 /** Discrete actions. Each has a gamepad button and a keyboard key. */
 export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester';
@@ -52,6 +53,8 @@ export interface ControlState {
   held: Record<Action, boolean>;
   /** Action button went down this frame (edge). */
   pressed: Record<Action, boolean>;
+  /** Menu navigation presses this frame, including auto-repeat. */
+  nav: Record<NavKey, boolean>;
 }
 
 const actionRecord = (): Record<Action, boolean> => ({
@@ -82,6 +85,7 @@ export class Controls {
   private readonly keyboard = new Keyboard();
   private lastPadActivity = -Infinity;
   private readonly prevHeld = actionRecord();
+  private readonly menuNav = new MenuNav();
 
   readonly state: ControlState = {
     device: 'keyboard',
@@ -94,6 +98,7 @@ export class Controls {
     roll: 0,
     held: actionRecord(),
     pressed: actionRecord(),
+    nav: this.menuNav.fired,
   };
 
   /** Call exactly once per rendered frame. */
@@ -145,6 +150,7 @@ export class Controls {
       s.held[a] = held;
       this.prevHeld[a] = held;
     }
+    this.menuNav.update(dt, pad, (code) => this.keyboard.isDown(code));
     return s;
   }
 }

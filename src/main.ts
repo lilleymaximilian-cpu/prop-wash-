@@ -5,7 +5,9 @@ import { Drone, DroneState } from './physics/drone';
 import { resolveFlatGround } from './physics/ground';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
+import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
+import { pauseMenu } from './ui/pauseMenu';
 import { CameraRig } from './world/camera';
 import { createDroneModel } from './world/droneModel';
 import { createRenderer } from './world/renderer';
@@ -24,6 +26,14 @@ const controls = new Controls();
 const osd = new Osd(app);
 const prompt = new ConnectPrompt(app);
 const tester = new ControllerTest(app);
+const menu = new Menu(app);
+const rootMenu = pauseMenu({
+  resume: () => menu.close(),
+  openControllerTest: () => {
+    menu.close();
+    if (!tester.visible) tester.toggle();
+  },
+});
 
 const drone = new Drone();
 /** State at the start of the latest physics step; rendering interpolates from here to drone.state. */
@@ -45,10 +55,15 @@ function frame(now: number): void {
 
   // Input is sampled once per frame and held for all of this frame's physics steps.
   const input = controls.update(dt);
-  handleActions(input.pressed, input.throttle);
+
+  // While the menu is open the sim is paused: input drives the menu only.
+  if (menu.isOpen) menu.handle(input.nav);
+  else {
+    handleActions(input.pressed, input.throttle);
+    accumulator += dt;
+  }
 
   // Fixed-timestep physics: run as many 2 ms steps as real time has elapsed.
-  accumulator += dt;
   while (accumulator >= STEP) {
     prev.copy(drone.state);
     drone.step(STEP, input);
@@ -87,6 +102,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
   if (pressed.camera) rig.toggle();
   if (pressed.angleMode) drone.angleMode = !drone.angleMode;
   if (pressed.tester) tester.toggle();
+  if (pressed.menu) menu.open(rootMenu);
 }
 
 requestAnimationFrame(frame);

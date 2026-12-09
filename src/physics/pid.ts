@@ -12,19 +12,18 @@ export class RatePid {
   private prevMeasured = 0;
 
   constructor(
-    private readonly kp: number,
-    private readonly ki: number,
-    private readonly kd: number,
+    private readonly gains: { readonly kp: number; readonly ki: number; readonly kd: number },
     /** Clamp for the I term, in rad/s² of output. */
     private readonly iLimit: number,
   ) {}
 
-  update(target: number, measured: number, dt: number): number {
+  /** `scale` multiplies all three gains (the Physics menu's "rotation response"). */
+  update(target: number, measured: number, dt: number, scale: number): number {
     const error = target - measured;
-    this.integral = clamp(this.integral + this.ki * error * dt, -this.iLimit, this.iLimit);
+    this.integral = clamp(this.integral + scale * this.gains.ki * error * dt, -this.iLimit, this.iLimit);
     const dMeasured = (measured - this.prevMeasured) / dt;
     this.prevMeasured = measured;
-    return this.kp * error + this.integral - this.kd * dMeasured;
+    return scale * (this.gains.kp * error - this.gains.kd * dMeasured) + this.integral;
   }
 
   reset(measured = 0): void {

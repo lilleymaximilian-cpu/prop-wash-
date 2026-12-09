@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { config } from '../config';
+import { settings, type PhysicsSettings } from '../settings';
 import { RatePid } from './pid';
 import { stickToRate } from './rates';
 
@@ -61,7 +62,6 @@ export class Drone {
     z: makePid('roll'),
   };
 
-  private readonly maxThrust = cfg.thrustToWeight * cfg.massKg * cfg.gravity;
   private readonly maxAccel = new Vector3(
     cfg.maxAngularAccel.pitch * DEG,
     cfg.maxAngularAccel.yaw * DEG,
@@ -110,6 +110,8 @@ export class Drone {
   /** Advance the simulation by `dt` seconds (one fixed physics step). */
   step(dt: number, input: StickInput): void {
     const s = this.state;
+    // Live-tunable values from the Physics menu (see settings.ts).
+    const p = settings.physics;
 
     // ---- 1. Target rotation rates (body frame, rad/s) ---------------------------------
     this.computeTargetRates(input);
@@ -119,12 +121,12 @@ export class Drone {
     // can deliver. The delivered acceleration then lags the command by `torqueTau`
     // (motors take time to change speed), which is what keeps the response from
     // feeling robotic. Disarmed: motors stopped, no control.
-    const torqueBlend = 1 - Math.exp(-dt / cfg.torqueTau);
+    const torqueBlend = 1 - Math.exp(-dt / (p.rotationLagMs / 1000));
     for (const axis of ['x', 'y', 'z'] as const) {
       let cmd = 0;
       if (this.armed) {
         const limit = this.maxAccel[axis];
-        cmd = clamp(this.pids[axis].update(this.target[axis], s.omega[axis], dt), -limit, limit);
+        cmd = clamp(this.pids[axis].update(this.target[axis], s.omega[axis], dt, p.rotationResponse), -limit, limit);
       }
       this.angAccel[axis] += (cmd - this.angAccel[axis]) * torqueBlend;
     }
@@ -146,7 +148,8 @@ export class Drone {
     // like Betaflight airmode). Motor output then follows with a first-order lag:
     // faster spooling up than down.
     const motorTarget = this.armed ? cfg.motorIdle + (1 - cfg.motorIdle) * input.throttle : 0;
-    const tau = motorTarget > this.motor ? cfg.spoolUpTau : cfg.spoolDownTau;
+    const spoolUp = p.spoolMs / 1000;
+    const tau = motorTarget > this.motor ? spoolUp : spoolUp * cfg.spoolDownFactor;
     this.motor += (motorTarget - this.motor) * (1 - Math.exp(-dt / tau));
 
     // Air moving into the props along the thrust axis (i.e. the drone climbing,
@@ -157,7 +160,9 @@ export class Drone {
     this.vBody.copy(s.vel).applyQuaternion(this.qInv);
     const inflow = Math.max(0, this.vBody.y);
     const inflowFactor = Math.max(0, 1 - inflow / cfg.propPitchSpeed);
-    this.thrust = this.maxThrust * Math.pow(this.motor, cfg.thrustExponent) * inflowFactor;
+    // Max thrust is defined against Earth weight, so raising gravity also lowers the effective thrust-to-weight.
+    const maxThrust = p.thrustToWeight * p.massKg * cfg.gravity;
+    this.thrust = maxThrust * Math.pow(this.motor, cfg.thrustExponent) * inflowFactor;
 
     // ---- 5. Forces (world frame) -------------------------------------------------------
     // Thrust along body +Y.
@@ -165,21 +170,21 @@ export class Drone {
 
     // Quadratic drag, computed per body axis so it can differ forward/side/vertical,
     // then rotated back to world. F_axis = −k_axis · v_axis · |v|.
-    const speed = this.vBody.length();
+    const dragK = this.vBody.length() * p.dragScale;
     this.tmp
       .set(
-        -cfg.drag.side * this.vBody.x * speed,
-        -cfg.drag.vertical * this.vBody.y * speed,
-        -cfg.drag.forward * this.vBody.z * speed,
+        -cfg.drag.side * this.vBody.x * dragK,
+        -cfg.drag.vertical * this.vBody.y * dragK,
+        -cfg.drag.forward * this.vBody.z * dragK,
       )
       .applyQuaternion(s.quat);
     this.force.add(this.tmp);
 
     // Gravity.
-    this.force.y -= cfg.massKg * cfg.gravity;
+    this.force.y -= p.massKg * cfg.gravity * p.gravityScale;
 
     // ---- 6. Integrate (semi-implicit Euler: velocity first, then position) ------------
-    s.vel.addScaledVector(this.force, dt / cfg.massKg);
+    s.vel.addScaledVector(this.force, dt / p.massKg);
     s.pos.addScaledVector(s.vel, dt);
   }
 
@@ -218,8 +223,16 @@ export class Drone {
 }
 
 function makePid(axis: 'roll' | 'pitch' | 'yaw'): RatePid {
-  const g = config.pid[axis];
-  return new RatePid(g.kp, g.ki, g.kd, config.pid.iLimit * cfg.maxAngularAccel[axis] * DEG);
+  return new RatePid(config.pid[axis], config.pid.iLimit * cfg.maxAngularAccel[axis] * DEG);
+}
+
+/**
+ * Throttle (0..1) at which thrust equals weight, for the Physics menu readout.
+ * Inverts: weight = maxThrust · (idle + (1 − idle)·throttle)^exponent.
+ */
+export function hoverThrottle(p: PhysicsSettings): number {
+  const motor = Math.pow(p.gravityScale / p.thrustToWeight, 1 / cfg.thrustExponent);
+  return Math.min(1, Math.max(0, (motor - cfg.motorIdle) / (1 - cfg.motorIdle)));
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
