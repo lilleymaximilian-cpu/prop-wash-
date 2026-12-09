@@ -185,7 +185,7 @@ export const config = {
     /** Score per kill. Civilians score nothing; they're counted as civilian casualties. */
     points: { hostile: 100, vip: 500, special: 1000, civilian: 0, jeep: 150, truck: 200, apc: 400, tank: 600 },
     /** Name on the special target's kill screen ("<name> ELIMINATED XD"). */
-    specialName: 'SPECIAL TARGET',
+    specialName: 'THE OFF-LICENCE OPERATIVE',
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */
     ragdollLifeSec: 45,
     maxRagdolls: 12,

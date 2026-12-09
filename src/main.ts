@@ -329,7 +329,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
 function callout(r: StrikeResult): string {
   const parts: string[] = [];
   const multi = multiKillName(r);
-  if (r.specials) parts.push('Special target eliminated.');
+  if (r.specials) parts.push(`${config.strike.specialName.toLowerCase()} eliminated.`);
   if (multi) parts.push(multi.replace(/ ×\d+$/, '').toLowerCase() + '.');
   if (r.vips) parts.push(r.vips > 1 ? 'High value targets eliminated.' : 'High value target eliminated.');
   if (!parts.length) {

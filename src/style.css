@@ -130,7 +130,7 @@ canvas { display: block; }
 .am-points { color: #7dff8a; }
 .am-special {
   position: absolute; top: 24%; left: 50%; transform: translateX(-50%); text-align: center;
-  font-size: 50px; line-height: 1.1; letter-spacing: 5px; color: #ff4fd8; text-shadow: 0 0 16px rgba(255, 60, 200, 0.85), 3px 3px 0 #000;
+  font-size: clamp(28px, 4.2vw, 50px); line-height: 1.1; letter-spacing: 5px; color: #ff4fd8; white-space: nowrap; text-shadow: 0 0 16px rgba(255, 60, 200, 0.85), 3px 3px 0 #000;
   animation: am-pop 0.4s ease-out both;
 }
 .am-multi-low { top: 46%; font-size: 34px; }
