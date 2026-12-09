@@ -168,3 +168,40 @@ export function specialFigure(): Figure {
   ];
   return { build: new Vector3(1.14, 0.84, 1.14), bulk, extras: [...face, ...coatParts] };
 }
+
+export const HOODIE_GREY = 0x8e9096;
+export const COAT_BLUE = 0x2f5aa0;
+export const COAT_GREY = 0x9aa0a8;
+
+/**
+ * The man in the waterproof: the standard figure and face, a grey hoodie with
+ * the hood up under a blue and grey rain jacket (zip, grey shoulder panels),
+ * black over-ear headphones over the hood, and a black rucksack on his back.
+ */
+export function hoodieFigure(style: FaceStyle): Figure {
+  const hood = new Color(HOODIE_GREY);
+  const black = new Color(0x18191c);
+  const strap = new Color(0x26272b);
+  const extras: Extra[] = [
+    // Hood: round the back and sides of the head, with a rim over the forehead.
+    { part: P.head, at: [0, 0.13, 0.09], size: [0.27, 0.3, 0.1], colour: hood },
+    { part: P.head, at: [-0.12, 0.14, -0.01], size: [0.04, 0.3, 0.25], colour: hood },
+    { part: P.head, at: [0.12, 0.14, -0.01], size: [0.04, 0.3, 0.25], colour: hood },
+    { part: P.head, at: [0, 0.255, -0.125], size: [0.27, 0.05, 0.04], colour: hood },
+    // Headphones: band over the top of the hood, a cup on each side.
+    { part: P.head, at: [0, 0.335, 0], size: [0.3, 0.03, 0.045], colour: black },
+    { part: P.head, at: [-0.155, 0.14, 0], size: [0.05, 0.11, 0.095], colour: black },
+    { part: P.head, at: [0.155, 0.14, 0], size: [0.05, 0.11, 0.095], colour: black },
+    // Hoodie bunched at the back of the neck, above the rucksack.
+    { part: P.torso, at: [0, 0.52, 0.1], size: [0.3, 0.08, 0.12], colour: hood },
+    // Jacket zip down the front.
+    { part: P.torso, at: [0, 0.27, -0.142], size: [0.016, 0.5, 0.01], colour: new Color(0x3a3d44) },
+    // Rucksack: the pack, a top flap, a front pocket, and shoulder straps.
+    { part: P.torso, at: [0, 0.3, 0.23], size: [0.34, 0.42, 0.18], colour: black },
+    { part: P.torso, at: [0, 0.5, 0.22], size: [0.35, 0.05, 0.19], colour: strap },
+    { part: P.torso, at: [0, 0.2, 0.33], size: [0.24, 0.16, 0.04], colour: strap },
+    { part: P.torso, at: [-0.12, 0.38, -0.142], size: [0.05, 0.28, 0.015], colour: strap },
+    { part: P.torso, at: [0.12, 0.38, -0.142], size: [0.05, 0.28, 0.015], colour: strap },
+  ];
+  return { ...STANDARD, extras: [...face(style), ...extras] };
+}

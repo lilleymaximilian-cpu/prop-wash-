@@ -187,7 +187,7 @@ export const config = {
     civilianWalkSpeed: 1.1,
     /** Score per kill. Civilians (and their cars, vans and bikes) score nothing; they're counted as civilian casualties. */
     points: {
-      hostile: 100, vip: 500, special: 1000, gremlin: 750, civilian: 0,
+      hostile: 100, vip: 500, special: 1000, gremlin: 750, hoodie: 750, civilian: 0,
       jeep: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
       car: 0, van: 0, bike: 0,
     },
@@ -202,6 +202,7 @@ export const config = {
     specialNames: {
       operative: 'THE OFF-LICENCE OPERATIVE',
       gremlin: 'THE DELIVERY GREMLIN',
+      hoodie: 'DAX PUMBLETON',
     },
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */
     ragdollLifeSec: 45,

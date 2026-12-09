@@ -36,6 +36,8 @@ export interface StrikeSounds {
   shot(at: Vector3): void;
   /** A man's whimper and a dog's yelp at `at`. */
   whimper(at: Vector3): void;
+  /** A shouted "Oi!" at `at`. */
+  oi(at: Vector3): void;
 }
 
 const cfg = config.strike;
@@ -144,6 +146,7 @@ export class StrikeWorld {
       if (damage < cfg.killThreshold) continue;
       this.killPerson(s, at, cfg.throwSpeed * falloff + 2, d < R * cfg.gibFraction * bomb.personnel, falloff);
       tally(result, s);
+      if (s.side === 'hoodie') this.sounds.oi(chest);
       const dog = this.dogs.get(s);
       if (dog) {
         const where = dog.kill(at, cfg.throwSpeed * falloff + 2, new Vector3());
@@ -370,6 +373,7 @@ function tally(r: StrikeResult, s: Person): void {
   else if (s.side === 'vip') r.vips++;
   else if (s.side === 'special') r.specials.push(cfg.specialNames.operative);
   else if (s.side === 'gremlin') r.specials.push(cfg.specialNames.gremlin);
+  else if (s.side === 'hoodie') r.specials.push(cfg.specialNames.hoodie);
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];
 }

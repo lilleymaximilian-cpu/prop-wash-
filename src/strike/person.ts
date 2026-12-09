@@ -4,7 +4,7 @@ import { config } from '../config';
 import { GROUP } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
-import { SPECIAL_COAT, SPECIAL_SKIN, specialFigure, withFace, type FaceStyle, type Figure } from './figure';
+import { COAT_BLUE, COAT_GREY, HOODIE_GREY, SPECIAL_COAT, SPECIAL_SKIN, hoodieFigure, specialFigure, withFace, type FaceStyle, type Figure } from './figure';
 import type { PartRenderer } from './partRenderer';
 
 /**
@@ -16,8 +16,10 @@ import type { PartRenderer } from './partRenderer';
  *             long black coat, smoking and drinking; worth the most
  *   gremlin   a second special target: blond, green jumper, walking about
  *             downtown with a small white dog in his arms (see dog.ts)
+ *   hoodie    a third: blue and grey rain jacket over a grey hoodie with the
+ *             hood up, headphones and a rucksack, eyes on his phone
  */
-export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin';
+export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie';
 
 /**
  * Where a person is. `y` is an absolute floor height (a watchtower platform,
@@ -47,6 +49,7 @@ const DYED_HAIR = [0xff4fb3, 0x3fa9ff, 0x46e06a, 0xa04fff, 0xff8a2a];
 const EYES = [0x4a2f1c, 0x2e1d12, 0x3f6a8a, 0x5a7040, 0x6b5a3a];
 const LIPSTICK = [0xb0283c, 0x8c2a4a, 0xc2506a];
 const GREMLIN_SKIN = 0xe8c4a8;
+const HOODIE_SKIN = 0xd8b090;
 const GREMLIN_HAIR = 0xe3c46a;
 const RAINBOW = [0xe0302c, 0xf28a1e, 0xf4d63a, 0x3fae4a, 0x2f6fd0, 0x7a3fb0];
 /** Blast-soaked parts are tinted towards this. */
@@ -94,6 +97,22 @@ function dress(side: Side): Look {
     return { bands, face: null }; // her face is part of specialFigure()
   }
   const skin = pick(SKIN);
+  if (side === 'hoodie') {
+    // Jacket: blue body, grey shoulder panels and upper sleeves; black joggers, white trainers.
+    const bands = PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [HOODIE_SKIN];
+        case P.helmet: return [HOODIE_GREY];
+        case P.torso: return [COAT_BLUE, COAT_BLUE, COAT_BLUE, COAT_GREY];
+        case P.armUL: case P.armUR: return [COAT_BLUE, COAT_GREY];
+        case P.armLL: case P.armLR: return [HOODIE_SKIN, COAT_BLUE, COAT_BLUE, COAT_BLUE];
+        case P.pelvis: return [COAT_BLUE];
+        case P.legLL: case P.legLR: return [0xeeeeea, 0x1d1d20, 0x1d1d20, 0x1d1d20];
+        default: return [0x1d1d20];
+      }
+    });
+    return { bands, face: { skin: HOODIE_SKIN, hair: 0x2a1d14, eyes: 0x4a2f1c, beard: 'stubble', glasses: false } };
+  }
   if (side === 'gremlin') {
     // Blond, green jumper, blue jeans, white trainers.
     const jumper = 0x3d7a3a;
@@ -151,6 +170,8 @@ const CAN = { size: [0.068, 0.122, 0.068] as const, colour: new Color(0x2f6b3a) 
 const CAN_BAND = { size: [0.07, 0.03, 0.07] as const, colour: new Color(0xd4a634) };
 const CAN_TOP = { size: [0.062, 0.008, 0.062] as const, colour: new Color(0xc9ced2) };
 const CIGARETTE = { size: [0.012, 0.012, 0.085] as const, colour: new Color(0xf2efe6) };
+const PHONE = { size: [0.075, 0.15, 0.012] as const, colour: new Color(0x111114) };
+const SCREEN = { size: [0.064, 0.13, 0.004] as const, colour: new Color(0xbfe4ff) };
 const EMBER = { size: [0.014, 0.014, 0.014] as const, colour: new Color(0xff6a1a) };
 
 /** A soldier, civilian or VIP: posed with forward kinematics while alive (see humanoid.ts). */
@@ -192,7 +213,7 @@ export class Person {
     this.side = post.side;
     this.armed = post.side === 'enemy';
     const look = dress(post.side);
-    this.figure = look.face ? withFace(look.face) : specialFigure();
+    this.figure = !look.face ? specialFigure() : post.side === 'hoodie' ? hoodieFigure(look.face) : withFace(look.face);
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
@@ -238,7 +259,7 @@ export class Person {
   update(dt: number, time: number): void {
     const p = this.post;
     if (!this.alive || p.kind === 'crew') return;
-    let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : p.kind === 'guard' && p.act ? p.act : 'idle';
+    let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : p.kind === 'guard' && p.act ? p.act : 'idle';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
     if (this.aimAt) {
@@ -261,7 +282,7 @@ export class Person {
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
         this.phase += step * 3.2;
-        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : 'stroll';
+        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : 'stroll';
         look *= 0.3;
       }
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);
@@ -319,6 +340,12 @@ export class Person {
       r.push(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
     }
     if (this.kind === 'smokeDrink') this.drawProps(r);
+    if (this.kind === 'phone') {
+      // A phone in the right hand, its lit screen turned up towards his face.
+      const f = this.frames[P.armLR]!;
+      r.push(prop.multiplyMatrices(f, m.makeTranslation(0, -0.33, -0.03).scale(propScale.set(...PHONE.size))), PHONE.colour);
+      r.push(prop.multiplyMatrices(f, m.makeTranslation(0, -0.33, -0.038).scale(propScale.set(...SCREEN.size))), SCREEN.colour);
+    }
   }
 
   /**

@@ -55,6 +55,7 @@ const strike = new StrikeWorld(scene, collision, {
   boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
   shot: (at) => sound.gunshot(at.distanceTo(rig.camera.position)),
   whimper: (at) => sound.whimper(at.distanceTo(rig.camera.position)),
+  oi: (at) => sound.oi(at.distanceTo(rig.camera.position)),
 });
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */

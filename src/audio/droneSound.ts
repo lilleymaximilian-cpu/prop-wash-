@@ -183,6 +183,44 @@ export class DroneSound {
     cry(0.2, 0.16, 1400, 650, 'triangle', 1200, 0.8);
   }
 
+  /**
+   * A man shouting "Oi!": a buzzy voice (sawtooth at a raised pitch) through
+   * two vowel formants that glide from "o" (F1 ≈ 570, F2 ≈ 840 Hz) to "i"
+   * (F1 ≈ 300, F2 ≈ 2200 Hz), with the pitch rising then falling like a shout.
+   */
+  oi(distance: number): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.05;
+    const len = 0.42;
+    const level = 0.7 / (1 + distance / 30);
+    const voice = ctx.createOscillator();
+    voice.type = 'sawtooth';
+    voice.frequency.setValueAtTime(165, t);
+    voice.frequency.linearRampToValueAtTime(205, t + 0.12);
+    voice.frequency.exponentialRampToValueAtTime(140, t + len);
+    const out = gain(ctx, 0, this.master);
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(level, t + 0.03);
+    out.gain.setValueAtTime(level, t + len * 0.55);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    const formant = (from: number, to: number, q: number, amount: number) => {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(from, t);
+      bp.frequency.setValueAtTime(from, t + 0.14);
+      bp.frequency.exponentialRampToValueAtTime(to, t + 0.3);
+      voice.connect(bp);
+      gain(ctx, amount, out, bp);
+    };
+    formant(570, 300, 6, 1.6);
+    formant(840, 2200, 8, 1.1);
+    formant(2500, 3000, 8, 0.4);
+    voice.start(t);
+    voice.stop(t + len + 0.05);
+  }
+
   /** A distant rifle shot: a short, bright pop that arrives late and quiet the further away it is. */
   gunshot(distance: number): void {
     if (!this.started) return;
