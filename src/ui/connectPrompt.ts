@@ -6,6 +6,7 @@ export class ConnectPrompt {
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'connect-prompt';
+    this.el.hidden = true;
     parent.appendChild(this.el);
   }
 

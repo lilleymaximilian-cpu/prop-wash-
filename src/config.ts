@@ -19,4 +19,110 @@ export const config = {
       stickRampPerSec: 5,
     },
   },
+
+  /** Fixed-timestep simulation. Physics runs at `hz` regardless of the display refresh rate. */
+  sim: {
+    hz: 500,
+    /** Longest frame we try to catch up on (s). Beyond this the sim slows down rather than spiralling. */
+    maxFrameTime: 0.1,
+  },
+
+  /** Physical model of a 5-inch freestyle quad. See physics/drone.ts for how each value is used. */
+  drone: {
+    massKg: 0.65,
+    gravity: 9.81,
+    /** Max static thrust divided by weight. 5:1 → about 32 N total. */
+    thrustToWeight: 5,
+    /**
+     * Thrust = maxThrust · motor^thrustExponent. Prop thrust grows faster than linearly
+     * with motor command, which also moves hover from ~20% to ~28% throttle.
+     */
+    thrustExponent: 1.4,
+    /** Motor output with throttle at zero while armed (Betaflight "idle"), 0..1. Keeps authority at zero throttle. */
+    motorIdle: 0.05,
+    /** Motor spool time constants (s): how fast thrust follows the throttle up and down. */
+    spoolUpTau: 0.03,
+    spoolDownTau: 0.04,
+    /**
+     * Air speed through the props (m/s) at which they stop producing thrust.
+     * Climbing or diving into the props reduces thrust linearly toward this,
+     * which is what caps top speed and makes punch-outs taper off.
+     */
+    propPitchSpeed: 70,
+    /**
+     * Quadratic drag, F = −k · v · |v| on each body axis (N per (m/s)²).
+     * Forward is the slipperiest; side has the arms and camera; vertical has the prop disks.
+     */
+    drag: { forward: 0.006, side: 0.012, vertical: 0.012 },
+    /** Aerodynamic angular damping (1/s): rotation decays by this fraction per second with no control input. */
+    angularDamping: 1.5,
+    /** Max angular acceleration the motors can produce per axis (deg/s²). Yaw is weaker: it only uses prop drag. */
+    maxAngularAccel: { pitch: 16000, roll: 20000, yaw: 6000 },
+    /** Time constant (s) for torque to follow the controller: motors can't change speed instantly. */
+    torqueTau: 0.015,
+    /** Throttle must be below this to arm. */
+    armThrottleMax: 0.03,
+    /** Height of the drone's underside below its centre (m): how far above the ground it rests. */
+    groundClearance: 0.04,
+    /** Ground friction while touching down (1/s): how fast sliding and spinning die out. */
+    groundFriction: 8,
+    /** Spawn point and heading. */
+    spawn: { x: 0, y: 0.06, z: 0, yawDeg: 0 },
+  },
+
+  /**
+   * Betaflight "actual-style" rates per axis. Degrees per second at full stick =
+   * 200 · rcRate / (1 − superRate). Defaults: 200 · 1.0 / 0.3 ≈ 667 deg/s.
+   */
+  rates: {
+    roll: { rcRate: 1.0, superRate: 0.7, expo: 0.0 },
+    pitch: { rcRate: 1.0, superRate: 0.7, expo: 0.0 },
+    yaw: { rcRate: 1.0, superRate: 0.7, expo: 0.0 },
+  },
+
+  /**
+   * Rate controller gains. Output is angular acceleration, so:
+   *   kp [1/s]  — how hard it chases the target rate (higher = more locked-in)
+   *   ki [1/s²] — removes steady error (e.g. a held turn drifting off)
+   *   kd [–]    — damps overshoot when the rate changes quickly
+   */
+  pid: {
+    roll: { kp: 45, ki: 40, kd: 0.3 },
+    pitch: { kp: 45, ki: 40, kd: 0.3 },
+    yaw: { kp: 35, ki: 30, kd: 0 },
+    /** Integral term is clamped to this fraction of the axis's max angular acceleration. */
+    iLimit: 0.15,
+  },
+
+  /** Self-level mode. */
+  angleMode: {
+    maxTiltDeg: 55,
+    /** How quickly it levels: target rotation rate (rad/s) per radian of tilt error. */
+    levelGain: 8,
+  },
+
+  graphics: {
+    /** Cap on device pixel ratio. Retina screens are 2; rendering at 1.5 keeps the framerate steady. */
+    maxPixelRatio: 1.5,
+    skyColor: 0x9fc4e8,
+    fogNear: 150,
+    fogFar: 900,
+  },
+
+  camera: {
+    /** FPV camera tilt above the drone's horizontal plane (deg). */
+    fpvUptiltDeg: 25,
+    /** Horizontal field of view (deg), like an FPV camera spec. Converted to three.js vertical FOV for the window aspect. */
+    fpvFovDeg: 110,
+    near: 0.05,
+    far: 1500,
+    chase: {
+      /** Distance behind the drone and height above it (m). */
+      distance: 1.4,
+      height: 0.45,
+      /** How quickly the chase camera catches up (1/s). */
+      followRate: 14,
+      fovDeg: 75,
+    },
+  },
 } as const;

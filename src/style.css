@@ -22,7 +22,12 @@ kbd { color: var(--dim); font-size: 11px; }
 }
 @keyframes blink { 50% { opacity: 0.55; } }
 
-.ct { max-width: 760px; margin: 0 auto; padding: 70px 20px 40px; }
+.ct {
+  position: fixed; inset: 0; overflow-y: auto; z-index: 5; background: #0d1014ee;
+  padding: 70px max(20px, calc(50% - 380px)) 40px;
+}
+.ct[hidden] { display: none; }
+.ct-close { font-size: 12px; color: var(--dim); font-weight: normal; margin-left: 10px; }
 .ct-status { color: var(--dim); font-size: 12px; min-height: 16px; }
 .ct-row { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 18px; }
 
@@ -72,3 +77,15 @@ kbd { color: var(--dim); font-size: 11px; }
 .ct-inverts label { gap: 4px; }
 select { background: var(--panel); color: var(--text); border: 1px solid var(--line); font: inherit; padding: 3px; }
 .ct-help { color: var(--dim); font-size: 12px; margin-top: 24px; }
+
+canvas { display: block; }
+.connect-prompt[hidden] { display: none; }
+
+.osd { position: fixed; inset: 0; pointer-events: none; color: #fff; font-size: 15px; text-shadow: 0 0 3px #000, 0 0 1px #000; }
+.osd-tl, .osd-tr, .osd-bl, .osd-br { position: absolute; white-space: pre; line-height: 1.35; }
+.osd-tl { top: 14px; left: 18px; }
+.osd-tr { top: 14px; right: 18px; text-align: right; }
+.osd-bl { bottom: 14px; left: 18px; }
+.osd-br { bottom: 14px; right: 18px; text-align: right; }
+.osd-centre { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 22px; text-align: center; white-space: pre; }
+.osd-warn { color: #ffd24a; }

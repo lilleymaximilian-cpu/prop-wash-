@@ -4,8 +4,8 @@ import { GamepadReader, PadAxis, PadButton } from './gamepad';
 import { Keyboard } from './keyboard';
 
 /** Discrete actions. Each has a gamepad button and a keyboard key. */
-export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu';
-export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu'];
+export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester';
+export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester'];
 
 const ACTION_BUTTON: Record<Action, number> = {
   arm: PadButton.B,
@@ -13,6 +13,7 @@ const ACTION_BUTTON: Record<Action, number> = {
   camera: PadButton.Y,
   angleMode: PadButton.X,
   menu: PadButton.Menu,
+  tester: PadButton.View,
 };
 export const ACTION_KEY: Record<Action, string> = {
   arm: 'Space',
@@ -20,6 +21,7 @@ export const ACTION_KEY: Record<Action, string> = {
   camera: 'KeyC',
   angleMode: 'KeyE',
   menu: 'Escape',
+  tester: 'KeyT',
 };
 
 export interface Stick {
@@ -58,6 +60,7 @@ const actionRecord = (): Record<Action, boolean> => ({
   camera: false,
   angleMode: false,
   menu: false,
+  tester: false,
 });
 
 /**

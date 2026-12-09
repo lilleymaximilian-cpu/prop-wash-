@@ -10,6 +10,7 @@ const ACTION_LABELS: Record<Action, string> = {
   camera: 'Camera (Y)',
   angleMode: 'Angle mode (X)',
   menu: 'Menu (Start)',
+  tester: 'This screen (View)',
 };
 
 const STICK_SIZE = 150;
@@ -23,8 +24,9 @@ export class ControllerTest {
   constructor(parent: HTMLElement) {
     this.root = document.createElement('div');
     this.root.className = 'ct';
+    this.root.hidden = true;
     this.root.innerHTML = `
-      <h1>Controller test</h1>
+      <h1>Controller test <span class="ct-close">View / T to close</span></h1>
       <div class="ct-status"></div>
       <div class="ct-row">
         ${stickHtml('left', 'Left stick')}
@@ -62,7 +64,7 @@ export class ControllerTest {
           </select>
         </label>
       </div>
-      <p class="ct-help">Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · Space arm · R reset · C camera · E angle · Esc menu</p>
+      <p class="ct-help">Keyboard: W/S throttle · A/D yaw · arrows pitch/roll · Space arm · R reset · C camera · E angle · T this screen</p>
     `;
     parent.appendChild(this.root);
     this.q = <T extends HTMLElement>(sel: string) => {
@@ -112,7 +114,16 @@ export class ControllerTest {
     });
   }
 
+  get visible(): boolean {
+    return !this.root.hidden;
+  }
+
+  toggle(): void {
+    this.root.hidden = !this.root.hidden;
+  }
+
   update(s: ControlState): void {
+    if (this.root.hidden) return;
     const pad = s.pad;
     const axis = (i: number) => pad?.axes[i] ?? 0;
 

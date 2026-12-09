@@ -1,0 +1,66 @@
+import type { Drone } from '../physics/drone';
+
+export interface OsdInfo {
+  drone: Drone;
+  throttle: number;
+  camera: 'fpv' | 'chase';
+  fps: number;
+}
+
+const FLASH_SEC = 1.5;
+
+/** FPV-style on-screen display: corners of telemetry plus centred warnings. */
+export class Osd {
+  private readonly el: HTMLDivElement;
+  private readonly parts: Record<'tl' | 'tr' | 'bl' | 'br' | 'centre', HTMLDivElement>;
+  private readonly last = { tl: '', tr: '', bl: '', br: '', centre: '' };
+  private flashText = '';
+  private flashUntil = 0;
+
+  constructor(parent: HTMLElement) {
+    this.el = document.createElement('div');
+    this.el.className = 'osd';
+    const make = (cls: string) => {
+      const d = document.createElement('div');
+      d.className = cls;
+      this.el.appendChild(d);
+      return d;
+    };
+    this.parts = {
+      tl: make('osd-tl'),
+      tr: make('osd-tr'),
+      bl: make('osd-bl'),
+      br: make('osd-br'),
+      centre: make('osd-centre osd-warn'),
+    };
+    parent.appendChild(this.el);
+  }
+
+  /** Show a centred warning for a moment, e.g. "THROTTLE NOT ZERO". */
+  flash(text: string): void {
+    this.flashText = text;
+    this.flashUntil = performance.now() / 1000 + FLASH_SEC;
+  }
+
+  update(i: OsdInfo): void {
+    const s = i.drone.state;
+    const kmh = s.vel.length() * 3.6;
+    this.set('tl', `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
+    this.set('tr', `${Math.round(i.fps)} FPS`);
+    this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
+    this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${s.pos.y.toFixed(1)} M`);
+
+    let centre = '';
+    if (performance.now() / 1000 < this.flashUntil) centre = this.flashText;
+    else if (!i.drone.armed) centre = 'DISARMED';
+    this.set('centre', centre);
+  }
+
+  private set(k: keyof Osd['last'], text: string): void {
+    if (this.last[k] === text) return;
+    this.last[k] = text;
+    this.parts[k].textContent = text;
+  }
+}
+
+const pad = (n: number, w: number) => String(n).padStart(w, ' ');
