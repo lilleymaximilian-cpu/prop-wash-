@@ -1,0 +1,29 @@
+import { CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace } from 'three';
+
+/** A flat painted sign: text on a coloured board, width × height in metres. */
+export function makeSign(text: string, width: number, height: number, bg: string, fg: string): Mesh {
+  const px = 128;
+  const cv = document.createElement('canvas');
+  cv.width = Math.round((width / height) * px);
+  cv.height = px;
+  const g = cv.getContext('2d');
+  if (!g) throw new Error('2D canvas unavailable');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, cv.width, cv.height);
+  g.strokeStyle = fg;
+  g.lineWidth = 6;
+  g.strokeRect(6, 6, cv.width - 12, cv.height - 12);
+  g.fillStyle = fg;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  let size = px * 0.62;
+  g.font = `bold ${size}px Georgia, serif`;
+  while (g.measureText(text).width > cv.width * 0.88 && size > 10) {
+    size -= 2;
+    g.font = `bold ${size}px Georgia, serif`;
+  }
+  g.fillText(text, cv.width / 2, cv.height / 2 + 4);
+  const tex = new CanvasTexture(cv);
+  tex.colorSpace = SRGBColorSpace;
+  return new Mesh(new PlaneGeometry(width, height), new MeshBasicMaterial({ map: tex, side: DoubleSide }));
+}

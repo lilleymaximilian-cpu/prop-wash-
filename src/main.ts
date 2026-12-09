@@ -14,7 +14,7 @@ import { pauseMenu } from './ui/pauseMenu';
 import { CameraRig } from './world/camera';
 import { createDroneModel } from './world/droneModel';
 import { createRenderer } from './world/renderer';
-import { buildTestArena } from './world/testArena';
+import { buildMap } from './world/map';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
@@ -22,7 +22,7 @@ if (!app) throw new Error('#app element missing');
 await initCollision();
 const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
-buildTestArena(scene, renderer, collision);
+const map = buildMap(scene, renderer, collision);
 const model = createDroneModel();
 scene.add(model);
 const rig = new CameraRig();
@@ -42,6 +42,7 @@ const rootMenu = pauseMenu({
 });
 
 const drone = new Drone();
+drone.reset(map.spawn);
 /** State at the start of the latest physics step; rendering interpolates from here to drone.state. */
 const prev = new DroneState();
 /** Interpolated state actually drawn this frame. */
@@ -52,6 +53,8 @@ const STEP = 1 / config.sim.hz;
 let accumulator = 0;
 let last = performance.now();
 let fps = 60;
+/** Simulation clock (s): advances only with physics steps, so it stops while paused or crashed. */
+let simTime = 0;
 /** Seconds since the last crash, or null while flying. */
 let crashedFor: number | null = null;
 
@@ -85,11 +88,13 @@ function frame(now: number): void {
     drone.step(STEP, input);
     const impact = resolveCollisions(drone, prev.pos, collision, STEP);
     accumulator -= STEP;
+    simTime += STEP;
     if (impact >= config.crash.speed) {
       crash(input.pad);
       break;
     }
     hardestBump = Math.max(hardestBump, impact);
+    map.race.check(prev.pos, drone.state.pos, simTime);
   }
   if (hardestBump > 1.5) rumble(input.pad, 0, Math.min(1, hardestBump / config.crash.speed), 90);
 
@@ -102,9 +107,10 @@ function frame(now: number): void {
   model.quaternion.copy(shown.quat);
   model.visible = rig.mode === 'chase';
   rig.update(shown, dt);
+  map.update(now / 1000, dt, rig.camera.position, shown.pos);
 
   renderer.render(scene, rig.camera);
-  osd.update({ drone, throttle: input.throttle, camera: rig.mode, fps });
+  osd.update({ drone, throttle: input.throttle, camera: rig.mode, fps, race: map.race, simTime, altitude: shown.pos.y - map.spawn.y });
   prompt.update(input.pad);
   tester.update(input);
   requestAnimationFrame(frame);
@@ -122,7 +128,8 @@ function crash(pad: Gamepad | null): void {
 function respawn(): void {
   crashedFor = null;
   crashFx.hide();
-  drone.reset();
+  drone.reset(map.spawn);
+  map.race.reset();
   prev.copy(drone.state);
   accumulator = 0;
   rig.snap();

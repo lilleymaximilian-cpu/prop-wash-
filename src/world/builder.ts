@@ -1,0 +1,231 @@
+import {
+  BoxGeometry,
+  BufferAttribute,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  Euler,
+  Matrix4,
+  Mesh,
+  MeshLambertMaterial,
+  Quaternion,
+  Vector3,
+  type ColorRepresentation,
+} from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { CollisionWorld } from '../physics/collision';
+
+export interface PartOptions {
+  /** Add a matching collider (default true). */
+  collide?: boolean;
+  /** Random brightness variation per part, 0..1, for grime and weathering. */
+  jitter?: number;
+  /** Extra local rotation in degrees. */
+  yawDeg?: number;
+  pitchDeg?: number;
+  rollDeg?: number;
+}
+
+/** A rectangular hole: `a` runs along the wall/slab, `b` across it (height for walls). */
+export interface Hole {
+  a0: number;
+  a1: number;
+  b0: number;
+  b1: number;
+}
+
+const DEG = Math.PI / 180;
+const ONE = new Vector3(1, 1, 1);
+
+/**
+ * Collects many simple parts (boxes, cylinders, roof prisms) into ONE mesh
+ * with per-vertex colours, so a whole building is a single draw call, and adds
+ * a collider for each part as it goes.
+ *
+ * Parts are given in local coordinates of the current frame (see setFrame),
+ * so a building can be described once and placed anywhere at any heading.
+ */
+export class StaticBuilder {
+  private readonly parts: BufferGeometry[] = [];
+  private readonly frame = new Matrix4();
+  private readonly frameRot = new Quaternion();
+  private readonly rand: () => number;
+
+  constructor(
+    private readonly collision: CollisionWorld,
+    seed = 1,
+  ) {
+    this.rand = mulberry32(seed);
+  }
+
+  /** Place the local origin at (x, y, z), facing `headingDeg` (local −Z points along the heading). */
+  setFrame(x: number, y: number, z: number, headingDeg = 0): this {
+    this.frameRot.setFromAxisAngle(new Vector3(0, 1, 0), -headingDeg * DEG);
+    this.frame.compose(new Vector3(x, y, z), this.frameRot, ONE);
+    return this;
+  }
+
+  /** World position of a point given in the current frame's local coordinates. */
+  toWorld(x: number, y: number, z: number): Vector3 {
+    return new Vector3(x, y, z).applyMatrix4(this.frame);
+  }
+
+  /** The current frame's orientation (for placing separate meshes such as signs). */
+  get rotation(): Quaternion {
+    return this.frameRot.clone();
+  }
+
+  /** Box by centre and full size. */
+  box(
+    cx: number, cy: number, cz: number,
+    sx: number, sy: number, sz: number,
+    color: ColorRepresentation,
+    opts: PartOptions = {},
+  ): this {
+    const { center, rot } = this.place(cx, cy, cz, opts);
+    const geo = new BoxGeometry(sx, sy, sz).applyMatrix4(new Matrix4().compose(center, rot, ONE));
+    this.add(geo, color, opts.jitter);
+    if (opts.collide !== false) this.collision.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
+    return this;
+  }
+
+  /** Upright cylinder by base centre. */
+  cylinder(
+    cx: number, baseY: number, cz: number,
+    radius: number, height: number,
+    color: ColorRepresentation,
+    opts: PartOptions = {},
+  ): this {
+    const base = new Vector3(cx, baseY, cz).applyMatrix4(this.frame);
+    const geo = new CylinderGeometry(radius, radius, height, 10).translate(base.x, base.y + height / 2, base.z);
+    this.add(geo, color, opts.jitter);
+    if (opts.collide !== false) this.collision.addCylinder(base, height, radius);
+    return this;
+  }
+
+  /**
+   * Gable roof: a triangular prism whose base is w (local X) by d (local Z),
+   * with the ridge running along Z at height h above `baseY`.
+   */
+  prism(cx: number, baseY: number, cz: number, w: number, d: number, h: number, color: ColorRepresentation): this {
+    const hw = w / 2;
+    const hd = d / 2;
+    const p = [
+      [-hw, 0, -hd], [hw, 0, -hd], [0, h, -hd],
+      [-hw, 0, hd], [hw, 0, hd], [0, h, hd],
+    ].map(([x = 0, y = 0, z = 0]) => new Vector3(cx + x, baseY + y, cz + z).applyMatrix4(this.frame));
+    const tris = [
+      [0, 2, 1], [3, 4, 5], // gable ends
+      [0, 3, 5], [0, 5, 2], // left slope
+      [1, 2, 5], [1, 5, 4], // right slope
+      [0, 1, 4], [0, 4, 3], // underside
+    ];
+    const pos = new Float32Array(tris.length * 9);
+    tris.forEach((t, i) => t.forEach((vi, k) => pos.set(p[vi]?.toArray() ?? [], i * 9 + k * 3)));
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(pos, 3));
+    geo.computeVertexNormals();
+    this.add(geo, color);
+    this.collision.addConvexHull(new Float32Array(p.flatMap((v) => v.toArray())));
+    return this;
+  }
+
+  /**
+   * A wall with rectangular openings (windows, doors, holes).
+   * axis 'x': the wall runs along local X at z = `at`; 'z': runs along local Z at x = `at`.
+   * Openings use a = position along the wall, b = height.
+   */
+  wall(
+    axis: 'x' | 'z', at: number,
+    a0: number, a1: number, y0: number, y1: number,
+    thickness: number, color: ColorRepresentation,
+    openings: Hole[] = [], opts: PartOptions = {},
+  ): this {
+    for (const r of solidRects(a0, a1, y0, y1, openings)) {
+      const along = (r.a0 + r.a1) / 2;
+      const len = r.a1 - r.a0;
+      const cy = (r.b0 + r.b1) / 2;
+      const h = r.b1 - r.b0;
+      if (axis === 'x') this.box(along, cy, at, len, h, thickness, color, opts);
+      else this.box(at, cy, along, thickness, h, len, color, opts);
+    }
+    return this;
+  }
+
+  /** Horizontal slab from x0..x1, z0..z1 with its top at `topY`, minus holes (a = x, b = z). */
+  slab(
+    x0: number, x1: number, z0: number, z1: number,
+    topY: number, thickness: number, color: ColorRepresentation,
+    holes: Hole[] = [], opts: PartOptions = {},
+  ): this {
+    for (const r of solidRects(x0, x1, z0, z1, holes)) {
+      this.box((r.a0 + r.a1) / 2, topY - thickness / 2, (r.b0 + r.b1) / 2, r.a1 - r.a0, thickness, r.b1 - r.b0, color, opts);
+    }
+    return this;
+  }
+
+  /** Merge everything collected into one shadow-casting mesh. */
+  build(): Mesh {
+    const merged = mergeGeometries(this.parts);
+    if (!merged) throw new Error('StaticBuilder: nothing to merge');
+    const mesh = new Mesh(merged, new MeshLambertMaterial({ vertexColors: true }));
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  private place(cx: number, cy: number, cz: number, opts: PartOptions): { center: Vector3; rot: Quaternion } {
+    const center = new Vector3(cx, cy, cz).applyMatrix4(this.frame);
+    const local = new Quaternion().setFromEuler(
+      new Euler((opts.pitchDeg ?? 0) * DEG, (opts.yawDeg ?? 0) * DEG, (opts.rollDeg ?? 0) * DEG, 'YXZ'),
+    );
+    return { center, rot: this.frameRot.clone().multiply(local) };
+  }
+
+  /** Normalise a part to non-indexed position+normal+colour so all parts can merge. */
+  private add(geo: BufferGeometry, color: ColorRepresentation, jitter = 0): void {
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    g.deleteAttribute('uv');
+    const c = new Color(color).multiplyScalar(1 - jitter / 2 + this.rand() * jitter);
+    const n = g.getAttribute('position').count;
+    const colors = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new BufferAttribute(colors, 3));
+    this.parts.push(g);
+  }
+}
+
+/**
+ * Split a rectangle (a0..a1 × b0..b1) minus rectangular holes into solid rectangles:
+ * cut into strips at every hole edge along `a`, then within each strip keep the
+ * `b` ranges no hole covers.
+ */
+function solidRects(a0: number, a1: number, b0: number, b1: number, holes: Hole[]): Hole[] {
+  const cuts = [a0, a1, ...holes.flatMap((h) => [h.a0, h.a1])].filter((v) => v >= a0 && v <= a1).sort((p, q) => p - q);
+  const out: Hole[] = [];
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const s0 = cuts[i] ?? 0;
+    const s1 = cuts[i + 1] ?? 0;
+    if (s1 - s0 < 1e-4) continue;
+    const mid = (s0 + s1) / 2;
+    const blocking = holes.filter((h) => h.a0 < mid && h.a1 > mid).sort((p, q) => p.b0 - q.b0);
+    let y = b0;
+    for (const h of blocking) {
+      if (h.b0 > y) out.push({ a0: s0, a1: s1, b0: y, b1: Math.min(h.b0, b1) });
+      y = Math.max(y, h.b1);
+    }
+    if (y < b1) out.push({ a0: s0, a1: s1, b0: y, b1 });
+  }
+  return out;
+}
+
+/** Small seeded PRNG (mulberry32), so layouts are identical every run. */
+export function mulberry32(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}

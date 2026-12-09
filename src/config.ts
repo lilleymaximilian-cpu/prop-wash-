@@ -68,8 +68,6 @@ export const config = {
     torqueTau: 0.015,
     /** Throttle must be below this to arm. */
     armThrottleMax: 0.03,
-    /** Spawn point and heading (on top of the launch pad). */
-    spawn: { x: 0, y: 0.06, z: 0, yawDeg: 0 },
   },
 
   /** Collisions and crashes. See physics/impact.ts. */
@@ -128,9 +126,30 @@ export const config = {
   graphics: {
     /** Cap on device pixel ratio. Retina screens are 2; rendering at 1.5 keeps the framerate steady. */
     maxPixelRatio: 1.5,
-    skyColor: 0x9fc4e8,
-    fogNear: 150,
-    fogFar: 900,
+    /** Sky colour at the horizon (also the fog colour) and straight up. */
+    horizonColor: 0xc9dcea,
+    zenithColor: 0x4f86c6,
+    /** Sun direction: elevation above the horizon and compass bearing (deg, same convention as map headings). */
+    sunElevationDeg: 38,
+    sunBearingDeg: 220,
+    fogNear: 120,
+    fogFar: 750,
+    /** Shadows are drawn only within this distance of the drone (m); smaller = sharper. */
+    shadowRange: 70,
+    shadowMapSize: 2048,
+  },
+
+  /** Race gates. Opening size in metres; colours for each state. */
+  gates: {
+    width: 3,
+    height: 2.4,
+    /** Height of the bottom of the opening above the ground. */
+    bottom: 0.6,
+    /** Thickness of the frame bars. */
+    bar: 0.2,
+    idleColor: 0x3a6ea5,
+    nextColor: 0xffa21a,
+    passedColor: 0x39e75f,
   },
 
   camera: {

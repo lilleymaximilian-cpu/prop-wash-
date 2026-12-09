@@ -1,10 +1,16 @@
 import type { Drone } from '../physics/drone';
+import type { Race } from '../world/race';
 
 export interface OsdInfo {
   drone: Drone;
   throttle: number;
   camera: 'fpv' | 'chase';
   fps: number;
+  race: Race;
+  /** Current simulation time (s), for the running lap clock. */
+  simTime: number;
+  /** Height above the launch pad (m), like a real flight controller's baro altitude. */
+  altitude: number;
 }
 
 const FLASH_SEC = 1.5;
@@ -12,8 +18,8 @@ const FLASH_SEC = 1.5;
 /** FPV-style on-screen display: corners of telemetry plus centred warnings. */
 export class Osd {
   private readonly el: HTMLDivElement;
-  private readonly parts: Record<'tl' | 'tr' | 'bl' | 'br' | 'centre', HTMLDivElement>;
-  private readonly last = { tl: '', tr: '', bl: '', br: '', centre: '' };
+  private readonly parts: Record<'tl' | 'tc' | 'tr' | 'bl' | 'br' | 'centre', HTMLDivElement>;
+  private readonly last = { tl: '', tc: '', tr: '', bl: '', br: '', centre: '' };
   private flashText = '';
   private flashUntil = 0;
 
@@ -28,6 +34,7 @@ export class Osd {
     };
     this.parts = {
       tl: make('osd-tl'),
+      tc: make('osd-tc'),
       tr: make('osd-tr'),
       bl: make('osd-bl'),
       br: make('osd-br'),
@@ -47,8 +54,9 @@ export class Osd {
     const kmh = s.vel.length() * 3.6;
     this.set('tl', `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `${Math.round(i.fps)} FPS`);
+    this.set('tc', raceLine(i.race, i.simTime));
     this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
-    this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${s.pos.y.toFixed(1)} M`);
+    this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
 
     let centre = '';
     if (performance.now() / 1000 < this.flashUntil) centre = this.flashText;
@@ -64,3 +72,17 @@ export class Osd {
 }
 
 const pad = (n: number, w: number) => String(n).padStart(w, ' ');
+
+/** Lap time as m:ss.cc. */
+export function formatLap(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec - m * 60;
+  return `${m}:${s.toFixed(2).padStart(5, '0')}`;
+}
+
+function raceLine(r: Race, now: number): string {
+  const best = r.bestLap === null ? '-:--.--' : formatLap(r.bestLap);
+  if (r.lapStart === null) return `FLY THROUGH GATE 1 TO START\nBEST ${best}`;
+  const last = r.lastLap === null ? '-:--.--' : formatLap(r.lastLap);
+  return `LAP ${r.laps + 1}  ${formatLap(now - r.lapStart)}  GATE ${r.next + 1}/${r.gateCount}\nLAST ${last}  BEST ${best}`;
+}

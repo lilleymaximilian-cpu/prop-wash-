@@ -22,4 +22,8 @@ Open in Chrome, plug in an Xbox controller and press any button on it.
 | Controller test + input settings | View | T |
 | Pause menu (physics tuning) | Start (☰) | Esc |
 
+## The map
+
+Rolling hills, a forest, a house cluster (including Banjo's house and its smoking area out the back), an abandoned warehouse, a bare concrete bando and a power line. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
+
 All tunable values live in `src/config.ts`.

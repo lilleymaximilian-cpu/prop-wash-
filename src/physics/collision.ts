@@ -46,6 +46,46 @@ export class CollisionWorld {
     this.dirty = true;
   }
 
+  /** Ball (sphere), given its centre. */
+  addBall(center: Vector3, radius: number): void {
+    this.world.createCollider(RAPIER.ColliderDesc.ball(radius).setTranslation(center.x, center.y, center.z));
+    this.dirty = true;
+  }
+
+  /** Upright cone, given the centre of its base. */
+  addCone(base: Vector3, height: number, radius: number): void {
+    this.world.createCollider(
+      RAPIER.ColliderDesc.cone(height / 2, radius).setTranslation(base.x, base.y + height / 2, base.z),
+    );
+    this.dirty = true;
+  }
+
+  /** Capsule (rounded rod) from `a` to `b`: used for power-line cables. */
+  addCapsule(a: Vector3, b: Vector3, radius: number): void {
+    const dir = new Vector3().subVectors(b, a);
+    const len = dir.length();
+    const rot = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), dir.normalize());
+    const mid = new Vector3().addVectors(a, b).multiplyScalar(0.5);
+    this.world.createCollider(
+      RAPIER.ColliderDesc.capsule(len / 2, radius).setTranslation(mid.x, mid.y, mid.z).setRotation(rot),
+    );
+    this.dirty = true;
+  }
+
+  /** Convex hull of a point cloud (flat xyz array), e.g. a roof prism. */
+  addConvexHull(points: Float32Array): void {
+    const desc = RAPIER.ColliderDesc.convexHull(points);
+    if (!desc) throw new Error('CollisionWorld: degenerate convex hull');
+    this.world.createCollider(desc);
+    this.dirty = true;
+  }
+
+  /** Arbitrary triangle mesh in world space, e.g. the terrain. */
+  addTrimesh(vertices: Float32Array, indices: Uint32Array): void {
+    this.world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices));
+    this.dirty = true;
+  }
+
   /**
    * Sweep the drone's box (at orientation `quat`) from `from` to `to`.
    * Because this checks the whole path, not just the end point, the drone

@@ -76,17 +76,13 @@ export class Drone {
   private readonly tmp = new Vector3();
   private readonly dq = new Quaternion();
 
-  constructor() {
-    this.reset();
-  }
-
-  /** Put the drone back on the spawn pad, disarmed and at rest. */
-  reset(): void {
+  /** Put the drone at `spawn`, facing `headingDeg` (0 = −Z), disarmed and at rest. */
+  reset(spawn: { x: number; y: number; z: number; headingDeg: number }): void {
     const s = this.state;
-    s.pos.set(cfg.spawn.x, cfg.spawn.y, cfg.spawn.z);
+    s.pos.set(spawn.x, spawn.y, spawn.z);
     s.vel.set(0, 0, 0);
     s.omega.set(0, 0, 0);
-    s.quat.setFromAxisAngle(this.tmp.set(0, 1, 0), -cfg.spawn.yawDeg * DEG);
+    s.quat.setFromAxisAngle(this.tmp.set(0, 1, 0), -spawn.headingDeg * DEG);
     this.angAccel.set(0, 0, 0);
     this.motor = 0;
     this.thrust = 0;
