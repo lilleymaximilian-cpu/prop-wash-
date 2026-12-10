@@ -6,6 +6,15 @@ import type { AxisRates } from './physics/rates';
  * saved changes are layered on top from localStorage.
  */
 /**
+ * How gory kills are:
+ *   low     no blood, no pools, bodies stay whole
+ *   normal  a spray of blood, a pool under the body, limbs off only right under the blast
+ *   extra   heavy spray and mist, gibs and splatter, more limbs off further out, pulsing bleed
+ */
+export type GoreLevel = 'low' | 'normal' | 'extra';
+export const GORE_LEVELS: readonly GoreLevel[] = ['low', 'normal', 'extra'];
+
+/**
  * Where gamepad throttle comes from:
  *   rightTrigger    RT, 0–100%
  *   leftStickY      left stick full travel: bottom 0%, centre 50%, top 100%
@@ -80,7 +89,8 @@ export interface Settings {
   drone: DroneSettings;
   rates: RateSettings;
   camera: CameraSettings;
-  graphics: { quality: GraphicsQuality };
+  /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
+  graphics: { quality: GraphicsQuality; gore: GoreLevel };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
@@ -106,7 +116,7 @@ function defaults(): Settings {
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
-    graphics: { quality: config.graphics.defaultQuality },
+    graphics: { quality: config.graphics.defaultQuality, gore: 'normal' },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,

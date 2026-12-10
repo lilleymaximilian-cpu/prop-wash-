@@ -5,6 +5,7 @@ import { hoverThrottle } from '../physics/drone';
 import { stickToRate, type AxisRates } from '../physics/rates';
 import {
   GRAPHICS_QUALITIES,
+  GORE_LEVELS,
   resetPhysics,
   resetRates,
   saveSettings,
@@ -12,6 +13,7 @@ import {
   THROTTLE_SOURCE_LABELS,
   THROTTLE_SOURCES,
   type CameraSettings,
+  type GoreLevel,
   type PhysicsSettings,
 } from '../settings';
 import type { MenuItem, MenuPage } from './menu';
@@ -61,7 +63,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
       { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
-      { kind: 'page', label: 'Graphics', hint: 'Quality: lower it if the framerate drops.', page: () => graphicsPage(hooks) },
+      { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
     ],
@@ -224,6 +226,12 @@ const QUALITY_HINTS = {
   high: 'High: sharp shadows, full resolution (capped at 1.5× on Retina screens).',
 } as const;
 
+const GORE_HINTS: Record<GoreLevel, string> = {
+  low: 'Low: no blood, and bodies stay in one piece.',
+  normal: 'Normal: blood spray and pools; limbs only come off right under the blast.',
+  extra: 'Extra: heavy spray, red mist, gibs and splatter, limbs off further out, bodies keep bleeding.',
+};
+
 function graphicsPage(hooks: PauseMenuHooks): MenuPage {
   return {
     title: 'GRAPHICS',
@@ -238,6 +246,17 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
           settings.graphics.quality = GRAPHICS_QUALITIES[i] ?? config.graphics.defaultQuality;
           saveSettings();
           hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Gore',
+        hint: () => GORE_HINTS[settings.graphics.gore],
+        options: ['Low', 'Normal', 'Extra'],
+        get: () => Math.max(0, GORE_LEVELS.indexOf(settings.graphics.gore)),
+        set: (i) => {
+          settings.graphics.gore = GORE_LEVELS[i] ?? 'normal';
+          saveSettings();
         },
       },
     ],

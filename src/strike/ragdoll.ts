@@ -11,6 +11,8 @@ export interface Throw {
   speed: number;
   /** Detach some limbs (a blast right on top of them). */
   gib: boolean;
+  /** Chance each limb comes off when `gib` (default 0.5). */
+  gibChance?: number;
 }
 
 const pos = new Vector3();
@@ -81,7 +83,7 @@ export class Ragdoll {
 
     PARTS.forEach((p, i) => {
       if (p.joint === 'root' || p.joint === 'loose') return;
-      if (t.gib && p.limb && Math.random() < 0.5) return;
+      if (t.gib && p.limb && Math.random() < (t.gibChance ?? 0.5)) return;
       const child = this.bodies[i];
       if (!child) return;
       const parent = PARTS[p.parent]!;

@@ -53,9 +53,9 @@ export class Dog {
   }
 
   /** Killed with its owner: thrown away from the blast at `from`. Returns where it was. */
-  kill(from: Vector3, speed: number, out: Vector3): Vector3 {
+  kill(from: Vector3, speed: number, out: Vector3, bloodied = true): Vector3 {
     this.dead = true;
-    this.material.color.set(0xffffff).lerp(BLOOD, 0.3);
+    this.material.color.set(0xffffff).lerp(BLOOD, bloodied ? 0.3 : 0);
     out.setFromMatrixPosition(this.mesh.matrix);
     q.setFromRotationMatrix(this.mesh.matrix);
     this.body = this.world.createRigidBody(

@@ -56,7 +56,7 @@ export interface Fire {
   stop(): void;
 }
 
-const MAX_PARTICLES = 1500;
+const MAX_PARTICLES = 3000;
 const MAX_DECALS = 160;
 const BLAST_LIFE = 6;
 const SMOKE_LIFE = 5;
@@ -175,6 +175,38 @@ export class Effects {
       v.y += 1.5;
       const r = 0.35 + Math.random() * 0.2;
       this.spawn(at, v, 0.03 + Math.random() * 0.06, new Color(r, 0.02, 0.02), floor, true, 90);
+    }
+  }
+
+  /**
+   * Chunks of flesh: bigger, darker bits thrown out from `at` that land and
+   * stay a while (extra gore).
+   */
+  gibs(at: Vector3, dir: Vector3, floor: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const v = randomDir().multiplyScalar(2 + Math.random() * 4).addScaledVector(dir, 3 + Math.random() * 6);
+      v.y += 3;
+      const red = 0.3 + Math.random() * 0.25;
+      const colour = Math.random() < 0.25 ? new Color(0.75, 0.55, 0.5) : new Color(red, 0.04, 0.05);
+      this.spawn(at, v, 0.06 + Math.random() * 0.1, colour, floor, true, 120);
+    }
+  }
+
+  /** A fine red mist hanging round the blast (extra gore): lots of tiny, slow, short-lived drops. */
+  mist(at: Vector3, floor: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const v = randomDir().multiplyScalar(0.6 + Math.random() * 1.8);
+      v.y += 0.6;
+      this.spawn(at, v, 0.012 + Math.random() * 0.018, new Color(0.55, 0.03, 0.03), floor, false, 1.2 + Math.random() * 1.2);
+    }
+  }
+
+  /** Splashes of blood on the ground scattered round `at` (extra gore). */
+  splatter(at: Vector3, floor: number, count: number, spread: number): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = spread * Math.sqrt(Math.random());
+      this.decal(new Vector3(at.x + Math.cos(a) * r, 0, at.z + Math.sin(a) * r), floor, 0.15 + Math.random() * 0.35, new Color(0x4a0606), 0.3);
     }
   }
 

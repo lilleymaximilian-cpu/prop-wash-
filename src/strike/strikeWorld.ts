@@ -1,5 +1,6 @@
 import { Matrix4, Vector3, type Scene } from 'three';
 import { config } from '../config';
+import { settings } from '../settings';
 import type { BombSpec } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
@@ -176,11 +177,12 @@ export class StrikeWorld {
       if (s.side === 'hoodie') this.sounds.oi(chest);
       const dog = this.dogs.get(s);
       if (dog) {
-        const where = dog.kill(at, cfg.throwSpeed * falloff + 2, new Vector3());
-        this.fx.blood(where, dir.copy(where).sub(at).normalize(), this.floorBelow(where), 25);
+        const where = dog.kill(at, cfg.throwSpeed * falloff + 2, new Vector3(), settings.graphics.gore !== 'low');
+        const gore = settings.graphics.gore;
+        if (gore !== 'low') this.fx.blood(where, dir.copy(where).sub(at).normalize(), this.floorBelow(where), gore === 'extra' ? 70 : 25);
         this.sounds.whimper(where);
         result.dogs++;
-        this.timers.push({ t: 2.5, run: () => this.fx.pool(dog.position(tmp), this.floorBelow(tmp), 0.3) });
+        if (gore !== 'low') this.timers.push({ t: 2.5, run: () => this.fx.pool(dog.position(tmp), this.floorBelow(tmp), gore === 'extra' ? 0.5 : 0.3) });
       }
     }
 
@@ -318,16 +320,46 @@ export class StrikeWorld {
     return killed;
   }
 
+  /**
+   * Kill someone: they become a ragdoll thrown from the blast. How much blood
+   * and damage depends on the Gore setting (Graphics menu):
+   *   low     bodies stay whole and clean
+   *   normal  blood spray, a pool once the body settles; limbs off only for a blast right on them
+   *   extra   limbs come off further out and more often, three times the spray,
+   *           chunks and a red mist, splatter on the ground, a bigger pool,
+   *           and the body keeps bleeding in pulses for a few seconds
+   */
   private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number): void {
-    s.kill(gib ? 0.9 : falloff * 0.8);
-    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, { origin: from, speed, gib });
+    const gore = settings.graphics.gore;
+    const extra = gore === 'extra';
+    if (gore === 'low') gib = false;
+    else if (extra) gib ||= falloff > 0.45;
+    s.kill(gore === 'low' ? 0 : extra ? Math.max(0.7, falloff) : gib ? 0.9 : falloff * 0.8);
+    const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, {
+      origin: from,
+      speed: extra ? speed * 1.2 : speed,
+      gib,
+      gibChance: extra ? 0.85 : 0.5,
+    });
     this.ragdolls.push(ragdoll);
+    if (gore === 'low') return;
     s.chest(chest);
     dir.copy(chest).sub(from).normalize();
     const floor = this.floorBelow(chest);
-    this.fx.blood(chest, dir, floor, Math.round(20 + 50 * falloff + (gib ? 40 : 0)));
+    const amount = Math.round(20 + 50 * falloff + (gib ? 40 : 0));
+    this.fx.blood(chest, dir, floor, extra ? amount * 3 : amount);
+    if (extra) {
+      this.fx.gibs(chest, dir, floor, gib ? 26 : 12);
+      this.fx.mist(chest, floor, 70);
+      this.fx.splatter(chest, floor, gib ? 9 : 5, 2.5 + 3 * falloff);
+      // The body keeps bleeding in pulses as it tumbles.
+      for (const t of [0.35, 0.8, 1.3, 1.9]) {
+        this.timers.push({ t, run: () => this.fx.blood(ragdoll.torso(tmp), dir.set(0, 1, 0), this.floorBelow(tmp), 22) });
+      }
+    }
     // Once the body has come to rest, a pool spreads under it.
-    this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.6 + Math.random() * 0.4) });
+    const pool = (extra ? 1.6 : 1) * (0.6 + Math.random() * 0.4);
+    this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), pool) });
   }
 
   /**
