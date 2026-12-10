@@ -481,6 +481,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     carbineStock(g, p);
     octaGuard(g, p, -0.15, f.guardFront);
     box(g, rubber, 0.006, 0.014, 0.03, 0.03, 0.006, -0.3); // pressure pad
+    tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12); // barrel
   },
   smg(g, p, f) {
     const black = p.metal;

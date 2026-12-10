@@ -13,6 +13,8 @@ export interface Throw {
   gib: boolean;
   /** Chance each limb comes off when `gib` (default 0.5). */
   gibChance?: number;
+  /** Velocity every part starts with on top of the throw (jumping out of a moving car). */
+  carry?: Vector3;
 }
 
 const pos = new Vector3();
@@ -75,7 +77,8 @@ export class Ragdoll {
       const d = Math.max(0.3, dir.length());
       dir.normalize();
       const speed = t.speed * (0.75 + 0.5 * Math.random());
-      body.setLinvel({ x: dir.x * speed, y: dir.y * speed + speed * 0.45, z: dir.z * speed }, true);
+      const c = t.carry;
+      body.setLinvel({ x: dir.x * speed + (c?.x ?? 0), y: dir.y * speed + speed * 0.45 + (c?.y ?? 0), z: dir.z * speed + (c?.z ?? 0) }, true);
       const spin = (speed / d) * 0.6;
       body.setAngvel({ x: (Math.random() - 0.5) * spin, y: (Math.random() - 0.5) * spin, z: (Math.random() - 0.5) * spin }, true);
       this.bodies.push(body);
@@ -103,6 +106,12 @@ export class Ragdoll {
   torso(out: Vector3): Vector3 {
     const t = this.bodies[1]!.translation();
     return out.set(t.x, t.y, t.z);
+  }
+
+  /** How fast the torso is moving (m/s): near 0 once the body has come to rest. */
+  get speed(): number {
+    const v = this.bodies[1]!.linvel();
+    return Math.hypot(v.x, v.y, v.z);
   }
 
   /** Give the whole body an extra shove (a later blast nearby). */

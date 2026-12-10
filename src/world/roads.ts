@@ -26,7 +26,7 @@ const LIFT = 0.1;
 /** Town pavements: width and kerb height (m). */
 export const PAVEMENT = { width: 2.4, kerb: 0.15 };
 /** Width of the collider ramp from a road's edge down to the grass (m). */
-const EDGE_RAMP = 1.2;
+const EDGE_RAMP = 3;
 /** Junction patches sit above every road surface. */
 const JUNCTION_LIFT = LIFT + 0.16;
 /** Street lights along town roads, this far apart (m). */

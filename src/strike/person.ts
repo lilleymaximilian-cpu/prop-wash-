@@ -1,7 +1,7 @@
+import { HitBox } from './hitbox';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from '../config';
-import { GROUP } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
@@ -242,8 +242,8 @@ export class Person {
   order: Order | null = null;
   /** How far down he is (0 standing, 1 kneeling), eased. */
   private down = 0;
-  private readonly body: RAPIER.RigidBody | null = null;
-  private readonly collider: RAPIER.Collider | null = null;
+  /** What bullets hit (body capsule and head ball), or null for crew. */
+  readonly hitbox: HitBox | null = null;
 
   constructor(
     world: RAPIER.World,
@@ -258,12 +258,8 @@ export class Person {
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
-      this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-      this.collider = world.createCollider(
-        RAPIER.ColliderDesc.capsule(0.55, 0.3).setTranslation(0, 0.9, 0).setCollisionGroups(GROUP.soldier),
-        this.body,
-      );
-      this.handle = this.collider.handle;
+      this.hitbox = new HitBox(world);
+      this.handle = this.hitbox.handle;
     } else this.handle = -1;
     this.revive();
   }
@@ -275,7 +271,7 @@ export class Person {
     this.down = 0;
     this.deadFor = 0;
     this.paint.forEach((bands, i) => bands.forEach((c, j) => c.copy(this.basePaint[i]![j]!)));
-    this.collider?.setEnabled(true);
+    this.hitbox?.setEnabled(true);
     const p = this.post;
     if (p.kind === 'guard') {
       this.pos.set(p.x, p.y ?? terrainHeight(p.x, p.z), p.z);
@@ -306,7 +302,7 @@ export class Person {
     this.alive = false;
     this.aimAt = null;
     this.deadFor = 0;
-    this.collider?.setEnabled(false);
+    this.hitbox?.setEnabled(false);
     this.paint.forEach((bands, i) => {
       const amount = Math.random() < soak || (i === P.head && soak > 0.5) ? 0.5 + Math.random() * 0.4 : 0;
       if (amount) for (const c of bands) c.lerp(BLOOD, amount);
@@ -376,9 +372,8 @@ export class Person {
     tmp.y -= KNEEL_DROP * (this.down > 0.5 ? this.down : 0);
     this.root.compose(tmp, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
     solve(this.root, this.angles, this.frames);
-    // The hit capsule comes down with him when he kneels.
-    this.body?.setNextKinematicTranslation(tmp);
-    this.body?.setNextKinematicRotation(q);
+    // The hit capsule comes down with him when he kneels; the head ball follows his head.
+    this.hitbox?.place(tmp, q, this.frames[P.head]!);
   }
 
   /** Down behind cover or on the move between it: can't see out or shoot. */

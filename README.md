@@ -6,7 +6,7 @@ Browser FPV acro drone simulator. Vite + TypeScript + three.js. The flight model
 npm install && npm run dev
 ```
 
-Open in Chrome, plug in an Xbox controller and press any button on it. Click the page once to turn on sound (browsers only start audio after a click or key press).
+Open in Chrome, plug in an Xbox controller and press any button on it. Click the page once to turn on sound (browsers only start audio after a click or key press, and controller buttons don't count). Until sound is on, a banner at the top of the screen says so.
 
 ## Controls
 
@@ -56,7 +56,7 @@ Spawn points (pick one in the pause menu): race start, base helipad, Banjo's gar
 
 ## Driving
 
-There's always a car parked by your spawn pad (on a rooftop spawn, it waits down at the race start). Land or fly within 7 m of it and press **D-pad up** (keyboard **F**) to get in. Nearly stopped, you can get out two ways: **D-pad up** again puts you back in the drone, sitting on the roof ready to launch; **D-pad right** (keyboard **G**) gets you out on foot (see **On foot** below). To start every flight in the car, set Hangar → **Vehicle** to **Car**.
+There's always a car parked by your spawn pad (on a rooftop spawn, it waits down at the race start). Land or fly within 7 m of it and press **D-pad up** (keyboard **F**) to get in. You can get out two ways: **D-pad up** again (nearly stopped) puts you back in the drone, sitting on the roof ready to launch; **D-pad right** (keyboard **G**) gets you out on foot (see **On foot** below), even on the move. A little over walking pace you jump out and stagger a step or two; faster than about 25 km/h you're thrown down and tumble as a ragdoll for a few metres (you don't keep the car's speed, so even at 100 km/h it's only about 8 m), lose some health (more the faster you were going, up to 45, never enough to kill you), and get back up where you stopped. The empty car brakes itself to a stop. In co-op the others see you tumble. To start every flight in the car, set Hangar → **Vehicle** to **Car**.
 
 | Action | Xbox | Keyboard |
 | --- | --- | --- |
@@ -70,6 +70,8 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Reset car to spawn | A | R |
 
 The handbrake locks the rear wheels: the car stops much harder, and steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns.
+
+Every vehicle has suspension and separate wheels. Each wheel feels the ground under it on its own (rolling up over a kerb rather than hitting it) and has its own spring and damper, so the body sits on the ground you drive over: it tilts with the slope under each wheel, squats back when you pull away, dives when you brake, leans out in corners, and goes light over crests. Drive off a drop and the wheels hang down in the air, then the springs take the landing (a hard one bangs). The front wheels turn with the steering and every wheel spins with your speed. Each kind is set up differently: the supercar is low, stiff and pressed down by its aero at speed; the hatchback is softer; the jeep, pickup and MRAP are soft and long-travel, so they roll and pitch the most. The ground just off the road edge is ramped down to the grass under the surface, so leaving the road at speed doesn't launch you.
 
 Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. In co-op, other players see your car while you're in it or out of it on foot (and can be run over by it, see **On foot**), but it passes through the computer's people instead of knocking them down. At night it has headlights.
 
@@ -119,7 +121,7 @@ Third person follows over your right shoulder (aiming pulls it in tight); first 
 
 The carbine holds 30 rounds with the standard magazine (spare magazines are unlimited; the other guns are in the table above) and fires about 700 a minute; it reloads by itself when it runs dry, or press reload any time. A reload is quick (about 1.3 s with a standard magazine, quicker still with a round chambered): the rifle cants over, your hand drops the old magazine out, brings the new one up and seats it and, if it ran dry, slaps the bolt release, with a click, rattle and clack for every step. A round goes where the middle of the screen is, within a spread that's wide from the hip, grows as you keep the trigger down or move, and is tight when aimed. The muzzle climbs as you fire and settles back when you let go. You can't fire or aim while sprinting. Every round has a muzzle flash, a tracer, a spent case flicked out of the side, and grit and sparks where it strikes. The OSD shows the magazine bottom right, and the crosshair opens up with the spread and flashes a hit marker (red for a kill).
 
-One round kills anyone on foot, special targets included: they get their kill card (KILL CONFIRMED, or HEADSHOT CONFIRMED) just as with a bomb. People in or on vehicles are behind metal and glass, so rounds just spark off.
+One round kills anyone on foot, special targets included: they get their kill card (KILL CONFIRMED, or HEADSHOT CONFIRMED) just as with a bomb. People in or on vehicles are behind metal and glass, so rounds just spark off. Everyone on foot (the computer's people and the other players) has two hitboxes: a capsule for the body and a ball that follows the head (helmet included) as they walk, turn, crouch, look and lean, so a headshot counts wherever the head actually is, and a round just past the head or over it misses.
 
 A punch kills anyone it lands on, in one blow, and counts like any other kill, special targets included (they get their kill card, KNOCKOUT CONFIRMED, just as with a bomb), but only someone on foot: people in or on a vehicle (drivers, crews, cyclists) are out of reach.
 

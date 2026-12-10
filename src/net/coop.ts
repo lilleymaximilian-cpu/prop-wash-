@@ -52,6 +52,8 @@ export interface LocalWalker {
   died: Vector3 | null;
   /** Who killed them (player number), 0 if nobody in particular. */
   by: number;
+  /** Thrown out of a moving car and tumbling: the velocity they were thrown at (null when on their feet). */
+  tumble: Vector3 | null;
 }
 
 /** This player's car while they're driving it or out of it on foot. */
@@ -249,13 +251,13 @@ export class Coop {
 
   /** The other player on foot whose body is collider `handle`, or 0. */
   playerByHandle(handle: number): number {
-    for (const w of this.walkers.values()) if (w.shown && w.handle === handle) return w.player;
+    for (const w of this.walkers.values()) if (w.shown && w.hitbox.owns(handle)) return w.player;
     return 0;
   }
 
-  /** The height above which a round into player `player` on foot is a headshot. */
-  walkerHead(player: number): number {
-    return this.walkers.get(player)?.neck ?? Infinity;
+  /** Did a round that hit collider `handle` on player `player` hit their head? */
+  headshot(player: number, handle: number): boolean {
+    return !!this.walkers.get(player)?.hitbox.isHead(handle);
   }
 
   /** You shot player `target` on foot for `damage`, from `from`: tell them. */
@@ -350,7 +352,7 @@ export class Coop {
       this.droneTimer = 0;
       const q = local.quat;
       room.send({ t: 'drone', p: vec(local.pos), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], s: local.visible ? 1 : 0, l: local.look });
-      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, 0, null, 0));
+      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, walker?.tumble ? 2 : 0, walker?.tumble ?? null, 0));
       this.wasWalking = walker !== null;
       if (car) {
         const cq = car.quat;
@@ -602,7 +604,7 @@ function clampDamage(d: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
 }
 
-function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null, by: number): Message {
+function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number): Message {
   if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
   const msg: WalkerMsg & { t: string } = {
     t: 'walker',

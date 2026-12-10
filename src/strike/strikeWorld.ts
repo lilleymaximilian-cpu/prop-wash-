@@ -130,6 +130,8 @@ export class StrikeWorld {
   private readonly people: Person[] = [];
   private readonly vehicles: Vehicle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
+  /** Living players tumbling after jumping out of a moving car: kept until they get up (not culled with the dead). */
+  private readonly tumbles = new Set<Ragdoll>();
   private readonly targets = new Set<number>();
   /** Times each special target has been eliminated this session. */
   private readonly eliminations = new Map<Person, number>();
@@ -177,7 +179,7 @@ export class StrikeWorld {
     this.fighters = new Fighters(this.people, collision);
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at), (damage, from) => this.onPlayerShot(damage, from));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
-    for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
+    for (const s of this.people) if (s.hitbox) this.targets.add(s.hitbox.handle).add(s.hitbox.headHandle);
     for (const v of this.vehicles) this.targets.add(v.handle);
   }
 
@@ -230,13 +232,12 @@ export class StrikeWorld {
 
   /** The person whose body is collider `handle` (alive and not in a vehicle), or −1. */
   personByHandle(handle: number): number {
-    return this.people.findIndex((s) => s.handle === handle && s.alive && !this.vehicleOf(s));
+    return this.people.findIndex((s) => !!s.hitbox?.owns(handle) && s.alive && !this.vehicleOf(s));
   }
 
-  /** Is `at` (a bullet strike on person `i`) above the neck? */
-  headshot(i: number, at: Vector3): boolean {
-    const s = this.people[i];
-    return !!s && at.y >= s.frames[P.head]!.elements[13]! - 0.03;
+  /** Did a round that hit collider `handle` on person `i` hit the head? */
+  headshot(i: number, handle: number): boolean {
+    return !!this.people[i]?.hitbox?.isHead(handle);
   }
 
   /** A bullet hits something that isn't a person: grit and sparks off the surface. */
@@ -326,6 +327,27 @@ export class StrikeWorld {
     dir.copy(chest).sub(from).normalize();
     this.fx.blood(chest, dir, this.floorBelow(chest), gore === 'extra' ? 150 : 50);
     this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.8) });
+  }
+
+  /**
+   * A living player thrown out of a moving car: their body tumbles as a
+   * ragdoll carried along at `carry` (m/s), until endTumble() stands them up.
+   */
+  tumble(frames: Matrix4[], paint: Color[][], figure: Figure, carry: Vector3): Ragdoll {
+    chest.setFromMatrixPosition(frames[1]!);
+    // A slight shove from below and behind the way they're going, so they go over rather than slide.
+    dir.set(carry.x, 0, carry.z).normalize();
+    tmp.copy(chest).addScaledVector(dir, -0.6);
+    tmp.y -= 0.8;
+    const r = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: tmp, speed: 1.5, gib: false, carry });
+    this.tumbles.add(r);
+    return r;
+  }
+
+  /** They're back on their feet: the tumbling body goes. */
+  endTumble(r: Ragdoll): void {
+    if (!this.tumbles.delete(r)) return;
+    r.dispose();
   }
 
   /** Is this collider a person or an enemy vehicle? (Touching one sets the bomb off.) */
@@ -687,6 +709,7 @@ export class StrikeWorld {
     this.parts.begin();
     for (const s of this.people) if (s.alive) s.draw(this.parts);
     for (const r of this.ragdolls) r.draw(this.parts);
+    for (const r of this.tumbles) r.draw(this.parts);
     for (const f of this.figures) f.draw(this.parts);
     this.parts.end();
   }

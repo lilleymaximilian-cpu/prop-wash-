@@ -1,9 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
+import { Group, MathUtils, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
-import { KINDS, vehicleModel } from '../strike/vehicle';
+import { KINDS, vehicleWithWheels, type LooseWheel } from '../strike/vehicle';
 import { terrainHeight } from '../world/terrain';
 import { GROUP, type CollisionWorld } from './collision';
 
@@ -38,6 +38,44 @@ const GEARS = 5;
 /** Extra deceleration with the handbrake full on, as a fraction of the car's footbrake. */
 const HANDBRAKE_STOP = 1.15;
 
+/**
+ * Suspension for each kind of car: `freq`, how fast the body bobs on its
+ * springs (Hz: low is soft and floaty, high is stiff); `damping`, how quickly
+ * the bobbing dies away (a fraction of critical); `bump`, how far a wheel can
+ * rise into the arch before it hits the bump stop (m). The sag under the
+ * car's own weight follows from the stiffness, and a wheel can drop that far
+ * below its resting place before it leaves the ground. `aero`: downforce
+ * from the bodywork (m/s² per (m/s)²): the supercar's wings press it onto the
+ * road harder the faster it goes.
+ */
+const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; aero?: number }> = {
+  supercar: { freq: 1.8, damping: 0.5, bump: 0.14, aero: 0.006 },
+  car: { freq: 1.4, damping: 0.42, bump: 0.17 },
+  jeep: { freq: 1.15, damping: 0.38, bump: 0.25 },
+  technical: { freq: 1.2, damping: 0.38, bump: 0.23 },
+  mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
+};
+/** Most the body can pitch or roll (rad): cars here don't flip over. */
+const MAX_TILT = 0.75;
+
+/** One wheel: where it sits on the car, and how its spring is doing. */
+interface Wheel {
+  part: LooseWheel;
+  /** Right of the middle, and ahead of the middle (m). */
+  x: number;
+  f: number;
+  r: number;
+  front: boolean;
+  /** How far the ground under it is above its resting place (m): + squashes the spring. */
+  comp: number;
+  /** Ground height under it last step, to see how fast the ground is rising. */
+  ground: number;
+  contact: boolean;
+  /** Where the wheel is drawn, up from its resting place (m), and how far it has turned (rad). */
+  shown: number;
+  spin: number;
+}
+
 const UP = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
@@ -64,9 +102,12 @@ const qb = new Quaternion();
  *   - Steering is a bicycle model: turn rate = speed × tan(steer angle) /
  *     wheelbase, with less lock at speed, and never more sideways
  *     acceleration than the tyres' `grip` (past that it just runs wide).
- *   - It sits on whatever is under it (ground, road, roof, car-park deck),
- *     pitched and rolled to the slope from four wheel probes. Off a crest it
- *     flies, under gravity, until it lands.
+ *   - It rides on four sprung, damped wheels, each rolling over whatever is
+ *     under it (ground, road, kerb, roof, car-park deck). The body heaves,
+ *     pitches and rolls on them: it squats as you pull away, dives under
+ *     braking and leans out in corners; a wheel can drop into a dip or come
+ *     off the ground altogether, and off a crest the car flies, under
+ *     gravity, and lands on its springs.
  *   - Each step its box is swept along the move; walls, buildings and
  *     vehicles stop it, and it slides along anything it hits at an angle.
  * It's also a solid body in the world, so the drone can land on its roof.
@@ -102,6 +143,20 @@ export class Car {
   private pitch = 0;
   private roll = 0;
   private vy = 0;
+  private pitchRate = 0;
+  private rollRate = 0;
+  /** Turn rate (rad/s), for the lean in corners. */
+  private yawRate = 0;
+  private wheels: Wheel[] = [];
+  private susp = SUSPENSION.car!;
+  /** Heave stiffness and damping (per unit mass), and the sag under the car's weight. */
+  private stiff = 80;
+  private damp = 6;
+  private sag = 0.12;
+  /** Squared radii of gyration for pitch and roll (m²), and the height of the centre of mass (m). */
+  private pitchR2 = 2;
+  private rollR2 = 0.6;
+  private cgHeight = 0.5;
   private airborne = false;
   private gas = 0;
   private readonly body: RAPIER.RigidBody;
@@ -130,11 +185,29 @@ export class Car {
     const kind = KINDS[this.spec.kind];
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
-    this.model = vehicleModel(this.spec.kind, paint(colour));
+    const built = vehicleWithWheels(this.spec.kind, paint(colour));
+    this.model = built.body;
     this.model.visible = shown;
     this.group.add(this.model);
     this.half.set(...kind.half);
-    this.wheelbase = this.half.z * 1.25;
+    // The wheels: their own parts, on the front and back axles.
+    const zs = built.wheels.map((w) => w.z);
+    const frontZ = Math.min(...zs);
+    const backZ = Math.max(...zs);
+    this.wheels = built.wheels
+      .filter((w) => w.z === frontZ || w.z === backZ)
+      .map((w) => ({ part: w, x: w.x, f: -w.z, r: w.y, front: w.z === frontZ, comp: 0, ground: 0, contact: true, shown: 0, spin: 0 }));
+    for (const w of built.wheels) this.model.add(w.mesh);
+    this.wheelbase = backZ - frontZ;
+    this.susp = SUSPENSION[this.spec.kind] ?? SUSPENSION.car!;
+    const omega = 2 * Math.PI * this.susp.freq;
+    this.stiff = omega * omega;
+    this.damp = 2 * this.susp.damping * omega;
+    this.sag = G / this.stiff;
+    const halfTrack = Math.max(...this.wheels.map((w) => Math.abs(w.x)));
+    this.pitchR2 = (this.wheelbase * 0.45) ** 2;
+    this.rollR2 = (halfTrack * 0.85) ** 2;
+    this.cgHeight = this.half.y * 0.7;
     this.headlight.position.set(0, this.half.y * 0.9, -this.half.z);
     this.headlight.target.position.set(0, -1, -this.half.z - 18);
     this.boxHalf.set(this.half.x, (this.half.y * 2 - CLEARANCE) / 2, this.half.z);
@@ -152,10 +225,8 @@ export class Car {
     this.pos.y = this.floorAt(x, z, 400);
     this.speed = 0;
     this.side = 0;
-    this.vy = 0;
     this.steer = 0;
-    this.airborne = false;
-    this.settle(1);
+    this.rest();
     this.place();
   }
 
@@ -281,6 +352,11 @@ export class Car {
    */
   update(dt: number, input: DriveInput | null): number {
     let hardest = 0;
+    // Paused (no time passing): nothing moves, and nothing may divide by the zero step.
+    if (!(dt > 0)) {
+      this.place();
+      return 0;
+    }
     const steps = Math.max(1, Math.ceil(dt / MAX_STEP));
     for (let i = 0; i < steps; i++) hardest = Math.max(hardest, this.step(dt / steps, input));
     this.place();
@@ -310,14 +386,15 @@ export class Car {
         a -= Math.sign(this.speed) * hb * s.brake * HANDBRAKE_STOP;
       }
       a -= Math.sign(this.speed) * (ROLLING + DRAG * this.speed * this.speed);
-      a -= G * Math.sin(this.pitch);
+      // Downhill pulls it along: the slope of the ground under the wheels, not the body's bobbing.
+      a -= G * Math.sin(this.slope);
     }
     const before = this.speed;
     this.speed += a * dt;
     // Braking and drag stop it; they don't send it backwards.
     const coasting = !input || (gas < 0.02 && brake < 0.02);
-    if ((coasting || brake > 0.02 || hb > 0.02) && before !== 0 && Math.sign(this.speed) !== Math.sign(before) && Math.abs(Math.sin(this.pitch)) < 0.1) this.speed = 0;
-    if (coasting && Math.abs(this.speed) < 0.15 && Math.abs(Math.sin(this.pitch)) < 0.1) this.speed = 0;
+    if ((coasting || brake > 0.02 || hb > 0.02) && before !== 0 && Math.sign(this.speed) !== Math.sign(before) && Math.abs(Math.sin(this.slope)) < 0.1) this.speed = 0;
+    if (coasting && Math.abs(this.speed) < 0.15 && Math.abs(Math.sin(this.slope)) < 0.1) this.speed = 0;
 
     // Steering: less lock at speed, and no more turn than the tyres can hold.
     const lock = ((s.maxSteerDeg * Math.PI) / 180) / (1 + Math.abs(this.speed) / 18);
@@ -330,7 +407,8 @@ export class Car {
       const maxW = (s.grip / Math.max(1, Math.abs(this.speed))) * (1 + 1.6 * hb);
       w = Math.max(-maxW, Math.min(maxW, w));
       this.heading += w * dt;
-    }
+      this.yawRate = w;
+    } else this.yawRate = 0;
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
     right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
     // Same motion, seen from the car's new heading; then the tyres scrub off the sideways part.
@@ -348,23 +426,167 @@ export class Car {
     if (this.ghost) this.pos.add(move);
     else if (move.lengthSq() > 1e-10) hit = this.sweep(move);
 
-    // Up and down: stick to the ground, or fly off a crest and fall.
-    const ground = this.floorAt(this.pos.x, this.pos.z, this.pos.y + 1.5);
-    const ballistic = this.pos.y + this.vy * dt - 0.5 * G * dt * dt;
-    if (ballistic > ground + 0.03) {
-      this.airborne = true;
-      this.pos.y = ballistic;
-      this.vy -= G * dt;
-    } else {
-      // On the ground it moves up and down with the slope under its wheels,
-      // not with every little rise under it: stepping up onto a road
-      // or a kerb mustn't fling it into the air.
-      this.vy = this.airborne ? 0 : this.speed * Math.sin(this.slope);
-      this.airborne = false;
-      this.pos.y = ground;
+    // Up and down: the body on its four springs.
+    const landing = this.suspend(dt, (this.speed - before) / dt, this.speed * this.yawRate);
+    return Math.max(hit, landing);
+  }
+
+  /** The ground under a wheel of radius `r` at (x, z): the highest point it touches, rolling over a kerb or a step. */
+  private wheelGround(x: number, z: number, r: number, top: number): number {
+    let best = -Infinity;
+    for (const d of [-0.5 * r, 0, 0.5 * r]) {
+      const g = this.floorAt(x + fwd.x * d, z + fwd.z * d, top) - (r - Math.sqrt(r * r - d * d));
+      if (g > best) best = g;
     }
-    this.settle(dt);
-    return hit;
+    return best;
+  }
+
+  /**
+   * One step of the suspension. Each wheel's spring pushes up in proportion to
+   * how far it's squashed, and its damper against how fast it's squashing;
+   * a wheel whose spring is fully stretched has left the ground. Together
+   * they lift and tilt the body; gravity pulls it down; accelerating and
+   * braking pitch it, and cornering rolls it outwards. Returns how hard it
+   * landed if it hit the bump stops (m/s), for the bang.
+   */
+  private suspend(dt: number, along: number, across: number): number {
+    const sp = this.susp;
+    const k = this.stiff / 4;
+    const c = this.damp / 4;
+    const sag = this.sag;
+    fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
+    right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
+    const top = this.pos.y + 2;
+    const sp_ = Math.sin(this.pitch);
+    const sr = Math.sin(this.roll);
+    const cp = Math.cos(this.pitch);
+    const cr = Math.cos(this.roll);
+    let lift = -G - (sp.aero ?? 0) * this.speed * this.speed;
+    let pitchT = 0;
+    let rollT = 0;
+    let contacts = 0;
+    let landing = 0;
+    let front = 0;
+    let back = 0;
+    let nf = 0;
+    let nb = 0;
+    let frontF = 0;
+    let backF = 0;
+    for (const w of this.wheels) {
+      const g = this.wheelGround(this.pos.x + right.x * w.x + fwd.x * w.f, this.pos.z + right.z * w.x + fwd.z * w.f, w.r, top);
+      const rising = MathUtils.clamp((g - w.ground) / dt, -6, 6);
+      w.ground = g;
+      if (w.front) {
+        front += g;
+        nf++;
+        frontF += w.f;
+      } else {
+        back += g;
+        nb++;
+        backF -= w.f;
+      }
+      w.comp = g - (this.pos.y + w.f * sp_ + w.x * sr);
+      w.contact = w.comp + sag > 0;
+      if (!w.contact) continue;
+      contacts++;
+      const mountV = this.vy + w.f * cp * this.pitchRate + w.x * cr * this.rollRate;
+      // How fast the spring is being squashed (+) or stretching out (−). Like a
+      // real damper, it resists stretching (rebound) much more than squashing,
+      // so a bump is soaked up instead of throwing the car into the air.
+      const squash = MathUtils.clamp(rising - mountV, -4, 4);
+      let push = k * (w.comp + sag) + c * squash * (squash > 0 ? 0.7 : 1.8);
+      if (w.comp > sp.bump) {
+        // Bump stop: a stiff rubber block for the last bit of travel, which soaks up the blow.
+        push += k * 8 * (w.comp - sp.bump) + c * 3 * Math.max(0, squash);
+        landing = Math.max(landing, squash);
+      }
+      push = Math.max(0, push);
+      lift += push;
+      pitchT += push * w.f;
+      rollT += push * w.x;
+    }
+    if (contacts > 0) {
+      // Weight shifts back as it pulls away and forwards under braking; outwards in a corner.
+      pitchT += along * this.cgHeight * Math.min(1, contacts / 2);
+      rollT += across * this.cgHeight * Math.min(1, contacts / 2);
+    }
+    this.vy += lift * dt;
+    this.pitchRate += (pitchT / this.pitchR2) * dt;
+    this.rollRate += (rollT / this.rollR2) * dt;
+    if (contacts === 0) {
+      // In the air: it keeps turning as it left the ground, slowly.
+      const keep = Math.exp(-dt * 0.4);
+      this.pitchRate *= keep;
+      this.rollRate *= keep;
+    }
+    this.pos.y += this.vy * dt;
+    this.pitch += this.pitchRate * dt;
+    this.roll += this.rollRate * dt;
+    if (Math.abs(this.pitch) > MAX_TILT) {
+      this.pitch = Math.sign(this.pitch) * MAX_TILT;
+      this.pitchRate = 0;
+    }
+    if (Math.abs(this.roll) > MAX_TILT) {
+      this.roll = Math.sign(this.roll) * MAX_TILT;
+      this.rollRate = 0;
+    }
+    // Never through the ground: past the bump stops, the body is simply held up.
+    let under = 0;
+    for (const w of this.wheels) under = Math.max(under, w.ground - (this.pos.y + w.f * Math.sin(this.pitch) + w.x * Math.sin(this.roll)) - (sp.bump + 0.08));
+    if (under > 0) {
+      this.pos.y += under;
+      if (this.vy < 0) {
+        landing = Math.max(landing, -this.vy);
+        this.vy = 0;
+      }
+    }
+    this.airborne = contacts === 0;
+    if (nf && nb) this.slope = Math.atan2(front / nf - back / nb, frontF / nf + backF / nb);
+    // The wheels as drawn: pressed up into the arches, or hanging down off the ground; turning as it rolls.
+    for (const w of this.wheels) {
+      const want = w.contact ? MathUtils.clamp(w.comp, -sag, sp.bump + 0.08) : -sag;
+      w.shown += (want - w.shown) * Math.min(1, dt * (w.contact ? 40 : 10));
+      if (!this.airborne || this.gas > 0.1) w.spin -= (this.speed * dt) / w.r;
+    }
+    this.orient();
+    // A hard landing makes a bang; driving over a bump doesn't.
+    return landing > 3.5 ? landing * 0.8 : 0;
+  }
+
+  /** Stand still on the ground where it is: the body level with the wheels' ground, springs at rest. */
+  private rest(): void {
+    fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
+    right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
+    const top = this.pos.y + 2;
+    let front = 0;
+    let back = 0;
+    let left = 0;
+    let rightG = 0;
+    for (const w of this.wheels) {
+      w.ground = this.wheelGround(this.pos.x + right.x * w.x + fwd.x * w.f, this.pos.z + right.z * w.x + fwd.z * w.f, w.r, top);
+      if (w.front) front += w.ground;
+      else back += w.ground;
+      if (w.x < 0) left += w.ground;
+      else rightG += w.ground;
+    }
+    const half = this.wheels.length / 2 || 1;
+    const track = Math.max(0.5, ...this.wheels.map((w) => Math.abs(w.x) * 2));
+    this.pitch = Math.atan2((front - back) / half, this.wheelbase);
+    this.roll = Math.atan2((rightG - left) / half, track);
+    this.slope = this.pitch;
+    let y = 0;
+    for (const w of this.wheels) y += w.ground - w.f * Math.sin(this.pitch) - w.x * Math.sin(this.roll);
+    this.pos.y = this.wheels.length ? y / this.wheels.length : this.pos.y;
+    this.vy = 0;
+    this.pitchRate = 0;
+    this.rollRate = 0;
+    this.airborne = false;
+    for (const w of this.wheels) {
+      w.comp = 0;
+      w.contact = true;
+      w.shown = 0;
+    }
+    this.orient();
   }
 
   /** Sweep the body along `move`; returns the impact speed if it hit something. */
@@ -396,23 +618,8 @@ export class Car {
     return into;
   }
 
-  /** Pitch and roll to the ground under the four wheels (eased; held while airborne). */
-  private settle(dt: number): void {
-    fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
-    right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
-    if (!this.airborne) {
-      const lb = this.wheelbase / 2;
-      const tw = this.half.x * 0.85;
-      const top = this.pos.y + 1.5;
-      const front = this.floorAt(this.pos.x + fwd.x * lb, this.pos.z + fwd.z * lb, top);
-      const back = this.floorAt(this.pos.x - fwd.x * lb, this.pos.z - fwd.z * lb, top);
-      const r = this.floorAt(this.pos.x + right.x * tw, this.pos.z + right.z * tw, top);
-      const l = this.floorAt(this.pos.x - right.x * tw, this.pos.z - right.z * tw, top);
-      const k = Math.min(1, dt * 14);
-      this.slope = Math.atan2(front - back, lb * 2);
-      this.pitch += (Math.atan2(front - back, lb * 2) - this.pitch) * k;
-      this.roll += (Math.atan2(r - l, tw * 2) - this.roll) * k;
-    }
+  /** The body's turn, from its heading, pitch and roll. */
+  private orient(): void {
     this.quat.setFromAxisAngle(UP, -this.heading).multiply(qa.setFromAxisAngle(X, this.pitch)).multiply(qb.setFromAxisAngle(Z, this.roll));
   }
 
@@ -429,6 +636,10 @@ export class Car {
 
   /** Move the model and the solid body to where the car is. */
   private place(): void {
+    for (const w of this.wheels) {
+      w.part.mesh.position.set(w.part.x, w.part.y + w.shown, w.part.z);
+      w.part.mesh.rotation.set(w.spin, w.front ? -this.steer : 0, 0);
+    }
     this.group.position.copy(this.pos).addScaledVector(UP, 0.05);
     this.group.quaternion.copy(this.quat);
     this.body.setNextKinematicTranslation(this.group.position);

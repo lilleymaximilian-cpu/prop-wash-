@@ -17,7 +17,7 @@ import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
 import { roadNet, type Exit } from '../world/roadLinks';
 import {
-  apcHull, apcTurret, bicycle, car, jeep, mrap, samHull, samLauncher, supercar, tankHull, tankTurret, tanker, technical, truck, van,
+  apcHull, apcTurret, bicycle, car, collectWheels, jeep, mrap, samHull, samLauncher, supercar, tankHull, tankTurret, tanker, technical, truck, van,
 } from '../world/structures/vehicles';
 import { terrainHeight } from '../world/terrain';
 import type { PoseKind } from './humanoid';
@@ -657,6 +657,35 @@ function build(draw: VehicleDraw, paint: number): Mesh {
   b.setFrame(0, 0, 0);
   draw(b, paint);
   return b.build();
+}
+
+/** A wheel as its own part: the mesh (centred on its hub), where it sits on the vehicle, and its radius. */
+export interface LooseWheel {
+  mesh: Mesh;
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * The player's car: the body (and turret) without wheels, and each wheel as
+ * its own part, to turn, steer and ride up and down on the suspension.
+ */
+export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group; wheels: LooseWheel[] } {
+  const wheels: LooseWheel[] = [];
+  const body = collectWheels(
+    () => vehicleModel(kindId, paint),
+    (x, y, z, draw) => {
+      const b = new StaticBuilder(null, 11);
+      b.setFrame(0, 0, 0);
+      draw(b, Math.sign(x) * 1e-4, 0, 0);
+      const mesh = b.build();
+      mesh.castShadow = true;
+      mesh.rotation.order = 'YXZ';
+      wheels.push({ mesh, x, y, z });
+    },
+  );
+  return { body, wheels };
 }
 
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */

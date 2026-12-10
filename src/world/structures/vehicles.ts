@@ -27,12 +27,38 @@ const TAIL = 0x8c1a1a;
 
 const nc = { collide: false } as const;
 
+/** Draws one wheel with its middle at (x, y, z); the sign of x says which side its hub faces. */
+export type WheelDraw = (b: StaticBuilder, x: number, y: number, z: number) => void;
+/** Where wheels go instead of into the body, while collectWheels() runs. */
+let wheelSink: ((x: number, y: number, z: number, draw: WheelDraw) => void) | null = null;
+
+/**
+ * Run `build` (drawing a vehicle) with its wheels left out of the body and
+ * handed to `take` instead, so they can be separate parts that turn, steer
+ * and ride up and down on their suspension (the player's car).
+ */
+export function collectWheels<T>(build: () => T, take: (x: number, y: number, z: number, draw: WheelDraw) => void): T {
+  wheelSink = take;
+  try {
+    return build();
+  } finally {
+    wheelSink = null;
+  }
+}
+
+function placeWheel(b: StaticBuilder, x: number, y: number, z: number, draw: WheelDraw): void {
+  if (wheelSink) wheelSink(x, y, z, draw);
+  else draw(b, x, y, z);
+}
+
 /** A wheel on the left or right side: tyre, hub and a few wheel nuts. */
 function wheel(b: StaticBuilder, x: number, y: number, z: number, r: number, w: number): void {
-  b.rod(x, y, z, r, w, TYRE, { rollDeg: 90, collide: false });
-  const out = Math.sign(x) * (w / 2 + 0.01);
-  b.rod(x + out * 0.5, y, z, r * 0.55, w * 0.55, HUB, { rollDeg: 90, collide: false });
-  b.rod(x + out, y, z, r * 0.18, 0.04, STEEL, { rollDeg: 90, collide: false });
+  placeWheel(b, x, y, z, (b, x, y, z) => {
+    b.rod(x, y, z, r, w, TYRE, { rollDeg: 90, collide: false });
+    const out = Math.sign(x) * (w / 2 + 0.01);
+    b.rod(x + out * 0.5, y, z, r * 0.55, w * 0.55, HUB, { rollDeg: 90, collide: false });
+    b.rod(x + out, y, z, r * 0.18, 0.04, STEEL, { rollDeg: 90, collide: false });
+  });
 }
 
 /** A pair of headlights at the front face z, with a guard each side. */
@@ -587,11 +613,13 @@ export const supercar = (b: StaticBuilder, paint: number): void => {
   // Wheels: low-profile tyres, bright rims, a caliper peeking through.
   for (const z of [-1.45, 1.4]) {
     for (const s of [-1, 1]) {
-      const x = s * 0.88;
-      b.rod(x, 0.36, z, 0.36, 0.3, TYRE, { rollDeg: 90, collide: false });
-      b.rod(x + s * 0.08, 0.36, z, 0.27, 0.16, RIM, { rollDeg: 90, collide: false });
-      b.rod(x + s * 0.16, 0.36, z, 0.06, 0.03, 0x2a2a2a, { rollDeg: 90, collide: false });
-      b.box(x + s * 0.12, 0.47, z - 0.08, 0.05, 0.12, 0.2, 0xd8b020, nc); // caliper
+      placeWheel(b, s * 0.88, 0.36, z, (b, x, y, z) => {
+        const s = Math.sign(x);
+        b.rod(x, y, z, 0.36, 0.3, TYRE, { rollDeg: 90, collide: false });
+        b.rod(x + s * 0.08, y, z, 0.27, 0.16, RIM, { rollDeg: 90, collide: false });
+        b.rod(x + s * 0.16, y, z, 0.06, 0.03, 0x2a2a2a, { rollDeg: 90, collide: false });
+      });
+      b.box(s * 0.88 + s * 0.12, 0.47, z - 0.08, 0.05, 0.12, 0.2, 0xd8b020, nc); // caliper (stays on the hub carrier)
     }
   }
 };

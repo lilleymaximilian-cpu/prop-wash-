@@ -30,6 +30,7 @@ import { loadoutKey, myLoadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, ScopeView } from './ui/crosshair';
 import { buildRifle } from './strike/rifle';
+import type { Ragdoll } from './strike/ragdoll';
 import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
@@ -148,6 +149,18 @@ let walking = false;
 let walkerDeadFor: number | null = null;
 /** Where you were killed from, and by whom, for the others (sent once by coop.update). */
 let walkerDied: Vector3 | null = null;
+/**
+ * Thrown out of a moving car: your body tumbling as a ragdoll (no control, not
+ * a target) until it comes to rest and you get up. `tumbleVel` is what it was
+ * thrown at, for the others to see the same tumble.
+ */
+let tumble: Ragdoll | null = null;
+let tumbleFor = 0;
+const tumbleVel = new Vector3();
+const tumbleCam = new Vector3();
+/** Getting out faster than this (m/s) stumbles you; faster than TUMBLE_SPEED throws you down. */
+const STUMBLE_SPEED = 3;
+const TUMBLE_SPEED = 7;
 /** The paused game has been drawn once since the menu opened (see frame()). */
 let frozenDrawn = false;
 let frozenMenu = -1;
@@ -439,6 +452,9 @@ function frame(now: number): void {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
       if (walkerDeadFor >= WALKER_RESPAWN_SEC) respawn();
+    } else if (tumble) {
+      tumbleFor += dt;
+      if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
     } else {
       walker.ads = gun.ads;
       walker.shooting = gun.sinceShot < 0.5;
@@ -455,10 +471,10 @@ function frame(now: number): void {
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
-  strike.target = driving ? car.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
+  strike.target = driving ? car.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
-  strike.targetOnFoot = !driving && walking && walkerDeadFor === null;
+  strike.targetOnFoot = !driving && walking && walkerDeadFor === null && !tumble;
   // Pilots on foot, for the combat zone's soldiers (yours, and the other players' in co-op).
   strike.threats.length = 0;
   if (strike.targetOnFoot) strike.threats.push(walker.pos);
@@ -480,7 +496,16 @@ function frame(now: number): void {
   if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack);
   else if (walking) {
     car.showBody(true);
-    if (walkerDeadFor === null) walker.camera(dt, footEye, footAt);
+    if (tumble) {
+      // Tumbling: the camera follows the body from behind and above, the way it was thrown.
+      walker.pilot.hideHead = false;
+      tumble.torso(footAt);
+      footDir.set(tumbleVel.x, 0, tumbleVel.z).normalize();
+      footEye.copy(footAt).addScaledVector(footDir, -4.5);
+      footEye.y += 2.4;
+      tumbleCam.lerp(footEye, Math.min(1, dt * 4));
+      footEye.copy(tumbleCam);
+    } else if (walkerDeadFor === null) walker.camera(dt, footEye, footAt);
     else {
       // Dead: the camera stays put, looking down at where you fell.
       walker.pilot.hideHead = false;
@@ -498,8 +523,8 @@ function frame(now: number): void {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
   }
-  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0 } : null;
-  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller } : onFoot;
+  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null } : null;
+  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, tumble: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
   const carNet = (driving || walking) && !pursuit.active
@@ -553,7 +578,7 @@ function frame(now: number): void {
     soundOff: !sound.running,
     car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: gun.reloading > 0 ? `${gun.weapon.short}  RELOADING` : `${gun.weapon.short}  ${String(gun.mag).padStart(2, '0')} / ∞` } : null,
-    hint: driving || pursuit.active || walkerDeadFor !== null ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
+    hint: driving || pursuit.active || walkerDeadFor !== null || tumble ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -672,7 +697,7 @@ function ownStrikeLanded(result: StrikeResult, n: number): void {
 function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: number): void {
   sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 60));
   // Out on foot, you're as easy a kill as anyone else in the street.
-  if (walking && walkerDeadFor === null && strike.blastKills(at, bomb, walker.pilot.chest(footFist))) {
+  if (walking && walkerDeadFor === null && !tumble && strike.blastKills(at, bomb, walker.pilot.chest(footFist))) {
     walkerKilled(`KILLED BY P${player}`, at, config.strike.throwSpeed, player);
   }
   if (result.blimp === 'destroyed') blimpDown();
@@ -778,7 +803,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     return;
   }
   if (crashedFor !== null) return;
-  if (walkerDeadFor !== null) {
+  if (walkerDeadFor !== null || tumble) {
     if (pressed.menu) menu.open(rootMenu);
     return;
   }
@@ -920,13 +945,16 @@ function getInCar(): void {
   carCamReady = false;
 }
 
-/** Out of the car on foot, by the driver's door (or the other side if that's against a wall). Only when (nearly) stopped. */
+/**
+ * Out of the car on foot, by the driver's door (or the other side if that's
+ * against a wall). You can bail out on the move: a little over walking pace
+ * you stumble out; faster, you're thrown down and tumble (carried on the way
+ * the car was going, but only a few metres), take a knock, and get back up.
+ * The empty car brakes itself to a stop.
+ */
 function getOutOnFoot(): void {
-  if (Math.abs(car.speed) > 3) {
-    osd.flash('SLOW DOWN TO GET OUT');
-    sound.beep('error');
-    return;
-  }
+  const moving = car.velocity(new Vector3());
+  const v = Math.hypot(moving.x, moving.z);
   const right = new Vector3(Math.cos(car.heading), 0, Math.sin(car.heading));
   const centre = car.local(0, 0.9, new Vector3());
   const out = car.width / 2 + 0.55;
@@ -946,7 +974,47 @@ function getOutOnFoot(): void {
   // Standing by the door, looking the way the car faces.
   walker.place(at, car.heading);
   setWalking(true);
-  osd.flash('ON FOOT', 1.5);
+  if (v < STUMBLE_SPEED) {
+    osd.flash('ON FOOT', 1.5);
+    return;
+  }
+  const pad = controls.state.pad;
+  const along = moving.multiplyScalar(1 / v);
+  if (v < TUMBLE_SPEED) {
+    // Jumped out a bit fast: you land running and stagger on a step or two.
+    walker.knock(along, Math.min(4, v * 0.6));
+    rumble(pad, 0.4, 0.5, 120);
+    osd.flash('ON FOOT', 1.5);
+    return;
+  }
+  // Thrown out at speed: the body tumbles on, slowed right down (you don't keep the car's speed),
+  // with a little push away from the door.
+  const carry = Math.min(6.5, 2 + v * 0.22);
+  tumbleVel.set(along.x * carry + right.x * side * 1.2, 1.2, along.z * carry + right.z * side * 1.2);
+  walker.pilot.gait = 0;
+  walker.pilot.air = true;
+  walker.pilot.hideHead = false;
+  walker.pilot.solve();
+  strike.figures.delete(walker.pilot);
+  tumble = strike.tumble(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, tumbleVel);
+  tumbleFor = 0;
+  tumbleCam.copy(rig.camera.position);
+  const damage = Math.round(Math.min(45, 5 + (v - TUMBLE_SPEED) * 2.2));
+  walkerHp = 100 - damage;
+  walkerSafeFor = 0;
+  sound.impact(Math.min(1, 0.4 + v / 40));
+  rumble(pad, 1, 1, 350);
+  osd.flash(`BAILED OUT AT ${Math.round(v * 3.6)} KM/H  −${damage}`, 2);
+}
+
+/** The tumble's over: you get up where your body came to rest, facing the way you were looking. */
+function getUp(): void {
+  if (!tumble) return;
+  const at = tumble.torso(new Vector3());
+  strike.endTumble(tumble);
+  tumble = null;
+  walker.place(at, walker.yaw);
+  strike.figures.add(walker.pilot);
 }
 
 /** Back to the drone: it's put down in front of you, disarmed, and you fly it. */
@@ -971,6 +1039,8 @@ function backToDrone(): void {
 
 /** On foot or not; your pilot is drawn (and a target) only while on foot and alive. */
 function setWalking(on: boolean): void {
+  if (tumble) strike.endTumble(tumble);
+  tumble = null;
   walking = on;
   gun.reset();
   walkerDeadFor = null;
@@ -1025,7 +1095,7 @@ function punchLanded(r: StrikeResult, shot = false, head = false): void {
  * the crosshair. Everything's put away when you're not on foot (or dead).
  */
 function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void {
-  const alive = walking && walkerDeadFor === null;
+  const alive = walking && walkerDeadFor === null && !tumble;
   const p = walker.pilot;
   const first = walker.view === 'first';
   if (!alive) {
@@ -1126,12 +1196,12 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     const person = strike.personByHandle(hit.handle);
     const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
     if (person >= 0) {
-      const head = strike.headshot(person, shotEnd);
+      const head = strike.headshot(person, hit.handle);
       const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true);
       if (result) punchLanded(result, true, head);
       else crosshair.hit(true);
     } else if (player) {
-      const head = shotEnd.y > coop.walkerHead(player);
+      const head = coop.headshot(player, hit.handle);
       coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6));
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT`, 1.5);
@@ -1157,7 +1227,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 
 /** Another player shot you on foot. */
 function shotByPlayer(by: number, damage: number, from: Vector3): void {
-  if (!walking || walkerDeadFor !== null) return;
+  if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 120);
@@ -1171,7 +1241,7 @@ function shotByPlayer(by: number, damage: number, from: Vector3): void {
 
 /** A soldier in the woodland combat zone shot you on foot. */
 function shotBySoldier(damage: number, from: Vector3): void {
-  if (!walking || walkerDeadFor !== null) return;
+  if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.6, 0.9, 90);
@@ -1227,7 +1297,7 @@ function hurtByCars(dt: number, pad: Gamepad | null): void {
 
 /** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */
 function walkerKilled(message: string, from: Vector3, speed: number, by = 0): void {
-  if (!walking || walkerDeadFor !== null) return;
+  if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp = 0;
   walkerKiller = by;
   walker.pilot.solve();

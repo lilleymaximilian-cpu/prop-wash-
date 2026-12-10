@@ -69,3 +69,23 @@ function limiter(ctx: AudioContext): DynamicsCompressorNode {
 }
 
 export const mixer = new Mixer();
+
+/**
+ * Keep the sound on. Browsers only let a page make sound after a click or key
+ * press on it (controller buttons don't count), and Safari sometimes only
+ * counts some kinds of click, or pauses a page's sound ("interrupted") after
+ * the Mac sleeps or another app takes over the speakers. So: try to start or
+ * restart both contexts on every kind of click, tap or key press, whenever the
+ * page comes back into view, and every second once the page has been clicked.
+ */
+function wake(): void {
+  for (const c of [mixer.ctx, mixer.musicCtx]) if (c.state !== 'running' && c.state !== 'closed') void c.resume().catch(() => undefined);
+}
+for (const type of ['pointerdown', 'pointerup', 'mousedown', 'click', 'touchend', 'keydown']) window.addEventListener(type, wake, { capture: true });
+for (const type of ['focus', 'pageshow']) window.addEventListener(type, wake);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) wake();
+});
+window.setInterval(() => {
+  if (navigator.userActivation?.hasBeenActive !== false) wake();
+}, 1000);

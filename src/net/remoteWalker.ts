@@ -1,12 +1,16 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, Vector3, type Scene } from 'three';
-import { GROUP } from '../physics/collision';
+import { Group, Quaternion, Vector3, type Scene } from 'three';
 import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
 import { parseLoadoutKey } from '../strike/loadout';
 import { bakedRifle } from '../strike/rifle';
+import type { Ragdoll } from '../strike/ragdoll';
+import { HitBox } from '../strike/hitbox';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import { tag } from './remoteDrone';
+
+const turn = new Quaternion();
+const UP_AXIS = new Vector3(0, 1, 0);
 
 /** Drawn this far behind the newest update (s), as for the drones. */
 const DELAY = 0.12;
@@ -30,9 +34,9 @@ export interface WalkerMsg {
   pu: number;
   /** 1 while out on foot. */
   s: number;
-  /** 1: they've just been killed. */
+  /** 1: they've just been killed. 2: thrown out of a moving car, tumbling. */
   d: number;
-  /** Where the blow came from, when killed. */
+  /** Where the blow came from, when killed; the velocity they were thrown at, when tumbling. */
   f?: number[];
   /** Who killed them. */
   b?: number;
@@ -57,8 +61,10 @@ export class RemoteWalker {
   private rifleKey = '';
   private readonly samples: Sample[] = [];
   private visible = false;
-  private readonly body: RAPIER.RigidBody;
-  private readonly collider: RAPIER.Collider;
+  /** Their body tumbling after bailing out of a moving car. */
+  private tumbling: Ragdoll | null = null;
+  /** What bullets hit: body capsule and head ball. */
+  readonly hitbox: HitBox;
 
   constructor(
     private readonly scene: Scene,
@@ -74,10 +80,10 @@ export class RemoteWalker {
     this.rifle.visible = false;
     scene.add(this.rifle);
     this.pilot.armed = true;
-    this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -100, 0));
-    this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.3).setTranslation(0, 0.9, 0).setCollisionGroups(GROUP.soldier), this.body);
-    this.collider.setEnabled(false);
-    strike.addTarget(this.collider.handle);
+    this.hitbox = new HitBox(world);
+    this.hitbox.setEnabled(false);
+    strike.addTarget(this.hitbox.handle);
+    strike.addTarget(this.hitbox.headHandle);
   }
 
   get shown(): boolean {
@@ -90,6 +96,24 @@ export class RemoteWalker {
 
   receive(now: number, msg: WalkerMsg): void {
     const [x = 0, y = 0, z = 0] = msg.p;
+    if (msg.d === 2) {
+      // Bailed out of a moving car: their body tumbles from where they got out (once), until they're up again.
+      if (this.tumbling) return;
+      this.hide();
+      const f = msg.f ?? [];
+      const clamp = (n: unknown) => (Number.isFinite(Number(n)) ? Math.max(-12, Math.min(12, Number(n))) : 0);
+      const p = this.pilot;
+      p.pos.set(x, y, z);
+      p.heading = Number(msg.h) || 0;
+      p.gait = 0;
+      p.air = true;
+      p.punch = -1;
+      p.solve();
+      this.tumbling = this.strike.tumble(p.frames, p.paint, p.figure, new Vector3(clamp(f[0]), clamp(f[1]), clamp(f[2])));
+      return;
+    }
+    // Up again (or gone): the tumbling body goes and they're shown on their feet.
+    this.endTumble();
     if (msg.d === 1 && this.visible) {
       // Killed: the body drops where it stood, thrown from the blow or the blast.
       const from = msg.f && msg.f.length === 3 ? new Vector3(msg.f[0], msg.f[1], msg.f[2]) : this.pilot.pos.clone().setY(this.pilot.pos.y + 0.5);
@@ -107,7 +131,7 @@ export class RemoteWalker {
       this.samples.length = 0;
       this.visible = true;
       this.strike.figures.add(this.pilot);
-      this.collider.setEnabled(true);
+      this.hitbox.setEnabled(true);
     }
     this.pilot.gait = (msg.k === 2 ? 2 : msg.k === 1 ? 1 : 0) as Gait;
     this.pilot.air = msg.k === 3;
@@ -154,18 +178,13 @@ export class RemoteWalker {
     p.solve();
     this.group.position.copy(p.pos);
     p.placeRifle(this.rifle);
-    this.body.setNextKinematicTranslation(p.pos);
+    this.hitbox.place(p.pos, turn.setFromAxisAngle(UP_AXIS, -p.heading), p.frames[P.head]!);
   }
 
   /** Middle of the chest (world). */
-  /** The collider bullets hit. */
+  /** The body collider bullets hit. */
   get handle(): number {
-    return this.collider.handle;
-  }
-
-  /** Height of the neck (world y): a round above it is a headshot. */
-  get neck(): number {
-    return this.pilot.frames[P.head]!.elements[13]! - 0.03;
+    return this.hitbox.handle;
   }
 
   chest(out: Vector3): Vector3 {
@@ -173,19 +192,27 @@ export class RemoteWalker {
   }
 
   hide(): void {
+    this.endTumble();
     if (!this.visible) return;
     this.visible = false;
     this.group.visible = false;
     this.rifle.visible = false;
     this.strike.figures.delete(this.pilot);
-    this.collider.setEnabled(false);
-    this.body.setNextKinematicTranslation({ x: 0, y: -100, z: 0 });
+    this.hitbox.setEnabled(false);
+    this.hitbox.body.setNextKinematicTranslation({ x: 0, y: -100, z: 0 });
+  }
+
+  private endTumble(): void {
+    if (!this.tumbling) return;
+    this.strike.endTumble(this.tumbling);
+    this.tumbling = null;
   }
 
   dispose(): void {
     this.hide();
     this.scene.remove(this.group, this.rifle);
-    this.strike.removeTarget(this.collider.handle);
-    this.world.removeRigidBody(this.body);
+    this.strike.removeTarget(this.hitbox.handle);
+    this.strike.removeTarget(this.hitbox.headHandle);
+    this.world.removeRigidBody(this.hitbox.body);
   }
 }

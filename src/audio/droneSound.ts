@@ -169,7 +169,7 @@ export class DroneSound {
   setHelicopter(distance: number | null): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
-    const near = distance === null ? 0 : 1 / (1 + (distance / 70) ** 2);
+    const near = distance === null || !Number.isFinite(distance) ? 0 : 1 / (1 + (distance / 70) ** 2);
     // While driving, the rotor sits back a little and higher up, above the
     // engine's note, so the two don't blur into one drone.
     const e = this.engineMix;
