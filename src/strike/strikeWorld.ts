@@ -14,6 +14,20 @@ import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
 import { Vehicle } from './vehicle';
 
+/** Special targets: the people with their own kill screen and dossier file. */
+export const SPECIAL_SIDES = ['special', 'gremlin', 'hoodie'] as const;
+export type SpecialSide = (typeof SPECIAL_SIDES)[number];
+
+/** A special target's live state, for the dossier. */
+export interface SpecialStatus {
+  side: SpecialSide;
+  alive: boolean;
+  /** Where they are now (where they fell, if dead). */
+  at: Vector3;
+  /** Times eliminated this session. */
+  eliminations: number;
+}
+
 /** What one detonation did. */
 export interface StrikeResult {
   /** Enemy soldiers killed (on foot or in vehicles). */
@@ -70,6 +84,8 @@ export class StrikeWorld {
   private readonly vehicles: Vehicle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   private readonly targets = new Set<number>();
+  /** Times each special target has been eliminated this session. */
+  private readonly eliminations = new Map<Person, number>();
   /** Dogs carried in someone's arms, by owner. */
   private readonly dogs = new Map<Person, Dog>();
   private readonly parts = new PartRenderer(6000);
@@ -121,6 +137,16 @@ export class StrikeWorld {
     for (const v of this.vehicles) this.targets.add(v.handle);
   }
 
+  /** Every special target's live state, in file order. */
+  specialTargets(): SpecialStatus[] {
+    const out: SpecialStatus[] = [];
+    for (const side of SPECIAL_SIDES) {
+      const s = this.people.find((p) => p.side === side);
+      if (s) out.push({ side, alive: s.alive, at: s.chest(new Vector3()), eliminations: this.eliminations.get(s) ?? 0 });
+    }
+    return out;
+  }
+
   /** Is this collider a person or an enemy vehicle? (Touching one sets the bomb off.) */
   isTarget(handle: number): boolean {
     return this.targets.has(handle);
@@ -146,6 +172,7 @@ export class StrikeWorld {
       if (damage < cfg.killThreshold) continue;
       this.killPerson(s, at, cfg.throwSpeed * falloff + 2, d < R * cfg.gibFraction * bomb.personnel, falloff);
       tally(result, s);
+      if (isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
       if (s.side === 'hoodie') this.sounds.oi(chest);
       const dog = this.dogs.get(s);
       if (dog) {
@@ -365,6 +392,10 @@ export class StrikeWorld {
     const d = this.collision.rayStatic(probe, DOWN, 60);
     return d === null ? terrainHeight(p.x, p.z) : probe.y - d;
   }
+}
+
+function isSpecial(s: Person): s is Person & { side: SpecialSide } {
+  return (SPECIAL_SIDES as readonly string[]).includes(s.side);
 }
 
 /** Count a death in a strike result. */

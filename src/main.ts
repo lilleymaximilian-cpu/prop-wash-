@@ -16,6 +16,7 @@ import { loadScreen } from './ui/loadScreen';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
 import { CrashFx } from './ui/crashFx';
+import { Dossier } from './ui/dossier';
 import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
@@ -46,6 +47,7 @@ const crashFx = new CrashFx(app);
 const aftermathUi = new AftermathOverlay(app);
 const menu = new Menu(app);
 const hangar = new Hangar();
+const dossier = new Dossier(app);
 const sound = new DroneSound(settings.volume, settings.motorVolume);
 const voice = new Voice();
 voice.setVolume(settings.voiceVolume);
@@ -69,6 +71,7 @@ const rootMenu = pauseMenu({
     if (!tester.visible) tester.toggle();
   },
   spawnNames: map.spawns.map((s) => s.name),
+  targetNames: () => [config.strike.specialNames.operative, config.strike.specialNames.gremlin, config.strike.specialNames.hoodie],
   respawn: () => respawn(),
   setVolume: (v) => sound.setVolume(v),
   setMotorVolume: (v) => sound.setMotorVolume(v),
@@ -116,7 +119,8 @@ let aftermath: { at: Vector3; approach: Vector3; t: number } | null = null;
 
 function frame(now: number): void {
   // Clamp so a backgrounded tab doesn't produce a huge catch-up.
-  const dt = Math.min(config.sim.maxFrameTime, (now - last) / 1000);
+  // The first frame's timestamp can be slightly earlier than `last` (set with performance.now()), so never go negative.
+  const dt = Math.max(0, Math.min(config.sim.maxFrameTime, (now - last) / 1000));
   last = now;
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
 
@@ -194,6 +198,8 @@ function frame(now: number): void {
   map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : shown.pos);
 
   drawStatic();
+  if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
+  else dossier.hide();
   const inHangar = menu.page?.layout === 'hangar';
   if (inHangar) hangar.render(renderer, dt);
   else renderer.render(scene, rig.camera);

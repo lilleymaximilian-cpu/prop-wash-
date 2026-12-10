@@ -55,6 +55,7 @@ Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its
 - A second special target, **The Delivery Gremlin** (blond, green jumper), walks up and down downtown's east plaza with a small white dog in his arms. Hit him and he whimpers, the dog yelps and dies with him, and his own kill screen comes up. 
 - A third, **Dax Pumbleton**, wanders the north of the east plaza staring at his phone: blue and grey rain jacket over a grey hoodie with the hood up, black headphones and a rucksack. He shouts "Oi!" when hit.
 - The kill-screen names live in `strike.specialNames` in `src/config.ts`.
+- Pause menu → **Target dossier** has a wanted file on each special target: a surveillance photo, description, reward, live status (AT LARGE / ELIMINATED, with a kill count) and a mini-map marking where they are right now, plus the best spawn point to start from.
 - Scores: soldier 100, VIP 500, special target 1000, Delivery Gremlin 750, Dax Pumbleton 750, jeep 150, truck 200, technical 250, tanker 300, MRAP 350, APC 400, SAM 500, tank 600, helicopter 800. Civilian cars, vans and bikes score nothing.
 - Bombs: fragmentation (wide radius against people), anti-armour (small, but kills tanks), thermobaric (huge, reaches round cover, heavy to carry). The bomb's weight slows the drone down.
 - People hit by the blast become ragdolls; vehicles take damage, smoke, then jolt and burn, throwing wheels, panels and turrets, with a secondary fuel explosion (armour cooks off with extra pops). Hit a helicopter and it spins down and explodes where it lands.

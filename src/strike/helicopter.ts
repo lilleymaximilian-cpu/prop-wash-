@@ -193,7 +193,7 @@ export class Helicopter {
   /** Follow the circuit, banking into turns (roll from the turn rate) with the nose slightly down. */
   private fly(dt: number): void {
     prev.copy(this.group.position);
-    this.u = (this.u + (this.speed * dt) / this.length) % 1;
+    this.u = (((this.u + (this.speed * dt) / this.length) % 1) + 1) % 1;
     const p = this.path.getPointAt(this.u);
     const t = this.path.getTangentAt(this.u);
     const yaw = Math.atan2(-t.x, -t.z);

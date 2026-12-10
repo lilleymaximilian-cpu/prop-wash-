@@ -26,8 +26,11 @@ export type MenuItem =
 export interface MenuPage {
   title: string;
   items: MenuItem[];
-  /** 'hangar': menu on the left over the drone preview (see ui/hangar.ts). */
-  layout?: 'hangar';
+  /**
+   * 'hangar': menu on the left over the drone preview (see ui/hangar.ts).
+   * 'dossier': menu on the left, the selected target's file on the right (see ui/dossier.ts).
+   */
+  layout?: 'hangar' | 'dossier';
 }
 
 const SLIDER_CELLS = 16;
@@ -49,6 +52,11 @@ export class Menu {
 
   get isOpen(): boolean {
     return this.stack.length > 0;
+  }
+
+  /** Index of the highlighted item on the current page. */
+  get selected(): number {
+    return this.stack[this.stack.length - 1]?.index ?? 0;
   }
 
   /** The page currently shown, or null when closed. */
@@ -124,6 +132,7 @@ export class Menu {
       }
     });
     this.el.classList.toggle('hangar', top.page.layout === 'hangar');
+    this.el.classList.toggle('dossier', top.page.layout === 'dossier');
     const current = top.page.items[top.index];
     const h = current && current.kind !== 'info' ? current.hint : undefined;
     const hint = typeof h === 'function' ? h() : (h ?? '');

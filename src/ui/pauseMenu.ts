@@ -22,6 +22,8 @@ export interface PauseMenuHooks {
   openControllerTest: () => void;
   /** Names of the map's spawn points, in order. */
   spawnNames: readonly string[];
+  /** Kill-screen names of the special targets, in file order (for the Target dossier). */
+  targetNames: () => string[];
   /** Called after the spawn point changes: move the drone there. */
   respawn: () => void;
   setVolume: (v: number) => void;
@@ -53,6 +55,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
           hooks.respawn();
         },
       },
+      { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
       { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
       { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
@@ -62,6 +65,20 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
     ],
+  };
+}
+
+/** One row per special target; the file for the highlighted one shows beside the menu (see ui/dossier.ts). */
+function dossierPage(hooks: PauseMenuHooks): MenuPage {
+  return {
+    title: 'TARGET DOSSIER',
+    layout: 'dossier',
+    items: hooks.targetNames().map((name, i) => ({
+      kind: 'action' as const,
+      label: `HVT-0${i + 1}  ${name}`,
+      hint: 'Up / down to flip through the files.',
+      run: () => {},
+    })),
   };
 }
 
