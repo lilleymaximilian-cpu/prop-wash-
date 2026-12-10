@@ -71,7 +71,7 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 
 The handbrake locks the rear wheels: the car stops much harder, and steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns.
 
-Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. The car isn't part of a race, and other co-op players don't see it, so in co-op it passes through people instead. At night it has headlights.
+Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. In co-op, other players see your car while you're in it or out of it on foot (and can be run over by it, see **On foot**), but it passes through the computer's people instead of knocking them down. At night it has headlights.
 
 ## On foot
 
@@ -83,13 +83,16 @@ Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pi
 | Look around | Right stick | Arrow keys |
 | Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
 | Punch | Right trigger | Space |
+| Jump | A | J |
 | First / third person | Y | C |
 | Back in the car (stand next to it) | D-pad up | F |
 | Back to the drone (put down in front of you) | D-pad right | G |
 
-Third person follows over your right shoulder; first person looks out through your visor (you'll see your own fists when you punch). Walls, fences and vehicles stop you; kerbs and steps don't.
+Third person follows over your right shoulder; first person looks out through your visor (you'll see your own fists when you punch). Walls, fences and vehicles stop you; kerbs and steps don't, and you can jump up onto a garden wall.
 
-A punch kills anyone it lands on, in one blow, and counts like any other kill, but only someone on foot: people in or on a vehicle (drivers, crews, cyclists) are out of reach. In co-op, the other players see your pilot (with your **P** tag) and can kill you: one flying their armed drone into you, or a blast near you, and you're down. A punch from another player on foot does it too. You're back at the spawn pad four seconds later. On foot isn't available during Hot Pursuit.
+A punch kills anyone it lands on, in one blow, and counts like any other kill, special targets included (they get their kill card, KNOCKOUT CONFIRMED, just as with a bomb), but only someone on foot: people in or on a vehicle (drivers, crews, cyclists) are out of reach.
+
+In co-op, the other players see your pilot (with your **P** tag), and your car while you're driving it or have left it to walk. You have health (**HP** on the OSD, bottom right). Another player driving into you knocks you flying and takes health off: more the faster they're going, so at about 30 km/h or more it kills you outright. Their armed drone flying into you, a blast near you, or a punch from another player on foot kills you at once. Health comes back slowly once you've gone five seconds without being hurt. When you die you're back at the spawn pad four seconds later, and whoever got you sees "P2 DOWN". On foot isn't available during Hot Pursuit.
 
 ## Hot Pursuit
 

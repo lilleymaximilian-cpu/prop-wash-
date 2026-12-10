@@ -19,7 +19,7 @@ interface Sample {
 }
 
 /**
- * Another player's car (the runner in Hot Pursuit), drawn a moment in the past
+ * Another player's car (the runner in Hot Pursuit, or anyone driving or out on foot in co-op), drawn a moment in the past
  * and blended between updates like a remote drone. It's solid, so a hunter's
  * drone hits it.
  */
@@ -33,6 +33,9 @@ export class RemoteCar {
   private collider: RAPIER.Collider | null = null;
   /** When the last update arrived (s). */
   lastHeard = 0;
+  /** How fast it's going (m/s, world): its driver's speedo along the way it's facing. */
+  readonly velocity = new Vector3();
+  private speed = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -60,8 +63,9 @@ export class RemoteCar {
     return this.half.y * 2;
   }
 
-  receive(now: number, pos: number[], quat: number[], car: string, colour: number): void {
+  receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0): void {
     this.setLook(car, colour);
+    this.speed = Number.isFinite(speed) ? speed : 0;
     const [x = 0, y = 0, z = 0] = pos;
     const [qx = 0, qy = 0, qz = 0, qw = 1] = quat;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), quat: new Quaternion(qx, qy, qz, qw).normalize() });
@@ -86,6 +90,7 @@ export class RemoteCar {
       this.group.position.lerpVectors(a.pos, b.pos, k);
       this.group.quaternion.slerpQuaternions(a.quat, b.quat, k);
     }
+    this.velocity.set(0, 0, -1).applyQuaternion(this.group.quaternion).multiplyScalar(this.speed);
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);
   }

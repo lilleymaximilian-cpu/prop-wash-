@@ -5,6 +5,8 @@ import { BOMB_IDS, type BombId, type BombSpec } from '../loadout';
 import type { StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
 import { RemoteDrone, type NetLook } from './remoteDrone';
 import { RemoteWalker, type WalkerMsg } from './remoteWalker';
+import { RemoteCar } from './remoteCar';
+import type { CollisionWorld } from '../physics/collision';
 import type { Pilot } from '../strike/pilot';
 import { Room, type Message } from './room';
 
@@ -15,8 +17,9 @@ const WORLD_HZ = 2;
 
 export interface CoopHooks {
   strike: StrikeWorld;
-  /** The physics world, for other players' pilots' hit capsules. */
+  /** The physics world, for other players' pilots' hit capsules and cars. */
   world: RAPIER.World;
+  collision: CollisionWorld;
   scene: Scene;
   /**
    * A strike has played out. `mine` is true for this player's own bomb (on a
@@ -41,6 +44,18 @@ export interface LocalWalker {
   pilot: Pilot;
   /** Just killed: tell the others once, with where the blow came from. */
   died: Vector3 | null;
+  /** Who killed them (player number), 0 if nobody in particular. */
+  by: number;
+}
+
+/** This player's car while they're driving it or out of it on foot. */
+export interface LocalCar {
+  pos: Vector3;
+  quat: Quaternion;
+  model: string;
+  colour: number;
+  /** Speed along the way it's facing (m/s, − = reversing). */
+  speed: number;
 }
 
 /** This player's drone, as the others should see it. */
@@ -72,6 +87,9 @@ export class Coop {
   private room: Room | null = null;
   private readonly remotes = new Map<number, RemoteDrone>();
   private readonly walkers = new Map<number, RemoteWalker>();
+  private readonly cars = new Map<number, RemoteCar>();
+  /** Was this player's car being sent at the last update (so the others hear when it goes). */
+  private wasCar = false;
   /** Was this player on foot at the last update (so the others hear when they stop). */
   private wasWalking = false;
   /** Player numbers in the room (the host's list, sent to guests). */
@@ -235,6 +253,15 @@ export class Coop {
     return 0;
   }
 
+  /**
+   * Another player's car that has `at` inside it (grown by `margin`), with
+   * who's driving and how fast it's going, or null.
+   */
+  carAt(at: Vector3, margin: number): { player: number; velocity: Vector3 } | null {
+    for (const [player, c] of this.cars) if (c.contains(at, margin)) return { player, velocity: c.velocity };
+    return null;
+  }
+
   /** The nearest other player on foot to `at`, or null if none. */
   nearestWalker(at: Vector3): Vector3 | null {
     let best: Vector3 | null = null;
@@ -250,15 +277,16 @@ export class Coop {
   }
 
   /** Send your drone, send the world (host), and move the other drones. */
-  update(dt: number, local: LocalDrone, walker: LocalWalker | null): void {
+  update(dt: number, local: LocalDrone, walker: LocalWalker | null, car: LocalCar | null): void {
     const now = performance.now() / 1000;
     for (const r of this.remotes.values()) r.update(now);
     for (const w of this.walkers.values()) w.update(now, dt);
+    for (const c of this.cars.values()) c.update(now);
     const room = this.room;
     if (!room || !this.active) return;
     // Your death goes at once, not on the next tick.
     if (walker?.died) {
-      room.send(walkerMsg(walker.pilot, 1, walker.died));
+      room.send(walkerMsg(walker.pilot, 1, walker.died, walker.by));
       walker.died = null;
     }
     this.droneTimer += dt;
@@ -266,8 +294,13 @@ export class Coop {
       this.droneTimer = 0;
       const q = local.quat;
       room.send({ t: 'drone', p: vec(local.pos), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], s: local.visible ? 1 : 0, l: local.look });
-      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, 0, null));
+      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, 0, null, 0));
       this.wasWalking = walker !== null;
+      if (car) {
+        const cq = car.quat;
+        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed) });
+      } else if (this.wasCar) room.send({ t: 'car', s: 0 });
+      this.wasCar = car !== null;
     }
     if (room.role !== 'host') return;
     this.worldTimer += dt;
@@ -295,6 +328,9 @@ export class Coop {
       this.hooks.strikeLanded(result, at, bomb, from, false, 0);
     } else if (msg.t === 'walker') {
       this.walkerUpdate(from, msg);
+      room.send({ ...msg, from }, from);
+    } else if (msg.t === 'car') {
+      this.carUpdate(from, msg);
       room.send({ ...msg, from }, from);
     } else if (msg.t === 'melee') {
       // A guest's punch: check they're on foot and near enough, then knock the person down for everyone.
@@ -343,6 +379,9 @@ export class Coop {
       case 'walker':
         if (from !== this.me) this.walkerUpdate(from, msg);
         break;
+      case 'car':
+        if (from !== this.me) this.carUpdate(from, msg);
+        break;
       case 'punch': {
         const at = toVec(msg.f);
         const i = Number(msg.i);
@@ -378,7 +417,23 @@ export class Coop {
     r.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], msg.s === 1, msg.l as NetLook);
   }
 
+  private carUpdate(player: number, msg: Message): void {
+    let c = this.cars.get(player);
+    if (msg.s !== 1 || !Array.isArray(msg.p) || !Array.isArray(msg.q)) {
+      c?.dispose();
+      this.cars.delete(player);
+      return;
+    }
+    if (!c) {
+      c = new RemoteCar(this.hooks.scene, this.hooks.collision);
+      this.cars.set(player, c);
+    }
+    c.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], String(msg.k), Number(msg.c), Number(msg.v));
+  }
+
   private walkerUpdate(player: number, msg: Message): void {
+    // Told of a pilot's death that you caused: say so.
+    if (msg.d === 1 && msg.b === this.me && this.walkers.get(player)?.shown) this.hooks.notice(`P${player} DOWN`);
     if (!Array.isArray(msg.p)) return;
     let w = this.walkers.get(player);
     if (!w) {
@@ -403,6 +458,8 @@ export class Coop {
     this.remotes.delete(player);
     this.walkers.get(player)?.dispose();
     this.walkers.delete(player);
+    this.cars.get(player)?.dispose();
+    this.cars.delete(player);
     this.hooks.notice(`P${player} LEFT`);
     const room = this.room;
     if (room?.role === 'host') {
@@ -421,6 +478,9 @@ export class Coop {
     for (const w of this.walkers.values()) w.dispose();
     this.walkers.clear();
     this.wasWalking = false;
+    for (const c of this.cars.values()) c.dispose();
+    this.cars.clear();
+    this.wasCar = false;
     this.hooks.strike.authority = true;
     this.status = reason;
     if (reason !== 'Offline: flying solo.') this.hooks.notice('CO-OP DISCONNECTED');
@@ -441,18 +501,19 @@ function toBombId(b: unknown): BombId | null {
 }
 
 /** Your pilot on foot for the others: where, which way, what the legs and fists are doing; or that you've stopped walking. */
-function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null): Message {
+function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null, by: number): Message {
   if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
   const msg: WalkerMsg & { t: string } = {
     t: 'walker',
     p: vec(p.pos),
     h: r3(p.heading),
-    k: p.gait,
+    k: p.air ? 3 : p.gait,
     ph: r3(p.phase % (Math.PI * 2)),
     pu: r3(p.punch),
     s: 1,
     d: dead,
   };
   if (from) msg.f = vec(from);
+  if (by) msg.b = by;
   return msg as unknown as Message;
 }

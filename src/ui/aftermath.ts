@@ -22,7 +22,11 @@ export class AftermathOverlay {
     parent.appendChild(this.el);
   }
 
-  show(r: StrikeResult, bomb: string): void {
+  /**
+   * `punch`: a special target knocked out on foot. The same kill card and
+   * report, but no letterbox or skip prompt: you're still walking about.
+   */
+  show(r: StrikeResult, bomb: string, punch = false): void {
     const lines: string[] = [];
     if (r.hostiles) lines.push(`${r.hostiles} × HOSTILE KIA`);
     if (r.vips) lines.push(`<span class="am-vip">${r.vips} × VIP ELIMINATED</span>`);
@@ -36,18 +40,17 @@ export class AftermathOverlay {
     if (r.points) lines.push(`<span class="am-points">+${r.points} PTS</span>`);
     const multi = multiKillName(r);
     this.el.innerHTML = `
-      <div class="am-bar am-top"></div>
-      <div class="am-bar am-bottom"></div>
-      <div class="am-tag"><span class="am-dot">●</span> AFTERMATH</div>
+      ${punch ? '' : '<div class="am-bar am-top"></div><div class="am-bar am-bottom"></div>'}
+      ${punch ? '' : '<div class="am-tag"><span class="am-dot">●</span> AFTERMATH</div>'}
       ${r.specials.length ? `<div class="am-special">${r.specials.join('<br>')}<br>ELIMINATED XD</div>` : ''}
       ${r.blimp === 'destroyed' && !r.specials.length ? '<div class="am-special am-blimp">BLIMP DESTROYED</div>' : ''}
       ${multi ? `<div class="am-multi${r.specials.length ? ' am-multi-low' : ''}">${multi}</div>` : ''}
       <div class="am-report">
-        <div class="am-title">STRIKE CONFIRMED</div>
+        <div class="am-title">${punch ? 'KNOCKOUT CONFIRMED' : 'STRIKE CONFIRMED'}</div>
         <div class="am-bomb">${bomb.toUpperCase()}</div>
         ${lines.map((l) => `<div>${l}</div>`).join('')}
       </div>
-      <div class="am-skip">A / B — SKIP</div>`;
+      ${punch ? '' : '<div class="am-skip">A / B — SKIP</div>'}`;
     this.el.hidden = false;
   }
 

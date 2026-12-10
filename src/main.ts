@@ -1,5 +1,5 @@
 import './style.css';
-import { Group, Vector3 } from 'three';
+import { Group, Quaternion, Vector3 } from 'three';
 import { config } from './config';
 import { Controls, type Action } from './input/controls';
 import { rumble } from './input/rumble';
@@ -98,11 +98,12 @@ const coop = new Coop({
   notice: (text) => osd.flash(text, 2.5),
   game: (msg, from) => pursuit.fromRoom(msg, from),
   world: collision.world,
+  collision,
   punched: (result, player, mine) => {
     if (mine) punchLanded(result);
     else if (hitAnything(result)) osd.flash(`P${player} KNOCKOUT  ${strikeSummary(result)}`, 2.5);
   },
-  knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6),
+  knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
 });
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
@@ -132,11 +133,24 @@ const carAt = new Vector3();
 const walker = new Walker(collision);
 let walking = false;
 let walkerDeadFor: number | null = null;
-/** Where you were killed from, for the others (sent once by coop.update). */
+/** Where you were killed from, and by whom, for the others (sent once by coop.update). */
 let walkerDied: Vector3 | null = null;
+let walkerKiller = 0;
+/**
+ * Health on foot (0–100). Bombs and punches kill outright; another player's
+ * car knocks you flying and takes off more the faster it was going. It
+ * comes back slowly once you've gone a few seconds without being hurt.
+ */
+let walkerHp = 100;
+let walkerSafeFor = 0;
+/** After a car hits you, a moment before it can hit you again (it's still touching you). */
+let carHitWait = 0;
+const carQuat = new Quaternion();
+/** Timer that takes a special target's knockout card down again. */
+let knockoutCard = 0;
 const WALKER_RESPAWN_SEC = 4;
 /** How far a punch reaches from the fist (m). */
-const PUNCH_REACH = 1.0;
+const PUNCH_REACH = 1.2;
 const footEye = new Vector3();
 const footAt = new Vector3();
 const footFist = new Vector3();
@@ -299,7 +313,7 @@ function frame(now: number): void {
   // While the menu is open the sim is paused: input drives the menu only.
   if (menu.isOpen) menu.handle(input.nav);
   else {
-    handleActions(input.pressed, input.throttle);
+    handleActions(input.pressed, input.throttle, input.foot.jump);
     if (aftermath) {
       aftermath.t += dt;
       if (aftermath.t >= sc.feedLossSec + sc.aftermathSec) respawn();
@@ -374,7 +388,10 @@ function frame(now: number): void {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
       if (walkerDeadFor >= WALKER_RESPAWN_SEC) respawn();
-    } else if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
+    } else {
+      if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
+      hurtByCars(dt, input.pad);
+    }
   }
   const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
@@ -421,10 +438,14 @@ function frame(now: number): void {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
   }
-  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null } : null;
-  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied } : onFoot;
+  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0 } : null;
+  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller } : onFoot;
   walkerDied = null;
-  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking, look: netLook() }, footNet);
+  // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
+  const carNet = (driving || walking) && !pursuit.active
+    ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed }
+    : null;
+  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
   map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : walking ? walker.pos : shown.pos);
@@ -462,7 +483,7 @@ function frame(now: number): void {
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
     car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
-    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null } : null,
+    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)) } : null,
     hint: driving || pursuit.active || walkerDeadFor !== null ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
@@ -583,7 +604,7 @@ function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: 
   sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 60));
   // Out on foot, you're as easy a kill as anyone else in the street.
   if (walking && walkerDeadFor === null && strike.blastKills(at, bomb, walker.pilot.chest(footFist))) {
-    walkerKilled(`KILLED BY P${player}`, at, config.strike.throwSpeed);
+    walkerKilled(`KILLED BY P${player}`, at, config.strike.throwSpeed, player);
   }
   if (result.blimp === 'destroyed') blimpDown();
   else if (hitAnything(result)) osd.flash(`P${player} STRIKE  ${strikeSummary(result)}`, 3);
@@ -673,7 +694,9 @@ function pursuitStatus(): string {
   return settings.pursuitRole === 'runner' ? 'Solo: you drive, the computer hunts.' : 'Solo: you hunt, the computer drives.';
 }
 
-function handleActions(pressed: Record<Action, boolean>, throttle: number): void {
+function handleActions(pressed: Record<Action, boolean>, throttle: number, jump: boolean): void {
+  // On foot, A is jump: it doesn't send you back to the pad (R on the keyboard still does).
+  if (walking && jump) pressed = { ...pressed, reset: false };
   // No putting the car back by the spawn pad mid-chase.
   if (pressed.reset && pursuit.running) {
     if (!aftermath) osd.flash('NO RESETS IN A CHASE');
@@ -881,6 +904,8 @@ function backToDrone(): void {
 function setWalking(on: boolean): void {
   walking = on;
   walkerDeadFor = null;
+  walkerHp = 100;
+  walkerSafeFor = 0;
   if (on) strike.figures.add(walker.pilot);
   else strike.figures.delete(walker.pilot);
 }
@@ -911,14 +936,56 @@ function throwPunch(pad: Gamepad | null): void {
 /** What your punch got, on the OSD (and the radio for the special targets). */
 function punchLanded(r: StrikeResult): void {
   if (r.specials[0]) {
-    osd.flash(`${r.specials[0]} KNOCKED OUT`, 2.5);
+    // A special target gets their own kill card, as with a bomb, for a few seconds.
+    aftermathUi.show(r, 'Bare hands', true);
+    if (knockoutCard) clearTimeout(knockoutCard);
+    knockoutCard = setTimeout(() => {
+      knockoutCard = 0;
+      if (!aftermath) aftermathUi.hide();
+    }, 4000);
     voice.say(`${r.specials[0].toLowerCase()} eliminated.`);
   } else osd.flash(r.vips ? 'VIP KNOCKED OUT' : r.hostiles ? 'KNOCKOUT' : 'CIVILIAN DOWN', 2);
 }
 
+/**
+ * Another player's car running into you on foot: below walking pace it just
+ * nudges you; faster, it knocks you flying and takes health off (about 15
+ * a metre per second over 1.5 m/s), and over about 30 km/h it kills you.
+ */
+function hurtByCars(dt: number, pad: Gamepad | null): void {
+  walkerSafeFor += dt;
+  if (walkerSafeFor > 5) walkerHp = Math.min(100, walkerHp + 8 * dt);
+  carHitWait -= dt;
+  if (!coop.active || carHitWait > 0) return;
+  const hip = footAt.copy(walker.pos);
+  hip.y += 0.9;
+  const hit = coop.carAt(hip, 0.3);
+  if (!hit) return;
+  const v = Math.hypot(hit.velocity.x, hit.velocity.z);
+  if (v < 1.5) return;
+  const dir = footDir.set(hit.velocity.x / v, 0, hit.velocity.z / v);
+  const damage = Math.round((v - 1.5) * 15);
+  walkerHp -= damage;
+  walkerSafeFor = 0;
+  carHitWait = 0.8;
+  rumble(pad, 1, 1, 300);
+  if (walkerHp <= 0) {
+    // Thrown from behind and below, up over the bonnet like anyone else a car hits.
+    const from = walker.pilot.chest(new Vector3()).addScaledVector(dir, -1.2);
+    from.y -= 0.9;
+    walkerKilled(`RUN OVER BY P${hit.player}`, from, v * 0.9 + 2, hit.player);
+    return;
+  }
+  walker.knock(dir, v * 0.8 + 1);
+  sound.impact(Math.min(1, 0.3 + v / 15));
+  osd.flash(`HIT BY P${hit.player}'S CAR  −${damage}`, 1.5);
+}
+
 /** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */
-function walkerKilled(message: string, from: Vector3, speed: number): void {
+function walkerKilled(message: string, from: Vector3, speed: number, by = 0): void {
   if (!walking || walkerDeadFor !== null) return;
+  walkerHp = 0;
+  walkerKiller = by;
   walker.pilot.solve();
   strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed);
   strike.figures.delete(walker.pilot);
@@ -1024,4 +1091,5 @@ await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
 requestAnimationFrame(frame);
+
 

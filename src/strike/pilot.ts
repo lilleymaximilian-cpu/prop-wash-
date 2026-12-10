@@ -114,6 +114,8 @@ export class Pilot {
   phase = 0;
   /** Time into the current punch (s), or −1 when not punching. */
   punch = -1;
+  /** Off the ground (jumping, falling or knocked flying): legs tucked, arms out. */
+  air = false;
   /** Head tilt (rad, + = looking up). */
   look = 0;
   /** First person: don't draw the head (the camera is inside it). */
@@ -161,6 +163,16 @@ export class Pilot {
       set(a, P.head, -0.12);
     } else {
       pose(a, this.gait === 1 ? 'stroll' : 'idle', this.phase, 0);
+    }
+    if (this.air) {
+      set(a, P.legUL, 0.75, 0, 0.06);
+      set(a, P.legUR, 0.35, 0, -0.06);
+      set(a, P.legLL, -1.2);
+      set(a, P.legLR, -0.85);
+      set(a, P.armUL, 0.45, 0, 0.55);
+      set(a, P.armUR, 0.45, 0, -0.55);
+      set(a, P.armLL, 0.5);
+      set(a, P.armLR, 0.5);
     }
     if (this.punch >= 0) this.punchPose(a, this.punch);
     // Look up and down with the head (and a little with the chest).

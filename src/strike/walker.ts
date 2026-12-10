@@ -7,6 +7,8 @@ import { Pilot } from './pilot';
 /** Walking and sprinting speeds (m/s). */
 const WALK = 2.4;
 const SPRINT = 6.8;
+/** Take-off speed of a jump (m/s): about 0.8 m up. */
+const JUMP = 4.0;
 /** Highest kerb or step you walk straight up (m). */
 const STEP = 0.45;
 /** Look speed with the stick fully over (rad/s). */
@@ -70,8 +72,20 @@ export class Walker {
     this.pitch = -0.1;
     this.vel.set(0, 0, 0);
     this.vy = 0;
+    this.stagger = 0;
     this.camReady = false;
     this.pilot.solve();
+  }
+
+  /** Seconds left of being knocked about (no control). */
+  private stagger = 0;
+
+  /** Knocked by something hitting you at `speed` (m/s) going along `dir` (flat, unit): thrown that way and up off your feet. */
+  knock(dir: Vector3, speed: number): void {
+    this.vel.set(dir.x, 0, dir.z).multiplyScalar(speed);
+    this.vy = Math.min(5, 1.5 + speed * 0.3);
+    this.stagger = 0.6;
+    this.pilot.punch = -1;
   }
 
   /** Current speed over the ground (m/s). */
@@ -94,12 +108,17 @@ export class Walker {
     const top = (f.sprint ? SPRINT : WALK) * (p.punch >= 0 ? 0.35 : 1);
     wish.multiplyScalar(amount * top);
     const grounded = this.vy === 0;
-    this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
+    // A knock (a car hitting you) carries you off your feet for a moment before you can steer again.
+    this.stagger = Math.max(0, this.stagger - dt);
+    if (this.stagger <= 0) this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
+    // Jump (A): only from the ground, and not mid-punch.
+    if (f.jump && grounded && p.punch < 0 && this.stagger <= 0) this.vy = JUMP;
 
     this.move(dt);
 
     const speed = this.speed;
     p.gait = speed < 0.25 ? 0 : speed > 4 ? 2 : 1;
+    p.air = this.vy !== 0;
     if (f.punch && p.throwPunch()) p.heading = this.yaw;
     // Turn the body: in first person with your view, in third person towards where you're walking.
     const face = this.view === 'first' || p.punch >= 0 || speed < 0.25 ? this.yaw : Math.atan2(this.vel.x, -this.vel.z);

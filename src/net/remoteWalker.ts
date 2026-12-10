@@ -19,7 +19,7 @@ interface Sample {
 export interface WalkerMsg {
   p: number[];
   h: number;
-  /** 0 standing, 1 walking, 2 running. */
+  /** 0 standing, 1 walking, 2 running, 3 in the air. */
   k: number;
   /** Walk cycle (rad). */
   ph: number;
@@ -31,6 +31,8 @@ export interface WalkerMsg {
   d: number;
   /** Where the blow came from, when killed. */
   f?: number[];
+  /** Who killed them. */
+  b?: number;
 }
 
 /**
@@ -94,6 +96,7 @@ export class RemoteWalker {
       this.collider.setEnabled(true);
     }
     this.pilot.gait = (msg.k === 2 ? 2 : msg.k === 1 ? 1 : 0) as Gait;
+    this.pilot.air = msg.k === 3;
     this.pilot.phase = msg.ph;
     this.pilot.punch = msg.pu;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });

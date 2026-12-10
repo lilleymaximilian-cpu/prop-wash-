@@ -239,7 +239,7 @@ export class StrikeWorld {
       if (ahead < -0.35) return;
       // Distance from the fist to the body, measured across the line of the punch and along it.
       const across = tmp.addScaledVector(dir, -ahead).length();
-      if (across > 0.6 || Math.abs(chest.y - fist.y) > 0.9) return;
+      if (across > 0.75 || Math.abs(chest.y - fist.y) > 0.9) return;
       const d = Math.max(0, ahead) + across * 0.5;
       if (d < bestD) {
         bestD = d;

@@ -69,9 +69,10 @@ export interface ControlState {
   /**
    * On foot: move (left stick / WASD, + = right / forward), look (right stick /
    * arrow keys, + = right / up), sprint (click the left stick, hold LB, or
-   * Shift) and punch (right trigger / Space, true on the frame it's pressed).
+   * Shift), punch (right trigger / Space) and jump (A / J); punch and jump are
+   * true only on the frame they're pressed.
    */
-  foot: { moveX: number; moveY: number; lookX: number; lookY: number; sprint: boolean; punch: boolean };
+  foot: { moveX: number; moveY: number; lookX: number; lookY: number; sprint: boolean; punch: boolean; jump: boolean };
   /** Action button currently held. */
   held: Record<Action, boolean>;
   /** Action button went down this frame (edge). */
@@ -122,6 +123,7 @@ export class Controls {
   private sprintLatch = false;
   private prevLS = false;
   private prevPunch = false;
+  private prevJump = false;
 
   readonly state: ControlState = {
     device: 'keyboard',
@@ -133,7 +135,7 @@ export class Controls {
     pitch: 0,
     roll: 0,
     drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
-    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false },
+    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -198,6 +200,9 @@ export class Controls {
       const punch = (pad.buttons[PadButton.RT]?.value ?? 0) > 0.6;
       f.punch = punch && !this.prevPunch;
       this.prevPunch = punch;
+      const jump = pad.buttons[PadButton.A]?.pressed ?? false;
+      f.jump = jump && !this.prevJump;
+      this.prevJump = jump;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
@@ -220,6 +225,9 @@ export class Controls {
       const punch = key('Space') > 0;
       f.punch = punch && !this.prevPunch;
       this.prevPunch = punch;
+      const jump = key('KeyJ') > 0;
+      f.jump = jump && !this.prevJump;
+      this.prevJump = jump;
     }
 
     for (const a of ACTIONS) {
