@@ -22,7 +22,7 @@ export interface OsdInfo {
   /** Driving: speed and camera, in place of the drone's telemetry. */
   car: { kmh: number; view: string; canGetOut: boolean } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
-  foot: { kmh: number; view: string; dead: boolean; hp: number } | null;
+  foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
   hint: string;
   /** In a Hot Pursuit round: its lines, in place of the race or strike lines. */
@@ -85,8 +85,13 @@ export class Osd {
       this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
       this.set('br', `${pad(Math.round(i.car.kmh), 3)} KM/H`);
     } else if (i.foot) {
-      this.set('bl', i.foot.dead ? '' : 'RT / SPACE: PUNCH · A / J: JUMP · L3 / SHIFT: SPRINT · Y / C: VIEW\nD-PAD → / G: BACK TO DRONE');
-      this.set('br', `${pad(Math.round(i.foot.kmh), 3)} KM/H\nHP ${pad(i.foot.hp, 3)}`);
+      this.set(
+        'bl',
+        i.foot.dead
+          ? ''
+          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · B / SPACE: PUNCH\nA / J: JUMP · L3 / SHIFT: SPRINT · Y / C: VIEW · D-PAD → / G: BACK TO DRONE',
+      );
+      this.set('br', `${i.foot.ammo}\n${pad(Math.round(i.foot.kmh), 3)} KM/H\nHP ${pad(i.foot.hp, 3)}`);
     } else {
       this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
       this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);

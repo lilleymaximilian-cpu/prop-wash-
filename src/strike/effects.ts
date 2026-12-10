@@ -168,6 +168,19 @@ export class Effects {
     }
   }
 
+  /** A bullet striking something hard: a puff of grit off the surface along its normal, and a spark or two. */
+  impact(at: Vector3, normal: Vector3, floor: number): void {
+    for (let i = 0; i < 7; i++) {
+      const v = randomDir().multiplyScalar(0.8 + Math.random() * 1.4).addScaledVector(normal, 1.5 + Math.random() * 2.5);
+      const g = 0.35 + Math.random() * 0.25;
+      this.spawn(at, v, 0.02 + Math.random() * 0.035, new Color(g, g * 0.92, g * 0.8), floor, false, 0.5 + Math.random() * 0.4);
+    }
+    for (let i = 0; i < 3; i++) {
+      const v = randomDir().multiplyScalar(3 + Math.random() * 4).addScaledVector(normal, 3);
+      this.spawn(at, v, 0.012 + Math.random() * 0.012, new Color(1, 0.75, 0.35), floor, false, 0.25 + Math.random() * 0.2);
+    }
+  }
+
   /** A spray of blood from `at`, mostly along `dir`, landing as splats on `floor`. */
   blood(at: Vector3, dir: Vector3, floor: number, amount: number): void {
     for (let i = 0; i < amount; i++) {

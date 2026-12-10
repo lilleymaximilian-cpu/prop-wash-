@@ -1,7 +1,7 @@
 import './style.css';
-import { Group, Quaternion, Vector3 } from 'three';
+import { Group, MathUtils, Quaternion, Vector3 } from 'three';
 import { config } from './config';
-import { Controls, type Action } from './input/controls';
+import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
@@ -25,6 +25,10 @@ import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
+import { ADS_FOV, Gun } from './strike/gun';
+import { GunFx } from './strike/gunFx';
+import { LASER_AT, MUZZLE_AT, PORT_AT } from './strike/rifle';
+import { Crosshair } from './ui/crosshair';
 import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
@@ -99,11 +103,17 @@ const coop = new Coop({
   game: (msg, from) => pursuit.fromRoom(msg, from),
   world: collision.world,
   collision,
-  punched: (result, player, mine) => {
-    if (mine) punchLanded(result);
-    else if (hitAnything(result)) osd.flash(`P${player} KNOCKOUT  ${strikeSummary(result)}`, 2.5);
+  punched: (result, player, mine, shot) => {
+    if (mine) punchLanded(result, shot);
+    else if (hitAnything(result)) osd.flash(`P${player} ${shot ? 'KILL' : 'KNOCKOUT'}  ${strikeSummary(result)}`, 2.5);
   },
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
+  shot: (by, damage, from) => shotByPlayer(by, damage, from),
+  droneShot: (by) => droneShotDown(by),
+  gunfire: (a, b) => {
+    gunFx.shot(a, b);
+    sound.rifleShot(a.distanceTo(rig.camera.position));
+  },
 });
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
@@ -155,6 +165,34 @@ const footEye = new Vector3();
 const footAt = new Vector3();
 const footFist = new Vector3();
 const footDir = new Vector3();
+
+/**
+ * The pilot's AR-15 (strike/gun.ts): fired on full auto with RT / left mouse,
+ * aimed down the holographic sight with LT / right mouse. Rounds are
+ * hit-scan from the middle of the screen: they kill anyone on foot outright
+ * (special targets included), take a third of another player's health (all
+ * of it in the head), bring other players' drones down, and kick up grit off
+ * everything else.
+ */
+scene.add(rig.camera);
+const gun = new Gun(rig.camera, sound);
+scene.add(gun.body);
+const gunFx = new GunFx(scene);
+const crosshair = new Crosshair();
+const NO_TRIGGER = { fire: false, aim: false, reload: false };
+/** How far a round carries (m). */
+const RANGE = 400;
+/** Damage to another player on foot: body and head. */
+const BODY_DAMAGE = 34;
+const HEAD_DAMAGE = 100;
+const aimDir = new Vector3();
+const shotDir = new Vector3();
+const shotFrom = new Vector3();
+const shotEnd = new Vector3();
+const muzzleAt = new Vector3();
+const portAt = new Vector3();
+const gunRight = new Vector3();
+const laserEnd = new Vector3();
 
 /** Hot Pursuit: a getaway car, and drones hunting it. */
 const pursuit = new Pursuit({
@@ -389,6 +427,8 @@ function frame(now: number): void {
       walkerDeadFor += dt;
       if (walkerDeadFor >= WALKER_RESPAWN_SEC) respawn();
     } else {
+      walker.ads = gun.ads;
+      walker.shooting = gun.sinceShot < 0.5;
       if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
     }
@@ -429,11 +469,13 @@ function frame(now: number): void {
       footEye.copy(walker.cam);
       footAt.copy(walker.pos);
     }
-    rig.look(footEye, footAt);
+    rig.look(footEye, footAt, MathUtils.lerp(75, walker.view === 'first' ? ADS_FOV : 56, gun.ads));
   } else {
     car.showBody(true);
     rig.update(shown, dt);
   }
+  footGun(dt, input.foot, input.pad);
+  gunFx.update(dt);
   if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
@@ -483,7 +525,7 @@ function frame(now: number): void {
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
     car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
-    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)) } : null,
+    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: gun.reloading > 0 ? 'AR-15  RELOADING' : `AR-15  ${String(gun.mag).padStart(2, '0')} / ∞` } : null,
     hint: driving || pursuit.active || walkerDeadFor !== null ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
@@ -903,6 +945,7 @@ function backToDrone(): void {
 /** On foot or not; your pilot is drawn (and a target) only while on foot and alive. */
 function setWalking(on: boolean): void {
   walking = on;
+  gun.reset();
   walkerDeadFor = null;
   walkerHp = 100;
   walkerSafeFor = 0;
@@ -933,18 +976,168 @@ function throwPunch(pad: Gamepad | null): void {
   if (result) punchLanded(result);
 }
 
-/** What your punch got, on the OSD (and the radio for the special targets). */
-function punchLanded(r: StrikeResult): void {
+/** What your punch (or round) got, on the OSD (and the radio for the special targets). */
+function punchLanded(r: StrikeResult, shot = false, head = false): void {
+  if (shot) crosshair.hit(true);
   if (r.specials[0]) {
     // A special target gets their own kill card, as with a bomb, for a few seconds.
-    aftermathUi.show(r, 'Bare hands', true);
+    aftermathUi.show(r, shot ? 'AR-15' : 'Bare hands', shot ? (head ? 'HEADSHOT CONFIRMED' : 'KILL CONFIRMED') : 'KNOCKOUT CONFIRMED');
     if (knockoutCard) clearTimeout(knockoutCard);
     knockoutCard = setTimeout(() => {
       knockoutCard = 0;
       if (!aftermath) aftermathUi.hide();
     }, 4000);
     voice.say(`${r.specials[0].toLowerCase()} eliminated.`);
-  } else osd.flash(r.vips ? 'VIP KNOCKED OUT' : r.hostiles ? 'KNOCKOUT' : 'CIVILIAN DOWN', 2);
+  } else if (shot) osd.flash(`${r.vips ? 'VIP DOWN' : r.hostiles ? 'HOSTILE DOWN' : r.civilians ? 'CIVILIAN DOWN' : 'KILL'}${head ? '  HEADSHOT' : ''}`, 1.5);
+  else osd.flash(r.vips ? 'VIP KNOCKED OUT' : r.hostiles ? 'KNOCKOUT' : 'CIVILIAN DOWN', 2);
+}
+
+/**
+ * The rifle, every frame: trigger, recoil into the view, the first-person
+ * rifle or the one in the pilot's hands, rounds fired, the aiming laser and
+ * the crosshair. Everything's put away when you're not on foot (or dead).
+ */
+function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void {
+  const alive = walking && walkerDeadFor === null;
+  const p = walker.pilot;
+  const first = walker.view === 'first';
+  if (!alive) {
+    gun.view.group.visible = false;
+    gun.body.visible = false;
+    p.hideArms = false;
+    gunFx.laser(null, laserEnd);
+    crosshair.update(dt, false, 0, false);
+    return;
+  }
+  const canShoot = !menu.isOpen && !walker.sprinting && p.punch < 0;
+  const shots = gun.update(dt, menu.isOpen ? NO_TRIGGER : f, canShoot);
+  walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
+  walker.yaw += gun.recoil.yaw;
+
+  const cam = rig.camera;
+  cam.updateMatrixWorld();
+  cam.getWorldDirection(aimDir);
+  const room = first ? (collision.rayStatic(cam.position, aimDir, 1.2) ?? 1.2) : 1.2;
+  gun.placeView(dt, first, walker.speed, f.lookX, room, walker.sprinting);
+  p.hideArms = first;
+  gun.body.visible = !first;
+  if (!first) {
+    p.placeRifle(gun.body);
+    gun.body.updateMatrixWorld();
+  } else gun.view.group.updateMatrixWorld(true);
+
+  for (let i = 0; i < shots; i++) fireRound(first, pad);
+
+  // The laser, zeroed on whatever's in the middle of the screen.
+  if (!walker.sprinting && gun.reloading === 0 && !menu.isOpen) {
+    const hit = collision.rayHit(cam.position, aimDir, RANGE);
+    laserEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
+    if (first) gun.view.laser.getWorldPosition(muzzleAt);
+    else muzzleAt.set(...LASER_AT).applyMatrix4(gun.body.matrixWorld);
+    gunFx.laser(muzzleAt, laserEnd);
+  } else gunFx.laser(null, laserEnd);
+
+  // Crosshair: the spread across the screen, in pixels.
+  const half = Math.tan(MathUtils.degToRad(cam.fov / 2));
+  const gap = (Math.tan(gun.spread(walker.speed)) / half) * (window.innerHeight / 2);
+  const show = !menu.isOpen && !walker.sprinting && !(first && gun.ads > 0.6);
+  crosshair.update(dt, show, gap, !first && gun.ads > 0.6);
+}
+
+/** One round: where it goes (spread from the middle of the screen), what it hits, and the show. */
+function fireRound(first: boolean, pad: Gamepad | null): void {
+  const cam = rig.camera;
+  const p = walker.pilot;
+  // A random direction inside the spread cone.
+  const spread = gun.spread(walker.speed) * Math.sqrt(Math.random());
+  const a = Math.random() * Math.PI * 2;
+  gunRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
+  const up = footDir.set(0, 1, 0).applyQuaternion(cam.quaternion);
+  shotDir.copy(aimDir).addScaledVector(gunRight, Math.cos(a) * spread).addScaledVector(up, Math.sin(a) * spread).normalize();
+
+  // From the camera, starting level with the pilot in third person (so no one behind you is hit).
+  shotFrom.copy(cam.position);
+  if (!first) {
+    p.chest(footFist);
+    shotFrom.addScaledVector(shotDir, Math.max(0, footFist.sub(cam.position).dot(shotDir) + 0.35));
+  }
+  let hit = collision.rayHit(shotFrom, shotDir, RANGE);
+  shotEnd.copy(shotFrom).addScaledVector(shotDir, hit ? hit.toi : RANGE);
+  if (!first) {
+    // In third person the round really leaves the rifle: something between it and the aim point stops it.
+    p.chest(footFist).y += 0.2;
+    const d = footFist.distanceTo(shotEnd);
+    const dir = footAt.copy(shotEnd).sub(footFist).divideScalar(d || 1);
+    const block = collision.rayHit(footFist, dir, Math.max(0, d - 0.3));
+    if (block) {
+      hit = block;
+      shotFrom.copy(footFist);
+      shotDir.copy(dir);
+      shotEnd.copy(footFist).addScaledVector(dir, block.toi);
+    }
+  }
+
+  // Another player's drone in the way?
+  const travelled = shotFrom.distanceTo(shotEnd);
+  const drone = coop.active ? coop.droneAlong(shotFrom, shotDir, travelled) : null;
+  if (drone) {
+    shotEnd.copy(shotFrom).addScaledVector(shotDir, drone.dist);
+    coop.shootDrone(drone.player);
+    crosshair.hit(true);
+    osd.flash(`P${drone.player}'S DRONE SHOT DOWN`, 2);
+    strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
+  } else if (hit) {
+    const person = strike.personByHandle(hit.handle);
+    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
+    if (person >= 0) {
+      const head = strike.headshot(person, shotEnd);
+      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true);
+      if (result) punchLanded(result, true, head);
+      else crosshair.hit(true);
+    } else if (player) {
+      const head = shotEnd.y > coop.walkerHead(player);
+      coop.shootPlayer(player, head ? HEAD_DAMAGE : BODY_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6));
+      crosshair.hit(head);
+      if (head) osd.flash(`P${player} HEADSHOT`, 1.5);
+    } else strike.bulletHit(shotEnd, hit.normal);
+  }
+
+  // Flash, tracer and brass from the rifle itself.
+  if (first) {
+    gun.view.muzzle.getWorldPosition(muzzleAt);
+    gun.view.port.getWorldPosition(portAt);
+    gunRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
+  } else {
+    muzzleAt.set(...MUZZLE_AT).applyMatrix4(gun.body.matrixWorld);
+    portAt.set(...PORT_AT).applyMatrix4(gun.body.matrixWorld);
+    gunRight.set(Math.cos(p.heading), 0, Math.sin(p.heading));
+  }
+  gunFx.shot(muzzleAt, shotEnd, first ? 0.75 : 1);
+  gunFx.eject(portAt, gunRight, walker.pos.y);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd);
+  rumble(pad, 0.35, 0.6, 45);
+}
+
+/** Another player shot you on foot. */
+function shotByPlayer(by: number, damage: number, from: Vector3): void {
+  if (!walking || walkerDeadFor !== null) return;
+  walkerHp -= damage;
+  walkerSafeFor = 0;
+  rumble(controls.state.pad, 0.8, 1, 120);
+  if (walkerHp <= 0) {
+    walkerKilled(damage >= HEAD_DAMAGE ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by);
+    return;
+  }
+  sound.impact(0.35);
+  osd.flash(`HIT BY P${by}  −${damage}`, 1.2);
+}
+
+/** Another player shot your drone out of the sky (with a bomb aboard, it goes off). */
+function droneShotDown(by: number): void {
+  if (walking || driving || crashedFor !== null || aftermath !== null || !drone.armed) return;
+  osd.flash(`SHOT DOWN BY P${by}`, 3);
+  if (bombId() !== 'none' && !tutorial.active) detonate(controls.state.pad);
+  else crash(controls.state.pad);
 }
 
 /**
@@ -1091,5 +1284,3 @@ await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
 requestAnimationFrame(frame);
-
-

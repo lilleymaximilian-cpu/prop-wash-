@@ -50,6 +50,10 @@ export class Walker {
   /** Where you're looking (rad): yaw 0 = −Z, pitch + = up. */
   yaw = 0;
   pitch = 0;
+  /** How far the rifle is up on the sights, 0..1 (set from the gun each frame). */
+  ads = 0;
+  /** Fired in the last moment: the body squares up to where you're looking. */
+  shooting = false;
   private readonly vel = new Vector3();
   private vy = 0;
   readonly cam = new Vector3();
@@ -89,6 +93,11 @@ export class Walker {
   }
 
   /** Current speed over the ground (m/s). */
+  /** Running flat out (the rifle can't be fired or aimed). */
+  get sprinting(): boolean {
+    return this.pilot.gait === 2;
+  }
+
   get speed(): number {
     return Math.hypot(this.vel.x, this.vel.z);
   }
@@ -96,8 +105,10 @@ export class Walker {
   /** Walk, look and punch for one frame. Returns true on the frame a punch lands. */
   update(dt: number, f: ControlState['foot']): boolean {
     const p = this.pilot;
-    this.yaw += f.lookX * TURN * dt;
-    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + f.lookY * PITCH * dt));
+    // Slower, finer look while aimed down the sight.
+    const fine = 1 - 0.55 * this.ads;
+    this.yaw += f.lookX * TURN * fine * dt;
+    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + f.lookY * PITCH * fine * dt));
     fwd.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
 
@@ -105,7 +116,8 @@ export class Walker {
     const amount = Math.min(1, wish.length());
     if (amount > 0.01) wish.normalize();
     // Punching plants your feet: you can shuffle, not run, mid-punch.
-    const top = (f.sprint ? SPRINT : WALK) * (p.punch >= 0 ? 0.35 : 1);
+    const gunUp = this.ads > 0.3 || this.shooting;
+    const top = (f.sprint && !gunUp ? SPRINT : WALK * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
     wish.multiplyScalar(amount * top);
     const grounded = this.vy === 0;
     // A knock (a car hitting you) carries you off your feet for a moment before you can steer again.
@@ -121,10 +133,14 @@ export class Walker {
     p.air = this.vy !== 0;
     if (f.punch && p.throwPunch()) p.heading = this.yaw;
     // Turn the body: in first person with your view, in third person towards where you're walking.
-    const face = this.view === 'first' || p.punch >= 0 || speed < 0.25 ? this.yaw : Math.atan2(this.vel.x, -this.vel.z);
-    if (this.view === 'first' || p.punch >= 0) p.heading = face;
+    const square = this.view === 'first' || p.punch >= 0 || gunUp;
+    const face = square || speed < 0.25 ? this.yaw : Math.atan2(this.vel.x, -this.vel.z);
+    if (square) p.heading = face;
     else if (speed >= 0.25) p.heading += wrap(face - p.heading) * Math.min(1, dt * 10);
     p.look = this.view === 'first' ? this.pitch : this.pitch * 0.5;
+    p.armed = true;
+    p.aiming = gunUp;
+    p.aimPitch = this.pitch;
     const hit = p.advance(dt, speed);
     p.solve();
     return hit;
@@ -200,8 +216,10 @@ export class Walker {
     pivot.copy(p.pos);
     pivot.y += HEIGHT;
     // Back along the view, out over the shoulder; pulled in if a wall is behind you.
-    offset.copy(fwd).multiplyScalar(-BACK).addScaledVector(right, SHOULDER);
-    offset.y += 0.25;
+    // Aiming in third person: in tight over the shoulder.
+    pivot.y -= 0.12 * this.ads;
+    offset.copy(fwd).multiplyScalar(-(BACK - 1.6 * this.ads)).addScaledVector(right, SHOULDER + 0.1 * this.ads);
+    offset.y += 0.25 - 0.1 * this.ads;
     const len = offset.length();
     offset.divideScalar(len);
     const wall = this.collision.rayStatic(pivot, offset, len + 0.3);
@@ -213,7 +231,7 @@ export class Walker {
     if (wall !== null && this.cam.distanceTo(pivot) > dist) this.cam.copy(at);
     this.camReady = true;
     eye.copy(this.cam);
-    target.copy(pivot).addScaledVector(right, SHOULDER).addScaledVector(fwd, 12);
+    target.copy(pivot).addScaledVector(right, SHOULDER + 0.1 * this.ads).addScaledVector(fwd, 12);
   }
 }
 

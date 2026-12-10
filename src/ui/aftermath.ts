@@ -23,10 +23,11 @@ export class AftermathOverlay {
   }
 
   /**
-   * `punch`: a special target knocked out on foot. The same kill card and
+   * `onFoot`: the card's title for a special target taken down on foot (knocked out or shot). The same kill card and
    * report, but no letterbox or skip prompt: you're still walking about.
    */
-  show(r: StrikeResult, bomb: string, punch = false): void {
+  show(r: StrikeResult, bomb: string, onFoot = ''): void {
+    const punch = onFoot !== '';
     const lines: string[] = [];
     if (r.hostiles) lines.push(`${r.hostiles} × HOSTILE KIA`);
     if (r.vips) lines.push(`<span class="am-vip">${r.vips} × VIP ELIMINATED</span>`);
@@ -46,7 +47,7 @@ export class AftermathOverlay {
       ${r.blimp === 'destroyed' && !r.specials.length ? '<div class="am-special am-blimp">BLIMP DESTROYED</div>' : ''}
       ${multi ? `<div class="am-multi${r.specials.length ? ' am-multi-low' : ''}">${multi}</div>` : ''}
       <div class="am-report">
-        <div class="am-title">${punch ? 'KNOCKOUT CONFIRMED' : 'STRIKE CONFIRMED'}</div>
+        <div class="am-title">${punch ? onFoot : 'STRIKE CONFIRMED'}</div>
         <div class="am-bomb">${bomb.toUpperCase()}</div>
         ${lines.map((l) => `<div>${l}</div>`).join('')}
       </div>

@@ -1,4 +1,4 @@
-import { Color, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { face, type Extra, type Figure } from './figure';
 import { P, PARTS, newAngles, partMatrix, pose, solve, type Angles } from './humanoid';
 import type { PartRenderer } from './partRenderer';
@@ -95,6 +95,14 @@ function pilotFigure(): Figure {
 
 /** Parts hidden in first person (you'd be looking out through them). */
 const HEAD_PARTS: ReadonlySet<number> = new Set([P.head, P.helmet]);
+/** Parts hidden in first person when the rifle viewmodel (with its own hands) is showing. */
+const ARM_PARTS: ReadonlySet<number> = new Set([P.armUL, P.armLL, P.armUR, P.armLR]);
+/** Arm and rifle joints copied over the gait pose when carrying or aiming the rifle. */
+const GUN_JOINTS = [P.armUL, P.armLL, P.armUR, P.armLR, P.rifle];
+/** The rifle model (trigger at its origin) in the humanoid's rifle-part frame: carried, and up at the shoulder. */
+const RIFLE_CARRY = new Matrix4().makeTranslation(0, -0.04, 0.06);
+const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
+const tmpAngles = newAngles();
 
 const m = new Matrix4();
 const box = new Matrix4();
@@ -120,6 +128,14 @@ export class Pilot {
   look = 0;
   /** First person: don't draw the head (the camera is inside it). */
   hideHead = false;
+  /** First person with the rifle up: don't draw the arms either (the viewmodel has its own). */
+  hideArms = false;
+  /** Carrying the AR-15: arms hold it across the chest at the ready. */
+  armed = false;
+  /** Rifle up at the shoulder, pointing where you're looking. */
+  aiming = false;
+  /** How far up the rifle points when aiming (rad, + = up). */
+  aimPitch = 0;
   readonly paint = pilotPaint();
   readonly figure = pilotFigure();
   readonly frames = PARTS.map(() => new Matrix4());
@@ -164,21 +180,32 @@ export class Pilot {
     } else {
       pose(a, this.gait === 1 ? 'stroll' : 'idle', this.phase, 0);
     }
+    const gun = this.armed && this.punch < 0;
+    if (gun) {
+      pose(tmpAngles, this.aiming ? 'aim' : 'stand', 0, 0, this.aimPitch);
+      for (const j of GUN_JOINTS) for (let k = 0; k < 3; k++) a[j * 3 + k] = tmpAngles[j * 3 + k]!;
+      if (this.aiming) {
+        a[P.torso * 3] = (a[P.torso * 3] ?? 0) + tmpAngles[P.torso * 3]!;
+        a[P.head * 3] = (a[P.head * 3] ?? 0) + tmpAngles[P.head * 3]!;
+      }
+    }
     if (this.air) {
       set(a, P.legUL, 0.75, 0, 0.06);
       set(a, P.legUR, 0.35, 0, -0.06);
       set(a, P.legLL, -1.2);
       set(a, P.legLR, -0.85);
-      set(a, P.armUL, 0.45, 0, 0.55);
-      set(a, P.armUR, 0.45, 0, -0.55);
-      set(a, P.armLL, 0.5);
-      set(a, P.armLR, 0.5);
+      if (!gun) {
+        set(a, P.armUL, 0.45, 0, 0.55);
+        set(a, P.armUR, 0.45, 0, -0.55);
+        set(a, P.armLL, 0.5);
+        set(a, P.armLR, 0.5);
+      }
     }
     if (this.punch >= 0) this.punchPose(a, this.punch);
     // Look up and down with the head (and a little with the chest).
     const look = Math.max(-0.7, Math.min(0.7, this.look));
     a[P.head * 3] = (a[P.head * 3] ?? 0) - look * 0.7;
-    a[P.torso * 3] = (a[P.torso * 3] ?? 0) - look * 0.25;
+    if (!(gun && this.aiming)) a[P.torso * 3] = (a[P.torso * 3] ?? 0) - look * 0.25;
     this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading), ONE);
     solve(this.root, a, this.frames);
   }
@@ -216,13 +243,24 @@ export class Pilot {
     return out.set(0, 0.16, -0.08).applyMatrix4(this.frames[P.head]!);
   }
 
+  /** Put the rifle model where the hands hold it (only meaningful when armed and solved). */
+  placeRifle(o: Object3D): void {
+    o.matrixAutoUpdate = false;
+    o.matrix.multiplyMatrices(this.frames[P.rifle]!, this.aiming ? RIFLE_AIM : RIFLE_CARRY);
+    o.matrixWorldNeedsUpdate = true;
+  }
+
+  private hidden(part: number): boolean {
+    return (this.hideHead && HEAD_PARTS.has(part)) || (this.hideArms && ARM_PARTS.has(part));
+  }
+
   draw(r: PartRenderer): void {
     this.frames.forEach((f, i) => {
-      if (i === P.rifle || (this.hideHead && HEAD_PARTS.has(i))) return;
+      if (i === P.rifle || this.hidden(i)) return;
       r.pushBands(partMatrix(i, f, m, this.figure.bulk[i]), this.paint[i]!);
     });
     for (const e of this.figure.extras) {
-      if (this.hideHead && HEAD_PARTS.has(e.part)) continue;
+      if (this.hidden(e.part)) continue;
       r.push(box.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(sz.set(...e.size))), e.colour);
     }
   }

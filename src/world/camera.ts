@@ -35,8 +35,8 @@ export class CameraRig {
   }
 
   /** Free camera at `from` looking at `at` (the aftermath view). */
-  look(from: Vector3, at: Vector3): void {
-    setLens(this.camera, cam.chase.fovDeg, window.innerWidth / window.innerHeight);
+  look(from: Vector3, at: Vector3, fovDeg: number = cam.chase.fovDeg): void {
+    setLens(this.camera, fovDeg, window.innerWidth / window.innerHeight);
     this.camera.position.copy(from);
     this.camera.lookAt(at);
   }

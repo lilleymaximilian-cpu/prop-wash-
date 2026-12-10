@@ -33,10 +33,16 @@ export interface CoopHooks {
   notice(text: string): void;
   /** A game-mode message ("hp-…", Hot Pursuit) from player `from`. */
   game(msg: Message, from: number): void;
-  /** Someone on foot punched someone down (`mine`: it was this player's punch). */
-  punched(result: StrikeResult, player: number, mine: boolean): void;
+  /** Someone on foot punched or shot someone down (`mine`: it was this player's). */
+  punched(result: StrikeResult, player: number, mine: boolean, shot: boolean): void;
   /** Another player on foot punched this player's pilot. */
   knockedOut(by: number, from: Vector3): void;
+  /** Another player shot this player's pilot for `damage` (from `from`). */
+  shot(by: number, damage: number, from: Vector3): void;
+  /** Another player shot this player's drone out of the sky. */
+  droneShot(by: number): void;
+  /** Another player fired a round from `a` that landed at `b` (for the flash, tracer and sound). */
+  gunfire(a: Vector3, b: Vector3, player: number): void;
 }
 
 /** This player's pilot on foot, as the others should see it (null while flying or driving). */
@@ -225,14 +231,59 @@ export class Coop {
    * Single player and host: knock them down now and return what it got.
    * Guest: ask the host, and return null; punched() reports it when it's done.
    */
-  punch(i: number, from: Vector3): StrikeResult | null {
+  punch(i: number, from: Vector3, shot = false): StrikeResult | null {
+    const r = shot ? 1 : 0;
     if (this.isGuest && this.room) {
-      this.room.send({ t: 'melee', i, f: vec(from) });
+      this.room.send({ t: 'melee', i, f: vec(from), r });
       return null;
     }
-    const result = this.hooks.strike.punch(i, from);
-    if (this.isHost) this.room?.send({ t: 'punch', i, f: vec(from), by: 1 });
+    const result = this.hooks.strike.punch(i, from, true, shot ? SHOT_THROW : PUNCH_THROW);
+    if (this.isHost) this.room?.send({ t: 'punch', i, f: vec(from), by: 1, r });
     return result;
+  }
+
+  /** The other player on foot whose body is collider `handle`, or 0. */
+  playerByHandle(handle: number): number {
+    for (const w of this.walkers.values()) if (w.shown && w.handle === handle) return w.player;
+    return 0;
+  }
+
+  /** The height above which a round into player `player` on foot is a headshot. */
+  walkerHead(player: number): number {
+    return this.walkers.get(player)?.neck ?? Infinity;
+  }
+
+  /** You shot player `target` on foot for `damage`, from `from`: tell them. */
+  shootPlayer(target: number, damage: number, from: Vector3): void {
+    this.room?.send({ t: 'shotP', target, d: damage, f: vec(from) });
+  }
+
+  /**
+   * Another player's drone a round from `from` along `dir` passes through
+   * before `max` m: who it belongs to and how far along, or null.
+   */
+  droneAlong(from: Vector3, dir: Vector3, max: number): { player: number; dist: number } | null {
+    let best: { player: number; dist: number } | null = null;
+    const to = new Vector3();
+    for (const [player, r] of this.remotes) {
+      if (!r.shown) continue;
+      to.copy(r.position).sub(from);
+      const along = to.dot(dir);
+      if (along < 0 || along > max) continue;
+      if (to.addScaledVector(dir, -along).lengthSq() > DRONE_HIT_R * DRONE_HIT_R) continue;
+      if (!best || along < best.dist) best = { player, dist: along };
+    }
+    return best;
+  }
+
+  /** You shot player `target`'s drone down: tell them. */
+  shootDrone(target: number): void {
+    this.room?.send({ t: 'shotD', target });
+  }
+
+  /** A round you fired from `a` landing at `b`: the others see and hear it. */
+  gunfire(a: Vector3, b: Vector3): void {
+    this.room?.send({ t: 'shot', a: vec(a), b: vec(b) });
   }
 
   /**
@@ -337,16 +388,31 @@ export class Coop {
       const at = toVec(msg.f);
       const i = Number(msg.i);
       const w = this.walkers.get(from);
-      if (!at || !Number.isInteger(i) || !w?.shown || w.position.distanceTo(at) > 4) return;
-      const result = this.hooks.strike.punch(i, at);
+      const shot = msg.r === 1;
+      if (!at || !Number.isInteger(i) || !w?.shown || w.position.distanceTo(at) > (shot ? 400 : 4)) return;
+      const result = this.hooks.strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW);
       if (!result) return;
-      room.send({ t: 'punch', i, f: vec(at), by: from });
-      this.hooks.punched(result, from, false);
+      room.send({ t: 'punch', i, f: vec(at), by: from, r: shot ? 1 : 0 });
+      this.hooks.punched(result, from, false, shot);
     } else if (msg.t === 'punchP') {
       const at = toVec(msg.f);
       if (!at) return;
       if (msg.target === this.me) this.hooks.knockedOut(from, at);
       else room.send({ ...msg, from }, from);
+    } else if (msg.t === 'shotP') {
+      const at = toVec(msg.f);
+      if (!at) return;
+      if (msg.target === this.me) this.hooks.shot(from, clampDamage(msg.d), at);
+      else room.send({ ...msg, from }, from);
+    } else if (msg.t === 'shotD') {
+      if (msg.target === this.me) this.hooks.droneShot(from);
+      else room.send({ ...msg, from }, from);
+    } else if (msg.t === 'shot') {
+      const a = toVec(msg.a);
+      const b = toVec(msg.b);
+      if (!a || !b) return;
+      this.hooks.gunfire(a, b, from);
+      room.send({ ...msg, from }, from);
     } else if (msg.t.startsWith('hp-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
@@ -386,8 +452,23 @@ export class Coop {
         const at = toVec(msg.f);
         const i = Number(msg.i);
         if (!at || !Number.isInteger(i)) return;
-        const result = strike.punch(i, at);
-        if (result) this.hooks.punched(result, Number(msg.by), msg.by === this.me);
+        const shot = msg.r === 1;
+        const result = strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW);
+        if (result) this.hooks.punched(result, Number(msg.by), msg.by === this.me, shot);
+        break;
+      }
+      case 'shotP': {
+        const at = toVec(msg.f);
+        if (at && msg.target === this.me && from !== this.me) this.hooks.shot(from, clampDamage(msg.d), at);
+        break;
+      }
+      case 'shotD':
+        if (msg.target === this.me && from !== this.me) this.hooks.droneShot(from);
+        break;
+      case 'shot': {
+        const a = toVec(msg.a);
+        const b = toVec(msg.b);
+        if (a && b && from !== this.me) this.hooks.gunfire(a, b, from);
         break;
       }
       case 'punchP': {
@@ -501,6 +582,18 @@ function toBombId(b: unknown): BombId | null {
 }
 
 /** Your pilot on foot for the others: where, which way, what the legs and fists are doing; or that you've stopped walking. */
+/** How hard someone's thrown down by a punch and by a rifle round (m/s). */
+const PUNCH_THROW = 7;
+const SHOT_THROW = 4.5;
+/** How close a round has to pass to another player's drone to bring it down (m). */
+const DRONE_HIT_R = 0.45;
+
+/** A round's damage from another player, kept sane. */
+function clampDamage(d: unknown): number {
+  const n = Number(d);
+  return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
+}
+
 function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null, by: number): Message {
   if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
   const msg: WalkerMsg & { t: string } = {
@@ -515,5 +608,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null, by: numbe
   };
   if (from) msg.f = vec(from);
   if (by) msg.b = by;
+  if (p.aiming) msg.w = 1;
+  if (p.aimPitch) msg.e = r3(p.aimPitch);
   return msg as unknown as Message;
 }

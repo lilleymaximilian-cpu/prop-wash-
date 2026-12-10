@@ -88,6 +88,26 @@ export class CollisionWorld {
     return hit ? hit.timeOfImpact : null;
   }
 
+  /**
+   * First thing a bullet would hit along a ray: buildings, ground, vehicles
+   * and people (anything that isn't loose debris or a sensor). `dir` must be
+   * normalised. Returns the distance, the surface normal and the collider's
+   * handle, or null if nothing within `max`.
+   */
+  rayHit(from: Vector3, dir: Vector3, max: number): { toi: number; normal: Vector3; handle: number } | null {
+    this.updateQueries();
+    this.ray.origin = from;
+    this.ray.dir = dir;
+    const hit = this.world.castRayAndGetNormal(
+      this.ray,
+      max,
+      true,
+      RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    );
+    if (!hit) return null;
+    return { toi: hit.timeOfImpact, normal: new Vector3(hit.normal.x, hit.normal.y, hit.normal.z), handle: hit.collider.handle };
+  }
+
   /** Axis-aligned or rotated box, given its centre and half-extents. */
   addBox(center: Vector3, half: Vector3, rotation?: Quaternion): void {
     const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z);

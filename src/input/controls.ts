@@ -69,10 +69,23 @@ export interface ControlState {
   /**
    * On foot: move (left stick / WASD, + = right / forward), look (right stick /
    * arrow keys, + = right / up), sprint (click the left stick, hold LB, or
-   * Shift), punch (right trigger / Space) and jump (A / J); punch and jump are
-   * true only on the frame they're pressed.
+   * Shift), punch (B / Space), jump (A / J), fire the rifle (right trigger /
+   * left mouse / K, held), aim down the sights (left trigger / right mouse / V,
+   * held) and reload (X / Q); punch, jump and reload are true only on the frame
+   * they're pressed.
    */
-  foot: { moveX: number; moveY: number; lookX: number; lookY: number; sprint: boolean; punch: boolean; jump: boolean };
+  foot: {
+    moveX: number;
+    moveY: number;
+    lookX: number;
+    lookY: number;
+    sprint: boolean;
+    punch: boolean;
+    jump: boolean;
+    fire: boolean;
+    aim: boolean;
+    reload: boolean;
+  };
   /** Action button currently held. */
   held: Record<Action, boolean>;
   /** Action button went down this frame (edge). */
@@ -124,6 +137,27 @@ export class Controls {
   private prevLS = false;
   private prevPunch = false;
   private prevJump = false;
+  private prevReload = false;
+  /** Mouse buttons held (left = fire, right = aim on foot). */
+  private readonly mouse = { left: false, right: false };
+
+  constructor() {
+    window.addEventListener('mousedown', (e) => {
+      if (e.button === 0) this.mouse.left = true;
+      if (e.button === 2) this.mouse.right = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.mouse.left = false;
+      if (e.button === 2) this.mouse.right = false;
+    });
+    window.addEventListener('blur', () => {
+      this.mouse.left = this.mouse.right = false;
+    });
+    // Right mouse aims on foot: no browser menu popping up over the game.
+    window.addEventListener('contextmenu', (e) => {
+      if (e.target instanceof HTMLCanvasElement) e.preventDefault();
+    });
+  }
 
   readonly state: ControlState = {
     device: 'keyboard',
@@ -135,7 +169,7 @@ export class Controls {
     pitch: 0,
     roll: 0,
     drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
-    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false },
+    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -197,12 +231,17 @@ export class Controls {
       this.prevLS = ls;
       if (Math.hypot(s.left.x, s.left.y) < 0.2) this.sprintLatch = false;
       f.sprint = this.sprintLatch || (pad.buttons[PadButton.LB]?.pressed ?? false);
-      const punch = (pad.buttons[PadButton.RT]?.value ?? 0) > 0.6;
+      const punch = pad.buttons[PadButton.B]?.pressed ?? false;
       f.punch = punch && !this.prevPunch;
       this.prevPunch = punch;
       const jump = pad.buttons[PadButton.A]?.pressed ?? false;
       f.jump = jump && !this.prevJump;
       this.prevJump = jump;
+      f.fire = (pad.buttons[PadButton.RT]?.value ?? 0) > 0.3;
+      f.aim = (pad.buttons[PadButton.LT]?.value ?? 0) > 0.3;
+      const reload = pad.buttons[PadButton.X]?.pressed ?? false;
+      f.reload = reload && !this.prevReload;
+      this.prevReload = reload;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
@@ -228,6 +267,11 @@ export class Controls {
       const jump = key('KeyJ') > 0;
       f.jump = jump && !this.prevJump;
       this.prevJump = jump;
+      f.fire = this.mouse.left || key('KeyK') > 0;
+      f.aim = this.mouse.right || key('KeyV') > 0;
+      const reload = key('KeyQ') > 0;
+      f.reload = reload && !this.prevReload;
+      this.prevReload = reload;
     }
 
     for (const a of ACTIONS) {

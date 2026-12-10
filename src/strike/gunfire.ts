@@ -159,7 +159,7 @@ export class Gunfire {
 }
 
 /** A four-pointed star with a hot centre: the muzzle flash. */
-function flashTexture(): CanvasTexture {
+export function flashTexture(): CanvasTexture {
   const cv = document.createElement('canvas');
   cv.width = cv.height = 64;
   const g = cv.getContext('2d')!;

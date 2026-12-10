@@ -75,24 +75,31 @@ Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and ar
 
 ## On foot
 
-Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pilot on the street: sage flight suit, G-suit, harness, light grey helmet with the dark visor down and the oxygen mask hanging loose, gloves and black boots.
+Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pilot on the street: sage flight suit, G-suit, harness, light grey helmet with the dark visor down and the oxygen mask hanging loose, gloves and black boots. You carry an AR-15: black receiver, tungsten-grey M-LOK handguard, flat dark earth furniture, bronze muzzle brake, a holographic sight with a red ring-and-dot reticle, a green aiming laser and a weapon light.
 
 | Action | Xbox | Keyboard |
 | --- | --- | --- |
 | Walk | Left stick | W A S D |
 | Look around | Right stick | Arrow keys |
 | Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
-| Punch | Right trigger | Space |
+| Fire (full auto) | Right trigger | Left mouse button or K |
+| Aim down the sight | Left trigger (hold) | Right mouse button or V (hold) |
+| Reload | X | Q |
+| Punch | B | Space |
 | Jump | A | J |
 | First / third person | Y | C |
 | Back in the car (stand next to it) | D-pad up | F |
 | Back to the drone (put down in front of you) | D-pad right | G |
 
-Third person follows over your right shoulder; first person looks out through your visor (you'll see your own fists when you punch). Walls, fences and vehicles stop you; kerbs and steps don't, and you can jump up onto a garden wall.
+Third person follows over your right shoulder (aiming pulls it in tight); first person looks out through your visor at the rifle in your gloved hands, and aiming brings the holographic sight up to your eye with the view zoomed in. Walls, fences and vehicles stop you; kerbs and steps don't, and you can jump up onto a garden wall.
+
+The rifle holds 30 rounds (spare magazines are unlimited) and fires about 700 a minute; it reloads by itself when it runs dry, or press reload any time. A round goes where the middle of the screen is, within a spread that's wide from the hip, grows as you keep the trigger down or move, and is tight when aimed. The muzzle climbs as you fire and settles back when you let go. You can't fire or aim while sprinting. Every round has a muzzle flash, a tracer, a spent case flicked out of the side, and grit and sparks where it strikes. The OSD shows the magazine bottom right, and the crosshair opens up with the spread and flashes a hit marker (red for a kill).
+
+One round kills anyone on foot, special targets included: they get their kill card (KILL CONFIRMED, or HEADSHOT CONFIRMED) just as with a bomb. People in or on vehicles are behind metal and glass, so rounds just spark off.
 
 A punch kills anyone it lands on, in one blow, and counts like any other kill, special targets included (they get their kill card, KNOCKOUT CONFIRMED, just as with a bomb), but only someone on foot: people in or on a vehicle (drivers, crews, cyclists) are out of reach.
 
-In co-op, the other players see your pilot (with your **P** tag), and your car while you're driving it or have left it to walk. You have health (**HP** on the OSD, bottom right). Another player driving into you knocks you flying and takes health off: more the faster they're going, so at about 30 km/h or more it kills you outright. Their armed drone flying into you, a blast near you, or a punch from another player on foot kills you at once. Health comes back slowly once you've gone five seconds without being hurt. When you die you're back at the spawn pad four seconds later, and whoever got you sees "P2 DOWN". On foot isn't available during Hot Pursuit.
+In co-op, the other players see your pilot (with your **P** tag), and your car while you're driving it or have left it to walk. You have health (**HP** on the OSD, bottom right). Another player driving into you knocks you flying and takes health off: more the faster they're going, so at about 30 km/h or more it kills you outright. Their armed drone flying into you, a blast near you, or a punch from another player on foot kills you at once. Their rifle takes a third of your health a round, or all of it in the head. You can shoot their drone out of the air (with a bomb aboard, it goes off), and they can shoot yours. Health comes back slowly once you've gone five seconds without being hurt. When you die you're back at the spawn pad four seconds later, and whoever got you sees "P2 DOWN". On foot isn't available during Hot Pursuit.
 
 ## Hot Pursuit
 
@@ -147,7 +154,7 @@ Up to four pilots share one strike world, joined with a 4-letter room code. Paus
 - To join: set the four **Room code letter** rows (left/right) to the host's code, then **Join room**.
 - Everyone sees the same enemies, vehicles, helicopters and blimp; a kill by anyone is a kill for everyone, and the score at the top is the team's. Other pilots' drones fly in your world with a **P1–P4** tag over them, and their strikes show on your OSD.
 - In co-op the world never pauses or slows down (the aftermath replay plays at normal speed), because it's shared.
-- Out of your car on foot, you're in everyone's world as a fighter pilot with your **P** tag, and you can be killed (see **On foot**). Punches go through the host like bombs, so the same people die for everyone.
+- Out of your car on foot, you're in everyone's world as a fighter pilot with your **P** tag, and you can be killed (see **On foot**). Punches and rounds go through the host like bombs, so the same people die for everyone, and everyone sees and hears each other's gunfire.
 - **Leave room** goes back to flying solo. If the host leaves, the room closes.
 
 How it works: the host's game runs the world. Each bomb goes to the host, which works out who it hit and tells everyone, and the host sends a snapshot of the world twice a second so the others stay in step. Each pilot's own drone is flown on their own computer, so it feels exactly the same as solo. The connection is browser to browser (WebRTC); the free public PeerJS server only introduces the browsers to each other, and no game server is needed. A few strict networks (some offices and schools) block browser-to-browser connections.

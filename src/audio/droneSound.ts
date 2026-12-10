@@ -361,6 +361,93 @@ export class DroneSound {
     src.stop(t + 0.2 + distance / 2000);
   }
 
+  /**
+   * Your own rifle (or another player's, `distance` m away): a sharp supersonic
+   * crack, a punchy low thump from the muzzle, a mid-range body and a slapback
+   * echo off the buildings. Close up it's loud and chesty; far off it thins to
+   * a pop with the echo trailing after.
+   */
+  rifleShot(distance = 0): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance / 30);
+    // Crack: bright noise, very short.
+    const crack = this.noiseSource();
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2200 - 1400 * (1 - near);
+    crack.connect(hp);
+    const cg = gain(ctx, 0, this.master, hp);
+    cg.gain.setValueAtTime(0, t);
+    cg.gain.linearRampToValueAtTime(0.75 * near, t + 0.002);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    crack.start(t, Math.random() * 1.5);
+    crack.stop(t + 0.08);
+    // Body: mid noise with a quick decay.
+    const body = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 700 + 500 * near;
+    bp.Q.value = 0.9;
+    body.connect(bp);
+    const bg = gain(ctx, 0, this.master, bp);
+    bg.gain.setValueAtTime(0, t);
+    bg.gain.linearRampToValueAtTime(0.6 * near + 0.08, t + 0.004);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16 + distance / 1500);
+    body.start(t, Math.random() * 1.5);
+    body.stop(t + 0.3 + distance / 1500);
+    // Thump: a falling sine kick you feel more than hear.
+    const thump = ctx.createOscillator();
+    thump.frequency.setValueAtTime(150, t);
+    thump.frequency.exponentialRampToValueAtTime(42, t + 0.1);
+    const tg = gain(ctx, 0, this.master, thump);
+    tg.gain.setValueAtTime(0, t);
+    tg.gain.linearRampToValueAtTime(0.9 * near * near, t + 0.004);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    thump.start(t);
+    thump.stop(t + 0.16);
+    // Echo off the street: a softer, duller repeat.
+    const echo = this.noiseSource();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1100;
+    echo.connect(lp);
+    const eg = gain(ctx, 0, this.master, lp);
+    const te = t + 0.09 + Math.random() * 0.05;
+    eg.gain.setValueAtTime(0, te);
+    eg.gain.linearRampToValueAtTime(0.12 + 0.05 * near, te + 0.01);
+    eg.gain.exponentialRampToValueAtTime(0.0001, te + 0.45);
+    echo.start(te, Math.random() * 1.5);
+    echo.stop(te + 0.5);
+  }
+
+  /** A metallic click (reload stages and the dry trigger): `pitch` sets how high and bright it is. */
+  gunClick(pitch = 1, level = 0.35): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 2600 * pitch;
+    bp.Q.value = 6;
+    src.connect(bp);
+    const g = gain(ctx, 0, this.master, bp);
+    g.gain.setValueAtTime(level, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.06);
+    const ping = ctx.createOscillator();
+    ping.type = 'triangle';
+    ping.frequency.value = 1900 * pitch;
+    const pg = gain(ctx, 0, this.master, ping);
+    pg.gain.setValueAtTime(level * 0.25, t);
+    pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    ping.start(t);
+    ping.stop(t + 0.08);
+  }
+
   /** Impact: a burst of crunching noise and a low thump, scaled by `strength` 0..1. */
   impact(strength: number): void {
     if (!this.started) return;

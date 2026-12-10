@@ -217,6 +217,22 @@ export class StrikeWorld {
     this.targets.add(handle);
   }
 
+  /** The person whose body is collider `handle` (alive and not in a vehicle), or −1. */
+  personByHandle(handle: number): number {
+    return this.people.findIndex((s) => s.handle === handle && s.alive && !this.vehicleOf(s));
+  }
+
+  /** Is `at` (a bullet strike on person `i`) above the neck? */
+  headshot(i: number, at: Vector3): boolean {
+    const s = this.people[i];
+    return !!s && at.y >= s.frames[P.head]!.elements[13]! - 0.03;
+  }
+
+  /** A bullet hits something that isn't a person: grit and sparks off the surface. */
+  bulletHit(at: Vector3, normal: Vector3): void {
+    this.fx.impact(at, normal, this.floorBelow(at));
+  }
+
   removeTarget(handle: number): void {
     this.targets.delete(handle);
   }
@@ -254,7 +270,7 @@ export class StrikeWorld {
    * away from the punch, and counted like any other kill (unless `scores` is
    * false). Someone already dead here (a co-op guest out of step) still counts.
    */
-  punch(i: number, from: Vector3, scores = true): StrikeResult | null {
+  punch(i: number, from: Vector3, scores = true, speed = 7): StrikeResult | null {
     const s = this.people[i];
     if (!s || this.vehicleOf(s)) return null;
     const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
@@ -268,7 +284,7 @@ export class StrikeWorld {
       // Thrown from just in front of the fist, a little low, so they go back and over.
       const at = probe.copy(from);
       at.y -= 0.3;
-      this.killPerson(s, at, 7, false, 0.35);
+      this.killPerson(s, at, speed, false, 0.35);
       if (dog) this.killDog(dog, at, 0.3);
     }
     if (!scores) return result;

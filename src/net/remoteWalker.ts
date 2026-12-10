@@ -1,7 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Group, Vector3, type Scene } from 'three';
 import { GROUP } from '../physics/collision';
+import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
+import { bakedRifle } from '../strike/rifle';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import { tag } from './remoteDrone';
 
@@ -33,6 +35,10 @@ export interface WalkerMsg {
   f?: number[];
   /** Who killed them. */
   b?: number;
+  /** 1 while the rifle is up at the shoulder. */
+  w?: number;
+  /** Where the rifle points up or down (rad). */
+  e?: number;
 }
 
 /**
@@ -44,6 +50,7 @@ export interface WalkerMsg {
 export class RemoteWalker {
   readonly pilot = new Pilot();
   private readonly group = new Group();
+  private readonly rifle = bakedRifle();
   private readonly samples: Sample[] = [];
   private visible = false;
   private readonly body: RAPIER.RigidBody;
@@ -60,6 +67,9 @@ export class RemoteWalker {
     this.group.add(label);
     this.group.visible = false;
     scene.add(this.group);
+    this.rifle.visible = false;
+    scene.add(this.rifle);
+    this.pilot.armed = true;
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -100, 0));
     this.collider = world.createCollider(RAPIER.ColliderDesc.capsule(0.55, 0.3).setTranslation(0, 0.9, 0).setCollisionGroups(GROUP.soldier), this.body);
     this.collider.setEnabled(false);
@@ -99,12 +109,15 @@ export class RemoteWalker {
     this.pilot.air = msg.k === 3;
     this.pilot.phase = msg.ph;
     this.pilot.punch = msg.pu;
+    this.pilot.aiming = msg.w === 1;
+    this.pilot.aimPitch = Number(msg.e) || 0;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();
   }
 
   update(now: number, dt: number): void {
     this.group.visible = this.visible;
+    this.rifle.visible = this.visible;
     if (!this.visible) return;
     const s = this.samples;
     if (!s.length) return;
@@ -127,10 +140,21 @@ export class RemoteWalker {
     p.advance(dt, speed);
     p.solve();
     this.group.position.copy(p.pos);
+    p.placeRifle(this.rifle);
     this.body.setNextKinematicTranslation(p.pos);
   }
 
   /** Middle of the chest (world). */
+  /** The collider bullets hit. */
+  get handle(): number {
+    return this.collider.handle;
+  }
+
+  /** Height of the neck (world y): a round above it is a headshot. */
+  get neck(): number {
+    return this.pilot.frames[P.head]!.elements[13]! - 0.03;
+  }
+
   chest(out: Vector3): Vector3 {
     return this.pilot.chest(out);
   }
@@ -139,6 +163,7 @@ export class RemoteWalker {
     if (!this.visible) return;
     this.visible = false;
     this.group.visible = false;
+    this.rifle.visible = false;
     this.strike.figures.delete(this.pilot);
     this.collider.setEnabled(false);
     this.body.setNextKinematicTranslation({ x: 0, y: -100, z: 0 });
@@ -146,7 +171,7 @@ export class RemoteWalker {
 
   dispose(): void {
     this.hide();
-    this.scene.remove(this.group);
+    this.scene.remove(this.group, this.rifle);
     this.strike.removeTarget(this.collider.handle);
     this.world.removeRigidBody(this.body);
   }
