@@ -5,7 +5,7 @@ import { Controls, type Action } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
-import { graphicsPreset, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
+import { graphicsPreset, loadBestCatch, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
 import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
@@ -23,7 +23,9 @@ import { Dossier } from './ui/dossier';
 import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
-import { pauseMenu } from './ui/pauseMenu';
+import { Pointer } from './ui/pointer';
+import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
+import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
 import { CameraRig } from './world/camera';
 import { createDroneModel, type DroneLook } from './world/droneModel';
@@ -50,6 +52,8 @@ const rig = new CameraRig();
 
 const controls = new Controls();
 const osd = new Osd(app);
+const pointer = new Pointer(app);
+const briefing = new Briefing(app);
 // When the soundtrack moves on to a new track, say which (only while it's audible in flight).
 music.onTrack = (name) => {
   if (music.audible) osd.flash(`♪ ${name.toUpperCase()}`);
@@ -103,6 +107,10 @@ let carCamReady = false;
 /** Camera while driving: behind the car, or from the driver's seat. Y switches. */
 let carView: 'chase' | 'bonnet' = 'chase';
 const carAim = new Vector3();
+/** Right-stick look while driving: how far the camera is swung round (rad) and up/down. */
+let lookYaw = 0;
+let lookPitch = 0;
+const carCentre = new Vector3();
 const carFrom = new Vector3();
 const carAt = new Vector3();
 
@@ -135,8 +143,17 @@ const pursuit = new Pursuit({
 let model = new Group();
 applyLoadout();
 
-const rootMenu = pauseMenu({
+const menuHooks: PauseMenuHooks = {
   resume: () => menu.close(),
+  play: () => {
+    menu.close();
+    if (!pursuit.active) respawn();
+  },
+  mainMenu: () => {
+    if (pursuit.active) pursuit.endRound();
+    if (tutorial.active) tutorial.end();
+    menu.open(titlePage);
+  },
   openControllerTest: () => {
     menu.close();
     if (!tester.visible) tester.toggle();
@@ -197,7 +214,10 @@ const rootMenu = pauseMenu({
     map.race.bestLap = null;
     saveBestLap(null);
   },
-});
+};
+const rootMenu = pauseMenu(menuHooks);
+/** The main menu after loading (and from the pause menu's Main menu). */
+const titlePage = titleMenu(menuHooks);
 map.race.bestLap = loadBestLap();
 
 /** The launch pad chosen in the pause menu (the race start during the flight tutorial). */
@@ -306,9 +326,12 @@ function frame(now: number): void {
   if (driving && !coop.active) {
     const hit = strike.runOver(car);
     if (hit) {
-      sound.impact(0.5);
-      rumble(input.pad, 0.6, 0.8, 150);
-      osd.flash(hit.specials[0] ? `${hit.specials[0]} RUN DOWN` : hit.vips ? 'VIP RUN DOWN' : hit.hostiles ? 'ROADKILL' : 'CIVILIAN HIT');
+      // A bike is a proper thump: it takes a chunk of speed off, but you keep going.
+      const bike = hit.vehicles.length > 0;
+      if (bike) car.knock(0.72);
+      sound.impact(bike ? 0.8 : 0.5);
+      rumble(input.pad, bike ? 0.9 : 0.6, bike ? 1 : 0.8, bike ? 260 : 150);
+      osd.flash(hit.specials[0] ? `${hit.specials[0]} RUN DOWN` : hit.vips ? 'VIP RUN DOWN' : hit.hostiles ? 'ROADKILL' : bike ? 'CYCLIST DOWN' : 'CIVILIAN HIT');
     }
   }
   if (driving && carHit > 2) {
@@ -326,7 +349,9 @@ function frame(now: number): void {
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
   strike.target = driving ? car.local(0, 1.2, carAim) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
-  strike.update(coop.active ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
+  // On the title menu (or a page opened from it): the world carries on behind a fly-over.
+  const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
+  strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
@@ -340,7 +365,7 @@ function frame(now: number): void {
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
   model.visible = rig.mode === 'chase' && aftermath === null && !driving;
-  if (driving) carCamera(dt);
+  if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY);
   else {
     car.showBody(true);
     rig.update(shown, dt);
@@ -351,18 +376,30 @@ function frame(now: number): void {
   }
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving, look: netLook() });
   if (aftermath) aftermathCamera(aftermath);
+  if (onTitle) titleCamera(now / 1000);
   map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : shown.pos);
 
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
   else dossier.hide();
+  if (menu.page?.layout === 'briefing') {
+    const inRoom = coop.active && coop.players.length > 1;
+    briefing.show({
+      role: settings.pursuitRole,
+      mode: inRoom ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : coop.active ? `ROOM ${coop.code} · WAITING` : 'SOLO VS COMPUTER',
+      runner: inRoom ? (settings.pursuitRole === 'runner' ? 'P1' : 'P2') : null,
+      best: loadBestCatch(),
+    });
+  } else briefing.hide();
   const inHangar = menu.page?.layout === 'hangar';
   if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
   }
   else nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000);
-  osd.setVisible(!inHangar && aftermath === null);
+  osd.setVisible(!inHangar && aftermath === null && !onTitle);
+  if (inHangar || aftermath || menu.isOpen) pointer.hide();
+  else pointer.update(rig.camera, pursuit.pointAt(driving ? car.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
   osd.update({
     drone,
     throttle: input.throttle,
@@ -393,6 +430,14 @@ function drawStatic(): void {
   if (crashedFor !== null) crashFx.draw(Math.min(1, crashedFor / config.crash.respawnDelay));
   else if (aftermath && aftermath.t < sc.feedLossSec) crashFx.draw((0.25 * aftermath.t) / sc.feedLossSec);
   else crashFx.hide();
+}
+
+/** The title menu's camera: a slow, high circle over the map. */
+function titleCamera(t: number): void {
+  const a = t * 0.035;
+  camFrom.set(-30 + Math.sin(a) * 210, 85, -110 + Math.cos(a) * 210);
+  camAt.set(-30 + Math.sin(a + 0.9) * 40, 8, -110 + Math.cos(a + 0.9) * 40);
+  rig.look(camFrom, camAt);
 }
 
 /** Strike-world time rate: 0 during feed loss, then slow motion, then easing back to real time. */
@@ -633,21 +678,33 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
  * (it swings round wide in a fast turn, like a car game's camera). Bonnet: low
  * on the bonnet, looking ahead. Y switches between them.
  */
-function carCamera(dt: number): void {
+function carCamera(dt: number, lookX: number, lookY: number): void {
   const d = config.driving;
+  // Right stick: look round (up to ~150° either way) and up/down; let go and it swings back.
+  const k = Math.min(1, dt * 7);
+  lookYaw += (lookX * 2.6 - lookYaw) * k;
+  lookPitch += (lookY * 0.45 - lookPitch) * k;
   // In bonnet view the body is hidden: the camera sits where the driver's eyes
   // would be, and the car's own panels would otherwise fill the screen.
   car.showBody(carView === 'chase');
   if (carView === 'bonnet') {
+    // From the driver's seat: turn your head.
     car.local(0.3, car.height * 0.85, carFrom);
     car.local(30, car.height * 0.75, carAt);
+    carAt.sub(carFrom).applyAxisAngle(UP, -lookYaw).add(carFrom);
+    carAt.y += lookPitch * 30;
     carCam.copy(carFrom);
   } else {
+    // Behind the car, swung round it by the right stick.
+    car.local(0, car.height * 0.7, carCentre);
     car.local(-d.chaseBack, d.chaseUp + car.height * 0.5, carFrom);
+    carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
     if (!carCamReady) carCam.copy(carFrom);
     else carCam.lerp(carFrom, Math.min(1, dt * d.chaseFollow));
     car.local(4, car.height * 0.7, carAt);
+    carAt.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
+    carAt.y += lookPitch * 8;
   }
   carCamReady = true;
   rig.look(carCam, carAt);
@@ -765,5 +822,6 @@ function applyLoadout(): void {
 await loadScreen.step('SHADER WARM-UP');
 renderer.compile(scene, rig.camera);
 await loadScreen.ready();
+menu.open(titlePage);
 last = performance.now();
 requestAnimationFrame(frame);

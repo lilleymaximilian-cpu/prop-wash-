@@ -59,8 +59,11 @@ export interface ControlState {
    * Driving (standard pad layout): gas on RT, brake/reverse on LT, steer on
    * the left stick. Keyboard: W, S, A / D.
    */
-  /** Driving: throttle, brake/reverse and handbrake 0..1, steering -1..1 (+ = right). */
-  drive: { gas: number; brake: number; steer: number; handbrake: number };
+  /**
+   * Driving: throttle, brake/reverse and handbrake 0..1, steering -1..1 (+ =
+   * right), and where to look (right stick, -1..1, + = right / up).
+   */
+  drive: { gas: number; brake: number; steer: number; handbrake: number; lookX: number; lookY: number };
   /** Action button currently held. */
   held: Record<Action, boolean>;
   /** Action button went down this frame (edge). */
@@ -111,7 +114,7 @@ export class Controls {
     yaw: 0,
     pitch: 0,
     roll: 0,
-    drive: { gas: 0, brake: 0, steer: 0, handbrake: 0 },
+    drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0 },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -160,6 +163,8 @@ export class Controls {
       s.drive.brake = pad.buttons[PadButton.LT]?.value ?? 0;
       s.drive.steer = s.left.x;
       s.drive.handbrake = Math.max(pad.buttons[PadButton.B]?.value ?? 0, pad.buttons[PadButton.RB]?.value ?? 0);
+      s.drive.lookX = s.right.x;
+      s.drive.lookY = s.right.y;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
@@ -170,6 +175,8 @@ export class Controls {
       s.drive.brake = Math.max(key('KeyS'), key('ArrowDown'));
       s.drive.steer = this.keyboard.yaw || this.keyboard.roll;
       s.drive.handbrake = key('Space');
+      s.drive.lookX = 0;
+      s.drive.lookY = 0;
     }
 
     for (const a of ACTIONS) {

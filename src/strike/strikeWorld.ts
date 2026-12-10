@@ -337,9 +337,27 @@ export class StrikeWorld {
    */
   runOver(car: { contains(p: Vector3, margin: number): boolean; heading: number; speed: number }, scores = true): StrikeResult | null {
     const speed = Math.abs(car.speed);
-    if (speed < 2.5) return null;
+    if (speed < 1) return null;
     let result: StrikeResult | null = null;
     dir.set(Math.sin(car.heading), 0, -Math.cos(car.heading)).multiplyScalar(Math.sign(car.speed));
+    // Cyclists: the bike goes to pieces and the rider is thrown off over the bonnet.
+    for (const v of this.vehicles) {
+      if (v.kindId !== 'bike' || v.destroyed) continue;
+      const centre = v.toWorld([0, 0.7, 0], chest);
+      if (!car.contains(centre, 0.25) && !car.contains(v.toWorld([0, 0.7, -0.8], tmp), 0.1) && !car.contains(v.toWorld([0, 0.7, 0.8], tmp), 0.1)) continue;
+      result ??= { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
+      result.vehicles.push(v.kind.name);
+      const from = centre.clone().addScaledVector(dir, -1.2);
+      from.y -= 0.6;
+      const hit = Math.min(1, speed / 25);
+      for (const c of v.crew) {
+        if (!c.alive) continue;
+        tally(result, c);
+        this.killPerson(c, from, speed * 0.8 + 3, false, 0.25 + 0.5 * hit);
+      }
+      v.wreck(from);
+    }
+    if (speed < 2.5) return result;
     for (const s of this.people) {
       if (!s.alive) continue;
       s.chest(chest);

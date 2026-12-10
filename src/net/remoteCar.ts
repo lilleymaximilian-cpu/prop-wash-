@@ -47,6 +47,11 @@ export class RemoteCar {
     return this.group.position;
   }
 
+  /** Has any update arrived yet? */
+  get hasData(): boolean {
+    return this.samples.length > 0;
+  }
+
   get colliderHandle(): number {
     return this.collider?.handle ?? -1;
   }

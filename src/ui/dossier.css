@@ -4,12 +4,12 @@
 .menu.dossier .row { font-size: 13px; }
 .menu.dossier .row span:first-child { overflow: hidden; text-overflow: ellipsis; }
 
-.dossier {
+.ds-panel {
   position: fixed; z-index: 9; top: 50%; right: 3vw; transform: translateY(-50%);
   width: min(720px, 62vw); max-height: 94vh; overflow: hidden;
   font-family: ui-monospace, Menlo, monospace; color: #d8dccd; pointer-events: none;
 }
-.dossier[hidden] { display: none; }
+.ds-panel[hidden] { display: none; }
 .ds-card {
   background: linear-gradient(#1c2018, #151812); border: 1px solid #5d6648;
   box-shadow: 0 0 0 4px #0b0d09, 0 18px 50px #000c; padding: 0 0 16px;
@@ -57,3 +57,12 @@
 .ds-where { display: flex; gap: 18px; padding: 10px 20px 0; border-top: 1px dashed #4a5238; margin: 8px 0 0; }
 .ds-map { flex: 0 0 auto; width: 210px; height: 210px; border: 1px solid #6d7656; }
 .ds-loc { flex: 1; }
+
+/* Hot Pursuit briefing (same card as the dossier). */
+.bf-objective { padding: 14px 20px 10px; }
+.bf-goal {
+  font-family: 'DIN Condensed', 'Arial Narrow', Impact, sans-serif; font-size: 26px; line-height: 1.1;
+  letter-spacing: 1px; color: #fff; margin-top: 4px;
+}
+.briefing .ds-where { padding-bottom: 4px; }
+.briefing .ds-row { flex-wrap: wrap; row-gap: 2px; }

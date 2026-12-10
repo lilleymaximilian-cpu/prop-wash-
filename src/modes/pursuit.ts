@@ -40,8 +40,8 @@ export interface PursuitHooks {
   send(msg: Message): void;
   /** This player's number in the room. */
   me(): number;
-  /** Distance from `at` to the nearest other player's drone (Infinity if none). */
-  nearestDrone(at: Vector3): number;
+  /** The nearest other player's drone to `at` (null if none is flying). */
+  nearestDrone(at: Vector3): Vector3 | null;
 }
 
 /** What hunters are after: the getaway car, wherever it's driven from. */
@@ -283,7 +283,7 @@ export class Pursuit {
       this.aiCar.update(dt, go ? this.driver.drive(dt, hunter) : null);
       this.aiCar.setHeadlights(settings.graphics.night && this.phase !== 'over');
       // Anyone in its way is knocked flying (it's not your score).
-      if (go) this.hooks.strike.runOver(this.aiCar, false);
+      if (go && this.hooks.strike.runOver(this.aiCar, false)?.vehicles.length) this.aiCar.knock(0.72);
     }
     if (!this.net && this.role === 'runner' && this.phase === 'chase') {
       if (this.aiDrone.update(dt, this.hooks.car)) this.runnerCaught('THE DRONE GOT YOU');
@@ -391,15 +391,29 @@ export class Pursuit {
     if (this.phase === 'over') return `HOT PURSUIT\n${this.result}`;
     if (this.role === 'hunter') {
       const t = this.target;
-      const d = t && (!this.net || this.remoteCar?.lastHeard) ? `TARGET ${Math.round(t.pos.distanceTo(you))} M` : 'TARGET —';
+      const d = t && (!this.net || this.remoteCar?.hasData) ? `TARGET ${Math.round(t.pos.distanceTo(you))} M` : 'TARGET —';
       if (this.phase !== 'chase') return `HOT PURSUIT  LAUNCH IN ${Math.ceil(this.launchIn)}\n${d}  ${bestText}`;
       return `HOT PURSUIT  ${left} LEFT\n${d}  ${bestText}`;
     }
-    const d = this.net ? this.hooks.nearestDrone(you) : this.aiDrone.pos.distanceTo(you);
+    const threat = this.pointAt(you);
+    const d = threat ? threat.distanceTo(you) : Infinity;
     const dText = Number.isFinite(d) ? `DRONE ${Math.round(d)} M` : 'DRONE —';
     if (this.phase === 'countdown') return `HOT PURSUIT  GET READY\n${dText}`;
     if (this.phase === 'headStart') return `HOT PURSUIT  HEAD START ${Math.ceil(P.headStartSec - this.clock)}\n${dText}`;
     return `HOT PURSUIT  SURVIVE ${left}\n${dText}`;
+  }
+
+  /**
+   * What the on-screen arrow should point at: the car you're hunting, or the
+   * nearest drone hunting you. Null when there's nothing to point at.
+   */
+  pointAt(you: Vector3): Vector3 | null {
+    if (this.phase === 'off' || this.phase === 'over') return null;
+    if (this.role === 'hunter') {
+      const t = this.target;
+      return t && (!this.net || this.remoteCar?.hasData) ? t.pos : null;
+    }
+    return this.net ? this.hooks.nearestDrone(you) : this.aiDrone.pos;
   }
 
   private begin(): void {

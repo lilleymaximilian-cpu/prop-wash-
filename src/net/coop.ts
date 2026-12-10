@@ -99,10 +99,12 @@ export class Coop {
     if (this.active) this.room?.send(msg);
   }
 
-  /** Distance from `at` to the nearest other pilot's drone that's flying (Infinity if none). */
-  nearestDrone(at: Vector3): number {
-    let best = Infinity;
-    for (const r of this.remotes.values()) if (r.shown) best = Math.min(best, r.position.distanceTo(at));
+  /** The nearest other pilot's drone to `at` that's flying, or null if none. */
+  nearestDrone(at: Vector3): Vector3 | null {
+    let best: Vector3 | null = null;
+    for (const r of this.remotes.values()) {
+      if (r.shown && (!best || r.position.distanceToSquared(at) < best.distanceToSquared(at))) best = r.position;
+    }
     return best;
   }
 

@@ -25,8 +25,10 @@ export const GROUP = {
   debris: (0x0002 << 16) | 0x0005,
   vehicle: (0x0004 << 16) | 0xffff,
   soldier: (0x0008 << 16) | 0x0000,
-  /** The player's car sweeping along: hits everything solid except people, whom it runs down instead. */
-  carSweep: (0x0004 << 16) | (0xffff & ~0x0008),
+  /** Bicycles: solid to the drone, but a car knocks them over instead of stopping at them. */
+  bike: (0x0010 << 16) | 0xffff,
+  /** The player's car sweeping along: hits everything solid except people and bikes, which it runs down instead. */
+  carSweep: (0x0004 << 16) | (0xffff & ~0x0008 & ~0x0010),
 };
 
 /**

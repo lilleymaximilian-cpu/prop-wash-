@@ -228,7 +228,7 @@ export class Vehicle {
 
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     const collider = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(...kind.half).setTranslation(0, kind.half[1], 0).setCollisionGroups(GROUP.vehicle),
+      RAPIER.ColliderDesc.cuboid(...kind.half).setTranslation(0, kind.half[1], 0).setCollisionGroups(kindId === 'bike' ? GROUP.bike : GROUP.vehicle),
       this.body,
     );
     this.handle = collider.handle;

@@ -145,3 +145,34 @@ canvas { display: block; }
 .tut-bar { margin-top: 10px; color: #7dff9a; letter-spacing: 1px; }
 .tut-warn { margin-top: 8px; color: #ffd24a; }
 .tut-done { color: #7dff9a; font-size: 14px; margin-left: 6px; }
+
+/* Hot Pursuit: arrow towards the drone hunting you, or the car you're hunting. */
+.pointer { position: fixed; left: 0; top: 0; z-index: 6; pointer-events: none; }
+.pointer[hidden] { display: none; }
+.pointer-arrow { position: absolute; left: 0; top: 0; width: 0; height: 0; border-left: 11px solid transparent; border-right: 11px solid transparent; border-bottom: 18px solid #ff3a2a; filter: drop-shadow(0 0 2px #000); opacity: 0.9; }
+.pointer-label { position: absolute; left: 0; top: 16px; transform: translateX(-50%); font-size: 11px; letter-spacing: 1px; color: #ff6a5a; white-space: pre; text-shadow: 0 0 3px #000; }
+
+/* Title menu: the logo and big rows on the left, over a fly-over of the map. */
+.menu.title { background: linear-gradient(90deg, #000e 0%, #000b 34%, #0004 62%, #0000 80%); justify-content: flex-start; padding-left: 7vw; }
+.menu.title .menu-panel { background: transparent; border: none; width: min(470px, 44vw); padding: 0; }
+.menu.title .menu-title { margin-bottom: 30px; color: inherit; letter-spacing: 0; }
+.tm-band { display: inline-block; font-size: 11px; letter-spacing: 3px; color: #ffd9d4; background: #7a1b16; padding: 4px 10px; margin-bottom: 16px; }
+.tm-name { font-family: 'DIN Condensed', 'Arial Narrow', Impact, sans-serif; font-size: clamp(56px, 9vw, 108px); line-height: 0.85; letter-spacing: 0.12em; color: #e9ecdf; text-shadow: 0 4px 30px #000a; }
+.tm-sub { font-size: 15px; letter-spacing: 0.75em; color: var(--accent); margin-top: 10px; padding-left: 4px; }
+.menu.title .row { font-size: 19px; letter-spacing: 4px; padding: 10px 16px; border-left: 3px solid #ffffff22; margin-bottom: 2px; }
+.menu.title .row.sel { background: linear-gradient(90deg, var(--accent) 0%, #3ddc8466 60%, #3ddc8400 100%); color: #000; border-left-color: #fff; }
+.menu.title .row:first-of-type { font-size: 24px; }
+.menu.title .menu-hint { color: #c8d0bc; min-height: 34px; margin-top: 20px; }
+.menu.title::after {
+  content: 'SYSTEM READY  ▮  LINK SECURE  ▮  GRID 34N'; position: absolute; right: 3vw; bottom: 3vh;
+  font-size: 11px; letter-spacing: 3px; color: #c8e6b0aa;
+}
+.menu.title::before {
+  content: ''; position: absolute; inset: 3vh 3vw; pointer-events: none;
+  border: 1px solid #c8e6b022;
+  -webkit-mask: linear-gradient(#000 0 0) top left / 60px 60px no-repeat, linear-gradient(#000 0 0) top right / 60px 60px no-repeat,
+    linear-gradient(#000 0 0) bottom left / 60px 60px no-repeat, linear-gradient(#000 0 0) bottom right / 60px 60px no-repeat;
+  mask: linear-gradient(#000 0 0) top left / 60px 60px no-repeat, linear-gradient(#000 0 0) top right / 60px 60px no-repeat,
+    linear-gradient(#000 0 0) bottom left / 60px 60px no-repeat, linear-gradient(#000 0 0) bottom right / 60px 60px no-repeat;
+  border-color: #c8e6b088;
+}

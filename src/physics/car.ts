@@ -234,6 +234,12 @@ export class Car {
     return hit.toi * max;
   }
 
+  /** Hit something light (a bike): a jolt that takes some speed off, keeping fraction `keep` of it. */
+  knock(keep: number): void {
+    this.speed *= keep;
+    this.side *= keep;
+  }
+
   /**
    * Show or hide the car, and take its solid body out of the world while
    * hidden. Only the body is hidden: the headlight stays in the scene (dark),

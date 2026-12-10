@@ -24,6 +24,10 @@ import { formatLap } from './osd';
 
 export interface PauseMenuHooks {
   resume: () => void;
+  /** From the title menu: into the game. */
+  play: () => void;
+  /** Back to the title menu. */
+  mainMenu: () => void;
   openControllerTest: () => void;
   /** Names of the map's spawn points, in order. */
   spawnNames: readonly string[];
@@ -96,8 +100,41 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
+      { kind: 'action', label: 'Main menu', hint: 'Back to the title screen.', run: hooks.mainMenu },
     ],
   };
+}
+
+/** The game's logo, for the title menu. */
+const LOGO = `<div class="tm-logo">
+  <div class="tm-band">RESTRICTED // UNMANNED AIR SYSTEMS // TRAINING</div>
+  <div class="tm-name">SHIFTERS</div>
+  <div class="tm-sub">FPV SIMULATOR</div>
+</div>`;
+
+/** The main menu after loading: Play at the top, then the modes, then settings. */
+export function titleMenu(hooks: PauseMenuHooks): MenuPage {
+  return {
+    title: LOGO,
+    layout: 'title',
+    locked: true,
+    items: [
+      { kind: 'action', label: 'PLAY', hint: 'Free flight: race the gates, strike targets, or take the car.', run: hooks.play },
+      { kind: 'page', label: 'HOT PURSUIT', hint: 'Hunt a getaway car with your drone, or drive it and escape. Solo or with friends.', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'MULTIPLAYER', hint: 'Host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
+      { kind: 'page', label: 'FLIGHT TUTORIAL', hint: 'Learn to fly step by step, from arming to flips.', page: () => tutorialPage(hooks) },
+      { kind: 'page', label: 'TARGET DOSSIER', hint: 'Wanted files on the special targets.', page: () => dossierPage(hooks) },
+      { kind: 'page', label: 'HANGAR', hint: 'Your drone, its paint and bomb; your car.', page: () => hangarPage(hooks) },
+      { kind: 'page', label: 'SETTINGS', hint: 'Spawn point, rates, camera, physics, controller, graphics and audio.', page: () => settingsPage(hooks) },
+    ],
+  };
+}
+
+/** Everything that isn't a mode: for the title menu. */
+function settingsPage(hooks: PauseMenuHooks): MenuPage {
+  const all = pauseMenu(hooks).items;
+  const keep = ['Spawn point', 'Rates', 'Camera', 'Physics', 'Controller', 'Graphics', 'Audio', 'Reset best lap'];
+  return { title: 'SETTINGS', items: all.filter((i) => keep.includes(i.label)) };
 }
 
 /** Start, skip ahead in, or stop the flight tutorial. */
@@ -127,6 +164,7 @@ function pursuitPage(hooks: PauseMenuHooks): MenuPage {
   const room = hooks.multiplayer.inRoom;
   return {
     title: 'HOT PURSUIT',
+    layout: 'briefing',
     items: [
       { kind: 'info', label: 'Status', text: hp.status },
       {
@@ -155,11 +193,6 @@ function pursuitPage(hooks: PauseMenuHooks): MenuPage {
         run: hp.start,
       },
       { kind: 'action', label: 'End round', hint: 'Stop the round (for everyone, in a room).', run: hp.end },
-      {
-        kind: 'info',
-        label: 'How to play',
-        text: () => 'Hunter: arm after the head start and fly into the car. Runner: B / Space for the handbrake.',
-      },
     ],
   };
 }

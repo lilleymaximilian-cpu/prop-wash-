@@ -28,6 +28,8 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 
 ## OSD, menus and saving
 
+After loading, the title menu comes up over a slow fly-over of the map: **PLAY** (free flight) at the top, then **Hot Pursuit**, **Multiplayer**, **Flight tutorial**, **Target dossier**, **Hangar** and **Settings**. The pause menu's **Main menu** goes back to it.
+
 The OSD shows flight mode and camera (top left), the flight timer and FPS (top right), the lap clock with last and best lap, or the strike tally when a bomb is fitted (top centre), throttle (bottom left), speed and altitude (bottom right), and DISARMED in the middle. The flight timer counts time armed and resets with the drone.
 
 The pause menu is fully controller-driven (D-pad or stick to move, left/right to adjust, A select, B back, Start close):
@@ -57,18 +59,19 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Brake, then reverse | Left trigger | S / ↓ |
 | Steer | Left stick | A / D or ← / → |
 | Handbrake (skid, stop fast) | B or RB | Space |
+| Look around (springs back when you let go) | Right stick | |
 | Chase / bonnet camera | Y | C |
 | Reset car to spawn | A | R |
 
 The handbrake locks the rear wheels: the car stops much harder, and steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns.
 
-Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). The car isn't part of a race, and other co-op players don't see it, so in co-op it passes through people instead. At night it has headlights.
+Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. The car isn't part of a race, and other co-op players don't see it, so in co-op it passes through people instead. At night it has headlights.
 
 ## Hot Pursuit
 
-A car on the run, drones hunting it. Pause menu → **Hot Pursuit**: pick **Your role**, then **Start round**.
+A car on the run, drones hunting it. Title menu (or pause menu) → **Hot Pursuit**: a mission briefing beside the menu explains the objective and orders for your role. Pick **Your role**, then **Start round**. During a round a small red arrow near the edge of the screen points towards the car you're hunting, or the drone hunting you, whenever it's off screen.
 
-- **Hunter (drone)**: the computer drives a getaway car round the roads, choosing turns that take it away from you. A red arrow marks it and the OSD shows how far it is. Fly into it to blow it up. Crash and you're put back on the road a way behind it.
+- **Hunter (drone)**: the computer drives an orange getaway supercar round the roads (weaving through the checkpoint's barriers), choosing turns that take it away from you. A red arrow marks it and the OSD shows how far it is. Fly into it to blow it up. Crash and you're put back on the road a way behind it.
 - **Runner (car)**: you drive, and the computer flies a hunting drone after you. Survive the clock. The handbrake is your friend.
 - Each round: **3, 2, 1, GO**, then the car gets a 6-second head start (hunters can't take off yet), then 3 minutes of chase. Your fastest catch is saved as **BEST CATCH**. **End round** stops it early.
 - **Multiplayer**: in a co-op room, the host starts the round for everyone. If the host's role is Runner the host drives and everyone else hunts; otherwise P2 drives. Hunters see the runner's car (in their Hangar paint) with the red arrow over it; the first hunter to hit it wins the round.

@@ -1,7 +1,22 @@
 import { Vector3 } from 'three';
 import { config } from '../config';
 import type { Car, DriveInput } from '../physics/car';
+import { CHECKPOINT } from '../world/layout';
 import { nearestNode, type RoadNode } from '../world/roadGraph';
+
+/**
+ * The way through the road checkpoint's chicane, heading west: past each
+ * jersey barrier on the side it leaves open (see buildCheckpoint).
+ */
+const CHICANE: [number, number][] = [
+  [-27, 36.8],
+  [-35, 36.3],
+  [-42, 32.2],
+  [-49, 28.4],
+  // Clear of the army truck parked on the north side, just west of the barriers.
+  [-56, 28.0],
+  [-62, 26.2],
+];
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -35,6 +50,9 @@ export class GetawayDriver {
   private readonly stuckAt = new Vector3(1e9, 0, 0);
   private stuckCount = 0;
   private ghostFor = 0;
+  /** Gaps still to drive through at the checkpoint, and whether it's already weaving through this time. */
+  private weave: [number, number][] = [];
+  private weaved = false;
   private readonly input: DriveInput = { gas: 0, brake: 0, steer: 0, handbrake: 0 };
 
   constructor(
@@ -136,6 +154,30 @@ export class GetawayDriver {
       ax = t.x + (nx / nl) * k;
       az = t.z + (nz / nl) * k;
     }
+    // The checkpoint: slow, and weave through the gaps between the barriers.
+    const toCheckpoint = Math.hypot(car.pos.x - CHECKPOINT.x, car.pos.z - CHECKPOINT.z);
+    if (toCheckpoint > 30) {
+      this.weaved = false;
+      this.weave.length = 0;
+    } else if (!this.weaved && toCheckpoint < 24) {
+      this.weaved = true;
+      const west = Math.sin(car.heading) < 0;
+      const route = west ? CHICANE : [...CHICANE].reverse();
+      this.weave = route.filter(([x]) => (west ? x < car.pos.x - 1 : x > car.pos.x + 1));
+    }
+    const west = Math.sin(car.heading) < 0;
+    while (this.weave.length) {
+      const [wx, wz] = this.weave[0]!;
+      const passed = west ? car.pos.x < wx - 0.5 : car.pos.x > wx + 0.5;
+      if (passed || Math.hypot(wx - car.pos.x, wz - car.pos.z) < 1.5) this.weave.shift();
+      else break;
+    }
+    const weaving = this.weave.length > 0;
+    if (weaving) {
+      [ax, az] = this.weave[0]!;
+      this.dodge = 0;
+      this.clear = Infinity;
+    }
     // Passing something: aim to one side of the centre line.
     if (this.dodge !== 0) {
       ax += (-dz / len) * this.dodge;
@@ -164,13 +206,14 @@ export class GetawayDriver {
     i.steer = clamp(2.4 * err, -1, 1);
     // How fast it may take the next corner: the sharper, the slower.
     const turn = Math.abs(wrap(Math.atan2(a.x - t.x, -(a.z - t.z)) - Math.atan2(dx, -dz)));
-    const corner = 9 + 26 * (1 - turn / Math.PI) ** 2;
+    const corner = 11 + 30 * (1 - turn / Math.PI) ** 2;
     const close = hunter !== null && hunter.distanceTo(car.pos) < 50;
     const cruise = close ? p.aiFlee : p.aiCruise;
-    // Braking at 6 m/s² from here to the corner still gets it down to corner speed.
-    let allowed = Math.min(cruise, Math.sqrt(corner * corner + 2 * 6 * Math.max(0, remaining - 6)));
+    // Braking at 8 m/s² from here to the corner still gets it down to corner speed.
+    let allowed = Math.min(cruise, Math.sqrt(corner * corner + 2 * 8 * Math.max(0, remaining - 6)));
     // Pointing well off the road (a U-turn at a dead end): slow right down to swing round.
     if (Math.abs(err) > 1) allowed = Math.min(allowed, 6);
+    if (weaving) allowed = Math.min(allowed, 8);
     // Something in the way and no way round it yet: slow to stop short of it.
     if (this.clear < Infinity) allowed = Math.min(allowed, Math.max(3, Math.sqrt(2 * 6 * Math.max(0, this.clear - 2))));
     const over = car.speed - allowed;

@@ -38,8 +38,12 @@ export interface MenuPage {
   /**
    * 'hangar': menu on the left over the drone preview (see ui/hangar.ts).
    * 'dossier': menu on the left, the selected target's file on the right (see ui/dossier.ts).
+   * 'briefing': menu on the left, a mission briefing on the right (see ui/briefing.ts).
+   * 'title': the main menu after loading, over a fly-over of the map.
    */
-  layout?: 'hangar' | 'dossier';
+  layout?: 'hangar' | 'dossier' | 'briefing' | 'title';
+  /** Back and close don't shut the menu from this page (the title menu: choose Play). */
+  locked?: boolean;
 }
 
 const SLIDER_CELLS = 16;
@@ -68,6 +72,11 @@ export class Menu {
     return this.stack[this.stack.length - 1]?.index ?? 0;
   }
 
+  /** The first page opened (the pause menu, or the title menu), or null when closed. */
+  get root(): MenuPage | null {
+    return this.stack[0]?.page ?? null;
+  }
+
   /** The page currently shown, or null when closed. */
   get page(): MenuPage | null {
     return this.stack[this.stack.length - 1]?.page ?? null;
@@ -88,8 +97,9 @@ export class Menu {
   handle(nav: Record<NavKey, boolean>): void {
     const top = this.stack[this.stack.length - 1];
     if (!top) return;
-    if (nav.close) return this.close();
-    if (nav.back) {
+    const locked = this.stack.length === 1 && top.page.locked === true;
+    if (nav.close && !locked) return this.close();
+    if (nav.back && !locked) {
       this.stack.pop();
       if (!this.isOpen) return this.close();
       return this.render();
@@ -141,7 +151,8 @@ export class Menu {
       }
     });
     this.el.classList.toggle('hangar', top.page.layout === 'hangar');
-    this.el.classList.toggle('dossier', top.page.layout === 'dossier');
+    this.el.classList.toggle('dossier', top.page.layout === 'dossier' || top.page.layout === 'briefing');
+    this.el.classList.toggle('title', top.page.layout === 'title');
     const current = top.page.items[top.index];
     const h = current && current.kind !== 'info' ? current.hint : undefined;
     const hint = typeof h === 'function' ? h() : (h ?? '');
@@ -150,7 +161,7 @@ export class Menu {
         <div class="menu-title">${top.page.title}</div>
         ${rows.join('')}
         <div class="menu-hint">${hint}</div>
-        <div class="menu-keys">D-pad / stick: move · ‹ › adjust · A select · B back · Start close</div>
+        <div class="menu-keys">${top.page.layout === 'title' ? 'D-pad / stick: move · A select' : 'D-pad / stick: move · ‹ › adjust · A select · B back · Start close'}</div>
       </div>`;
   }
 }

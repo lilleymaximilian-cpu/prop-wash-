@@ -160,10 +160,10 @@ export const config = {
     /** The result stays up this long before everyone is put back (s). */
     resultSec: 7.5,
     /** The computer's getaway car (one of `cars`), and its speeds (m/s): cruising, and with a drone close behind. */
-    aiCar: 'hatch',
-    aiCarColour: 6,
-    aiCruise: 24,
-    aiFlee: 30,
+    aiCar: 'supercar',
+    aiCarColour: 1,
+    aiCruise: 36,
+    aiFlee: 44,
     /** The computer's hunting drone: top speed (m/s) and acceleration (m/s²). */
     aiDroneSpeed: 36,
     aiDroneAccel: 26,

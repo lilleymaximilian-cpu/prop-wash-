@@ -54,7 +54,7 @@ const FILES: Record<SpecialSide, File> = {
 
 /** The mini-map's extent in world (x, z); north (−z) is up. */
 const MAP = { x0: -330, x1: 320, z0: -380, z1: 270 };
-const MAP_PX = 260;
+export const MAP_PX = 260;
 /** Landmarks labelled on the mini-map. */
 const LANDMARKS: { label: string; x: number; z: number }[] = [
   { label: 'DOWNTOWN', x: DOWNTOWN.x, z: DOWNTOWN.z },
@@ -84,7 +84,7 @@ export class Dossier {
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
-    this.el.className = 'dossier';
+    this.el.className = 'ds-panel';
     this.el.hidden = true;
     parent.appendChild(this.el);
   }
@@ -153,7 +153,7 @@ export class Dossier {
 }
 
 /** Roads, landmarks, a grid and a north arrow: drawn once. */
-function drawBaseMap(): HTMLCanvasElement {
+export function drawBaseMap(): HTMLCanvasElement {
   const c = document.createElement('canvas');
   c.width = c.height = MAP_PX;
   const g = c.getContext('2d')!;
