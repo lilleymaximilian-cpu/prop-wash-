@@ -42,7 +42,7 @@ export interface CoopHooks {
   /** Another player shot this player's drone out of the sky. */
   droneShot(by: number): void;
   /** Another player fired a round from `a` that landed at `b` (for the flash, tracer and sound). */
-  gunfire(a: Vector3, b: Vector3, player: number, suppressed: boolean): void;
+  gunfire(a: Vector3, b: Vector3, player: number, suppressed: boolean, heavy: number): void;
 }
 
 /** This player's pilot on foot, as the others should see it (null while flying or driving). */
@@ -93,6 +93,11 @@ export class Coop {
   private room: Room | null = null;
   private readonly remotes = new Map<number, RemoteDrone>();
   private readonly walkers = new Map<number, RemoteWalker>();
+
+  /** Where the other players' pilots on foot are (only those out on foot now). */
+  walkerPositions(out: Vector3[]): void {
+    for (const w of this.walkers.values()) if (w.shown) out.push(w.position);
+  }
   private readonly cars = new Map<number, RemoteCar>();
   /** Was this player's car being sent at the last update (so the others hear when it goes). */
   private wasCar = false;
@@ -282,8 +287,8 @@ export class Coop {
   }
 
   /** A round you fired from `a` landing at `b`: the others see and hear it. */
-  gunfire(a: Vector3, b: Vector3, suppressed: boolean): void {
-    this.room?.send({ t: 'shot', a: vec(a), b: vec(b), s: suppressed ? 1 : 0 });
+  gunfire(a: Vector3, b: Vector3, suppressed: boolean, heavy = 1): void {
+    this.room?.send({ t: 'shot', a: vec(a), b: vec(b), s: suppressed ? 1 : 0, h: Math.round(heavy * 100) / 100 });
   }
 
   /**
@@ -411,7 +416,7 @@ export class Coop {
       const a = toVec(msg.a);
       const b = toVec(msg.b);
       if (!a || !b) return;
-      this.hooks.gunfire(a, b, from, msg.s === 1);
+      this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
       room.send({ ...msg, from }, from);
     } else if (msg.t.startsWith('hp-')) {
       room.send({ ...msg, from }, from);
@@ -468,7 +473,7 @@ export class Coop {
       case 'shot': {
         const a = toVec(msg.a);
         const b = toVec(msg.b);
-        if (a && b && from !== this.me) this.hooks.gunfire(a, b, from, msg.s === 1);
+        if (a && b && from !== this.me) this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
         break;
       }
       case 'punchP': {
@@ -615,4 +620,9 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null, by: numbe
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;
   return msg as unknown as Message;
+}
+
+/** How heavy a gun another player fired (shot sound), kept to a sane range. */
+function heaviness(h: unknown): number {
+  return typeof h === 'number' && Number.isFinite(h) ? Math.min(2, Math.max(0.5, h)) : 1;
 }

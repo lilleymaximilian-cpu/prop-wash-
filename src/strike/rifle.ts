@@ -15,7 +15,7 @@ import {
   type Material,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FINISHES, loadoutKey, MAGS, OPTICS, type FinishId, type Loadout } from './loadout';
+import { FINISHES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishId, type Loadout, type WeaponId } from './loadout';
 
 /*
  * An AR-15-pattern carbine, built to look the business up close, set up as
@@ -93,12 +93,37 @@ export interface RifleParts {
   magRest: Vector3;
 }
 
-/** Ejection port and laser emitter, model space (the muzzle depends on the muzzle device: see muzzleAt). */
+/**
+ * Where each gun's parts are, model space (m, along Z; the trigger is at 0):
+ * the end of the barrel, the front of the handguard (the laser and light sit
+ * just behind it, the front iron sight on it), where the left hand holds on,
+ * and where the magazine seats.
+ */
+interface Frame {
+  barrelEnd: number;
+  guardFront: number;
+  hand: number;
+  magRest: [number, number, number];
+}
+const FRAMES: Record<WeaponId, Frame> = {
+  carbine: { barrelEnd: -0.65, guardFront: -0.51, hand: -0.34, magRest: [0, -0.03, -0.06] },
+  smg: { barrelEnd: -0.37, guardFront: -0.3, hand: -0.215, magRest: [0, -0.03, -0.07] },
+  shotgun: { barrelEnd: -0.8, guardFront: -0.5, hand: -0.36, magRest: [0, -0.035, -0.07] },
+  battle: { barrelEnd: -0.81, guardFront: -0.58, hand: -0.38, magRest: [0, -0.03, -0.065] },
+  lmg: { barrelEnd: -0.85, guardFront: -0.5, hand: -0.36, magRest: [0, -0.035, -0.08] },
+  sniper: { barrelEnd: -0.92, guardFront: -0.56, hand: -0.38, magRest: [0, -0.03, -0.05] },
+};
+
+/** Ejection port, model space. */
 export const PORT_AT = [0.03, 0.036, 0] as const;
-export const LASER_AT = [0.009, 0.086, -0.471] as const;
-/** Where rounds leave the rifle for each muzzle device. */
+/** The laser emitter, at the front of the handguard. */
+export function laserAt(l: Loadout): [number, number, number] {
+  return [0.009, 0.086, FRAMES[l.gun].guardFront + 0.039];
+}
+/** Where rounds leave the gun for each muzzle device. */
 export function muzzleAt(l: Loadout): [number, number, number] {
-  return [0, 0.03, l.muzzle === 'suppressor' ? -0.83 : l.muzzle === 'flash' ? -0.7 : -0.71];
+  const e = FRAMES[l.gun].barrelEnd;
+  return [0, 0.03, e + (l.muzzle === 'suppressor' ? -0.18 : l.muzzle === 'flash' ? -0.05 : -0.06)];
 }
 
 function box(g: Object3D, mat: Material, w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Mesh {
@@ -109,6 +134,10 @@ function box(g: Object3D, mat: Material, w: number, h: number, d: number, x: num
   g.add(m);
   return m;
 }
+
+/** A box spanning z0..z1 (either order). */
+const span = (g: Object3D, mat: Material, w: number, h: number, x: number, y: number, z0: number, z1: number, rx = 0): Mesh =>
+  box(g, mat, w, h, Math.abs(z1 - z0), x, y, (z0 + z1) / 2, rx);
 
 /** A cylinder lying along Z. */
 function tube(g: Object3D, mat: Material, r: number, len: number, x: number, y: number, z: number, sides = 14, r2 = r, open = false): Mesh {
@@ -238,171 +267,379 @@ function scope(g: Group, y: number, long: boolean): void {
   }
 }
 
-/** Flip-up iron sights, raised: an aperture at the back and a post between wings at the front. */
-function irons(g: Group, y: number): void {
+/** Flip-up iron sights, raised: an aperture at the back and a post between wings at the front (at `front`). */
+function irons(g: Group, y: number, front: number): void {
   box(g, optic, 0.022, 0.012, 0.03, 0, 0.078, 0.085);
   for (const s of [-1, 1]) box(g, optic, 0.004, y - 0.078, 0.01, s * 0.0105, (y + 0.078) / 2, 0.085);
   const ring = new Mesh(new TorusGeometry(0.0068, 0.0016, 8, 24), optic);
   ring.position.set(0, y, 0.085);
   g.add(ring);
-  box(g, optic, 0.02, 0.012, 0.03, 0, 0.074, -0.485);
-  for (const s of [-1, 1]) box(g, optic, 0.003, y - 0.07, 0.012, s * 0.008, (y + 0.07) / 2 + 0.002, -0.485);
-  box(g, optic, 0.0025, y - 0.074, 0.003, 0, (y + 0.074) / 2, -0.485); // front post
-  disc(g, whiteDot, 0.0009, 0, y - 0.001, -0.483, true, 8);
+  box(g, optic, 0.02, 0.012, 0.03, 0, 0.074, front);
+  for (const s of [-1, 1]) box(g, optic, 0.003, y - 0.07, 0.012, s * 0.008, (y + 0.07) / 2 + 0.002, front);
+  box(g, optic, 0.0025, y - 0.074, 0.003, 0, (y + 0.074) / 2, front); // front post
+  disc(g, whiteDot, 0.0009, 0, y - 0.001, front + 0.002, true, 8);
 }
 
-/** The magazine (a separate group so it can be dropped and swapped). */
+/** A drum magazine of radius `r` under a short feed neck. */
+function drumMag(mag: Group, p: Paint, r: number): void {
+  const w = r;
+  box(mag, p.furniture, 0.026, 0.07, 0.066, 0, -0.045, 0);
+  const cy = -0.07 - r;
+  const drum = tube(mag, p.furniture, r, w, 0, cy, 0.0, 28);
+  drum.rotation.set(0, 0, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    const cap = tube(mag, p.furnitureDark, r * 0.78, 0.004, s * (w / 2 + 0.001), cy, 0, 24);
+    cap.rotation.set(0, 0, Math.PI / 2);
+    const hub = tube(mag, p.metal, 0.012, 0.006, s * (w / 2 + 0.004), cy, 0, 12);
+    hub.rotation.set(0, 0, Math.PI / 2);
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    box(mag, p.furnitureDark, w + 0.004, 0.006, 0.02, 0, cy + Math.sin(a) * (r - 0.001), Math.cos(a) * (r - 0.001), a);
+  }
+}
+
+/** A straight box magazine, `w` wide and `d` front to back, `len` long, raked forward by `rake` (rad). */
+function boxMag(mag: Group, p: Paint, w: number, d: number, len: number, rake: number): void {
+  box(mag, p.furniture, w, len, d, 0, -len / 2 + 0.03, -Math.sin(rake) * len * 0.5, rake);
+  box(mag, p.metal, w + 0.004, 0.012, d + 0.008, 0, -len + 0.03, -Math.sin(rake) * len, rake); // base plate
+  for (let i = 0; i < Math.floor(len / 0.03); i++) {
+    for (const s of [-1, 1]) box(mag, p.furnitureDark, 0.003, 0.006, d * 0.7, s * (w / 2 + 0.0005), -0.02 - i * 0.026, -Math.sin(rake) * (0.05 + i * 0.026), rake);
+  }
+}
+
+/** The magazine (a separate group so it can be dropped and swapped): its shape depends on the gun. */
 function magazine(l: Loadout, p: Paint): Group {
   const mag = new Group();
-  if (l.mag === 'drum') {
-    box(mag, p.furniture, 0.026, 0.07, 0.066, 0, -0.045, 0);
-    const drum = tube(mag, p.furniture, 0.07, 0.07, 0, -0.14, 0.0, 28);
-    drum.rotation.set(0, 0, Math.PI / 2);
-    for (const s of [-1, 1]) {
-      const cap = tube(mag, p.furnitureDark, 0.055, 0.004, s * 0.036, -0.14, 0, 24);
-      cap.rotation.set(0, 0, Math.PI / 2);
-      const hub = tube(mag, p.metal, 0.012, 0.006, s * 0.039, -0.14, 0, 12);
-      hub.rotation.set(0, 0, Math.PI / 2);
+  const slotN = MAGS[l.mag].slot;
+  const grow = 1 + 0.33 * slotN;
+  switch (l.gun) {
+    case 'smg':
+      if (l.mag === 'drum') drumMag(mag, p, 0.055);
+      else boxMag(mag, p, 0.022, 0.034, 0.17 * (slotN ? 1.35 : 1), 0.05);
+      break;
+    case 'shotgun':
+      if (l.mag === 'drum') drumMag(mag, p, 0.08);
+      else boxMag(mag, p, 0.04, 0.085, 0.12 * (slotN ? 1.4 : 1), 0.18);
+      break;
+    case 'battle':
+      if (l.mag === 'drum') drumMag(mag, p, 0.075);
+      else boxMag(mag, p, 0.03, 0.075, 0.14 * (slotN ? 1.2 : 1), 0.12);
+      break;
+    case 'sniper':
+      boxMag(mag, p, 0.032, 0.085, 0.06 * grow * (slotN === 2 ? 1.3 : 1), 0.05);
+      break;
+    case 'lmg': {
+      // A box of linked rounds under the gun, its belt running up into the feed.
+      const h = 0.09 + 0.03 * slotN;
+      box(mag, p.furniture, 0.075, h, 0.12, 0, -0.03 - h / 2, 0.0);
+      box(mag, p.furnitureDark, 0.077, 0.012, 0.122, 0, -0.03 - h * 0.25, 0.0);
+      box(mag, p.metal, 0.06, 0.008, 0.1, 0, -0.03 - h - 0.004, 0.0);
+      box(mag, p.furnitureDark, 0.004, h * 0.6, 0.05, 0.039, -0.03 - h / 2, 0.0); // pouch strap
+      box(mag, brass, 0.024, 0.03, 0.03, 0, -0.005, 0.0); // belt into the feed
+      break;
     }
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      box(mag, p.furnitureDark, 0.074, 0.006, 0.02, 0, -0.14 + Math.sin(a) * 0.069, Math.cos(a) * 0.069, a);
-    }
-  } else {
-    const long = l.mag === 'extended' ? 1.33 : 1;
-    box(mag, p.furniture, 0.026, 0.1, 0.066, 0, -0.06, 0);
-    box(mag, p.furniture, 0.026, 0.1 * long, 0.066, 0, -0.105 - 0.045 * long, -0.016 * long, 0.25);
-    const end = -0.105 - 0.095 * long;
-    box(mag, p.metal, 0.03, 0.012, 0.074, 0, end, -0.03 * long, 0.25);
-    for (let i = 0; i < Math.round(4 * long); i++) {
-      for (const s of [-1, 1]) box(mag, p.furnitureDark, 0.003, 0.006, 0.05, s * 0.0135, -0.08 - i * 0.022, -0.004 - i * 0.004, 0.1 + i * 0.04);
-    }
+    default:
+      if (l.mag === 'drum') drumMag(mag, p, 0.07);
+      else {
+        const long = l.mag === 'extended' ? 1.33 : 1;
+        box(mag, p.furniture, 0.026, 0.1, 0.066, 0, -0.06, 0);
+        box(mag, p.furniture, 0.026, 0.1 * long, 0.066, 0, -0.105 - 0.045 * long, -0.016 * long, 0.25);
+        const end = -0.105 - 0.095 * long;
+        box(mag, p.metal, 0.03, 0.012, 0.074, 0, end, -0.03 * long, 0.25);
+        for (let i = 0; i < Math.round(4 * long); i++) {
+          for (const s of [-1, 1]) box(mag, p.furnitureDark, 0.003, 0.006, 0.05, s * 0.0135, -0.08 - i * 0.022, -0.004 - i * 0.004, 0.1 + i * 0.04);
+        }
+      }
   }
   return mag;
 }
 
-/** The muzzle device at the end of the barrel. */
-function muzzleDevice(g: Group, l: Loadout, p: Paint): void {
+/** The muzzle device at the end of the barrel (`e`, model z). */
+function muzzleDevice(g: Group, l: Loadout, p: Paint, e: number): void {
+  const o = e + 0.65;
   if (l.muzzle === 'suppressor') {
-    tube(g, can, 0.019, 0.2, 0, 0.03, -0.73, 20);
-    tube(g, p.metal, 0.0205, 0.014, 0, 0.03, -0.637, 20); // mount
-    tube(g, p.metal, 0.0205, 0.01, 0, 0.03, -0.825, 20); // end cap
-    for (let i = 0; i < 5; i++) tube(g, slot, 0.0193, 0.002, 0, 0.03, -0.67 - i * 0.03, 20);
-    disc(g, slot, 0.006, 0, 0.03, -0.8305, false, 12);
+    tube(g, can, 0.019, 0.2, 0, 0.03, -0.73 + o, 20);
+    tube(g, p.metal, 0.0205, 0.014, 0, 0.03, -0.637 + o, 20); // mount
+    tube(g, p.metal, 0.0205, 0.01, 0, 0.03, -0.825 + o, 20); // end cap
+    for (let i = 0; i < 5; i++) tube(g, slot, 0.0193, 0.002, 0, 0.03, -0.67 - i * 0.03 + o, 20);
+    disc(g, slot, 0.006, 0, 0.03, -0.8305 + o, false, 12);
   } else if (l.muzzle === 'flash') {
-    tube(g, p.metal, 0.011, 0.055, 0, 0.03, -0.675, 12);
+    tube(g, p.metal, 0.011, 0.055, 0, 0.03, -0.675 + o, 12);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      box(g, slot, 0.003, 0.003, 0.03, Math.cos(a) * 0.0105, 0.03 + Math.sin(a) * 0.0105, -0.685, 0, 0, a);
+      box(g, slot, 0.003, 0.003, 0.03, Math.cos(a) * 0.0105, 0.03 + Math.sin(a) * 0.0105, -0.685 + o, 0, 0, a);
     }
   } else {
-    tube(g, bronze, 0.0145, 0.065, 0, 0.03, -0.675, 14);
+    tube(g, bronze, 0.0145, 0.065, 0, 0.03, -0.675 + o, 14);
     for (let i = 0; i < 3; i++) {
-      for (const s of [-1, 1]) box(g, slot, 0.004, 0.008, 0.009, s * 0.0135, 0.03, -0.655 - i * 0.017);
-      box(g, slot, 0.012, 0.003, 0.009, 0, 0.0445, -0.655 - i * 0.017);
+      for (const s of [-1, 1]) box(g, slot, 0.004, 0.008, 0.009, s * 0.0135, 0.03, -0.655 - i * 0.017 + o);
+      box(g, slot, 0.012, 0.003, 0.009, 0, 0.0445, -0.655 - i * 0.017 + o);
     }
   }
 }
 
+/** Trigger guard, gold trigger, safety, controls and the pistol grip: the same on every gun. */
+function fireControls(g: Group, p: Paint): void {
+  const black = p.metal;
+  box(g, black, 0.007, 0.006, 0.075, 0, -0.055, 0.03);
+  box(g, black, 0.007, 0.028, 0.006, 0, -0.043, 0.066);
+  box(g, gold, 0.006, 0.026, 0.006, 0, -0.04, 0.022, -0.2);
+  box(g, gold, 0.003, 0.01, 0.016, -0.0245, 0.005, 0.045); // safety selector
+  box(g, black, 0.004, 0.012, 0.012, 0.025, -0.02, -0.03); // magazine release
+  box(g, p.furniture, 0.032, 0.11, 0.046, 0, -0.08, 0.078, -0.35);
+  for (let i = 0; i < 4; i++) box(g, p.furnitureDark, 0.034, 0.006, 0.03, 0, -0.06 - i * 0.022, 0.08 + i * 0.008, -0.35);
+  box(g, p.furniture, 0.03, 0.01, 0.05, 0, -0.135, 0.098, -0.35); // base cap
+}
+
+/** Ejection port on the right of the receiver, with brass of the bolt showing. */
+function ejectionPort(g: Group, p: Paint, x: number): void {
+  box(g, slot, 0.004, 0.018, 0.058, x, 0.036, 0.0);
+  box(g, brass, 0.003, 0.011, 0.04, x + 0.0007, 0.036, 0.0);
+  box(g, p.metal, 0.002, 0.02, 0.062, x + 0.0015, 0.022, 0.0, 0.35); // dust cover, open
+}
+
+/** Buffer tube and the adjustable carbine stock with a cheek riser and rubber pad. */
+function carbineStock(g: Group, p: Paint): void {
+  tube(g, p.metal, 0.016, 0.17, 0, 0.034, 0.185);
+  box(g, p.furniture, 0.046, 0.075, 0.14, 0, 0.022, 0.245);
+  box(g, p.furniture, 0.032, 0.022, 0.12, 0, 0.068, 0.24);
+  box(g, p.furniture, 0.034, 0.06, 0.05, 0, -0.035, 0.29);
+  box(g, rubber, 0.048, 0.13, 0.024, 0, 0.0, 0.322);
+  box(g, p.metal, 0.01, 0.012, 0.03, 0, -0.022, 0.2); // adjustment lever
+  tube(g, p.metal, 0.006, 0.012, -0.026, 0.022, 0.28, 8); // sling swivel
+}
+
+/** A fixed stock: a sloping one-piece butt with a cheek rest (battle rifle, machine gun). */
+function fixedStock(g: Group, p: Paint, len: number): void {
+  span(g, p.metal, 0.04, 0.05, 0, 0.03, 0.1, 0.16); // receiver end
+  const z1 = 0.16 + len;
+  box(g, p.furniture, 0.044, 0.07, len, 0, 0.022, 0.16 + len / 2, 0.06);
+  box(g, p.furniture, 0.04, 0.06, len * 0.55, 0, -0.03, 0.16 + len * 0.7, -0.18);
+  box(g, p.furnitureDark, 0.036, 0.024, len * 0.5, 0, 0.064, 0.16 + len * 0.62); // cheek rest
+  box(g, rubber, 0.048, 0.14, 0.024, 0, 0.0, z1 + 0.01);
+  tube(g, p.metal, 0.006, 0.012, -0.026, 0.0, 0.16 + len * 0.8, 8); // sling swivel
+}
+
+/** Folding wire stock (SMG): two rods and a butt plate. */
+function wireStock(g: Group, p: Paint): void {
+  tube(g, p.metal, 0.013, 0.05, 0, 0.034, 0.115, 12);
+  for (const y of [0.046, -0.006]) span(g, p.metal, 0.007, 0.007, 0, y, 0.12, 0.31);
+  span(g, p.metal, 0.03, 0.007, 0, 0.046, 0.3, 0.31);
+  box(g, rubber, 0.04, 0.085, 0.016, 0, 0.02, 0.318);
+  box(g, p.metal, 0.012, 0.012, 0.012, 0, -0.006, 0.13); // hinge
+}
+
+/** Precision chassis stock (bolt rifle): a skeleton frame, adjustable cheek riser, thick pad, rear monopod. */
+function chassisStock(g: Group, p: Paint): void {
+  span(g, p.furniture, 0.034, 0.028, 0, 0.036, 0.1, 0.36);
+  box(g, p.furniture, 0.034, 0.034, 0.12, 0, 0.066, 0.25); // cheek riser
+  for (const z of [0.22, 0.28]) box(g, p.metal, 0.006, 0.02, 0.006, 0, 0.046, z); // riser posts
+  box(g, p.furniture, 0.03, 0.024, 0.2, 0, -0.065, 0.27, 0.12);
+  span(g, p.furniture, 0.03, 0.12, 0, -0.01, 0.345, 0.365);
+  box(g, rubber, 0.05, 0.15, 0.026, 0, -0.012, 0.378);
+  box(g, p.metal, 0.012, 0.05, 0.012, 0, -0.1, 0.3); // monopod, folded
+}
+
+/** An octagonal M-LOK handguard from z0 back to z1 front, with slots, its top rail and an end ring. */
+function octaGuard(g: Group, p: Paint, z0: number, z1: number, r = 0.028): void {
+  const hg = tube(g, p.guard, r, z0 - z1, 0, 0.03, (z0 + z1) / 2, 8);
+  hg.rotation.z = Math.PI / 8;
+  rail(g, p.metal, 0.063, z1 + 0.005, z0 - 0.005);
+  for (let z = z0 - 0.06; z > z1 + 0.04; z -= 0.06) {
+    for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.032, s * (r - 0.0012), 0.03, z);
+    box(g, slot, 0.008, 0.003, 0.032, 0, 0.03 - r + 0.001, z);
+    for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.032, s * r * 0.7, 0.03 - r * 0.7, z, 0, 0, s * Math.PI / 4);
+  }
+  tube(g, p.metal, r + 0.002, 0.012, 0, 0.03, z1 + 0.002, 8);
+}
+
+/** A folded bipod under the front of the handguard. */
+function bipod(g: Group, p: Paint, front: number): void {
+  box(g, p.metal, 0.03, 0.018, 0.03, 0, -0.004, front + 0.02);
+  for (const s of [-1, 1]) span(g, p.metal, 0.008, 0.009, s * 0.011, -0.014, front + 0.03, front + 0.24);
+  for (const s of [-1, 1]) box(g, rubber, 0.012, 0.012, 0.02, s * 0.011, -0.014, front + 0.25);
+}
+
 /**
- * Build the rifle as set up in `l`. `hands`: add gloved hands and sleeves for
+ * Each gun's receiver, stock, handguard and barrel (the sight, muzzle
+ * device, magazine, laser, light and foregrip are added the same way on all).
+ */
+const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
+  carbine(g, p, f) {
+    const black = p.metal;
+    box(g, black, 0.05, 0.054, 0.25, 0, 0.034, -0.02);
+    box(g, black, 0.044, 0.02, 0.05, 0, 0.012, -0.12); // receiver front under the rail
+    ejectionPort(g, p, 0.0255);
+    tube(g, black, 0.008, 0.03, 0.03, 0.048, 0.07, 10); // forward assist
+    box(g, black, 0.042, 0.009, 0.035, 0, 0.06, 0.115); // charging handle
+    box(g, black, 0.012, 0.008, 0.014, -0.022, 0.06, 0.125);
+    rail(g, black, 0.067, -0.14, 0.1);
+    box(g, black, 0.046, 0.048, 0.2, 0, -0.012, 0.0);
+    box(g, black, 0.05, 0.065, 0.085, 0, -0.04, -0.06); // magwell
+    box(g, black, 0.004, 0.02, 0.012, -0.025, 0.0, -0.03); // bolt catch
+    carbineStock(g, p);
+    octaGuard(g, p, -0.15, f.guardFront);
+    box(g, rubber, 0.006, 0.014, 0.03, 0.03, 0.006, -0.3); // pressure pad
+  },
+  smg(g, p, f) {
+    const black = p.metal;
+    span(g, black, 0.046, 0.064, 0, 0.03, -0.16, 0.09);
+    span(g, black, 0.044, 0.04, 0, -0.012, -0.1, 0.09);
+    box(g, black, 0.036, 0.055, 0.05, 0, -0.035, -0.07); // slim magwell
+    ejectionPort(g, p, 0.0235);
+    box(g, black, 0.01, 0.01, 0.03, -0.028, 0.05, -0.12); // charging handle, left
+    span(g, black, 0.006, 0.01, -0.028, 0.05, -0.135, -0.06); // its slot
+    rail(g, black, 0.067, -0.295, 0.08);
+    const hg = tube(g, p.guard, 0.024, 0.14, 0, 0.03, -0.23, 10);
+    hg.rotation.z = Math.PI / 10;
+    for (const z of [-0.2, -0.26]) for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.03, s * 0.0235, 0.03, z);
+    tube(g, black, 0.026, 0.01, 0, 0.03, f.guardFront + 0.004, 10);
+    tube(g, black, 0.008, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
+    wireStock(g, p);
+  },
+  shotgun(g, p, f) {
+    const black = p.metal;
+    span(g, black, 0.056, 0.07, 0, 0.03, -0.19, 0.1);
+    span(g, black, 0.052, 0.05, 0, -0.012, -0.12, 0.1);
+    box(g, black, 0.058, 0.07, 0.11, 0, -0.045, -0.07); // flared magwell
+    ejectionPort(g, p, 0.0285);
+    box(g, black, 0.012, 0.02, 0.02, 0.03, 0.02, -0.13); // charging handle
+    rail(g, black, 0.067, -0.19, 0.09);
+    // Chunky ribbed forend with its own rail on top.
+    span(g, p.guard, 0.062, 0.07, 0, 0.03, -0.19, f.guardFront);
+    for (let z = -0.23; z > f.guardFront + 0.02; z -= 0.03) for (const s of [-1, 1]) box(g, slot, 0.003, 0.05, 0.008, s * 0.031, 0.028, z);
+    rail(g, black, 0.067, f.guardFront + 0.005, -0.2);
+    // Fat barrel with a vent rib and a brass bead, and the magazine tube cap under it.
+    tube(g, black, 0.013, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14);
+    span(g, black, 0.01, 0.006, 0, 0.046, f.guardFront, f.barrelEnd + 0.01);
+    for (let z = f.guardFront - 0.03; z > f.barrelEnd + 0.02; z -= 0.03) box(g, black, 0.004, 0.008, 0.004, 0, 0.041, z);
+    disc(g, brass, 0.0025, 0, 0.05, f.barrelEnd + 0.01, false, 8);
+    tube(g, black, 0.012, 0.04, 0, 0.005, f.guardFront - 0.02, 12);
+    carbineStock(g, p);
+  },
+  battle(g, p, f) {
+    const black = p.metal;
+    span(g, black, 0.054, 0.06, 0, 0.034, -0.2, 0.11);
+    span(g, black, 0.05, 0.052, 0, -0.012, -0.12, 0.1);
+    box(g, black, 0.052, 0.065, 0.095, 0, -0.04, -0.065); // magwell
+    ejectionPort(g, p, 0.0275);
+    box(g, black, 0.008, 0.012, 0.03, -0.03, 0.045, -0.15); // side charging handle
+    box(g, black, 0.004, 0.02, 0.012, -0.026, 0.0, -0.03); // bolt catch
+    rail(g, black, 0.067, -0.19, 0.1);
+    octaGuard(g, p, -0.2, f.guardFront, 0.031);
+    tube(g, black, 0.011, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
+    tube(g, black, 0.016, 0.03, 0, 0.03, f.guardFront - 0.03, 12); // gas block
+    fixedStock(g, p, 0.2);
+  },
+  lmg(g, p, f) {
+    const black = p.metal;
+    span(g, black, 0.07, 0.075, 0, 0.024, -0.2, 0.12);
+    span(g, black, 0.066, 0.05, 0, -0.012, -0.14, 0.1);
+    box(g, black, 0.07, 0.03, 0.14, 0, -0.03, -0.08); // feed tray housing
+    // Feed cover with its latch, and the belt-feed slot on the left.
+    span(g, p.guard, 0.066, 0.012, 0, 0.058, -0.18, 0.07);
+    box(g, black, 0.03, 0.012, 0.02, 0, 0.06, 0.08);
+    span(g, slot, 0.004, 0.025, -0.036, 0.02, -0.16, -0.04);
+    ejectionPort(g, p, 0.0355);
+    box(g, black, 0.012, 0.02, 0.03, 0.04, 0.0, -0.16); // charging handle
+    rail(g, black, 0.067, -0.17, 0.07);
+    // Carry handle folded down on the left, barrel shroud with cooling holes.
+    span(g, black, 0.01, 0.016, -0.045, 0.045, -0.29, -0.2);
+    span(g, black, 0.014, 0.03, -0.045, 0.045, -0.3, -0.29);
+    const sh = tube(g, p.guard, 0.034, -0.2 - f.guardFront, 0, 0.03, (-0.2 + f.guardFront) / 2, 10);
+    sh.rotation.z = Math.PI / 10;
+    for (let z = -0.24; z > f.guardFront + 0.03; z -= 0.04) for (const s of [-1, 1]) disc(g, slot, 0.007, s * 0.0345, 0.035, z, true, 8).rotation.set(0, (s * Math.PI) / 2, 0);
+    rail(g, black, 0.067, f.guardFront + 0.005, -0.21);
+    box(g, black, 0.036, 0.016, 0.03, 0, 0.066, f.guardFront + 0.06); // front-rail riser
+    tube(g, black, 0.013, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
+    tube(g, black, 0.007, 0.2, 0, 0.0, f.guardFront - 0.1, 10); // gas tube
+    tube(g, black, 0.017, 0.03, 0, 0.015, f.guardFront - 0.2, 12); // gas block
+    bipod(g, p, f.guardFront);
+    fixedStock(g, p, 0.19);
+  },
+  sniper(g, p, f) {
+    const black = p.metal;
+    // A round action on a chassis, with a rail base on top and the bolt handle on the right.
+    tube(g, black, 0.022, 0.26, 0, 0.034, -0.04, 18);
+    span(g, black, 0.026, 0.016, 0, 0.058, -0.17, 0.09);
+    rail(g, black, 0.067, -0.17, 0.09);
+    span(g, p.furniture, 0.052, 0.045, 0, -0.008, -0.2, 0.1); // chassis
+    box(g, black, 0.044, 0.05, 0.09, 0, -0.038, -0.05); // magwell
+    box(g, slot, 0.004, 0.018, 0.07, 0.0225, 0.036, -0.01); // ejection port
+    box(g, black, 0.05, 0.007, 0.007, 0.045, 0.03, 0.07, 0, 0, -0.5); // bolt handle
+    const knob = tube(g, black, 0.009, 0.018, 0.068, 0.017, 0.07, 12);
+    knob.rotation.set(0, 0, Math.PI / 2);
+    tube(g, black, 0.014, 0.04, 0, 0.034, 0.105, 14); // bolt shroud
+    octaGuard(g, p, -0.2, f.guardFront, 0.027);
+    const barrel = tube(g, black, 0.01, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14, 0.0135);
+    barrel.rotation.x = -Math.PI / 2;
+    for (let i = 0; i < 4; i++) span(g, slot, 0.002, 0.004, 0.012, 0.03, f.guardFront - 0.03 - i * 0.004, f.guardFront - 0.2 - i * 0.004); // fluting
+    bipod(g, p, f.guardFront);
+    chassisStock(g, p);
+  },
+};
+
+/**
+ * Build the gun as set up in `l`. `hands`: add gloved hands and sleeves for
  * the first-person view (the left hand as its own group, to move for reloads).
  */
 export function buildRifle(l: Loadout, hands = false): RifleParts {
   const g = new Group();
   const p = paintFor(l.finish);
   const black = p.metal;
+  const f = FRAMES[l.gun];
   const sightY = OPTICS[l.optic].y;
 
-  // Upper receiver, ejection port with the brass of the bolt showing, forward assist, charging handle.
-  box(g, black, 0.05, 0.054, 0.25, 0, 0.034, -0.02);
-  box(g, black, 0.044, 0.02, 0.05, 0, 0.012, -0.12); // receiver front under the rail
-  box(g, slot, 0.004, 0.018, 0.058, 0.0255, 0.036, 0.0);
-  box(g, brass, 0.003, 0.011, 0.04, 0.0262, 0.036, 0.0);
-  box(g, black, 0.002, 0.02, 0.062, 0.027, 0.022, 0.0, 0.35); // dust cover, open
-  tube(g, black, 0.008, 0.03, 0.03, 0.048, 0.07, 10);
-  box(g, black, 0.042, 0.009, 0.035, 0, 0.06, 0.115);
-  box(g, black, 0.012, 0.008, 0.014, -0.022, 0.06, 0.125); // latch
-  rail(g, black, 0.067, -0.14, 0.1);
-
-  // Lower receiver, magwell, trigger guard, gold trigger, safety and controls.
-  box(g, black, 0.046, 0.048, 0.2, 0, -0.012, 0.0);
-  box(g, black, 0.05, 0.065, 0.085, 0, -0.04, -0.06);
-  box(g, black, 0.007, 0.006, 0.075, 0, -0.055, 0.03);
-  box(g, black, 0.007, 0.028, 0.006, 0, -0.043, 0.066);
-  box(g, gold, 0.006, 0.026, 0.006, 0, -0.04, 0.022, -0.2);
-  box(g, gold, 0.003, 0.01, 0.016, -0.0245, 0.005, 0.045); // safety selector
-  box(g, black, 0.004, 0.012, 0.012, 0.025, -0.02, -0.03); // magazine release
-  box(g, black, 0.004, 0.02, 0.012, -0.025, 0.0, -0.03); // bolt catch
+  BODIES[l.gun](g, p, f);
+  fireControls(g, p);
+  muzzleDevice(g, l, p, f.barrelEnd);
+  const muzzle = point(g, ...muzzleAt(l));
 
   const mag = magazine(l, p);
-  const magRest = new Vector3(0, -0.03, -0.06);
+  const magRest = new Vector3(...f.magRest);
   mag.position.copy(magRest);
   g.add(mag);
 
-  // Pistol grip with texture bands; buffer tube; adjustable stock with a cheek riser and rubber pad.
-  box(g, p.furniture, 0.032, 0.11, 0.046, 0, -0.08, 0.078, -0.35);
-  for (let i = 0; i < 4; i++) box(g, p.furnitureDark, 0.034, 0.006, 0.03, 0, -0.06 - i * 0.022, 0.08 + i * 0.008, -0.35);
-  box(g, p.furniture, 0.03, 0.01, 0.05, 0, -0.135, 0.098, -0.35); // base cap
-  tube(g, black, 0.016, 0.17, 0, 0.034, 0.185);
-  box(g, p.furniture, 0.046, 0.075, 0.14, 0, 0.022, 0.245);
-  box(g, p.furniture, 0.032, 0.022, 0.12, 0, 0.068, 0.24);
-  box(g, p.furniture, 0.034, 0.06, 0.05, 0, -0.035, 0.29);
-  box(g, rubber, 0.048, 0.13, 0.024, 0, 0.0, 0.322);
-  box(g, black, 0.01, 0.012, 0.03, 0, -0.022, 0.2); // adjustment lever
-  tube(g, black, 0.006, 0.012, -0.026, 0.022, 0.28, 8); // sling swivel
-
-  // Free-float octagonal M-LOK handguard, with its top rail, slots and an end ring.
-  const hg = tube(g, p.guard, 0.028, 0.36, 0, 0.03, -0.33, 8);
-  hg.rotation.z = Math.PI / 8;
-  rail(g, black, 0.063, -0.505, -0.155);
-  for (const z of [-0.21, -0.27, -0.33, -0.39, -0.45]) {
-    for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.032, s * 0.0268, 0.03, z);
-    box(g, slot, 0.008, 0.003, 0.032, 0, 0.003, z);
-    for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.032, s * 0.0195, 0.0105, z, 0, 0, s * Math.PI / 4);
-  }
-  tube(g, black, 0.03, 0.012, 0, 0.03, -0.508, 8);
-
-  // Barrel, then the muzzle device.
-  tube(g, black, 0.0095, 0.14, 0, 0.03, -0.58, 12);
-  muzzleDevice(g, l, p);
-  const muzzle = point(g, ...muzzleAt(l));
-
   // The sight.
+  const front = f.guardFront + 0.025;
   if (l.optic === 'holo') holoSight(g, sightY);
   else if (l.optic === 'reddot') redDot(g, sightY);
   else if (l.optic === 'acog') scope(g, sightY, false);
   else if (l.optic === 'sniper') scope(g, sightY, true);
-  if (l.optic === 'irons') irons(g, sightY);
+  if (l.optic === 'irons') irons(g, sightY, front);
   else {
     // Backup irons folded flat.
     box(g, black, 0.02, 0.012, 0.032, 0, 0.078, 0.085);
-    box(g, black, 0.018, 0.012, 0.03, 0, 0.074, -0.485);
+    box(g, black, 0.018, 0.012, 0.03, 0, 0.074, front);
   }
   const sight = point(g, 0, sightY, -0.035);
 
   // Laser unit on the front of the rail; a weapon light on the right side.
-  box(g, p.furniture, 0.036, 0.03, 0.078, 0, 0.084, -0.43);
-  box(g, p.furnitureDark, 0.03, 0.004, 0.05, 0, 0.1, -0.43);
-  disc(g, l.laser === 'on' ? laserLens : slot, 0.004, 0.009, 0.086, -0.4695, false, 10);
-  box(g, slot, 0.008, 0.008, 0.002, -0.009, 0.086, -0.4695);
-  const laser = point(g, ...LASER_AT);
-  box(g, black, 0.012, 0.02, 0.03, 0.031, 0.03, -0.44);
-  tube(g, black, 0.012, 0.11, 0.046, 0.03, -0.44);
-  tube(g, black, 0.016, 0.022, 0.046, 0.03, -0.505);
-  disc(g, lens, 0.013, 0.046, 0.03, -0.5165, false, 16);
-  box(g, rubber, 0.006, 0.014, 0.03, 0.03, 0.006, -0.3); // pressure pad
+  const lz = f.guardFront + 0.08;
+  box(g, p.furniture, 0.036, 0.03, 0.078, 0, 0.084, lz);
+  box(g, p.furnitureDark, 0.03, 0.004, 0.05, 0, 0.1, lz);
+  disc(g, l.laser === 'on' ? laserLens : slot, 0.004, 0.009, 0.086, lz - 0.0395, false, 10);
+  box(g, slot, 0.008, 0.008, 0.002, -0.009, 0.086, lz - 0.0395);
+  const laser = point(g, ...laserAt(l));
+  const side = l.gun === 'shotgun' ? 0.052 : l.gun === 'lmg' ? 0.056 : 0.046;
+  box(g, black, 0.012, 0.02, 0.03, side - 0.015, 0.03, lz - 0.01);
+  tube(g, black, 0.012, 0.11, side, 0.03, lz - 0.01);
+  tube(g, black, 0.016, 0.022, side, 0.03, lz - 0.075);
+  disc(g, lens, 0.013, side, 0.03, lz - 0.0865, false, 16);
 
   // Foregrip.
-  const handRest = new Vector3(-0.004, -0.045, -0.34);
+  const hz = f.hand;
+  const under = l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
+  const handRest = new Vector3(-0.004, -0.045 + under, hz);
   if (l.grip === 'vertical') {
-    box(g, p.furniture, 0.028, 0.075, 0.032, 0, -0.03, -0.34);
-    box(g, p.furnitureDark, 0.03, 0.008, 0.034, 0, -0.07, -0.34);
+    box(g, p.furniture, 0.028, 0.075, 0.032, 0, -0.03 + under, hz);
+    box(g, p.furnitureDark, 0.03, 0.008, 0.034, 0, -0.07 + under, hz);
   } else if (l.grip === 'angled') {
-    box(g, p.furniture, 0.026, 0.03, 0.09, 0, -0.008, -0.31, -0.5);
-    box(g, p.furnitureDark, 0.028, 0.006, 0.05, 0, -0.022, -0.29, -0.5);
-    handRest.set(-0.004, -0.03, -0.3);
-  } else handRest.set(-0.01, -0.012, -0.36);
+    box(g, p.furniture, 0.026, 0.03, 0.09, 0, -0.008 + under, hz + 0.03, -0.5);
+    box(g, p.furnitureDark, 0.028, 0.006, 0.05, 0, -0.022 + under, hz + 0.05, -0.5);
+    handRest.set(-0.004, -0.03 + under, hz + 0.04);
+  } else handRest.set(-0.01, -0.012 + under, hz - 0.02);
 
   const port = point(g, ...PORT_AT);
 
@@ -515,8 +752,8 @@ export function bakedRifle(l: Loadout): RifleBody {
     m.castShadow = true;
     g.add(m);
   }
-  return { group: g, muzzle: new Vector3(...muzzleAt(l)), port: new Vector3(...PORT_AT), laser: new Vector3(...LASER_AT) };
+  return { group: g, muzzle: new Vector3(...muzzleAt(l)), port: new Vector3(...PORT_AT), laser: new Vector3(...laserAt(l)) };
 }
 
 /** Magazine size for a set-up. */
-export const magRounds = (l: Loadout): number => MAGS[l.mag].rounds;
+export const magRounds = roundsIn;

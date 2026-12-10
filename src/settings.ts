@@ -97,7 +97,7 @@ export interface Settings {
   drone: DroneSettings;
   car: CarSettings;
   /** Hangar → Armoury: the rifle's set-up (see strike/loadout.ts; checked when used). */
-  rifle: { optic: string; muzzle: string; mag: string; grip: string; laser: string; finish: string };
+  rifle: { gun: string; optic: string; muzzle: string; mag: string; grip: string; laser: string; finish: string };
   rates: RateSettings;
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
@@ -131,7 +131,7 @@ function defaults(): Settings {
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
     car: { model: 'supercar', colour: 6, startInCar: false },
-    rifle: { optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde' },
+    rifle: { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde' },
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
     graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true },

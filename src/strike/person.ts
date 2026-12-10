@@ -3,7 +3,7 @@ import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from '../config';
 import { GROUP } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
-import { HIP, JUMPER_PARTS, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
+import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
   hoodieFigure, scranginiFigure, specialFigure, withFace, type FaceStyle, type Figure,
@@ -194,6 +194,21 @@ const PHONE = { size: [0.075, 0.15, 0.012] as const, colour: new Color(0x111114)
 const SCREEN = { size: [0.064, 0.13, 0.004] as const, colour: new Color(0xbfe4ff) };
 const EMBER = { size: [0.014, 0.014, 0.014] as const, colour: new Color(0xff6a1a) };
 
+/**
+ * Where a soldier in a fight has been told to be (see fighters.ts): run to
+ * (x, z), then kneel behind the cover there facing `face` (degrees), or stand
+ * up out of it to shoot ('peek'), or just walk back to his post ('walk').
+ */
+export interface Order {
+  x: number;
+  z: number;
+  face: number;
+  stance: 'run' | 'walk' | 'hide' | 'peek';
+}
+
+/** Running speed of a soldier dashing between cover (m/s). */
+const RUN_SPEED = 3.8;
+
 /** A soldier, civilian or VIP: posed with forward kinematics while alive (see humanoid.ts). */
 export class Person {
   alive = true;
@@ -223,6 +238,10 @@ export class Person {
   /** Something to shoot at (the drone), or null. Set by Gunfire. */
   private aimAt: Vector3 | null = null;
   private elevation = 0;
+  /** Orders from fighters.ts (combat zone soldiers only), or null to keep to his post. */
+  order: Order | null = null;
+  /** How far down he is (0 standing, 1 kneeling), eased. */
+  private down = 0;
   private readonly body: RAPIER.RigidBody | null = null;
   private readonly collider: RAPIER.Collider | null = null;
 
@@ -252,6 +271,8 @@ export class Person {
   /** Back to the post, alive and unhurt. */
   revive(): void {
     this.alive = true;
+    this.order = null;
+    this.down = 0;
     this.deadFor = 0;
     this.paint.forEach((bands, i) => bands.forEach((c, j) => c.copy(this.basePaint[i]![j]!)));
     this.collider?.setEnabled(true);
@@ -299,7 +320,30 @@ export class Person {
     let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : p.kind === 'guard' && p.act ? p.act : 'idle';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
-    if (this.aimAt) {
+    const o = this.order;
+    let crouch = 0;
+    if (o && (o.stance === 'run' || o.stance === 'walk' || Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 0.25)) {
+      // On the move to a new position (or back to his post).
+      tmp.set(o.x - this.pos.x, 0, o.z - this.pos.z);
+      const dist = tmp.length();
+      const run = o.stance !== 'walk';
+      if (dist > 0.05) {
+        const step = Math.min(dist, (run ? RUN_SPEED : config.strike.walkSpeed) * dt);
+        this.pos.addScaledVector(tmp.normalize(), step);
+        this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
+        this.phase += step * (run ? 2.4 : 3.2);
+        kind = run ? 'run' : 'walk';
+      }
+      look = 0;
+      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+    } else if (o && (o.stance === 'hide' || (o.stance === 'peek' && !this.aimAt))) {
+      // Behind cover facing the threat: down on one knee to hide, up to look over it.
+      const diff = ((o.face - this.heading + 540) % 360) - 180;
+      this.heading += Math.sign(diff) * Math.min(Math.abs(diff), 300 * dt);
+      crouch = o.stance === 'hide' ? 1 : 0;
+      kind = o.stance === 'hide' ? 'kneel' : 'stand';
+      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+    } else if (this.aimAt) {
       // Stop, turn to face the target (quickly but not instantly) and aim up at it.
       tmp.copy(this.aimAt).sub(this.pos);
       const want = Math.atan2(tmp.x, -tmp.z) / DEG;
@@ -325,11 +369,27 @@ export class Person {
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);
     }
     this.kind = kind;
-    pose(this.angles, kind, this.phase, look, this.elevation);
-    this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
+    // Kneeling and getting up take a moment.
+    this.down += (crouch - this.down) * Math.min(1, dt * 9);
+    pose(this.angles, this.down > 0.5 ? 'kneel' : kind === 'kneel' ? 'stand' : kind, this.phase, look, this.elevation);
+    tmp.copy(this.pos);
+    tmp.y -= KNEEL_DROP * (this.down > 0.5 ? this.down : 0);
+    this.root.compose(tmp, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
     solve(this.root, this.angles, this.frames);
-    this.body?.setNextKinematicTranslation(this.pos);
+    // The hit capsule comes down with him when he kneels.
+    this.body?.setNextKinematicTranslation(tmp);
     this.body?.setNextKinematicRotation(q);
+  }
+
+  /** Down behind cover or on the move between it: can't see out or shoot. */
+  get covering(): boolean {
+    const o = this.order;
+    return !!o && (o.stance === 'run' || o.stance === 'walk' || o.stance === 'hide' || Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 0.25);
+  }
+
+  /** Where he is on the ground (for fighters.ts). */
+  get at(): Vector3 {
+    return this.pos;
   }
 
   /**

@@ -365,52 +365,55 @@ export class DroneSound {
    * Your own rifle (or another player's, `distance` m away): a sharp supersonic
    * crack, a punchy low thump from the muzzle, a mid-range body and a slapback
    * echo off the buildings. Close up it's loud and chesty; far off it thins to
-   * a pop with the echo trailing after.
+   * a pop with the echo trailing after. `heavy`: the calibre, from a snappy
+   * SMG (0.7) through the carbine (1) to the deep boom of a shotgun or a
+   * long-range rifle (1.5 and up): lower, longer and heard further off.
    */
-  rifleShot(distance = 0, suppressed = false): void {
+  rifleShot(distance = 0, suppressed = false, heavy = 1): void {
     if (!this.started) return;
     if (suppressed) {
-      this.suppressedShot(distance);
+      this.suppressedShot(distance, heavy);
       return;
     }
     const ctx = this.ctx;
     const t = ctx.currentTime + distance / 343;
-    const near = 1 / (1 + distance / 30);
+    const near = 1 / (1 + distance / (30 * heavy));
+    const deep = Math.sqrt(heavy);
     // Crack: bright noise, very short.
     const crack = this.noiseSource();
     const hp = ctx.createBiquadFilter();
     hp.type = 'highpass';
-    hp.frequency.value = 2200 - 1400 * (1 - near);
+    hp.frequency.value = (2200 - 1400 * (1 - near)) / deep;
     crack.connect(hp);
     const cg = gain(ctx, 0, this.master, hp);
     cg.gain.setValueAtTime(0, t);
-    cg.gain.linearRampToValueAtTime(0.75 * near, t + 0.002);
-    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    cg.gain.linearRampToValueAtTime(Math.min(0.85, 0.75 * near * deep), t + 0.002);
+    cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05 * deep);
     crack.start(t, Math.random() * 1.5);
     crack.stop(t + 0.08);
     // Body: mid noise with a quick decay.
     const body = this.noiseSource();
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.value = 700 + 500 * near;
+    bp.frequency.value = (700 + 500 * near) / heavy;
     bp.Q.value = 0.9;
     body.connect(bp);
     const bg = gain(ctx, 0, this.master, bp);
     bg.gain.setValueAtTime(0, t);
     bg.gain.linearRampToValueAtTime(0.6 * near + 0.08, t + 0.004);
-    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16 + distance / 1500);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16 * heavy + distance / 1500);
     body.start(t, Math.random() * 1.5);
-    body.stop(t + 0.3 + distance / 1500);
+    body.stop(t + 0.3 * heavy + distance / 1500);
     // Thump: a falling sine kick you feel more than hear.
     const thump = ctx.createOscillator();
-    thump.frequency.setValueAtTime(150, t);
-    thump.frequency.exponentialRampToValueAtTime(42, t + 0.1);
+    thump.frequency.setValueAtTime(150 / deep, t);
+    thump.frequency.exponentialRampToValueAtTime(42 / deep, t + 0.1 * deep);
     const tg = gain(ctx, 0, this.master, thump);
     tg.gain.setValueAtTime(0, t);
-    tg.gain.linearRampToValueAtTime(0.9 * near * near, t + 0.004);
-    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+    tg.gain.linearRampToValueAtTime(Math.min(1, 0.9 * near * near * deep), t + 0.004);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14 * heavy);
     thump.start(t);
-    thump.stop(t + 0.16);
+    thump.stop(t + 0.16 * heavy + 0.02);
     // Echo off the street: a softer, duller repeat.
     const echo = this.noiseSource();
     const lp = ctx.createBiquadFilter();
@@ -420,28 +423,28 @@ export class DroneSound {
     const eg = gain(ctx, 0, this.master, lp);
     const te = t + 0.09 + Math.random() * 0.05;
     eg.gain.setValueAtTime(0, te);
-    eg.gain.linearRampToValueAtTime(0.12 + 0.05 * near, te + 0.01);
-    eg.gain.exponentialRampToValueAtTime(0.0001, te + 0.45);
+    eg.gain.linearRampToValueAtTime((0.12 + 0.05 * near) * deep, te + 0.01);
+    eg.gain.exponentialRampToValueAtTime(0.0001, te + 0.45 * heavy);
     echo.start(te, Math.random() * 1.5);
-    echo.stop(te + 0.5);
+    echo.stop(te + 0.5 * heavy + 0.02);
   }
 
   /**
    * Suppressed: no crack at the muzzle, a dull "thwap" and the mechanical
    * clatter of the bolt; far off, just a faint snap of the round going by.
    */
-  private suppressedShot(distance: number): void {
+  private suppressedShot(distance: number, heavy = 1): void {
     const ctx = this.ctx;
     const t = ctx.currentTime + distance / 343;
-    const near = 1 / (1 + distance / 12);
+    const near = 1 / (1 + distance / (12 * heavy));
     const src = this.noiseSource();
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.value = 1500;
+    lp.frequency.value = 1500 / Math.sqrt(heavy);
     src.connect(lp);
     const g = gain(ctx, 0, this.master, lp);
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(0.45 * near, t + 0.004);
+    g.gain.linearRampToValueAtTime(Math.min(0.6, 0.45 * near * Math.sqrt(heavy)), t + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
     src.start(t, Math.random() * 1.5);
     src.stop(t + 0.12);
@@ -476,7 +479,7 @@ export class DroneSound {
    * scraping into the well, the click as it seats, and the bolt slamming
    * home (from empty).
    */
-  reload(stage: 'release' | 'drop' | 'dropHeavy' | 'insert' | 'seat' | 'bolt'): void {
+  reload(stage: 'release' | 'drop' | 'dropHeavy' | 'insert' | 'seat' | 'bolt' | 'boltOpen' | 'boltClose'): void {
     if (!this.started) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
@@ -525,6 +528,17 @@ export class DroneSound {
       case 'seat':
         this.gunClick(0.95, 0.55);
         noise(0.005, 0.05, 'lowpass', 700, 0.7, 0.2); // palm slap
+        break;
+      case 'boltOpen':
+        // Bolt-action: lifted and drawn back, the empty case tinkling away.
+        this.gunClick(0.8, 0.4);
+        noise(0.03, 0.1, 'bandpass', 1600, 1.5, 0.18, 0.03);
+        tone(0.14, 3100, 0.12, 0.035);
+        tone(0.2, 2600, 0.1, 0.025);
+        break;
+      case 'boltClose':
+        noise(0, 0.08, 'bandpass', 1900, 1.5, 0.16, 0.02);
+        this.gunClick(1.2, 0.55);
         break;
       case 'bolt':
         this.gunClick(1.35, 0.6);

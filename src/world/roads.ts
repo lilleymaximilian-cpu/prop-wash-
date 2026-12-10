@@ -25,6 +25,8 @@ const TILE = 10;
 const LIFT = 0.1;
 /** Town pavements: width and kerb height (m). */
 export const PAVEMENT = { width: 2.4, kerb: 0.15 };
+/** Width of the collider ramp from a road's edge down to the grass (m). */
+const EDGE_RAMP = 1.2;
 /** Junction patches sit above every road surface. */
 const JUNCTION_LIFT = LIFT + 0.16;
 /** Street lights along town roads, this far apart (m). */
@@ -111,6 +113,10 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
     surface.receiveShadow = true;
     group.add(surface);
     surfaces.push(surface.geometry);
+    // Collider only: a ramp from each edge down to the grass, so wheels roll on and off the road.
+    if (collision) for (const [edge, out] of [[-road.width / 2, -road.width / 2 - EDGE_RAMP], [road.width / 2, road.width / 2 + EDGE_RAMP]] as const) {
+      surfaces.push(strip(secs, edge < 0 ? out : edge, edge < 0 ? edge : out, edge < 0 ? -0.03 : lift, edge < 0 ? lift : -0.03, 0, 1));
+    }
     if (road.town) {
       for (const s of [-1, 1]) {
         const inner = (road.width / 2) * s;

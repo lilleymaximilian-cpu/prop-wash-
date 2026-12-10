@@ -6,6 +6,7 @@ import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { Dog } from './dog';
 import { Effects, type Fire } from './effects';
+import { Fighters } from './fighters';
 import { Gunfire } from './gunfire';
 import { Blimp, PUNCTURE, type BlimpState } from './blimp';
 import { Helicopter, PATROLS } from './helicopter';
@@ -146,6 +147,10 @@ export class StrikeWorld {
   readonly blimp: Blimp;
   private blimpSmoke: { at: Vector3; fire: { stop(): void } } | null = null;
   private readonly gunfire: Gunfire;
+  /** The combat zone's soldiers fighting from cover. */
+  private readonly fighters: Fighters;
+  /** Pilots on foot the combat zone's soldiers fight (set each frame by the caller). */
+  threats: Vector3[] = [];
   /** Where the drone is for the soldiers to shoot at, or null when it isn't flying. Set by the caller each frame. */
   target: Vector3 | null = null;
   /** The target is the pilot on foot (the combat zone's soldiers can hit them). */
@@ -169,6 +174,7 @@ export class StrikeWorld {
     // co-op player builds the same world.
     this.blimp = withSeed(0x5717, () => this.populate(scene, collision.world));
     this.targets.add(this.blimp.handle);
+    this.fighters = new Fighters(this.people, collision);
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at), (damage, from) => this.onPlayerShot(damage, from));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
     for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
@@ -515,8 +521,10 @@ export class StrikeWorld {
   syncState(): WorldSync {
     const m: WorldSync['m'] = [];
     this.people.forEach((s, i) => {
+      const fight = this.fighters.code(s);
       const walk = s.walkState();
-      if (walk) m.push([i, round(walk[0], 2), round(walk[1], 2), walk[2]]);
+      if (fight !== null) m.push([i, round(s.at.x, 2), round(s.at.z, 2), fight]);
+      else if (walk) m.push([i, round(walk[0], 2), round(walk[1], 2), walk[2]]);
     });
     return {
       a: this.people.map((s) => (s.alive ? '1' : '0')).join(''),
@@ -575,7 +583,19 @@ export class StrikeWorld {
       if (alive && !s.alive) s.revive();
       else if (!alive && s.alive) s.kill(0);
     });
-    for (const [i, x, z, toB] of w.m) this.people[i]?.followSync(x, z, toB);
+    const fighting = new Set<number>();
+    for (const [i, x, z, toB] of w.m) {
+      const s = this.people[i];
+      if (!s) continue;
+      if (toB >= 100 && this.fighters.has(s)) {
+        this.fighters.follow(s, x, z, toB);
+        fighting.add(i);
+      } else s.followSync(x, z, toB);
+    }
+    // Fighters the host has back at their posts.
+    this.people.forEach((s, i) => {
+      if (!fighting.has(i) && s.order && this.fighters.has(s)) s.order = null;
+    });
     Object.assign(this.totals, w.s);
   }
 
@@ -613,6 +633,7 @@ export class StrikeWorld {
         timer.run();
       }
     }
+    if (this.authority && dt > 0) this.fighters.update(dt, this.threats);
     for (const s of this.people) {
       if (s.alive) s.update(dt, time);
       else if (this.authority && !this.vehicleOf(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();

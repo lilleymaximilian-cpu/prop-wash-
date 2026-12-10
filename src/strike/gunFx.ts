@@ -102,7 +102,20 @@ export class GunFx {
     const dir = tmp.copy(end).sub(muzzle);
     const dist = dir.length();
     dir.divideScalar(dist || 1);
-    const f = this.flashes.find((x) => x.life <= 0) ?? this.flashes[0]!;
+    // flashScale 0: no flash at all (a shotgun's other pellets).
+    const f = flashScale > 0 ? (this.flashes.find((x) => x.life <= 0) ?? this.flashes[0]!) : null;
+    if (f) this.flash(f, muzzle, dir, flashScale);
+    if (tracer && dist > 3) {
+      const t = this.tracers.find((x) => x.life <= 0) ?? this.tracers[0]!;
+      t.vel.copy(dir).multiplyScalar(TRACER_SPEED);
+      t.mesh.position.copy(muzzle).addScaledVector(dir, 2.6);
+      t.mesh.quaternion.setFromUnitVectors(Z, dir);
+      t.life = Math.max(0.02, (dist - 4.6) / TRACER_SPEED);
+      t.mesh.visible = true;
+    }
+  }
+
+  private flash(f: Flash, muzzle: Vector3, dir: Vector3, flashScale: number): void {
     f.life = 0.045;
     f.star.position.copy(muzzle).addScaledVector(dir, 0.04);
     f.star.scale.setScalar((0.32 + Math.random() * 0.22) * flashScale);
@@ -113,15 +126,6 @@ export class GunFx {
     f.star.visible = f.jet.visible = true;
     this.light.position.copy(muzzle).addScaledVector(dir, 0.3);
     this.lightLevel = 9 * Math.min(1, flashScale);
-
-    if (tracer && dist > 3) {
-      const t = this.tracers.find((x) => x.life <= 0) ?? this.tracers[0]!;
-      t.vel.copy(dir).multiplyScalar(TRACER_SPEED);
-      t.mesh.position.copy(muzzle).addScaledVector(dir, 2.6);
-      t.mesh.quaternion.setFromUnitVectors(Z, dir);
-      t.life = Math.max(0.02, (dist - 4.6) / TRACER_SPEED);
-      t.mesh.visible = true;
-    }
   }
 
   /** A spent case flicked out of the port at `port`, up and to the right (`right`). */

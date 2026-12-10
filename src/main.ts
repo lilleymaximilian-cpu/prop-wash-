@@ -113,9 +113,9 @@ const coop = new Coop({
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
   shot: (by, damage, from) => shotByPlayer(by, damage, from),
   droneShot: (by) => droneShotDown(by),
-  gunfire: (a, b, _player, suppressed) => {
+  gunfire: (a, b, _player, suppressed, heavy) => {
     gunFx.shot(a, b, suppressed ? 0.15 : 1, !suppressed);
-    sound.rifleShot(a.distanceTo(rig.camera.position), suppressed);
+    sound.rifleShot(a.distanceTo(rig.camera.position), suppressed, heavy);
   },
 });
 
@@ -148,6 +148,12 @@ let walking = false;
 let walkerDeadFor: number | null = null;
 /** Where you were killed from, and by whom, for the others (sent once by coop.update). */
 let walkerDied: Vector3 | null = null;
+/** The paused game has been drawn once since the menu opened (see frame()). */
+let frozenDrawn = false;
+let frozenMenu = -1;
+window.addEventListener('resize', () => {
+  frozenDrawn = false;
+});
 let walkerKiller = 0;
 /**
  * Health on foot (0–100). Bombs and punches kill outright; another player's
@@ -347,7 +353,10 @@ function frame(now: number): void {
   last = now;
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
   // Draw fewer pixels while the framerate is struggling (Graphics → Auto resolution).
-  if (settings.graphics.autoRes && autoRes.update(dt)) renderer.setPixelRatio(pixelRatio());
+  if (settings.graphics.autoRes && autoRes.update(dt)) {
+    renderer.setPixelRatio(pixelRatio());
+    frozenDrawn = false;
+  }
 
   // Input is sampled once per frame and held for all of this frame's physics steps.
   const input = controls.update(dt);
@@ -450,6 +459,10 @@ function frame(now: number): void {
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
   strike.targetOnFoot = !driving && walking && walkerDeadFor === null;
+  // Pilots on foot, for the combat zone's soldiers (yours, and the other players' in co-op).
+  strike.threats.length = 0;
+  if (strike.targetOnFoot) strike.threats.push(walker.pos);
+  coop.walkerPositions(strike.threats);
   strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
@@ -510,11 +523,20 @@ function frame(now: number): void {
     });
   } else briefing.hide();
   const inHangar = menu.page?.layout === 'hangar';
+  // Paused (solo, menu open over the game): the world is frozen, so draw it
+  // once and leave it on screen, rather than redrawing the same picture every
+  // frame. That leaves the computer free for the menu and the music.
+  const frozen = menu.isOpen && !coop.active && !onTitle && !inHangar;
+  // Anything changed in the menu (night, graphics, ...): draw the paused picture again.
+  if (menu.version !== frozenMenu) {
+    frozenMenu = menu.version;
+    frozenDrawn = false;
+  }
   if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
-  }
-  else nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000);
+  } else if (!frozen || !frozenDrawn) nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000);
+  frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
   if (inHangar || aftermath || menu.isOpen) pointer.hide();
   else pointer.update(rig.camera, pursuit.pointAt(driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
@@ -530,7 +552,7 @@ function frame(now: number): void {
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
     car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
-    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: gun.reloading > 0 ? 'AR-15  RELOADING' : `AR-15  ${String(gun.mag).padStart(2, '0')} / ∞` } : null,
+    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: gun.reloading > 0 ? `${gun.weapon.short}  RELOADING` : `${gun.weapon.short}  ${String(gun.mag).padStart(2, '0')} / ∞` } : null,
     hint: driving || pursuit.active || walkerDeadFor !== null ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
@@ -1035,7 +1057,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   } else gun.view.group.updateMatrixWorld(true);
   scopeView.update(first && gun.scoped && !menu.isOpen ? gun.loadout.optic : null, gun.ads);
 
-  for (let i = 0; i < shots; i++) fireRound(first, pad);
+  for (let i = 0; i < shots; i++) for (let k = 0; k < gun.pellets; k++) fireRound(first, pad, k === 0);
 
   // The laser, zeroed on whatever's in the middle of the screen.
   if (gun.laserOn && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
@@ -1053,9 +1075,14 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   crosshair.update(dt, show, gap, !first && gun.ads > 0.6);
 }
 
-/** One round: where it goes (spread from the middle of the screen), what it hits, and the show. */
-function fireRound(first: boolean, pad: Gamepad | null): void {
+/**
+ * One round (or one pellet of a shotgun shot: `lead` is the first, which
+ * brings the flash, the case and the noise for other players): where it goes
+ * (spread from the middle of the screen), what it hits, and the show.
+ */
+function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   const cam = rig.camera;
+  const range = gun.weapon.range;
   const p = walker.pilot;
   // A random direction inside the spread cone.
   const spread = gun.spread(walker.speed) * Math.sqrt(Math.random());
@@ -1070,8 +1097,8 @@ function fireRound(first: boolean, pad: Gamepad | null): void {
     p.chest(footFist);
     shotFrom.addScaledVector(shotDir, Math.max(0, footFist.sub(cam.position).dot(shotDir) + 0.35));
   }
-  let hit = collision.rayHit(shotFrom, shotDir, RANGE);
-  shotEnd.copy(shotFrom).addScaledVector(shotDir, hit ? hit.toi : RANGE);
+  let hit = collision.rayHit(shotFrom, shotDir, range);
+  shotEnd.copy(shotFrom).addScaledVector(shotDir, hit ? hit.toi : range);
   if (!first) {
     // In third person the round really leaves the rifle: something between it and the aim point stops it.
     p.chest(footFist).y += 0.2;
@@ -1105,7 +1132,7 @@ function fireRound(first: boolean, pad: Gamepad | null): void {
       else crosshair.hit(true);
     } else if (player) {
       const head = shotEnd.y > coop.walkerHead(player);
-      coop.shootPlayer(player, head ? HEAD_DAMAGE : BODY_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6));
+      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6));
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT`, 1.5);
     } else strike.bulletHit(shotEnd, hit.normal);
@@ -1121,10 +1148,11 @@ function fireRound(first: boolean, pad: Gamepad | null): void {
     portAt.copy(gun.body.port).applyMatrix4(gun.body.group.matrixWorld);
     gunRight.set(Math.cos(p.heading), 0, Math.sin(p.heading));
   }
-  gunFx.shot(muzzleAt, shotEnd, (first ? 0.75 : 1) * gun.flash, !gun.suppressed);
-  gunFx.eject(portAt, gunRight, walker.pos.y);
-  if (coop.active) coop.gunfire(muzzleAt, shotEnd, gun.suppressed);
-  rumble(pad, 0.35, 0.6, 45);
+  gunFx.shot(muzzleAt, shotEnd, lead ? (first ? 0.75 : 1) * gun.flash : 0, lead && !gun.suppressed);
+  if (!lead) return;
+  if (!gun.weapon.bolt) gunFx.eject(portAt, gunRight, walker.pos.y);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd, gun.suppressed, gun.weapon.heavy);
+  rumble(pad, Math.min(1, 0.35 * gun.weapon.kick), 0.6, 45);
 }
 
 /** Another player shot you on foot. */

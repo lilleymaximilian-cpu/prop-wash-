@@ -21,7 +21,7 @@ import {
 import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
-import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, myLoadout, type Loadout } from '../strike/loadout';
+import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
 
 export interface PauseMenuHooks {
   resume: () => void;
@@ -94,6 +94,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
+      { kind: 'page', label: 'Armoury', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
       { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
       { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
@@ -126,6 +127,7 @@ export function titleMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'FLIGHT TUTORIAL', hint: 'Learn to fly step by step, from arming to flips.', page: () => tutorialPage(hooks) },
       { kind: 'page', label: 'TARGET DOSSIER', hint: 'Wanted files on the special targets.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'HANGAR', hint: 'Your drone, its paint and bomb; your car.', page: () => hangarPage(hooks) },
+      { kind: 'page', label: 'ARMOURY', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
       { kind: 'page', label: 'SETTINGS', hint: 'Spawn point, rates, camera, physics, controller, graphics and audio.', page: () => settingsPage(hooks) },
     ],
   };
@@ -346,7 +348,6 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
           changed();
         },
       },
-      { kind: 'page', label: 'Armoury', hint: 'Set up your AR-15 for on foot: sight, muzzle, magazine, grip, laser and finish.', page: () => armouryPage(hooks) },
       {
         kind: 'info',
         label: 'All-up weight',
@@ -356,11 +357,26 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
   };
 }
 
+const ARMOURY_HINT = 'Choose your gun for on foot (carbine, SMG, shotgun, battle rifle, machine gun or bolt-action rifle) and set it up: sight, muzzle, magazine, grip, laser and finish.';
+
+/** How a gun fires, for the Armoury's summary line. */
+function fireMode(id: WeaponId): string {
+  const w = WEAPONS[id];
+  if (w.bolt) return 'bolt action';
+  if (!w.auto) return 'semi-auto';
+  return `${Math.round(60 / w.rate)} rounds/min`;
+}
+
 /**
- * Hangar → Armoury: the rifle's set-up (strike/loadout.ts). The preview on
- * the right shows the rifle as you change it.
+ * The Armoury (its own page in the main and pause menus): which gun you carry
+ * on foot and its set-up (strike/loadout.ts). The preview on the right shows
+ * the gun as you change it.
  */
 export function armouryPage(hooks: PauseMenuHooks): MenuPage {
+  const changed = () => {
+    saveSettings();
+    hooks.loadoutChanged();
+  };
   const row = <K extends keyof Loadout>(key: K, label: string, table: Record<Loadout[K], { label: string; hint: string }>): MenuItem => {
     const ids = Object.keys(table) as Loadout[K][];
     return {
@@ -372,27 +388,59 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
       get: () => Math.max(0, ids.indexOf(myLoadout()[key])),
       set: (i) => {
         settings.rifle[key] = ids[i] ?? ids[0]!;
-        saveSettings();
-        hooks.loadoutChanged();
+        changed();
       },
     };
   };
+  const guns = Object.keys(WEAPONS) as WeaponId[];
+  const mags = Object.keys(MAGS) as MagId[];
   return {
     title: 'ARMOURY',
     layout: 'hangar',
     items: [
+      {
+        kind: 'choice',
+        label: 'Gun',
+        group: 'armoury',
+        hint: () => WEAPONS[myLoadout().gun].hint,
+        options: guns.map((id) => WEAPONS[id].label),
+        get: () => Math.max(0, guns.indexOf(myLoadout().gun)),
+        set: (i) => {
+          const id = guns[i] ?? 'carbine';
+          settings.rifle.gun = id;
+          // Each gun comes with the sight that suits it (change it below).
+          settings.rifle.optic = WEAPONS[id].optic;
+          changed();
+        },
+      },
       row('optic', 'Sight', OPTICS),
       row('muzzle', 'Muzzle', MUZZLES),
-      row('mag', 'Magazine', MAGS),
+      {
+        kind: 'choice',
+        label: 'Magazine',
+        group: 'armoury',
+        hint: () => MAGS[myLoadout().mag].hint,
+        get options() {
+          const gun = myLoadout().gun;
+          return mags.map((id) => magLabel(gun, id));
+        },
+        get: () => Math.max(0, mags.indexOf(myLoadout().mag)),
+        set: (i) => {
+          settings.rifle.mag = mags[i] ?? 'std';
+          changed();
+        },
+      },
       row('grip', 'Foregrip', GRIPS),
       row('laser', 'Laser', LASERS),
       row('finish', 'Finish', FINISHES),
       {
         kind: 'info',
-        label: 'Rifle',
+        label: 'Gun',
         text: () => {
           const l = myLoadout();
-          return `${MAGS[l.mag].rounds} rounds · reload ${MAGS[l.mag].reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}× zoom${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
+          const w = WEAPONS[l.gun];
+          const reload = MAGS[l.mag].reload * w.reload;
+          return `${fireMode(l.gun)} · ${magRounds(l)} rounds · reload ${reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}× zoom${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
         },
       },
     ],

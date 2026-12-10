@@ -55,6 +55,10 @@ const SLIDER_CELLS = 16;
 export class Menu {
   private readonly el: HTMLDivElement;
   private stack: { page: MenuPage; index: number }[] = [];
+  /** What's on screen now (so an unchanged page isn't rebuilt). */
+  private html = '';
+  /** Goes up every time the page on screen changes. */
+  version = 0;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
@@ -90,6 +94,7 @@ export class Menu {
 
   close(): void {
     this.stack = [];
+    this.html = '';
     this.el.hidden = true;
   }
 
@@ -156,13 +161,20 @@ export class Menu {
     const current = top.page.items[top.index];
     const h = current && current.kind !== 'info' ? current.hint : undefined;
     const hint = typeof h === 'function' ? h() : (h ?? '');
-    this.el.innerHTML = `
+    const html = `
       <div class="menu-panel">
         <div class="menu-title">${top.page.title}</div>
         ${rows.join('')}
         <div class="menu-hint">${hint}</div>
         <div class="menu-keys">${top.page.layout === 'title' ? 'D-pad / stick: move · A select' : 'D-pad / stick: move · ‹ › adjust · A select · B back · Start close'}</div>
       </div>`;
+    // Only touch the page when something changed: rebuilding it every frame
+    // makes the browser redo the layout 60 times a second for nothing.
+    if (html !== this.html) {
+      this.html = html;
+      this.el.innerHTML = html;
+      this.version++;
+    }
   }
 }
 

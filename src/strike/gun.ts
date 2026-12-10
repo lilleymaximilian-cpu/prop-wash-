@@ -1,17 +1,17 @@
 import { MathUtils, Vector3, type Camera, type Object3D } from 'three';
 import type { DroneSound } from '../audio/droneSound';
-import { GRIPS, MAGS, MUZZLES, OPTICS, loadoutKey, type Loadout } from './loadout';
+import { GRIPS, MAGS, MUZZLES, OPTICS, WEAPONS, loadoutKey, magRounds, type Loadout } from './loadout';
 import { bakedRifle, disposeRifle, viewRifle, type RifleBody, type RifleParts } from './rifle';
 
 /*
- * The pilot's AR-15: magazine, rate of fire, reloading, spread and recoil, and
- * the first-person viewmodel (the rifle with gloved hands, held at the hip or
- * up to the eye on the sight), all set up from the Armoury loadout. What a
- * round hits is worked out in main.ts; this is the weapon itself.
+ * The pilot's gun (the carbine, SMG, shotgun, battle rifle, machine gun or
+ * bolt-action rifle: strike/loadout.ts WEAPONS): magazine, rate of fire,
+ * reloading, spread and recoil, working the bolt, and the first-person
+ * viewmodel (the gun with gloved hands, held at the hip or up to the eye on
+ * the sight), all set up from the Armoury loadout. What a round hits is worked
+ * out in main.ts; this is the weapon itself.
  */
 
-/** Seconds between rounds on full auto (~700 rounds a minute). */
-const RATE = 0.086;
 /** Spread (rad, half-angle): from the hip, aimed, and extra while moving / per round of sustained fire. */
 const HIP_SPREAD = 0.026;
 const ADS_SPREAD = 0.0025;
@@ -27,8 +27,8 @@ const HIP = new Vector3(0.16, -0.19, -0.44);
 /** Field of view (deg) when not aiming. */
 export const FOV = 75;
 
-/** The foregrip hand position the reload moves are laid out from (the vertical grip's). */
-const GRIP_REST = new Vector3(-0.004, -0.045, -0.34);
+/** The foregrip hand position the reload moves are laid out from, relative to where the magazine seats. */
+const GRIP_FROM_MAG = new Vector3(-0.004, -0.015, -0.28);
 const tmp = new Vector3();
 const tmp3 = new Vector3();
 const tmp2 = new Vector3();
@@ -133,6 +133,9 @@ export class Gun {
   /** Climb still to come back down once you ease off the trigger (rad). */
   private settle = 0;
   private readonly adsAt = new Vector3();
+  /** Working the bolt after a shot (bolt-action): seconds into it, or −1. */
+  private boltT = -1;
+  private readonly gripRest = new Vector3();
 
   constructor(
     private readonly camera: Camera,
@@ -163,7 +166,9 @@ export class Gun {
     this.bodyParent.add(this.body.group);
     const o = OPTICS[l.optic];
     this.adsAt.set(0, -o.y, -o.eye);
-    this.magSize = MAGS[l.mag].rounds;
+    this.magSize = magRounds(l);
+    this.gripRest.copy(this.view.magRest).add(GRIP_FROM_MAG);
+    this.boltT = -1;
     this.mag = Math.min(this.mag, this.magSize);
     this.reloading = 0;
   }
@@ -198,14 +203,25 @@ export class Gun {
     return MUZZLES[this.loadout.muzzle].flash;
   }
 
+  /** The gun's stats (WEAPONS). */
+  get weapon(): (typeof WEAPONS)[keyof typeof WEAPONS] {
+    return WEAPONS[this.loadout.gun];
+  }
+
+  /** Rounds (pellets) each shot sends downrange. */
+  get pellets(): number {
+    return this.weapon.pellets;
+  }
+
   get laserOn(): boolean {
     return this.loadout.laser === 'on';
   }
 
   /** Half-angle of the cone a round leaves in (rad). */
   spread(moving: number): number {
-    const base = MathUtils.lerp(HIP_SPREAD, ADS_SPREAD, this.ads) + MOVE_SPREAD * Math.min(1, moving / 4) * (1 - 0.6 * this.ads) + this.bloom;
-    return base * GRIPS[this.loadout.grip].spread;
+    const w = this.weapon;
+    const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, this.ads) + MOVE_SPREAD * Math.min(1, moving / 4) * (1 - 0.6 * this.ads) + this.bloom;
+    return Math.max(w.cone, base * GRIPS[this.loadout.grip].spread);
   }
 
   /**
@@ -226,8 +242,18 @@ export class Gun {
       this.recoil.pitch -= back;
     }
     const l = this.loadout;
-    const aimRate = 6 / (OPTICS[l.optic].aimTime * MAGS[l.mag].aim * GRIPS[l.grip].aim);
+    const w = this.weapon;
+    const aimRate = 6 / (OPTICS[l.optic].aimTime * MAGS[l.mag].aim * GRIPS[l.grip].aim * w.aim);
     const wantAim = t.aim && canShoot && this.reloading === 0;
+    // Bolt-action: lift, pull back (the case flies out), push forward and lock.
+    if (this.boltT >= 0) {
+      const before = this.boltT;
+      this.boltT += dt;
+      const at = (s: number) => before < s && this.boltT >= s;
+      if (at(0.32)) this.sound.reload('boltOpen');
+      if (at(0.62)) this.sound.reload('boltClose');
+      if (this.boltT > w.rate) this.boltT = -1;
+    }
     this.ads = MathUtils.clamp(this.ads + (wantAim ? dt * aimRate : -dt * 7), 0, 1);
 
     if (this.reloading > 0) {
@@ -246,26 +272,30 @@ export class Gun {
       this.wasFiring = false;
       return 0;
     }
+    // Semi-auto and bolt guns: one shot per pull of the trigger.
+    const pulled = !this.wasFiring;
+    if (!w.auto && !pulled) return 0;
     if (this.mag === 0) {
       if (!this.wasFiring) this.sound.gunClick(1.6, 0.4);
       this.wasFiring = true;
       return 0;
     }
     this.wasFiring = true;
-    const kickScale = MUZZLES[l.muzzle].recoil * GRIPS[l.grip].recoil;
+    const kickScale = MUZZLES[l.muzzle].recoil * GRIPS[l.grip].recoil * w.kick;
     let shots = 0;
-    while (this.cool <= 0 && this.mag > 0 && shots < 2) {
-      this.cool += RATE;
+    while (this.cool <= 0 && this.mag > 0 && shots < (w.auto ? 2 : 1)) {
+      this.cool = (w.auto ? this.cool : 0) + w.rate;
       this.mag--;
       shots++;
       this.sinceShot = 0;
       this.bloom = Math.min(MAX_BLOOM, this.bloom + BLOOM_PER_SHOT * (1 - 0.7 * this.ads) * kickScale);
-      this.kick = Math.min(1.6, this.kick + 1);
+      this.kick = Math.min(1.6, this.kick + Math.min(1.5, Math.sqrt(w.kick)));
       const climb = MathUtils.lerp(KICK_HIP, KICK_ADS, this.ads) * (0.8 + Math.random() * 0.4) * kickScale;
       this.recoil.pitch += climb;
       this.settle += climb * 0.7;
       this.recoil.yaw += (Math.random() - 0.45) * MathUtils.lerp(0.012, 0.005, this.ads) * kickScale;
-      this.sound.rifleShot(0, this.suppressed);
+      this.sound.rifleShot(0, this.suppressed, w.heavy);
+      if (w.bolt) this.boltT = 0;
     }
     if (this.mag === 0) this.startReload();
     return shots;
@@ -273,11 +303,12 @@ export class Gun {
 
   private startReload(): void {
     this.reloadFull = this.mag === 0;
-    this.reloadLen = MAGS[this.loadout.mag].reload * (this.reloadFull ? 1 : 0.85);
+    this.reloadLen = MAGS[this.loadout.mag].reload * this.weapon.reload * (this.reloadFull ? 1 : 0.85);
+    this.boltT = -1;
     this.reloading = this.reloadLen;
     this.ads = Math.min(this.ads, 0.4);
     const s = this.sound;
-    const drum = this.loadout.mag === 'drum';
+    const drum = this.loadout.mag === 'drum' || this.loadout.gun === 'lmg';
     this.cues = this.reloadFull
       ? [
           { at: 0.13, run: () => s.reload('release') },
@@ -336,7 +367,7 @@ export class Gun {
       const handAt = sample(handTrack, t, tmp);
       // Other grips hold the hand elsewhere: blend over to the standard path while it's away.
       const away = smooth(Math.min(1, t / 0.1)) * (1 - smooth(MathUtils.clamp((t - 0.84) / 0.16, 0, 1)));
-      if (hand) hand.position.copy(v.handRest).add(handAt).add(tmp3.copy(GRIP_REST).sub(v.handRest).multiplyScalar(away));
+      if (hand) hand.position.copy(v.handRest).add(handAt).add(tmp3.copy(this.gripRest).sub(v.handRest).multiplyScalar(away));
       // Old magazine out and falling; new one comes up with the hand and goes in.
       const swapIn = this.reloadFull ? 0.4 : 0.42;
       const seated = this.reloadFull ? 0.66 : 0.74;
@@ -358,6 +389,13 @@ export class Gun {
       v.mag.position.copy(v.magRest);
       v.mag.rotation.set(0, 0, 0);
       v.mag.visible = true;
+    }
+    // Working the bolt: the gun dips and cants over while the hand cycles it.
+    if (this.boltT >= 0) {
+      const k = Math.sin(Math.PI * MathUtils.clamp((this.boltT - 0.15) / 0.65, 0, 1));
+      roll -= k * 0.35;
+      lift += k * 0.4;
+      p.y -= 0.02 * k;
     }
     g.rotation.set(
       this.kick * (0.05 - 0.03 * this.ads) - tooClose * 0.8 - sprintTilt * 0.35 + lift * 0.12,

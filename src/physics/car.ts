@@ -77,6 +77,8 @@ export class Car {
   readonly pos = new Vector3();
   /** Facing, radians: 0 = −Z (north), increasing clockwise seen from above. */
   heading = 0;
+  /** Slope of the ground between the front and back wheels (rad), unsmoothed. */
+  private slope = 0;
   /** Speed along its facing (m/s); negative when reversing. */
   speed = 0;
   /**
@@ -354,7 +356,10 @@ export class Car {
       this.pos.y = ballistic;
       this.vy -= G * dt;
     } else {
-      this.vy = this.airborne ? 0 : Math.min(8, (ground - this.pos.y) / dt);
+      // On the ground it moves up and down with the slope under its wheels,
+      // not with every little rise under it: stepping up onto a road
+      // or a kerb mustn't fling it into the air.
+      this.vy = this.airborne ? 0 : this.speed * Math.sin(this.slope);
       this.airborne = false;
       this.pos.y = ground;
     }
@@ -404,6 +409,7 @@ export class Car {
       const r = this.floorAt(this.pos.x + right.x * tw, this.pos.z + right.z * tw, top);
       const l = this.floorAt(this.pos.x - right.x * tw, this.pos.z - right.z * tw, top);
       const k = Math.min(1, dt * 14);
+      this.slope = Math.atan2(front - back, lb * 2);
       this.pitch += (Math.atan2(front - back, lb * 2) - this.pitch) * k;
       this.roll += (Math.atan2(r - l, tw * 2) - this.roll) * k;
     }

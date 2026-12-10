@@ -33,6 +33,8 @@ export interface PartDef {
 
 /** Hip height above the feet (m). */
 export const HIP = 0.95;
+/** How far the hips come down when kneeling (the caller lowers the root by this). */
+export const KNEEL_DROP = 0.47;
 
 export const P = {
   pelvis: 0, torso: 1, head: 2, helmet: 3,
@@ -62,6 +64,9 @@ export const PARTS: PartDef[] = [
 
 /**
  * stand, walk  soldier with rifle at the ready
+ * run          the same at a run, leaning into it
+ * kneel        down on the right knee behind cover, hunched over the rifle
+ *              (the caller lowers the root by KNEEL_DROP)
  * aim          rifle up at the shoulder, pointed `elevation` above level
  * sit          riding in a vehicle, armed
  * drive        sitting at a wheel, unarmed (civilian drivers)
@@ -70,7 +75,7 @@ export const PARTS: PartDef[] = [
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink';
+export type PoseKind = 'stand' | 'walk' | 'run' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -109,7 +114,7 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.head, -0.15 - up * 0.3, 0);
     return;
   }
-  const armed = kind === 'stand' || kind === 'walk' || kind === 'sit';
+  const armed = kind === 'stand' || kind === 'walk' || kind === 'run' || kind === 'kneel' || kind === 'sit';
   if (armed) {
     // Rifle held across the chest at the ready: both arms forward and bent.
     set(a, P.armUL, 0.55, 0, 0.25);
@@ -123,6 +128,26 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armUR, 0.05, 0, -0.1);
     set(a, P.armLL, 0.2);
     set(a, P.armLR, 0.2);
+  }
+  if (kind === 'kneel') {
+    // Left foot planted forward, right knee on the ground, shin back along it.
+    set(a, P.legUL, 1.45, 0, 0.12);
+    set(a, P.legLL, -1.45);
+    set(a, P.legUR, 0.2, 0, -0.08);
+    set(a, P.legLR, -1.75);
+    set(a, P.torso, 0.45);
+    set(a, P.head, -0.25, look * 0.5);
+    return;
+  }
+  if (kind === 'run') {
+    const s = Math.sin(phase);
+    set(a, P.legUL, 0.8 * s);
+    set(a, P.legUR, -0.8 * s);
+    set(a, P.legLL, -1.2 * Math.max(0, -Math.cos(phase)));
+    set(a, P.legLR, -1.2 * Math.max(0, Math.cos(phase)));
+    set(a, P.torso, 0.28);
+    set(a, P.head, -0.2, 0);
+    return;
   }
   if (kind === 'walk' || kind === 'stroll') {
     const s = Math.sin(phase);

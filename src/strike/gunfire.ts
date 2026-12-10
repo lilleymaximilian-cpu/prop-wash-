@@ -106,7 +106,7 @@ export class Gunfire {
   update(dt: number, drone: Vector3 | null, onFoot = false): void {
     for (const s of this.shooters) {
       const p = s.person;
-      if (!p.alive || !drone) {
+      if (!p.alive || !drone || p.covering) {
         p.engage(null);
         s.sees = false;
         s.burst = 0;
