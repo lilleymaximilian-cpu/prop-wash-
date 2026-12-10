@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { mixer } from './mixer';
 
 const cfg = config.audio;
 /** Smoothing time constant for continuous sound parameters (s). */
@@ -22,7 +23,7 @@ const GLIDE = 0.02;
  * button doesn't count), so audio starts on the first click or key.
  */
 export class DroneSound {
-  private readonly ctx = new AudioContext();
+  private readonly ctx = mixer.ctx;
   private readonly master: GainNode;
   private readonly motorFilter: BiquadFilterNode;
   private readonly motorBus: GainNode;
@@ -51,11 +52,16 @@ export class DroneSound {
   private readonly heliFilter: BiquadFilterNode;
   private readonly heliChop: GainNode;
   private started = false;
+  /** How loud the car engine is right now (0 when not driving), for the mix. */
+  private engineMix = 0;
 
   constructor(volume: number, motorVolume: number) {
     const ctx = this.ctx;
+    // Gentle glue compression on the effects; the mixer's limiter catches the peaks.
     const comp = ctx.createDynamicsCompressor();
-    comp.connect(ctx.destination);
+    comp.threshold.value = -16;
+    comp.ratio.value = 4;
+    comp.connect(mixer.sfx);
     this.master = gain(ctx, volume, comp);
     this.motorBus = gain(ctx, motorVolume, this.master);
 
@@ -152,9 +158,14 @@ export class DroneSound {
   setHelicopter(distance: number | null): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
-    const level = distance === null ? 0 : 0.9 / (1 + (distance / 70) ** 2);
-    this.heliGain.gain.setTargetAtTime(level, t, 0.15);
-    this.heliFilter.frequency.setTargetAtTime(distance === null ? 180 : 140 + 200 / (1 + distance / 60), t, 0.2);
+    const near = distance === null ? 0 : 1 / (1 + (distance / 70) ** 2);
+    // While driving, the rotor sits back a little and higher up, above the
+    // engine's note, so the two don't blur into one drone.
+    const e = this.engineMix;
+    this.heliGain.gain.setTargetAtTime(0.9 * near * (1 - 0.35 * e), t, 0.15);
+    const pitch = distance === null ? 180 : 140 + 200 / (1 + distance / 60);
+    this.heliFilter.frequency.setTargetAtTime(pitch * (1 + 0.6 * e), t, 0.2);
+    mixer.duck(e, near);
   }
 
   /**
@@ -165,6 +176,7 @@ export class DroneSound {
     if (!this.started) return;
     const t = this.ctx.currentTime;
     const e = this.engine;
+    this.engineMix = revs === null ? 0 : 0.6 + 0.25 * revs + 0.15 * load;
     if (revs === null) {
       e.out.gain.setTargetAtTime(0, t, 0.08);
       e.tyres.gain.setTargetAtTime(0, t, 0.08);

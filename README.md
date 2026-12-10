@@ -38,10 +38,14 @@ The pause menu is fully controller-driven (D-pad or stick to move, left/right to
 - **Rates**: RC rate, super rate and expo per axis, with the full-stick rate shown live
 - **Camera**: FPV uptilt and field of view, chase camera distance
 - **Physics**, **Controller**, **Audio**
-- **Graphics**: quality Low / Medium / High (resolution and shadows), time of day (Day / Night), gore
+- **Graphics**: quality Low / Medium / High (resolution and shadows), auto resolution, time of day (Day / Night), gore
 - **Reset best lap**
 
 Every setting saves to the browser's localStorage as you change it, and so does your best lap.
+
+### Framerate
+
+If it's not smooth: Pause → Graphics → **Quality** Medium or Low is the biggest single step (fewer pixels; Low also drops shadows). **Auto resolution** (on by default) does some of this for you: when the framerate drops below about 50 it draws a slightly lower resolution until things recover, and goes back up when there's room (the FPS readout shows "% RES" while it's lowered). It backs off if fewer pixels don't help. Night is a bit heavier than day (the street lamps and headlights are real lights).
 
 ## The map
 
@@ -106,6 +110,7 @@ Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its
 - People hit by the blast become ragdolls; vehicles take damage, smoke, then jolt and burn, throwing wheels, panels and turrets, with a secondary fuel explosion (armour cooks off with extra pops). Hit a helicopter and it spins down and explodes where it lands.
 - If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments, with DOUBLE / TRIPLE / QUAD KILL banners and a radio callout. A or B skips it.
 - Pause menu → Audio has separate master, motor and voice volumes (the callouts use the browser's built-in speech), plus the soundtrack: four original synthesised tracks (Shifter, and the darker, lower military techno of Black Ops, Night Patrol and Convoy) play on the boot screen (click once to let the browser play it), and **Music in flight** keeps them going while you fly. **Soundtrack** picks one track or all of them in turn; **Next track** skips.
+- Sound effects and music share one mixer (`src/audio/mixer.ts`) with a limiter at the end, so nothing clips when everything is going at once. The music makes room: it dips and loses some bass while you're driving (where the engine note lives), and dips further as a helicopter gets close; the rotor sits back a little and higher in pitch while the engine's running so the two don't blur together.
 - The dead and the wrecked respawn after 30 seconds. With no bomb fitted, crashes are just crashes, for racing.
 
 All tunable values live in `src/config.ts` (strike tuning under `strike`, `bombs` and `models`).

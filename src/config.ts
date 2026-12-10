@@ -325,6 +325,14 @@ export const config = {
       high: { label: 'High', pixelRatio: 1.5, shadows: true, shadowMapSize: 2048 },
     },
     defaultQuality: 'high' as 'low' | 'medium' | 'high',
+    /**
+     * Automatic resolution (Graphics → Auto resolution; see world/autoResolution.ts).
+     * Below `lowFps` for `slowSec` it draws `stepDown` as many pixels across
+     * (never under `minScale` of the preset); at `highFps` or more for `fastSec`
+     * it steps back up. `settleSec` is the wait after a change before judging
+     * it; `giveUpSec` how long it leaves things alone when a change didn't work.
+     */
+    autoRes: { lowFps: 50, highFps: 57, slowSec: 1.5, fastSec: 6, stepDown: 0.85, minScale: 0.6, settleSec: 2, giveUpSec: 45 },
     /** Sky colour at the horizon (also the fog colour) and straight up. */
     horizonColor: 0xc9dcea,
     zenithColor: 0x4f86c6,

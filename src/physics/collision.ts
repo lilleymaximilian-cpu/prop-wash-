@@ -46,6 +46,13 @@ export class CollisionWorld {
   private readonly hit: SweepHit = { toi: 0, normal: new Vector3(), collider: -1 };
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private dirty = true;
+  /**
+   * Every static collider hangs off this one fixed body. Rapier never pairs up
+   * colliders on the same body, so the thousands of overlapping building,
+   * terrain and prop shapes don't each become a contact pair it has to
+   * check every step (they did, and that cost more than anything else in it).
+   */
+  private readonly ground = this.world.createRigidBody(RAPIER.RigidBodyDesc.fixed());
   /** Shape for sweepBox, rebuilt only when the size changes. */
   private box = new RAPIER.Cuboid(1, 1, 1);
   private boxKey = '';
@@ -79,7 +86,7 @@ export class CollisionWorld {
   addBox(center: Vector3, half: Vector3, rotation?: Quaternion): void {
     const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z);
     if (rotation) desc.setRotation(rotation);
-    this.world.createCollider(desc);
+    this.world.createCollider(desc, this.ground);
     this.dirty = true;
   }
 
@@ -87,6 +94,7 @@ export class CollisionWorld {
   addCylinder(base: Vector3, height: number, radius: number): void {
     this.world.createCollider(
       RAPIER.ColliderDesc.cylinder(height / 2, radius).setTranslation(base.x, base.y + height / 2, base.z),
+      this.ground,
     );
     this.dirty = true;
   }
@@ -95,13 +103,14 @@ export class CollisionWorld {
   addCylinderAt(center: Vector3, rotation: Quaternion, height: number, radius: number): void {
     this.world.createCollider(
       RAPIER.ColliderDesc.cylinder(height / 2, radius).setTranslation(center.x, center.y, center.z).setRotation(rotation),
+      this.ground,
     );
     this.dirty = true;
   }
 
   /** Ball (sphere), given its centre. */
   addBall(center: Vector3, radius: number): void {
-    this.world.createCollider(RAPIER.ColliderDesc.ball(radius).setTranslation(center.x, center.y, center.z));
+    this.world.createCollider(RAPIER.ColliderDesc.ball(radius).setTranslation(center.x, center.y, center.z), this.ground);
     this.dirty = true;
   }
 
@@ -109,6 +118,7 @@ export class CollisionWorld {
   addCone(base: Vector3, height: number, radius: number): void {
     this.world.createCollider(
       RAPIER.ColliderDesc.cone(height / 2, radius).setTranslation(base.x, base.y + height / 2, base.z),
+      this.ground,
     );
     this.dirty = true;
   }
@@ -121,6 +131,7 @@ export class CollisionWorld {
     const mid = new Vector3().addVectors(a, b).multiplyScalar(0.5);
     this.world.createCollider(
       RAPIER.ColliderDesc.capsule(len / 2, radius).setTranslation(mid.x, mid.y, mid.z).setRotation(rot),
+      this.ground,
     );
     this.dirty = true;
   }
@@ -129,13 +140,13 @@ export class CollisionWorld {
   addConvexHull(points: Float32Array): void {
     const desc = RAPIER.ColliderDesc.convexHull(points);
     if (!desc) throw new Error('CollisionWorld: degenerate convex hull');
-    this.world.createCollider(desc);
+    this.world.createCollider(desc, this.ground);
     this.dirty = true;
   }
 
   /** Arbitrary triangle mesh in world space, e.g. the terrain. */
   addTrimesh(vertices: Float32Array, indices: Uint32Array): void {
-    this.world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices));
+    this.world.createCollider(RAPIER.ColliderDesc.trimesh(vertices, indices), this.ground);
     this.dirty = true;
   }
 
@@ -188,9 +199,17 @@ export class CollisionWorld {
     return free;
   }
 
+  /**
+   * Queries search the broad phase, which Rapier only brings up to date in a
+   * step. Colliders are only added while the map is being built (before the
+   * first step), so then take a tiny step to bring them in.
+   */
   private updateQueries(): void {
     if (!this.dirty) return;
-    this.world.updateSceneQueries();
+    const dt = this.world.timestep;
+    this.world.timestep = 1e-4;
+    this.world.step();
+    this.world.timestep = dt;
     this.dirty = false;
   }
 }

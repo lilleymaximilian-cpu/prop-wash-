@@ -228,6 +228,9 @@ export class Pursuit {
    * the computer's car runs from it).
    */
   update(dt: number, hunter: Vector3 | null): void {
+    // The computer's car's headlight is off unless it's driving (below), and
+    // only in the scene at all at night (see Car.setHeadlights).
+    this.aiCar.setHeadlights(false, settings.graphics.night);
     if (this.phase === 'off') return;
     this.clock += dt;
     const now = performance.now() / 1000;
@@ -281,7 +284,7 @@ export class Pursuit {
     if (!this.net && this.role === 'hunter') {
       const go = this.phase === 'headStart' || this.phase === 'chase';
       this.aiCar.update(dt, go ? this.driver.drive(dt, hunter) : null);
-      this.aiCar.setHeadlights(settings.graphics.night && this.phase !== 'over');
+      this.aiCar.setHeadlights(settings.graphics.night && this.phase !== 'over', settings.graphics.night);
       // Anyone in its way is knocked flying (it's not your score).
       if (go && this.hooks.strike.runOver(this.aiCar, false)?.vehicles.length) this.aiCar.knock(0.72);
     }

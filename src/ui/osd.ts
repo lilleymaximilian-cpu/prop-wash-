@@ -6,6 +6,8 @@ export interface OsdInfo {
   throttle: number;
   camera: 'fpv' | 'chase';
   fps: number;
+  /** Fraction of full resolution being drawn (auto resolution), 1 when full. */
+  resolution: number;
   race: Race;
   /** Current simulation time (s), for the running lap clock. */
   simTime: number;
@@ -73,7 +75,7 @@ export class Osd {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
     this.set('tl', i.car ? `DRIVING\n${i.car.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
-    this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS`);
+    this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
     const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);

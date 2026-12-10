@@ -114,6 +114,7 @@ export class Car {
     scene.add(this.group);
     const n = config.graphics.night;
     this.headlight = new SpotLight(0xfff2dc, 0, n.headlightRange, 0.6, 0.55, 1.6);
+    this.headlight.visible = settings.graphics.night;
     this.headlight.target = new Object3D();
     this.group.add(this.headlight, this.headlight.target);
     this.body = collision.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
@@ -255,8 +256,11 @@ export class Car {
     if (this.model) this.model.visible = on;
   }
 
-  setHeadlights(on: boolean): void {
+  setHeadlights(on: boolean, night: boolean): void {
     this.headlight.intensity = on ? config.graphics.night.headlightIntensity : 0;
+    // By day the light is left out altogether, so every surface isn't working
+    // out a spotlight that adds nothing (it only changes with the time of day).
+    this.headlight.visible = night;
   }
 
   /** Is world point `p` inside the car's body, grown by `margin` metres all round? */

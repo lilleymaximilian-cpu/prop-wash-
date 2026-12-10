@@ -467,6 +467,18 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
       },
       {
         kind: 'choice',
+        label: 'Auto resolution',
+        hint: 'On: when the framerate drops, draws a slightly lower resolution until it recovers (the FPS readout shows "% RES" while it does). Off: always the full resolution for the quality setting.',
+        options: ['Off', 'On'],
+        get: () => (settings.graphics.autoRes ? 1 : 0),
+        set: (i) => {
+          settings.graphics.autoRes = i === 1;
+          saveSettings();
+          hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
         label: 'Time of day',
         hint: 'Night: dark sky, stars and moonlight, lit street lamps and car headlights. In flight, D-pad ← (keyboard L) switches; D-pad ↓ (N) is night vision.',
         options: ['Day', 'Night'],

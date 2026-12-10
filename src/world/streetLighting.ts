@@ -74,8 +74,7 @@ export class StreetLighting {
     });
     this.group.add(this.pools);
 
-    // The lights always exist (at zero in daylight), so switching to night
-    // doesn't change the number of lights and recompile every material.
+    // The few real lights that follow the drone around the lamps (see update).
     for (let i = 0; i < n.litLamps; i++) {
       const l = new PointLight(n.lampColor, 0, n.lampRange, 2);
       this.lights.push(l);
@@ -89,7 +88,13 @@ export class StreetLighting {
     this.glassMaterial.color.setScalar(on ? 1.6 : 0.85);
     this.halos.visible = on;
     this.pools.visible = on;
-    for (const l of this.lights) l.intensity = 0;
+    // By day the lamps' lights are left out of the scene entirely: at zero
+    // brightness they still cost every lit pixel a sum over six lights. (Switching
+    // changes the light count, so materials recompile once on the first switch.)
+    for (const l of this.lights) {
+      l.intensity = 0;
+      l.visible = on;
+    }
     this.frame = 0;
   }
 

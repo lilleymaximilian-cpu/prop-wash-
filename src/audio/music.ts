@@ -11,6 +11,7 @@
  * PLAYLIST_SEC (finishing its current pass), then the next one starts.
  */
 
+import { mixer } from './mixer';
 import { TRACKS, type Track } from './tracks';
 
 const LOOKAHEAD = 0.15;
@@ -124,12 +125,13 @@ export class Music {
   /** Build the shared graph on first use: master, reverb and echo sends, and the always-on bass voice. */
   private ensure(): AudioContext {
     if (this.ctx) return this.ctx;
-    const ctx = new AudioContext();
+    // Shares the effects' audio context, so the mixer can balance the two.
+    const ctx = mixer.ctx;
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;
     comp.ratio.value = 4;
-    comp.connect(ctx.destination);
+    comp.connect(mixer.music);
     this.out = ctx.createGain();
     this.out.gain.value = 0;
     this.out.connect(comp);

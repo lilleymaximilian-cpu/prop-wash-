@@ -99,8 +99,8 @@ export interface Settings {
   rates: RateSettings;
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
-  /** Quality preset, gore level, and night instead of day. */
-  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean };
+  /** Quality preset, gore level, night instead of day, and automatic resolution (world/autoResolution.ts). */
+  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
@@ -131,7 +131,7 @@ function defaults(): Settings {
     car: { model: 'supercar', colour: 6, startInCar: false },
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
-    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false },
+    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,

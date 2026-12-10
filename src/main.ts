@@ -33,6 +33,7 @@ import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
 import { terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
+import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
 
@@ -48,6 +49,7 @@ await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
 map.setNight(settings.graphics.night);
 const nightVision = new NightVision();
+const autoRes = new AutoResolution();
 const rig = new CameraRig();
 
 const controls = new Controls();
@@ -261,6 +263,8 @@ function frame(now: number): void {
   const dt = Math.max(0, Math.min(config.sim.maxFrameTime, (now - last) / 1000));
   last = now;
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
+  // Draw fewer pixels while the framerate is struggling (Graphics → Auto resolution).
+  if (settings.graphics.autoRes && autoRes.update(dt)) renderer.setPixelRatio(pixelRatio());
 
   // Input is sampled once per frame and held for all of this frame's physics steps.
   const input = controls.update(dt);
@@ -342,7 +346,7 @@ function frame(now: number): void {
   const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
   sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid);
-  car.setHeadlights(driving && settings.graphics.night);
+  car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
@@ -405,6 +409,7 @@ function frame(now: number): void {
     throttle: input.throttle,
     camera: rig.mode,
     fps,
+    resolution: settings.graphics.autoRes ? autoRes.scale : 1,
     race: map.race,
     simTime,
     flightTime,
@@ -781,10 +786,17 @@ function callout(r: StrikeResult): string {
   return parts.join(' ');
 }
 
+/** Render resolution: the preset's (never more than the screen's), scaled down by auto resolution when it's on. */
+function pixelRatio(): number {
+  const cap = Math.min(window.devicePixelRatio, graphicsPreset().pixelRatio);
+  return settings.graphics.autoRes ? cap * autoRes.scale : cap;
+}
+
 /** Apply the Graphics quality preset: render resolution and sun shadows. */
 function applyGraphics(): void {
   const g = graphicsPreset();
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
+  autoRes.reset();
+  renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
   map.setNight(settings.graphics.night);
