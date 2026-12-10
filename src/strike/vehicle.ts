@@ -17,7 +17,7 @@ import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
 import { roadCurve } from '../world/roads';
 import {
-  apcHull, apcTurret, bicycle, car, jeep, mrap, samHull, samLauncher, tankHull, tankTurret, tanker, technical, truck, van,
+  apcHull, apcTurret, bicycle, car, jeep, mrap, samHull, samLauncher, supercar, tankHull, tankTurret, tanker, technical, truck, van,
 } from '../world/structures/vehicles';
 import { terrainHeight } from '../world/terrain';
 import type { PoseKind } from './humanoid';
@@ -65,6 +65,7 @@ export interface VehicleKind {
 const wheelsAt = (xs: number[], zs: number[], y: number): Vec3[] => zs.flatMap((z) => xs.map((x): Vec3 => [x, y, z]));
 const CAR_PAINTS = [0xb02a2a, 0x2a4f8c, 0xd8d8d2, 0x1d1d1f, 0x6f7a80, 0x2f6b4a, 0xd8b04a, 0x7a2a4a, 0x9aa3a8];
 const VAN_PAINTS = [0xe8e8e2, 0xd8d8d2, 0x2a4f8c, 0xb02a2a, 0x3d3d3d];
+const SUPERCAR_PAINTS = [0x8fd400, 0xff6a00, 0xc8102e, 0xf2c200, 0x1a1a1c, 0xe8e8ea, 0x5a2a9a];
 const BIKE_PAINTS = [0xd83030, 0x2a7ad8, 0x30a050, 0x1d1d1f, 0xe8c040];
 
 export const KINDS = {
@@ -120,6 +121,11 @@ export const KINDS = {
     name: 'VAN', hp: 0.35, half: [1.0, 1.2, 2.65], hull: van, paints: VAN_PAINTS, speed: 10, fireAt: [0, 1.4, -2.0], secondary: 2.4, civilian: true,
     wheels: { at: wheelsAt([-0.88, 0.88], [-1.75, 1.6], 0.36), r: 0.36, w: 0.24 },
     seats: [{ hip: [0.45, 1.25, -1.2], exposed: false, pose: 'drive' }],
+  },
+  supercar: {
+    name: 'SUPERCAR', hp: 0.3, half: [1.0, 0.58, 2.35], hull: supercar, paints: SUPERCAR_PAINTS, speed: 16, fireAt: [0, 0.9, 1.2], secondary: 2.6, civilian: true,
+    wheels: { at: wheelsAt([-0.88, 0.88], [-1.45, 1.4], 0.36), r: 0.36, w: 0.3 },
+    seats: [{ hip: [0.36, 0.62, -0.1], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.62, -0.1], exposed: false, pose: 'drive' }],
   },
   bike: {
     name: 'BICYCLE', hp: 0.05, half: [0.3, 0.9, 0.95], hull: bicycle, paints: BIKE_PAINTS, speed: 5, fireAt: [0, 0.5, 0], secondary: 0, civilian: true,
@@ -199,14 +205,15 @@ export class Vehicle {
     readonly kindId: KindId,
     private readonly scene: Scene,
     private readonly world: RAPIER.World,
-    private readonly home: { x: number; z: number; heading: number },
+    private readonly home: { x: number; z: number; heading: number; paint?: number },
     readonly route: Route | null,
   ) {
     const kind: VehicleKind = KINDS[kindId];
     this.kind = kind;
     this.hp = kind.hp;
     this.heading = home.heading;
-    this.paint = kind.paints ? kind.paints[Math.floor(Math.random() * kind.paints.length)]! : 0x4b5320;
+    const paints = kind.paints;
+    this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : 0x4b5320);
     this.hull = build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {

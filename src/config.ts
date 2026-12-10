@@ -189,7 +189,7 @@ export const config = {
     points: {
       hostile: 100, vip: 500, special: 1000, gremlin: 750, hoodie: 750, civilian: 0,
       jeep: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
-      car: 0, van: 0, bike: 0,
+      car: 0, van: 0, supercar: 0, bike: 0,
     },
     /**
      * Soldiers fire at the drone but never hit it. Within `range` (m) with a

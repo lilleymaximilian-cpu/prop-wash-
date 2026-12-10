@@ -66,8 +66,8 @@ const CIVILIANS: Post[] = [
   stand('civilian', rel(BANJO, -1.6, banjoBalconyZ), BANJO.headingDeg + 15, ground(BANJO) + BANJO_BALCONY.floorY),
   stand('vip', rel(BANJO, 1.4, banjoBalconyZ), BANJO.headingDeg - 10, ground(BANJO) + BANJO_BALCONY.floorY),
   stand('civilian', rel(BANJO, -2, 0.5), relHeading(BANJO, -1, -1), ground(BANJO) + 0.15),
-  stand('civilian', rel(BANJO, -6, -10), relHeading(BANJO, 1, -0.6)),
-  stand('civilian', rel(BANJO, -4.9, -10.7), relHeading(BANJO, -1, 0.6)),
+  stand('civilian', rel(BANJO, -6, -9.2), relHeading(BANJO, 1, -0.6)),
+  stand('civilian', rel(BANJO, -4.9, -9.8), relHeading(BANJO, -1, 0.6)),
   // Balconies of the two-storey houses.
   onBalcony(0, -0.8, 'civilian'),
   onBalcony(0, 0.9, 'vip'),
@@ -164,8 +164,18 @@ const SOLDIERS: Post[] = [
 
 export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...DOWNTOWN_PEOPLE];
 
+/** Five supercars on Banjo's front forecourt, nosed in towards the house at an angle. */
+const SUPERCAR_PAINTS = [0x8fd400, 0xff6a00, 0xc8102e, 0xf2c200, 0x1a1a1c];
+const BANJO_SUPERCARS = SUPERCAR_PAINTS.map((paint, i) => ({
+  kind: 'supercar' as const,
+  ...rel(BANJO, (i - 2) * 3.8, -13.5),
+  heading: BANJO.headingDeg + 180 + 20,
+  paint,
+}));
+
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
-export const PARKED: { kind: KindId; x: number; z: number; heading: number }[] = [
+export const PARKED: { kind: KindId; x: number; z: number; heading: number; paint?: number }[] = [
+  ...BANJO_SUPERCARS,
   { kind: 'tank', ...at(BASE, 16, 10), heading: 0 },
   { kind: 'apc', ...at(BASE, 24.5, 10), heading: 0 },
   { kind: 'truck', ...at(BASE, -30, 6), heading: 90 },

@@ -332,6 +332,55 @@ export const car = (b: StaticBuilder, paint: number): void => {
   for (const z of [-1.3, 1.3]) for (const x of [-0.82, 0.82]) wheel(b, x, 0.33, z, 0.33, 0.22);
 };
 
+/**
+ * Supercar, ~4.6 m: a low mid-engined wedge (generic, no real make). Sharp
+ * nose and splitter, raked windscreen, side intakes, engine cover behind the
+ * cabin, a rear wing on struts, diffuser and quad exhausts, big wheels with
+ * bright rims and coloured brake calipers.
+ */
+export const supercar = (b: StaticBuilder, paint: number): void => {
+  const CARBON = 0x141416;
+  const RIM = 0xc9cdd2;
+  // Body: a low tub, the nose sloping down to the front, the tail kicking up.
+  b.box(0, 0.48, 0.15, 1.98, 0.42, 4.2, paint, { jitter: 0.03 });
+  b.box(0, 0.6, -1.7, 1.94, 0.12, 1.25, paint, { pitchDeg: -9, collide: false }); // bonnet
+  b.box(0, 0.38, -2.18, 1.9, 0.2, 0.3, paint, nc); // nose tip
+  b.box(0, 0.24, -2.3, 1.95, 0.04, 0.22, CARBON, nc); // splitter
+  b.box(0, 0.42, -2.34, 0.9, 0.12, 0.04, 0x0c0c0c, nc); // grille
+  // Cabin: raked windscreen, glass sides, a short roof, then the engine cover.
+  b.box(0, 0.88, -0.75, 1.44, 0.04, 0.95, GLASS, { pitchDeg: -27, collide: false });
+  b.box(0, 0.89, 0.2, 1.46, 0.34, 1.2, GLASS, nc);
+  b.box(0, 1.08, 0.15, 1.36, 0.05, 0.95, paint, nc); // roof
+  b.box(0, 0.86, 1.3, 1.5, 0.05, 1.2, CARBON, { pitchDeg: 9, collide: false }); // engine cover louvres
+  for (const z of [1.05, 1.3, 1.55]) b.box(0, 0.86 - (z - 1.3) * 0.16 + 0.03, z, 1.3, 0.02, 0.05, paint, nc);
+  for (const s of [-1, 1]) {
+    b.box(s * 0.99, 0.56, 0.75, 0.04, 0.24, 0.9, 0x0c0c0c, nc); // side intake
+    b.box(s * 1.0, 0.36, 0.1, 0.03, 0.06, 2.6, CARBON, nc); // side skirt
+    b.box(s * 1.04, 0.86, -0.4, 0.14, 0.07, 0.12, paint, nc); // mirror
+    b.box(s * 0.94, 0.86, -0.4, 0.08, 0.03, 0.03, CARBON, nc); // mirror stalk
+    b.box(s * 0.66, 0.6, -2.22, 0.44, 0.04, 0.06, 0xe8f4ff, { yawDeg: s * 12, collide: false }); // LED headlight
+    b.box(s * 0.55, 0.85, 2.0, 0.06, 0.32, 0.12, CARBON, nc); // wing strut
+  }
+  // Tail: wing, light bar, diffuser, exhausts.
+  b.box(0, 1.03, 2.05, 1.92, 0.05, 0.42, CARBON, nc);
+  for (const s of [-1, 1]) b.box(s * 0.96, 0.98, 2.05, 0.03, 0.16, 0.46, CARBON, nc); // wing end plates
+  b.box(0, 0.68, 2.26, 1.75, 0.05, 0.04, 0xe01818, nc);
+  b.box(0, 0.3, 2.22, 1.8, 0.14, 0.16, CARBON, nc);
+  for (const x of [-0.3, -0.16, 0.16, 0.3]) b.rod(x, 0.36, 2.28, 0.045, 0.1, 0xb8bcc0, { pitchDeg: 90, collide: false });
+  b.box(0, 0.5, -2.36, 0.5, 0.1, 0.02, 0xe8e8e0, nc); // number plates
+  b.box(0, 0.5, 2.27, 0.5, 0.1, 0.02, 0xe8c84a, nc);
+  // Wheels: low-profile tyres, bright rims, a caliper peeking through.
+  for (const z of [-1.45, 1.4]) {
+    for (const s of [-1, 1]) {
+      const x = s * 0.88;
+      b.rod(x, 0.36, z, 0.36, 0.3, TYRE, { rollDeg: 90, collide: false });
+      b.rod(x + s * 0.08, 0.36, z, 0.27, 0.16, RIM, { rollDeg: 90, collide: false });
+      b.rod(x + s * 0.16, 0.36, z, 0.06, 0.03, 0x2a2a2a, { rollDeg: 90, collide: false });
+      b.box(x + s * 0.12, 0.47, z - 0.08, 0.05, 0.12, 0.2, 0xd8b020, nc); // caliper
+    }
+  }
+};
+
 /** Delivery van, ~5 m: tall load box, cab glass, sliding door line. */
 export const van = (b: StaticBuilder, paint: number): void => {
   b.box(0, 1.25, 0.3, 1.95, 1.9, 4.2, paint, { jitter: 0.05 });

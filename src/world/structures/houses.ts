@@ -134,6 +134,8 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   // Glass in the windows (solid: you can't fly through glass).
   for (const x of [-5.5, 5.5]) b.box(x, 1.7, -d / 2, 1.8, 1.4, 0.05, GLASS);
   for (const x of [-5.5, 5.5]) b.box(x, 6.3, -d / 2, 1.8, 1.4, 0.05, GLASS);
+  // Block-paved forecourt out front, where the supercars park (see strike/placements.ts).
+  b.slab(-w / 2 - 1, w / 2 + 1, -d / 2 - 11, -d / 2, 0.03, 0.06, 0x6c6863, [], { jitter: 0.05 });
   // Front balcony over the entrance, through the open upstairs doorway.
   balcony(b, -d / 2, BANJO_BALCONY.floorY, BANJO_BALCONY.depth, BANJO_BALCONY.width);
   for (const x of [-5.5, 5.5]) b.box(x, 6.3, d / 2, 1.8, 1.4, 0.05, GLASS);
