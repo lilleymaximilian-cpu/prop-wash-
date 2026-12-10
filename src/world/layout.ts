@@ -123,7 +123,8 @@ export interface SpawnSpot {
 export const SPAWNS: SpawnSpot[] = [
   { name: 'Race start', x: SPAWN.x, z: SPAWN.z, headingDeg: SPAWN.headingDeg, raised: 0 },
   { name: 'Base helipad', x: BASE.x - 14, z: BASE.z - 12, headingDeg: 270, raised: 0.15 },
-  { name: "Banjo's garden", x: -130, z: -66, headingDeg: 180, raised: 0 },
+  // Beside the greenhouse at the bottom of Banjo's garden, facing back towards the house.
+  { name: "Banjo's garden", x: -138, z: -75, headingDeg: 180, raised: 0 },
   { name: 'Warehouse roof', x: 60 - 21, z: -110 + 9.75, headingDeg: 90, raised: 10.2 },
   { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
   { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },

@@ -51,6 +51,7 @@ export class StaticBuilder {
   private readonly frame = new Matrix4();
   private readonly frameRot = new Quaternion();
   private readonly rand: () => number;
+  private readonly saved: { frame: Matrix4; rot: Quaternion }[] = [];
 
   constructor(
     private readonly collision: CollisionWorld | null,
@@ -64,6 +65,38 @@ export class StaticBuilder {
     this.frameRot.setFromAxisAngle(new Vector3(0, 1, 0), -headingDeg * DEG);
     this.frame.compose(new Vector3(x, y, z), this.frameRot, ONE);
     return this;
+  }
+
+  /**
+   * Move the frame to a point in the current frame, turned by `yawDeg`, so a
+   * sub-structure can be described in its own coordinates. Undo with popFrame().
+   */
+  pushFrame(x: number, y: number, z: number, yawDeg = 0): this {
+    this.saved.push({ frame: this.frame.clone(), rot: this.frameRot.clone() });
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -yawDeg * DEG);
+    this.frame.multiply(new Matrix4().compose(new Vector3(x, y, z), turn, ONE));
+    this.frameRot.multiply(turn);
+    return this;
+  }
+
+  popFrame(): this {
+    const s = this.saved.pop();
+    if (s) {
+      this.frame.copy(s.frame);
+      this.frameRot.copy(s.rot);
+    }
+    return this;
+  }
+
+  /**
+   * A second builder in the same frame with no collision (for parts that need
+   * their own material, like see-through glass: build it and set its material).
+   */
+  sibling(seed = 2): StaticBuilder {
+    const b = new StaticBuilder(null, seed);
+    b.frame.copy(this.frame);
+    b.frameRot.copy(this.frameRot);
+    return b;
   }
 
   /** World position of a point given in the current frame's local coordinates. */

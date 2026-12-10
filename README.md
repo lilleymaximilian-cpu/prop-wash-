@@ -40,7 +40,7 @@ Every setting saves to the browser's localStorage as you change it, and so does 
 
 ## The map
 
-Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard and a smoking area out the back), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza). Town roads have pavements, kerbs and street lights; civilian cars, vans and bikes drive them, keeping left, and two military helicopters patrol the sky on different circuits.
+Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza). Town roads have pavements, kerbs and street lights; civilian cars, vans and bikes drive them, keeping left, and two military helicopters patrol the sky on different circuits.
 
 Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop and the office tower roof. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 

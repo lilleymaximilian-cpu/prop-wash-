@@ -2,6 +2,7 @@ import { Quaternion, Vector3, type MeshBasicMaterial, type Object3D } from 'thre
 import { mulberry32, type StaticBuilder } from '../builder';
 import { makeSign } from '../sign';
 import { Smoke } from '../smoke';
+import { buildGreenhouse } from './greenhouse';
 
 const GLASS = 0x26384a;
 const DOOR = 0x5a3a26;
@@ -38,6 +39,8 @@ export const BALCONY = { floorY: 3, depth: 1.6, width: 3.6 };
 /** Banjo's smokers' corner, on open grass beside the patio (house frame). */
 export const SMOKERS_CORNER = { x: 13.5, z: 12 };
 /** Banjo's balcony: over the open frontage, reached through an open upstairs doorway. */
+/** Banjo's greenhouse: its centre in the house's frame (the back garden is local +Z), ridge along local X. */
+export const BANJO_GREENHOUSE = { x: -3, z: 27 };
 export const BANJO_BALCONY = { floorY: 4.3, depth: 2, width: 6, houseDepth: 13 };
 
 /**
@@ -186,6 +189,11 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   // Low planter along one side (the rest of the area is open).
   b.box(-w / 2 + 0.4, 0.4, (z0 + z1) / 2, 0.6, 0.6, 8, BRICK, { jitter: 0.1 });
 
+  // ---- Greenhouse, further down the garden past the smoking area ----
+  b.pushFrame(BANJO_GREENHOUSE.x, 0, BANJO_GREENHOUSE.z);
+  const greenhouseGlass = buildGreenhouse(b);
+  b.popFrame();
+
   // ---- Signs ----
   const decor: Object3D[] = [];
   const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
@@ -209,7 +217,7 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
   decor.push(smoking);
 
   const smokes = [new Smoke(b.toWorld(-3.6, 1.0, z0 + 5)), new Smoke(b.toWorld(4.3, 1.0, z0 + 5.2)), new Smoke(b.toWorld(SMOKERS_CORNER.x, 1.6, SMOKERS_CORNER.z))];
-  decor.push(...smokes.map((s) => s.group));
+  decor.push(...smokes.map((s) => s.group), greenhouseGlass);
 
   // Neon flicker: mostly steady, with the odd stutter.
   const neon = [front, back].map((m) => m.material as MeshBasicMaterial);
