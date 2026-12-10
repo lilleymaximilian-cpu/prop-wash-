@@ -135,3 +135,13 @@ canvas { display: block; }
 }
 .am-multi-low { top: 46%; font-size: 34px; }
 .am-blimp { color: #ffb02e; text-shadow: 0 0 16px rgba(255, 140, 30, 0.85), 3px 3px 0 #000; }
+
+/* Flight tutorial panel (ui/tutorial.ts). */
+.tutorial { position: fixed; left: 18px; top: 50%; transform: translateY(-50%); z-index: 7; width: min(360px, 40vw); pointer-events: none;
+  background: #0a0e0cd9; border: 1px solid #7dff9a66; border-left: 3px solid #7dff9a; padding: 14px 16px; color: #e8ffe9; font-size: 13px; line-height: 1.45; }
+.tut-head { color: #7dff9a; font-size: 11px; letter-spacing: 0.12em; }
+.tut-title { font-size: 18px; font-weight: bold; margin: 4px 0 8px; letter-spacing: 0.06em; }
+.tut-text { white-space: pre-line; color: #cfe8d2; }
+.tut-bar { margin-top: 10px; color: #7dff9a; letter-spacing: 1px; }
+.tut-warn { margin-top: 8px; color: #ffd24a; }
+.tut-done { color: #7dff9a; font-size: 14px; margin-left: 6px; }

@@ -44,6 +44,10 @@ Rolling hills linked by roads, a forest, a house cluster (including Banjo's hous
 
 Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop and the office tower roof. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
+## Flight tutorial
+
+Pause menu → **Flight tutorial** → **Start tutorial**: twelve short lessons from the race start pad, each passed automatically when you've done it. In angle mode: arm, take off, hover, turn, fly forward, fly through a gate, land. Then in acro: switch modes, hover, flip, roll and punch out. Crash and that lesson starts again from the pad. The bomb is made safe while it runs. The same page can skip a lesson or end the tutorial.
+
 ## Strike mode
 
 Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its colours, with a live preview). Armed and carrying a bomb ("BOMB ARMED" shows as you arm), the drone detonates when it touches a person or an enemy vehicle, or on any crash.

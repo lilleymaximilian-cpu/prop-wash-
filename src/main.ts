@@ -22,6 +22,7 @@ import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
 import { pauseMenu } from './ui/pauseMenu';
+import { Tutorial } from './ui/tutorial';
 import { CameraRig } from './world/camera';
 import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
@@ -49,6 +50,7 @@ const aftermathUi = new AftermathOverlay(app);
 const menu = new Menu(app);
 const hangar = new Hangar();
 const dossier = new Dossier(app);
+const tutorial = new Tutorial(app);
 const sound = new DroneSound(settings.volume, settings.motorVolume);
 const voice = new Voice();
 /** What the American command net says when the blimp goes down. */
@@ -90,6 +92,21 @@ const rootMenu = pauseMenu({
   },
   spawnNames: map.spawns.map((s) => s.name),
   targetNames: () => SPECIAL_SIDES.map(specialName),
+  tutorial: {
+    active: () => tutorial.active,
+    start: () => {
+      menu.close();
+      tutorial.start();
+      // Lessons begin in angle mode, on the race start pad (gate 1 is just ahead).
+      drone.angleMode = true;
+      respawn();
+    },
+    skip: () => {
+      menu.close();
+      tutorial.skip();
+    },
+    end: () => tutorial.end(),
+  },
   multiplayer: {
     status: () => coop.status,
     inRoom: () => coop.active,
@@ -111,8 +128,8 @@ const rootMenu = pauseMenu({
 });
 map.race.bestLap = loadBestLap();
 
-/** The launch pad chosen in the pause menu. */
-const currentSpawn = () => map.spawns[settings.spawnIndex % map.spawns.length] ?? map.spawns[0]!;
+/** The launch pad chosen in the pause menu (the race start during the flight tutorial). */
+const currentSpawn = () => (tutorial.active ? map.spawns[0]! : (map.spawns[settings.spawnIndex % map.spawns.length] ?? map.spawns[0]!));
 
 await loadScreen.step('FLIGHT CONTROLLER');
 const drone = new Drone();
@@ -172,6 +189,7 @@ function frame(now: number): void {
   // Fixed-timestep physics: run as many 2 ms steps as real time has elapsed.
   // Each step: fly, then sweep that motion against the world.
   let hardestBump = 0;
+  let gatePassed = false;
   while (accumulator >= STEP) {
     prev.copy(drone.state);
     drone.step(STEP, input);
@@ -180,7 +198,8 @@ function frame(now: number): void {
     simTime += STEP;
     if (drone.armed) flightTime += STEP;
     // Armed with a bomb aboard: touching an enemy, or any crash, sets it off.
-    const live = drone.armed && bombId() !== 'none';
+    // The bomb is made safe during the flight tutorial.
+    const live = drone.armed && bombId() !== 'none' && !tutorial.active;
     if (live && contact.collider >= 0 && (strike.isTarget(contact.collider) || contact.impact >= config.crash.speed)) {
       detonate(input.pad);
       break;
@@ -192,6 +211,7 @@ function frame(now: number): void {
     hardestBump = Math.max(hardestBump, contact.impact);
     const event = map.race.check(prev.pos, drone.state.pos, simTime);
     if (event) sound.beep(event);
+    if (event) gatePassed = true;
     if (event === 'lap' && map.race.bestLap === map.race.lastLap) saveBestLap(map.race.bestLap);
   }
   if (hardestBump > 1.5) {
@@ -222,6 +242,10 @@ function frame(now: number): void {
   model.quaternion.copy(shown.quat);
   model.visible = rig.mode === 'chase' && aftermath === null;
   rig.update(shown, dt);
+  if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen) {
+    const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
+    if (passed) sound.beep('lap');
+  }
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null, look: netLook() });
   if (aftermath) aftermathCamera(aftermath);
   map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : shown.pos);
@@ -243,8 +267,9 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
+    // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
-      bombId() === 'none'
+      bombId() === 'none' || tutorial.active
         ? null
         : { bomb: currentBomb().label, ...strike.totals },
     coop: coop.osdLine,
@@ -373,6 +398,7 @@ function respawn(): void {
   crashedFor = null;
   aftermath = null;
   pendingStrike = null;
+  tutorial.respawned();
   aftermathUi.hide();
   crashFx.hide();
   drone.reset(currentSpawn());
@@ -435,6 +461,14 @@ function applyGraphics(): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
+}
+
+const DOWN = new Vector3(0, -1, 0);
+
+/** Is the drone resting on something (the ground, a roof, the pad)? */
+function grounded(): boolean {
+  const d = collision.rayStatic(drone.state.pos, DOWN, 2);
+  return d !== null && d < config.models[modelId()].half.y + 0.15;
 }
 
 /** Your drone's looks, as sent to other co-op pilots. */

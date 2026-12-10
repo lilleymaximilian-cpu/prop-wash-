@@ -36,6 +36,13 @@ export interface PauseMenuHooks {
   loadoutChanged: () => void;
   /** Called after the Graphics quality changes: apply it. */
   graphicsChanged: () => void;
+  /** The flight tutorial (see ui/tutorial.ts). */
+  tutorial: {
+    active: () => boolean;
+    start: () => void;
+    skip: () => void;
+    end: () => void;
+  };
   /** Co-op rooms (see net/coop.ts). */
   multiplayer: {
     status: () => string;
@@ -66,6 +73,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
           hooks.respawn();
         },
       },
+      { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
@@ -76,6 +84,25 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
+    ],
+  };
+}
+
+/** Start, skip ahead in, or stop the flight tutorial. */
+function tutorialPage(hooks: PauseMenuHooks): MenuPage {
+  const t = hooks.tutorial;
+  return {
+    title: 'FLIGHT TUTORIAL',
+    items: [
+      { kind: 'info', label: 'Status', text: () => (t.active() ? 'In progress' : 'Not started') },
+      {
+        kind: 'action',
+        label: 'Start tutorial',
+        hint: '12 short lessons from the race start pad, from arming to flips. Each one passes by itself when you’ve done it. Bombs are made safe.',
+        run: t.start,
+      },
+      { kind: 'action', label: 'Skip this lesson', hint: () => (t.active() ? 'Move on to the next lesson.' : 'The tutorial isn’t running.'), run: t.skip },
+      { kind: 'action', label: 'End tutorial', hint: () => (t.active() ? 'Stop the tutorial and fly freely.' : 'The tutorial isn’t running.'), run: t.end },
     ],
   };
 }
