@@ -3,7 +3,8 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, GATES, HOUSES, OFF_LICENCE, SPAWNS, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, GATES, HOUSES, OFF_LICENCE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
+import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
 import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
@@ -60,6 +61,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   b.setFrame(OFF_LICENCE.x, ground(OFF_LICENCE.x, OFF_LICENCE.z), OFF_LICENCE.z, OFF_LICENCE.headingDeg);
   const offLicence = buildOffLicence(b);
   scene.add(...offLicence.decor);
+
+  for (const t of TERRACES) {
+    b.setFrame(t.x, ground(t.x, t.z), t.z, t.headingDeg);
+    buildTerrace(b, t.houses, t.seed);
+  }
 
   HOUSES.forEach((h, i) => {
     b.setFrame(h.x, ground(h.x, h.z), h.z, h.headingDeg);

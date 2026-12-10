@@ -5,8 +5,8 @@ import { Keyboard } from './keyboard';
 import { MenuNav, type NavKey } from './menuNav';
 
 /** Discrete actions. Each has a gamepad button and a keyboard key. */
-export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'vehicle' | 'nightVision' | 'dayNight';
-export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'vehicle', 'nightVision', 'dayNight'];
+export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'vehicle' | 'onFoot' | 'nightVision' | 'dayNight';
+export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'vehicle', 'onFoot', 'nightVision', 'dayNight'];
 
 const ACTION_BUTTON: Record<Action, number> = {
   arm: PadButton.B,
@@ -16,6 +16,7 @@ const ACTION_BUTTON: Record<Action, number> = {
   menu: PadButton.Menu,
   tester: PadButton.View,
   vehicle: PadButton.DUp,
+  onFoot: PadButton.DRight,
   nightVision: PadButton.DDown,
   dayNight: PadButton.DLeft,
 };
@@ -27,6 +28,7 @@ export const ACTION_KEY: Record<Action, string> = {
   menu: 'Escape',
   tester: 'KeyT',
   vehicle: 'KeyF',
+  onFoot: 'KeyG',
   nightVision: 'KeyN',
   dayNight: 'KeyL',
 };
@@ -63,7 +65,13 @@ export interface ControlState {
    * Driving: throttle, brake/reverse and handbrake 0..1, steering -1..1 (+ =
    * right), and where to look (right stick, -1..1, + = right / up).
    */
-  drive: { gas: number; brake: number; steer: number; handbrake: number; lookX: number; lookY: number };
+  drive: { gas: number; brake: number; steer: number; handbrake: number; lookX: number; lookY: number; lookBack: boolean };
+  /**
+   * On foot: move (left stick / WASD, + = right / forward), look (right stick /
+   * arrow keys, + = right / up), sprint (click the left stick, hold LB, or
+   * Shift) and punch (right trigger / Space, true on the frame it's pressed).
+   */
+  foot: { moveX: number; moveY: number; lookX: number; lookY: number; sprint: boolean; punch: boolean };
   /** Action button currently held. */
   held: Record<Action, boolean>;
   /** Action button went down this frame (edge). */
@@ -80,6 +88,7 @@ const actionRecord = (): Record<Action, boolean> => ({
   menu: false,
   tester: false,
   vehicle: false,
+  onFoot: false,
   nightVision: false,
   dayNight: false,
 });
@@ -104,6 +113,15 @@ export class Controls {
   private lastPadActivity = -Infinity;
   private readonly prevHeld = actionRecord();
   private readonly menuNav = new MenuNav();
+  /** Back to the drone from the car or on foot: the keyboard's W/S throttle (moved while driving or walking) goes back to zero. */
+  zeroThrottle(): void {
+    this.keyboard.throttle = 0;
+  }
+
+  /** On foot: a click of the left stick sprints until the stick is let go. */
+  private sprintLatch = false;
+  private prevLS = false;
+  private prevPunch = false;
 
   readonly state: ControlState = {
     device: 'keyboard',
@@ -114,7 +132,8 @@ export class Controls {
     yaw: 0,
     pitch: 0,
     roll: 0,
-    drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0 },
+    drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
+    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -165,6 +184,20 @@ export class Controls {
       s.drive.handbrake = Math.max(pad.buttons[PadButton.B]?.value ?? 0, pad.buttons[PadButton.RB]?.value ?? 0);
       s.drive.lookX = s.right.x;
       s.drive.lookY = s.right.y;
+      s.drive.lookBack = pad.buttons[PadButton.RS]?.pressed ?? false;
+      const f = s.foot;
+      f.moveX = s.left.x;
+      f.moveY = s.left.y;
+      f.lookX = s.right.x;
+      f.lookY = s.right.y;
+      const ls = pad.buttons[PadButton.LS]?.pressed ?? false;
+      if (ls && !this.prevLS) this.sprintLatch = !this.sprintLatch;
+      this.prevLS = ls;
+      if (Math.hypot(s.left.x, s.left.y) < 0.2) this.sprintLatch = false;
+      f.sprint = this.sprintLatch || (pad.buttons[PadButton.LB]?.pressed ?? false);
+      const punch = (pad.buttons[PadButton.RT]?.value ?? 0) > 0.6;
+      f.punch = punch && !this.prevPunch;
+      this.prevPunch = punch;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
@@ -177,6 +210,16 @@ export class Controls {
       s.drive.handbrake = key('Space');
       s.drive.lookX = 0;
       s.drive.lookY = 0;
+      s.drive.lookBack = key('KeyB') > 0;
+      const f = s.foot;
+      f.moveX = key('KeyD') - key('KeyA');
+      f.moveY = key('KeyW') - key('KeyS');
+      f.lookX = key('ArrowRight') - key('ArrowLeft');
+      f.lookY = key('ArrowUp') - key('ArrowDown');
+      f.sprint = key('ShiftLeft') + key('ShiftRight') > 0;
+      const punch = key('Space') > 0;
+      f.punch = punch && !this.prevPunch;
+      this.prevPunch = punch;
     }
 
     for (const a of ACTIONS) {

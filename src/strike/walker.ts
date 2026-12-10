@@ -1,0 +1,203 @@
+import { Vector3 } from 'three';
+import type { ControlState } from '../input/controls';
+import type { CollisionWorld } from '../physics/collision';
+import { terrainHeight } from '../world/terrain';
+import { Pilot } from './pilot';
+
+/** Walking and sprinting speeds (m/s). */
+const WALK = 2.4;
+const SPRINT = 6.8;
+/** Highest kerb or step you walk straight up (m). */
+const STEP = 0.45;
+/** Look speed with the stick fully over (rad/s). */
+const TURN = 2.8;
+const PITCH = 1.9;
+/** The body for bumping into things: a box from just above step height to the top of the head. */
+const HALF = new Vector3(0.24, 0.66, 0.24);
+const BODY_Y = STEP + 0.02 + HALF.y;
+/** Third-person camera: behind, above, and over the right shoulder (m). */
+const BACK = 3.0;
+const SHOULDER = 0.5;
+const HEIGHT = 1.75;
+
+const DOWN = new Vector3(0, -1, 0);
+const wish = new Vector3();
+const from = new Vector3();
+const to = new Vector3();
+const step = new Vector3();
+const fwd = new Vector3();
+const right = new Vector3();
+const pivot = new Vector3();
+const offset = new Vector3();
+const at = new Vector3();
+
+export type FootView = 'third' | 'first';
+
+/**
+ * You, on foot: a fighter pilot walking at street level. The left stick walks
+ * (relative to where you're looking), the right stick looks round, clicking
+ * the left stick (or holding LB / Shift) sprints, and the right trigger throws
+ * a punch. Walls, vehicles and parked cars stop you; kerbs and steps don't.
+ *
+ * Third person: the camera follows over your right shoulder, the body turns
+ * to face the way you walk. First person: the camera is at your eyes.
+ */
+export class Walker {
+  readonly pilot = new Pilot();
+  view: FootView = 'third';
+  /** Where you're looking (rad): yaw 0 = −Z, pitch + = up. */
+  yaw = 0;
+  pitch = 0;
+  private readonly vel = new Vector3();
+  private vy = 0;
+  readonly cam = new Vector3();
+  private camReady = false;
+
+  constructor(private readonly collision: CollisionWorld) {}
+
+  get pos(): Vector3 {
+    return this.pilot.pos;
+  }
+
+  /** Stand at `p` (dropped onto whatever is below), facing `heading` (rad). */
+  place(p: Vector3, heading: number): void {
+    this.pilot.pos.copy(p);
+    this.pilot.pos.y = this.ground(p.x, p.z, p.y + 1);
+    this.pilot.heading = heading;
+    this.pilot.gait = 0;
+    this.pilot.punch = -1;
+    this.yaw = heading;
+    this.pitch = -0.1;
+    this.vel.set(0, 0, 0);
+    this.vy = 0;
+    this.camReady = false;
+    this.pilot.solve();
+  }
+
+  /** Current speed over the ground (m/s). */
+  get speed(): number {
+    return Math.hypot(this.vel.x, this.vel.z);
+  }
+
+  /** Walk, look and punch for one frame. Returns true on the frame a punch lands. */
+  update(dt: number, f: ControlState['foot']): boolean {
+    const p = this.pilot;
+    this.yaw += f.lookX * TURN * dt;
+    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + f.lookY * PITCH * dt));
+    fwd.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
+    right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+
+    wish.copy(right).multiplyScalar(f.moveX).addScaledVector(fwd, f.moveY);
+    const amount = Math.min(1, wish.length());
+    if (amount > 0.01) wish.normalize();
+    // Punching plants your feet: you can shuffle, not run, mid-punch.
+    const top = (f.sprint ? SPRINT : WALK) * (p.punch >= 0 ? 0.35 : 1);
+    wish.multiplyScalar(amount * top);
+    const grounded = this.vy === 0;
+    this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
+
+    this.move(dt);
+
+    const speed = this.speed;
+    p.gait = speed < 0.25 ? 0 : speed > 4 ? 2 : 1;
+    if (f.punch && p.throwPunch()) p.heading = this.yaw;
+    // Turn the body: in first person with your view, in third person towards where you're walking.
+    const face = this.view === 'first' || p.punch >= 0 || speed < 0.25 ? this.yaw : Math.atan2(this.vel.x, -this.vel.z);
+    if (this.view === 'first' || p.punch >= 0) p.heading = face;
+    else if (speed >= 0.25) p.heading += wrap(face - p.heading) * Math.min(1, dt * 10);
+    p.look = this.view === 'first' ? this.pitch : this.pitch * 0.5;
+    const hit = p.advance(dt, speed);
+    p.solve();
+    return hit;
+  }
+
+  /** Move by the velocity, sliding along anything in the way, then stand on the ground (or fall). */
+  private move(dt: number): void {
+    const pos = this.pilot.pos;
+    step.copy(this.vel).multiplyScalar(dt);
+    for (let i = 0; i < 3 && step.lengthSq() > 1e-8; i++) {
+      from.copy(pos).y += BODY_Y;
+      to.copy(from).add(step);
+      const hit = this.collision.sweepWalker(HALF, from, to);
+      if (!hit) {
+        pos.add(step);
+        break;
+      }
+      const toi = Math.max(0, hit.toi - 0.02);
+      pos.addScaledVector(step, toi);
+      step.multiplyScalar(1 - toi);
+      // Slide along the wall: take away the part of the move into it (flat, so you don't climb walls).
+      const n = hit.normal;
+      const len = Math.hypot(n.x, n.z);
+      if (len < 1e-3) break;
+      const nx = n.x / len;
+      const nz = n.z / len;
+      const into = step.x * nx + step.z * nz;
+      if (into < 0) {
+        step.x -= into * nx;
+        step.z -= into * nz;
+        const v = this.vel.x * nx + this.vel.z * nz;
+        this.vel.x -= v * nx;
+        this.vel.z -= v * nz;
+      }
+      step.y = 0;
+    }
+
+    const ground = this.ground(pos.x, pos.z, pos.y);
+    if (this.vy === 0 && pos.y - ground <= STEP && ground - pos.y <= STEP) {
+      // On the ground: follow it up kerbs and down steps.
+      pos.y = ground;
+    } else {
+      this.vy -= 9.81 * dt;
+      pos.y += this.vy * dt;
+      if (pos.y <= ground) {
+        pos.y = ground;
+        this.vy = 0;
+      }
+    }
+  }
+
+  /** Height of whatever you'd be standing on at (x, z), looking down from a little above `y`. */
+  private ground(x: number, z: number, y: number): number {
+    from.set(x, y + STEP + 0.05, z);
+    const d = this.collision.rayStatic(from, DOWN, 60);
+    return d === null ? terrainHeight(x, z) : from.y - d;
+  }
+
+  /** Where the camera should be and what it looks at. */
+  camera(dt: number, eye: Vector3, target: Vector3): void {
+    const p = this.pilot;
+    p.hideHead = this.view === 'first';
+    const cp = Math.cos(this.pitch);
+    fwd.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    if (this.view === 'first') {
+      p.eye(eye);
+      target.copy(eye).add(fwd);
+      this.cam.copy(eye);
+      this.camReady = false;
+      return;
+    }
+    right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    pivot.copy(p.pos);
+    pivot.y += HEIGHT;
+    // Back along the view, out over the shoulder; pulled in if a wall is behind you.
+    offset.copy(fwd).multiplyScalar(-BACK).addScaledVector(right, SHOULDER);
+    offset.y += 0.25;
+    const len = offset.length();
+    offset.divideScalar(len);
+    const wall = this.collision.rayStatic(pivot, offset, len + 0.3);
+    const dist = wall === null ? len : Math.max(0.3, wall - 0.3);
+    at.copy(pivot).addScaledVector(offset, dist);
+    if (!this.camReady) this.cam.copy(at);
+    else this.cam.lerp(at, Math.min(1, dt * 18));
+    // Never let the smoothing drag the camera into the wall.
+    if (wall !== null && this.cam.distanceTo(pivot) > dist) this.cam.copy(at);
+    this.camReady = true;
+    eye.copy(this.cam);
+    target.copy(pivot).addScaledVector(right, SHOULDER).addScaledVector(fwd, 12);
+  }
+}
+
+function wrap(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}

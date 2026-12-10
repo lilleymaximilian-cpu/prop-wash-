@@ -1,4 +1,4 @@
-import { Matrix4, Vector3, type Scene } from 'three';
+import { Matrix4, Vector3, type Color, type Scene } from 'three';
 import { config } from '../config';
 import { settings } from '../settings';
 import type { BombSpec } from '../loadout';
@@ -11,6 +11,7 @@ import { Blimp, PUNCTURE, type BlimpState } from './blimp';
 import { Helicopter, PATROLS } from './helicopter';
 import { PartRenderer } from './partRenderer';
 import { P } from './humanoid';
+import type { Figure } from './figure';
 import { Person } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
@@ -206,6 +207,98 @@ export class StrikeWorld {
       if (s) out.push({ side, alive: s.alive, at: s.chest(new Vector3()), eliminations: this.eliminations.get(s) ?? 0 });
     }
     return out;
+  }
+
+  /** Other things drawn with the people each frame (the players' pilots on foot). */
+  readonly figures = new Set<{ draw(r: PartRenderer): void }>();
+
+  /** Make a collider set the bomb off when a drone touches it (another player's pilot on foot). */
+  addTarget(handle: number): void {
+    this.targets.add(handle);
+  }
+
+  removeTarget(handle: number): void {
+    this.targets.delete(handle);
+  }
+
+  /**
+   * Who a punch thrown from `fist` along `dir` would hit: the index of the
+   * nearest living person within `reach` of the fist and roughly in front of
+   * it, or −1. Anyone in or on a vehicle (crew, drivers, cyclists, helicopter
+   * pilots) is out of reach.
+   */
+  punchTarget(fist: Vector3, dir: Vector3, reach: number): number {
+    let best = -1;
+    let bestD = reach;
+    this.people.forEach((s, i) => {
+      if (!s.alive || this.vehicleOf(s)) return;
+      s.chest(chest);
+      chest.y -= 0.15;
+      tmp.copy(chest).sub(fist);
+      const ahead = tmp.dot(dir);
+      if (ahead < -0.35) return;
+      // Distance from the fist to the body, measured across the line of the punch and along it.
+      const across = tmp.addScaledVector(dir, -ahead).length();
+      if (across > 0.6 || Math.abs(chest.y - fist.y) > 0.9) return;
+      const d = Math.max(0, ahead) + across * 0.5;
+      if (d < bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /**
+   * Person `i` punched from `from`: they're knocked down dead, sent sprawling
+   * away from the punch, and counted like any other kill (unless `scores` is
+   * false). Someone already dead here (a co-op guest out of step) still counts.
+   */
+  punch(i: number, from: Vector3, scores = true): StrikeResult | null {
+    const s = this.people[i];
+    if (!s || this.vehicleOf(s)) return null;
+    const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
+    tally(result, s);
+    if (scores && isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
+    const dog = this.dogs.get(s);
+    if (dog) result.dogs++;
+    if (s.alive) {
+      s.chest(chest);
+      if (s.side === 'hoodie') this.sounds.oi(chest);
+      // Thrown from just in front of the fist, a little low, so they go back and over.
+      const at = probe.copy(from);
+      at.y -= 0.3;
+      this.killPerson(s, at, 7, false, 0.35);
+      if (dog) this.killDog(dog, at, 0.3);
+    }
+    if (!scores) return result;
+    const t = this.totals;
+    t.hostiles += result.hostiles;
+    t.vips += result.vips;
+    t.specials += result.specials.length;
+    t.civilians += result.civilians;
+    t.score += result.points;
+    return result;
+  }
+
+  /** Would a bomb at `at` kill someone whose chest is at `chestAt`? (Same rule as for everyone else.) */
+  blastKills(at: Vector3, bomb: BombSpec, chestAt: Vector3): boolean {
+    const d = at.distanceTo(chestAt);
+    if (d >= bomb.radius) return false;
+    const falloff = 1 - d / bomb.radius;
+    return bomb.personnel * falloff * (this.lineOfSight(at, chestAt) ? 1 : bomb.cover) >= cfg.killThreshold;
+  }
+
+  /** A player's pilot killed: their body falls as a ragdoll, thrown from `from`, with blood. */
+  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number): void {
+    const gore = settings.graphics.gore;
+    const ragdoll = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: from, speed, gib: false, gibChance: 0 });
+    this.ragdolls.push(ragdoll);
+    if (gore === 'low') return;
+    chest.setFromMatrixPosition(frames[1]!);
+    dir.copy(chest).sub(from).normalize();
+    this.fx.blood(chest, dir, this.floorBelow(chest), gore === 'extra' ? 150 : 50);
+    this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.8) });
   }
 
   /** Is this collider a person or an enemy vehicle? (Touching one sets the bomb off.) */
@@ -552,6 +645,7 @@ export class StrikeWorld {
     this.parts.begin();
     for (const s of this.people) if (s.alive) s.draw(this.parts);
     for (const r of this.ragdolls) r.draw(this.parts);
+    for (const f of this.figures) f.draw(this.parts);
     this.parts.end();
   }
 

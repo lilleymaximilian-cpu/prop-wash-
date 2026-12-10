@@ -21,6 +21,8 @@ export interface OsdInfo {
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
   /** Driving: speed and camera, in place of the drone's telemetry. */
   car: { kmh: number; view: string; canGetOut: boolean } | null;
+  /** On foot: speed, camera, and whether you've just been killed. */
+  foot: { kmh: number; view: string; dead: boolean } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
   hint: string;
   /** In a Hot Pursuit round: its lines, in place of the race or strike lines. */
@@ -74,14 +76,17 @@ export class Osd {
   update(i: OsdInfo): void {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    this.set('tl', i.car ? `DRIVING\n${i.car.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
+    this.set('tl', i.car ? `DRIVING\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
     const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
     if (i.car) {
-      this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE${i.car.canGetOut ? '\nD-PAD ↑ / F: GET OUT' : ''}`);
+      this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
       this.set('br', `${pad(Math.round(i.car.kmh), 3)} KM/H`);
+    } else if (i.foot) {
+      this.set('bl', i.foot.dead ? '' : 'RT / SPACE: PUNCH · L3 / SHIFT: SPRINT · Y / C: VIEW\nD-PAD → / G: BACK TO DRONE');
+      this.set('br', `${pad(Math.round(i.foot.kmh), 3)} KM/H`);
     } else {
       this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
       this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
@@ -89,7 +94,7 @@ export class Osd {
 
     let centre = '';
     if (performance.now() / 1000 < this.flashUntil) centre = this.flashText;
-    else if (!i.drone.armed && !i.car) centre = 'DISARMED';
+    else if (!i.drone.armed && !i.car && !i.foot) centre = 'DISARMED';
     this.set('centre', centre);
   }
 

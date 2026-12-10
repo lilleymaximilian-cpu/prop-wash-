@@ -31,6 +31,15 @@ export const HOUSES: GateSpot[] = [
 ];
 /** Off-licence on the house street, its shopfront facing the road (north). */
 export const OFF_LICENCE: GateSpot = { x: -158, z: -5, headingDeg: 0 };
+/**
+ * Terraces of council houses either side of the off-licence, fronts in line
+ * with the shop: four houses joined on to its west wall, and four more past the
+ * alley with the bins on its east side. `x`, `z` are each row's centre.
+ */
+export const TERRACES: (GateSpot & { houses: number; seed: number })[] = [
+  { x: -172.9, z: -4, headingDeg: 0, houses: 4, seed: 41 },
+  { x: -139.6, z: -4, headingDeg: 0, houses: 4, seed: 77 },
+];
 /** Power line running north–south. */
 export const POWER_LINE = { x: 150, zStart: -300, zEnd: 300, span: 40 };
 export const FOREST = { x: -100, z: 125, radius: 85 };
@@ -160,6 +169,7 @@ export const FLAT_ZONES: FlatZone[] = [
   { ...BANDO, radius: 22 },
   { x: -130, z: -62, radius: 55 }, // house cluster
   { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
+  ...TERRACES.map((t) => ({ x: t.x, z: t.z + 1, radius: 15 })),
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },

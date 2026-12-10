@@ -24,6 +24,7 @@ import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
 import { Pointer } from './ui/pointer';
+import { Walker } from './strike/walker';
 import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
@@ -96,6 +97,12 @@ const coop = new Coop({
   blimpDown: () => blimpDown(),
   notice: (text) => osd.flash(text, 2.5),
   game: (msg, from) => pursuit.fromRoom(msg, from),
+  world: collision.world,
+  punched: (result, player, mine) => {
+    if (mine) punchLanded(result);
+    else if (hitAnything(result)) osd.flash(`P${player} KNOCKOUT  ${strikeSummary(result)}`, 2.5);
+  },
+  knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6),
 });
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
@@ -112,9 +119,28 @@ const carAim = new Vector3();
 /** Right-stick look while driving: how far the camera is swung round (rad) and up/down. */
 let lookYaw = 0;
 let lookPitch = 0;
+/** Right stick clicked in while driving: looking straight back. */
+let lookingBack = false;
 const carCentre = new Vector3();
 const carFrom = new Vector3();
 const carAt = new Vector3();
+
+/**
+ * You on foot, out of the car: a fighter pilot walking the streets (see
+ * strike/walker.ts). While dead, `walkerDeadFor` counts up to the respawn.
+ */
+const walker = new Walker(collision);
+let walking = false;
+let walkerDeadFor: number | null = null;
+/** Where you were killed from, for the others (sent once by coop.update). */
+let walkerDied: Vector3 | null = null;
+const WALKER_RESPAWN_SEC = 4;
+/** How far a punch reaches from the fist (m). */
+const PUNCH_REACH = 1.0;
+const footEye = new Vector3();
+const footAt = new Vector3();
+const footFist = new Vector3();
+const footDir = new Vector3();
 
 /** Hot Pursuit: a getaway car, and drones hunting it. */
 const pursuit = new Pursuit({
@@ -126,6 +152,7 @@ const pursuit = new Pursuit({
     clearFeed();
     car.park(x, z, headingDeg);
     drone.disarm();
+    setWalking(false);
     driving = true;
     carView = 'chase';
     carCamReady = false;
@@ -277,7 +304,7 @@ function frame(now: number): void {
       aftermath.t += dt;
       if (aftermath.t >= sc.feedLossSec + sc.aftermathSec) respawn();
     } else if (crashedFor === null) {
-      if (!driving) accumulator += dt;
+      if (!driving && !walking) accumulator += dt;
     } else {
       // Crashed: the drone is frozen while the static plays, then respawns.
       crashedFor += dt;
@@ -343,7 +370,13 @@ function frame(now: number): void {
     rumble(input.pad, hard ? 1 : 0.4, hard ? 1 : 0.5, hard ? 300 : 120);
     sound.impact(Math.min(1, carHit / config.driving.hardHit));
   }
-  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving;
+  if (walking) {
+    if (walkerDeadFor !== null) {
+      walkerDeadFor += dt;
+      if (walkerDeadFor >= WALKER_RESPAWN_SEC) respawn();
+    } else if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
+  }
+  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
   sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid);
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
@@ -352,7 +385,7 @@ function frame(now: number): void {
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
-  strike.target = driving ? car.local(0, 1.2, carAim) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
+  strike.target = driving ? car.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
   strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
@@ -368,20 +401,33 @@ function frame(now: number): void {
   shown.quat.slerpQuaternions(prev.quat, drone.state.quat, alpha);
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
-  model.visible = rig.mode === 'chase' && aftermath === null && !driving;
-  if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY);
-  else {
+  model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking;
+  if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack);
+  else if (walking) {
+    car.showBody(true);
+    if (walkerDeadFor === null) walker.camera(dt, footEye, footAt);
+    else {
+      // Dead: the camera stays put, looking down at where you fell.
+      walker.pilot.hideHead = false;
+      footEye.copy(walker.cam);
+      footAt.copy(walker.pos);
+    }
+    rig.look(footEye, footAt);
+  } else {
     car.showBody(true);
     rig.update(shown, dt);
   }
-  if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen) {
+  if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
   }
-  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving, look: netLook() });
+  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null } : null;
+  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied } : onFoot;
+  walkerDied = null;
+  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking, look: netLook() }, footNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
-  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : shown.pos);
+  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : walking ? walker.pos : shown.pos);
 
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
@@ -403,7 +449,7 @@ function frame(now: number): void {
   else nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000);
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
   if (inHangar || aftermath || menu.isOpen) pointer.hide();
-  else pointer.update(rig.camera, pursuit.pointAt(driving ? car.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
+  else pointer.update(rig.camera, pursuit.pointAt(driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
   osd.update({
     drone,
     throttle: input.throttle,
@@ -416,7 +462,8 @@ function frame(now: number): void {
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
     car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
-    hint: driving || pursuit.active ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
+    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null } : null,
+    hint: driving || pursuit.active || walkerDeadFor !== null ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -534,6 +581,10 @@ function ownStrikeLanded(result: StrikeResult, n: number): void {
 /** Another pilot's bomb went off: hear it (quieter far away) and see what it got on the OSD. */
 function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: number): void {
   sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 60));
+  // Out on foot, you're as easy a kill as anyone else in the street.
+  if (walking && walkerDeadFor === null && strike.blastKills(at, bomb, walker.pilot.chest(footFist))) {
+    walkerKilled(`KILLED BY P${player}`, at, config.strike.throwSpeed);
+  }
   if (result.blimp === 'destroyed') blimpDown();
   else if (hitAnything(result)) osd.flash(`P${player} STRIKE  ${strikeSummary(result)}`, 3);
 }
@@ -564,6 +615,7 @@ function respawn(): void {
   }
   drone.reset(currentSpawn());
   parkCar();
+  setWalking(false);
   driving = settings.car.startInCar && !tutorial.active;
   if (driving) drone.disarm();
   map.race.reset();
@@ -586,6 +638,7 @@ function clearFeed(): void {
 function placeDrone(x: number, z: number, headingDeg: number): void {
   clearFeed();
   driving = false;
+  setWalking(false);
   const top = new Vector3(x, 400, z);
   const d = collision.rayStatic(top, DOWN, 500);
   const floor = d === null ? terrainHeight(x, z) : 400 - d;
@@ -633,10 +686,26 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
     return;
   }
   if (crashedFor !== null) return;
-  if (pressed.vehicle && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
+  if (walkerDeadFor !== null) {
+    if (pressed.menu) menu.open(rootMenu);
+    return;
+  }
+  if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
   else if (pressed.vehicle) {
     if (driving) getOutOfCar();
     else getInCar();
+  } else if (pressed.onFoot) {
+    if (driving) getOutOnFoot();
+    else if (walking) backToDrone();
+    else if (nearCar()) {
+      // From the drone parked by the car: out beside the car on foot.
+      driving = true;
+      getOutOnFoot();
+      if (!walking) driving = false;
+    } else {
+      osd.flash('GET IN THE CAR FIRST');
+      sound.beep('error');
+    }
   }
   if (pressed.tester) tester.toggle();
   if (pressed.nightVision) {
@@ -653,6 +722,10 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
   if (pressed.menu) menu.open(rootMenu);
   if (driving) {
     if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
+    return;
+  }
+  if (walking) {
+    if (pressed.camera) walker.view = walker.view === 'third' ? 'first' : 'third';
     return;
   }
   if (pressed.arm && !drone.armed && !pursuit.canLaunch) {
@@ -683,12 +756,22 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
  * (it swings round wide in a fast turn, like a car game's camera). Bonnet: low
  * on the bonnet, looking ahead. Y switches between them.
  */
-function carCamera(dt: number, lookX: number, lookY: number): void {
+function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean): void {
   const d = config.driving;
   // Right stick: look round (up to ~150° either way) and up/down; let go and it swings back.
+  // Clicking the right stick in (B on the keyboard) looks straight behind while held,
+  // snapping round at once like a rear-view glance.
   const k = Math.min(1, dt * 7);
-  lookYaw += (lookX * 2.6 - lookYaw) * k;
-  lookPitch += (lookY * 0.45 - lookPitch) * k;
+  const glance = lookBack !== lookingBack;
+  lookingBack = lookBack;
+  if (lookBack) {
+    lookYaw = Math.PI;
+    lookPitch += (0 - lookPitch) * k;
+  } else {
+    if (glance) lookYaw = 0;
+    lookYaw += (lookX * 2.6 - lookYaw) * k;
+    lookPitch += (lookY * 0.45 - lookPitch) * k;
+  }
   // In bonnet view the body is hidden: the camera sits where the driver's eyes
   // would be, and the car's own panels would otherwise fill the screen.
   car.showBody(carView === 'chase');
@@ -705,7 +788,7 @@ function carCamera(dt: number, lookX: number, lookY: number): void {
     car.local(-d.chaseBack, d.chaseUp + car.height * 0.5, carFrom);
     carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
-    if (!carCamReady) carCam.copy(carFrom);
+    if (!carCamReady || glance) carCam.copy(carFrom);
     else carCam.lerp(carFrom, Math.min(1, dt * d.chaseFollow));
     car.local(4, car.height * 0.7, carAt);
     carAt.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
@@ -726,20 +809,123 @@ function parkCar(): void {
 
 /** Is the drone close enough to the car to get in? */
 function nearCar(): boolean {
-  return crashedFor === null && aftermath === null && drone.state.pos.distanceTo(car.local(0, car.height / 2, carAim)) < config.driving.enterDistance;
+  const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
+  return crashedFor === null && aftermath === null && me.distanceTo(car.local(0, car.height / 2, carAim)) < config.driving.enterDistance;
 }
 
 /** From the drone into the car: only when it's close by. */
 function getInCar(): void {
-  const gap = drone.state.pos.distanceTo(car.local(0, car.height / 2, carAim));
+  const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
+  const gap = me.distanceTo(car.local(0, car.height / 2, carAim));
   if (gap >= config.driving.enterDistance) {
     osd.flash(`CAR TOO FAR (${Math.round(gap)} M)`);
     sound.beep('error');
     return;
   }
   drone.disarm();
+  setWalking(false);
   driving = true;
   carCamReady = false;
+}
+
+/** Out of the car on foot, by the driver's door (or the other side if that's against a wall). Only when (nearly) stopped. */
+function getOutOnFoot(): void {
+  if (Math.abs(car.speed) > 3) {
+    osd.flash('SLOW DOWN TO GET OUT');
+    sound.beep('error');
+    return;
+  }
+  const right = new Vector3(Math.cos(car.heading), 0, Math.sin(car.heading));
+  const centre = car.local(0, 0.9, new Vector3());
+  const out = car.width / 2 + 0.55;
+  // Driver's side is the left; step out the right if there's a wall there.
+  let side = -1;
+  const blocked = (s: number) => (collision.rayStatic(centre, footDir.copy(right).multiplyScalar(s), out + 0.4) ?? Infinity) < out + 0.4;
+  if (blocked(-1) && !blocked(1)) side = 1;
+  const at = centre.addScaledVector(right, side * out);
+  at.y = car.pos.y + 0.5;
+  driving = false;
+  drone.disarm();
+  // The drone rides along on the car roof until you want it back.
+  car.local(0, car.height + config.models[modelId()].half.y + 0.05, carAim);
+  drone.reset({ x: carAim.x, y: carAim.y, z: carAim.z, headingDeg: (car.heading * 180) / Math.PI });
+  prev.copy(drone.state);
+  accumulator = 0;
+  // Standing by the door, looking the way the car faces.
+  walker.place(at, car.heading);
+  setWalking(true);
+  osd.flash('ON FOOT', 1.5);
+}
+
+/** Back to the drone: it's put down in front of you, disarmed, and you fly it. */
+function backToDrone(): void {
+  const p = walker.pos;
+  const fwd = footDir.set(Math.sin(walker.yaw), 0, -Math.cos(walker.yaw));
+  const half = config.models[modelId()].half.y;
+  // A metre and a half ahead, unless something's in the way.
+  const eye = footAt.copy(p);
+  eye.y += 0.5;
+  const ahead = Math.min(1.5, (collision.rayStatic(eye, fwd, 1.9) ?? 2.3) - 0.4);
+  const x = p.x + fwd.x * Math.max(0, ahead);
+  const z = p.z + fwd.z * Math.max(0, ahead);
+  setWalking(false);
+  controls.zeroThrottle();
+  drone.reset({ x, y: p.y + half + 0.05, z, headingDeg: (walker.yaw * 180) / Math.PI });
+  drone.disarm();
+  prev.copy(drone.state);
+  accumulator = 0;
+  rig.snap();
+}
+
+/** On foot or not; your pilot is drawn (and a target) only while on foot and alive. */
+function setWalking(on: boolean): void {
+  walking = on;
+  walkerDeadFor = null;
+  if (on) strike.figures.add(walker.pilot);
+  else strike.figures.delete(walker.pilot);
+}
+
+/** Your punch has landed: see who it caught. */
+function throwPunch(pad: Gamepad | null): void {
+  const p = walker.pilot;
+  p.fist(footFist);
+  footDir.set(Math.sin(p.heading), 0, -Math.cos(p.heading));
+  // Start the check from the shoulder side, so someone pressed right up against you still counts.
+  footFist.addScaledVector(footDir, -0.3);
+  const reach = PUNCH_REACH + 0.3;
+  const player = coop.active ? coop.punchPlayer(footFist, footDir, reach) : 0;
+  if (player) {
+    rumble(pad, 0.7, 0.9, 140);
+    sound.impact(0.45);
+    osd.flash(`P${player} KNOCKED OUT`, 2);
+    return;
+  }
+  const i = strike.punchTarget(footFist, footDir, reach);
+  if (i < 0) return;
+  rumble(pad, 0.7, 0.9, 140);
+  sound.impact(0.45);
+  const result = coop.punch(i, footFist);
+  if (result) punchLanded(result);
+}
+
+/** What your punch got, on the OSD (and the radio for the special targets). */
+function punchLanded(r: StrikeResult): void {
+  if (r.specials[0]) {
+    osd.flash(`${r.specials[0]} KNOCKED OUT`, 2.5);
+    voice.say(`${r.specials[0].toLowerCase()} eliminated.`);
+  } else osd.flash(r.vips ? 'VIP KNOCKED OUT' : r.hostiles ? 'KNOCKOUT' : 'CIVILIAN DOWN', 2);
+}
+
+/** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */
+function walkerKilled(message: string, from: Vector3, speed: number): void {
+  if (!walking || walkerDeadFor !== null) return;
+  walker.pilot.solve();
+  strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed);
+  strike.figures.delete(walker.pilot);
+  walkerDeadFor = 0;
+  walkerDied = from.clone();
+  osd.flash(message, WALKER_RESPAWN_SEC);
+  sound.impact(0.8);
 }
 
 /** Out of the car: the drone sits on its roof, disarmed, ready to launch. Only when (nearly) stopped. */
@@ -750,6 +936,7 @@ function getOutOfCar(): void {
     return;
   }
   driving = false;
+  controls.zeroThrottle();
   car.local(0, car.height + config.models[modelId()].half.y + 0.05, carAim);
   drone.reset({ x: carAim.x, y: carAim.y, z: carAim.z, headingDeg: (car.heading * 180) / Math.PI });
   prev.copy(drone.state);
@@ -837,3 +1024,4 @@ await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
 requestAnimationFrame(frame);
+

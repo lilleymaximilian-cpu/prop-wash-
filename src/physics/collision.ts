@@ -7,6 +7,8 @@ export async function initCollision(): Promise<void> {
   await RAPIER.init();
 }
 
+const IDENTITY_Q = { x: 0, y: 0, z: 0, w: 1 };
+
 export interface SweepHit {
   /** Fraction (0..1) of the motion completed before contact. */
   toi: number;
@@ -29,6 +31,8 @@ export const GROUP = {
   bike: (0x0010 << 16) | 0xffff,
   /** The player's car sweeping along: hits everything solid except people and bikes, which it runs down instead. */
   carSweep: (0x0004 << 16) | (0xffff & ~0x0008 & ~0x0010),
+  /** The player walking: stopped by walls, vehicles and bikes, but walks through people's hit capsules. */
+  walker: (0x0020 << 16) | (0xffff & ~0x0008),
 };
 
 /**
@@ -56,6 +60,8 @@ export class CollisionWorld {
   /** Shape for sweepBox, rebuilt only when the size changes. */
   private box = new RAPIER.Cuboid(1, 1, 1);
   private boxKey = '';
+  private walkerBox = new RAPIER.Cuboid(1, 1, 1);
+  private walkerKey = '';
 
   /** Size of the drone's collision box (half-extents, m). Changes with the chosen frame. */
   setDroneSize(h: { x: number; y: number; z: number }): void {
@@ -181,6 +187,26 @@ export class CollisionWorld {
     }
     const motion = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
     const res = this.world.castShape(from, quat, motion, this.box, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, GROUP.carSweep, ignore);
+    if (!res) return null;
+    this.hit.toi = res.time_of_impact;
+    this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);
+    this.hit.collider = res.collider.handle;
+    return this.hit;
+  }
+
+  /**
+   * Sweep the walking player's body (an upright box, half-extents `half`)
+   * from `from` to `to`. People, ragdolls and debris don't stop it.
+   */
+  sweepWalker(half: Vector3, from: Vector3, to: Vector3): SweepHit | null {
+    this.updateQueries();
+    const key = `${half.x}|${half.y}|${half.z}`;
+    if (key !== this.walkerKey) {
+      this.walkerKey = key;
+      this.walkerBox = new RAPIER.Cuboid(half.x, half.y, half.z);
+    }
+    const motion = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    const res = this.world.castShape(from, IDENTITY_Q, motion, this.walkerBox, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, GROUP.walker);
     if (!res) return null;
     this.hit.toi = res.time_of_impact;
     this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);

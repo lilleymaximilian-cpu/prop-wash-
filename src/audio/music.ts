@@ -14,7 +14,8 @@
 import { mixer } from './mixer';
 import { OPENING, TRACKS, type Track } from './tracks';
 
-const LOOKAHEAD = 0.15;
+/** How far ahead notes are scheduled (s): enough to ride out a long frame or a slow timer. */
+const LOOKAHEAD = 0.3;
 const TICK_MS = 25;
 const PLAYLIST_SEC = 150;
 
@@ -125,8 +126,8 @@ export class Music {
   /** Build the shared graph on first use: master, reverb and echo sends, and the always-on bass voice. */
   private ensure(): AudioContext {
     if (this.ctx) return this.ctx;
-    // Shares the effects' audio context, so the mixer can balance the two.
-    const ctx = mixer.ctx;
+    // The soundtrack's own context, with a big buffer (see mixer.ts).
+    const ctx = mixer.musicCtx;
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -14;

@@ -3,7 +3,9 @@ import { mixer } from './mixer';
 
 const cfg = config.audio;
 /** Smoothing time constant for continuous sound parameters (s). */
-const GLIDE = 0.02;
+const GLIDE = 0.04;
+/** Time constant (s) for smoothing the motor commands before they set the pitch. */
+const MOTOR_SMOOTH = 0.06;
 
 /**
  * Synthesized FPV quad sound, built from Web Audio nodes:
@@ -54,6 +56,9 @@ export class DroneSound {
   private started = false;
   /** How loud the car engine is right now (0 when not driving), for the mix. */
   private engineMix = 0;
+  /** Smoothed motor speeds, and when they were last updated (ms). */
+  private readonly smoothed: number[] = [];
+  private lastUpdate = performance.now();
 
   constructor(volume: number, motorVolume: number) {
     const ctx = this.ctx;
@@ -134,9 +139,15 @@ export class DroneSound {
   update(motors: readonly number[], airspeed: number): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
+    // The flight controller's motor commands twitch from one physics step to
+    // the next; heard raw, frame by frame, that's a jittery buzz. Smooth them
+    // first (about 60 ms), as a real motor's inertia does.
+    const now = performance.now();
+    const k = Math.min(1, (now - this.lastUpdate) / 1000 / MOTOR_SMOOTH);
+    this.lastUpdate = now;
     let avg = 0;
     this.voices.forEach((v, i) => {
-      const m = motors[i] ?? 0;
+      const m = (this.smoothed[i] = (this.smoothed[i] ?? 0) + ((motors[i] ?? 0) - (this.smoothed[i] ?? 0)) * k);
       avg += m / 4;
       const rot = cfg.rotHzMin + (cfg.rotHzMax - cfg.rotHzMin) * m;
       v.whine.frequency.setTargetAtTime(rot * cfg.blades, t, GLIDE);

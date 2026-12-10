@@ -1,50 +1,44 @@
 /*
- * The one audio context everything plays through, and the mix.
+ * The mix: sound effects and the soundtrack, and how they share the speakers.
  *
- * Sound effects (drone, car, helicopter, explosions) and the soundtrack used
- * to have an audio context each, so each was squashed by its own compressor
- * and the two were simply added together at the speakers: with a helicopter
- * overhead, the engine revving and the bass line all going at once they piled
- * up into a mush and could clip. Now both feed one limiter, and the music
- * makes room for what matters in the moment:
+ * They run in two audio contexts on purpose. Effects (motors, engine,
+ * explosions) need to answer the sticks straight away, so theirs runs with a
+ * small, low-latency buffer. Music doesn't, so it runs with a big buffer
+ * ("playback" latency): that keeps it from stuttering when the game is busy
+ * (a heavy frame, a burst of explosions), which it did when the two shared one
+ * small-buffer context. Each ends in a limiter set low enough that the two
+ * added together can't clip.
  *
- *   effects ──────────────────────────────┐
- *   music ── low shelf ── duck ───────────┴── limiter ── speakers
- *
- * - Driving: the music drops a little and loses some of its low end, which is
- *   where the engine note lives (45–360 Hz).
- * - A helicopter close by: the music drops further as it gets nearer.
+ * The music makes room for what matters in the moment:
+ * - Driving: it drops a little and loses some low end, where the engine note
+ *   lives (45-360 Hz).
+ * - A helicopter close by: it drops further as it gets nearer.
  */
 
 export class Mixer {
-  readonly ctx = new AudioContext();
+  /** Effects: small buffer, so the motors answer the sticks without lag. */
+  readonly ctx = new AudioContext({ latencyHint: 'interactive' });
+  /** The soundtrack: a big buffer, so it never stutters when a frame runs long. */
+  readonly musicCtx = new AudioContext({ latencyHint: 'playback' });
   /** Sound effects feed this. */
   readonly sfx: GainNode;
-  /** The soundtrack feeds this. */
+  /** The soundtrack feeds this (in musicCtx). */
   readonly music: GainNode;
   private readonly musicShelf: BiquadFilterNode;
   private readonly musicDuck: GainNode;
 
   constructor() {
-    const ctx = this.ctx;
-    // A limiter: only touches peaks, so quiet passages aren't pumped up and down.
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -4;
-    limiter.knee.value = 2;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.12;
-    limiter.connect(ctx.destination);
-    this.sfx = ctx.createGain();
-    this.sfx.connect(limiter);
-    this.musicDuck = ctx.createGain();
-    this.musicDuck.connect(limiter);
-    this.musicShelf = ctx.createBiquadFilter();
+    this.sfx = this.ctx.createGain();
+    this.sfx.connect(limiter(this.ctx));
+    const m = this.musicCtx;
+    this.musicDuck = m.createGain();
+    this.musicDuck.connect(limiter(m));
+    this.musicShelf = m.createBiquadFilter();
     this.musicShelf.type = 'lowshelf';
     this.musicShelf.frequency.value = 240;
     this.musicShelf.gain.value = 0;
     this.musicShelf.connect(this.musicDuck);
-    this.music = ctx.createGain();
+    this.music = m.createGain();
     this.music.connect(this.musicShelf);
   }
 
@@ -54,12 +48,24 @@ export class Mixer {
    * the nearest helicopter is (0–1).
    */
   duck(engine: number, heli: number): void {
-    const t = this.ctx.currentTime;
+    const t = this.musicCtx.currentTime;
     const level = Math.max(0.35, (1 - 0.32 * engine) * (1 - 0.45 * heli));
     // Get out of the way quickly; come back gently.
     this.musicDuck.gain.setTargetAtTime(level, t, level < this.musicDuck.gain.value ? 0.12 : 0.6);
     this.musicShelf.gain.setTargetAtTime(-10 * engine, t, 0.2);
   }
+}
+
+/** A limiter into the speakers: it only touches peaks, so quiet passages aren't pumped up and down. */
+function limiter(ctx: AudioContext): DynamicsCompressorNode {
+  const l = ctx.createDynamicsCompressor();
+  l.threshold.value = -7;
+  l.knee.value = 2;
+  l.ratio.value = 20;
+  l.attack.value = 0.002;
+  l.release.value = 0.12;
+  l.connect(ctx.destination);
+  return l;
 }
 
 export const mixer = new Mixer();

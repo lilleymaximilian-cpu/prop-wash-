@@ -12,6 +12,7 @@ const ACTION_LABELS: Record<Action, string> = {
   menu: 'Menu (Start)',
   tester: 'This screen (View)',
   vehicle: 'Car in/out (D↑)',
+  onFoot: 'On foot (D→)',
   nightVision: 'Night vision (D↓)',
   dayNight: 'Day / night (D←)',
 };

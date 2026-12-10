@@ -199,6 +199,10 @@ export class Car {
   }
 
   /** Height of the car's roof above its ground point (m). */
+  get width(): number {
+    return this.half.x * 2;
+  }
+
   get height(): number {
     return this.half.y * 2;
   }

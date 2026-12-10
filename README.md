@@ -23,6 +23,7 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 | Pause menu | Start (☰) | Esc |
 | Skip the strike aftermath | A or B | R or Space |
 | Get in / out of the car | D-pad up | F |
+| Out of the car on foot / back to the drone | D-pad right | G |
 | Night vision on / off | D-pad down | N |
 | Day / night | D-pad left | L |
 
@@ -49,13 +50,13 @@ If it's not smooth: Pause → Graphics → **Quality** Medium or Low is the bigg
 
 ## The map
 
-Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights; civilian cars, vans, supercars and bikes drive them, keeping left, and two Apache-style attack helicopters (tandem cockpits, chin gun, stub wings with rocket pods and missiles) patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
+Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an off-licence on the house street with a terrace of four council houses joined on to each side (brick, some with pebble-dashed upstairs, porch canopies, satellite dishes, chimney stacks, wheelie bins in the front gardens and washing lines out the back), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights; civilian cars, vans, supercars and bikes drive them, keeping left, and two Apache-style attack helicopters (tandem cockpits, chin gun, stub wings with rocket pods and missiles) patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
 
 Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop and the office tower roof. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
 ## Driving
 
-There's always a car parked by your spawn pad (on a rooftop spawn, it waits down at the race start). Land or fly within 7 m of it and press **D-pad up** (keyboard **F**) to get in; press it again, nearly stopped, to get out, and the drone sits on the roof ready to launch. To start every flight in the car, set Hangar → **Vehicle** to **Car**.
+There's always a car parked by your spawn pad (on a rooftop spawn, it waits down at the race start). Land or fly within 7 m of it and press **D-pad up** (keyboard **F**) to get in. Nearly stopped, you can get out two ways: **D-pad up** again puts you back in the drone, sitting on the roof ready to launch; **D-pad right** (keyboard **G**) gets you out on foot (see **On foot** below). To start every flight in the car, set Hangar → **Vehicle** to **Car**.
 
 | Action | Xbox | Keyboard |
 | --- | --- | --- |
@@ -64,12 +65,31 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Steer | Left stick | A / D or ← / → |
 | Handbrake (skid, stop fast) | B or RB | Space |
 | Look around (springs back when you let go) | Right stick | |
+| Look behind (while held) | Click the right stick in | B |
 | Chase / bonnet camera | Y | C |
 | Reset car to spawn | A | R |
 
 The handbrake locks the rear wheels: the car stops much harder, and steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns.
 
 Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. The car isn't part of a race, and other co-op players don't see it, so in co-op it passes through people instead. At night it has headlights.
+
+## On foot
+
+Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pilot on the street: sage flight suit, G-suit, harness, light grey helmet with the dark visor down and the oxygen mask hanging loose, gloves and black boots.
+
+| Action | Xbox | Keyboard |
+| --- | --- | --- |
+| Walk | Left stick | W A S D |
+| Look around | Right stick | Arrow keys |
+| Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
+| Punch | Right trigger | Space |
+| First / third person | Y | C |
+| Back in the car (stand next to it) | D-pad up | F |
+| Back to the drone (put down in front of you) | D-pad right | G |
+
+Third person follows over your right shoulder; first person looks out through your visor (you'll see your own fists when you punch). Walls, fences and vehicles stop you; kerbs and steps don't.
+
+A punch kills anyone it lands on, in one blow, and counts like any other kill, but only someone on foot: people in or on a vehicle (drivers, crews, cyclists) are out of reach. In co-op, the other players see your pilot (with your **P** tag) and can kill you: one flying their armed drone into you, or a blast near you, and you're down. A punch from another player on foot does it too. You're back at the spawn pad four seconds later. On foot isn't available during Hot Pursuit.
 
 ## Hot Pursuit
 
@@ -107,10 +127,11 @@ Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its
 - Scores: soldier 100, VIP 500, special target 1000, Delivery Gremlin 750, Dax Pumbleton 750, Scrangini Banjo 750, jeep 150, truck 200, technical 250, tanker 300, MRAP 350, APC 400, SAM 500, tank 600, helicopter 800, blimp hit 200, blimp down 1200. Civilian cars, vans, supercars and bikes score nothing.
 - Bombs: fragmentation (wide radius against people), anti-armour (small, but kills tanks), thermobaric (huge, reaches round cover, heavy to carry). The bomb's weight slows the drone down.
 - Pause menu → Graphics → **Gore**: *Low* (no blood, bodies stay whole), *Normal*, or *Extra* (heavy spray and red mist, flesh chunks and splatter, limbs off further out and more often, bodies that keep bleeding).
+- The military vehicles carry their kit: pioneer tools, tow shackles and cables, jerrycans, rolled cam nets, ammo boxes, rucksacks, ladders, bolted armour panels, smoke launchers, reactive armour on the tank's front and track shoes on its tracks.
 - People hit by the blast become ragdolls; vehicles take damage, smoke, then jolt and burn, throwing wheels, panels and turrets, with a secondary fuel explosion (armour cooks off with extra pops). Hit a helicopter and it spins down and explodes where it lands.
 - If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments, with DOUBLE / TRIPLE / QUAD KILL banners and a radio callout. A or B skips it.
 - Pause menu → Audio has separate master, motor and voice volumes (the callouts use the browser's built-in speech), plus the soundtrack: six original synthesised tracks (Shifter; the darker, lower military techno of Black Ops, Night Patrol and Convoy; and the faster Overclock, 145 BPM hard techno with a distorted kick and acid line, and Uplink, 150 BPM rolling psy-techno); Overclock opens the game, and "All tracks" carries on from it play on the boot screen (click once to let the browser play it), and **Music in flight** keeps them going while you fly. **Soundtrack** picks one track or all of them in turn; **Next track** skips.
-- Sound effects and music share one mixer (`src/audio/mixer.ts`) with a limiter at the end, so nothing clips when everything is going at once. The music makes room: it dips and loses some bass while you're driving (where the engine note lives), and dips further as a helicopter gets close; the rotor sits back a little and higher in pitch while the engine's running so the two don't blur together.
+- Sound effects and music share one mixer (`src/audio/mixer.ts`) with a limiter at the end, so nothing clips when everything is going at once. The soundtrack runs on its own audio clock with a bigger buffer, so a busy moment in the game never makes it stutter, and the motor sound is smoothed so it doesn't flutter. The music makes room: it dips and loses some bass while you're driving (where the engine note lives), and dips further as a helicopter gets close; the rotor sits back a little and higher in pitch while the engine's running so the two don't blur together.
 - The dead and the wrecked respawn after 30 seconds. With no bomb fitted, crashes are just crashes, for racing.
 
 All tunable values live in `src/config.ts` (strike tuning under `strike`, `bombs` and `models`).
@@ -123,6 +144,7 @@ Up to four pilots share one strike world, joined with a 4-letter room code. Paus
 - To join: set the four **Room code letter** rows (left/right) to the host's code, then **Join room**.
 - Everyone sees the same enemies, vehicles, helicopters and blimp; a kill by anyone is a kill for everyone, and the score at the top is the team's. Other pilots' drones fly in your world with a **P1–P4** tag over them, and their strikes show on your OSD.
 - In co-op the world never pauses or slows down (the aftermath replay plays at normal speed), because it's shared.
+- Out of your car on foot, you're in everyone's world as a fighter pilot with your **P** tag, and you can be killed (see **On foot**). Punches go through the host like bombs, so the same people die for everyone.
 - **Leave room** goes back to flying solo. If the host leaves, the room closes.
 
 How it works: the host's game runs the world. Each bomb goes to the host, which works out who it hit and tells everyone, and the host sends a snapshot of the world twice a second so the others stay in step. Each pilot's own drone is flown on their own computer, so it feels exactly the same as solo. The connection is browser to browser (WebRTC); the free public PeerJS server only introduces the browsers to each other, and no game server is needed. A few strict networks (some offices and schools) block browser-to-browser connections.

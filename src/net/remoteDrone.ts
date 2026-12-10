@@ -100,7 +100,7 @@ export class RemoteDrone {
 }
 
 /** A player tag that floats above the drone and keeps its size on screen. */
-function tag(text: string): Sprite {
+export function tag(text: string): Sprite {
   const cv = document.createElement('canvas');
   cv.width = 128;
   cv.height = 64;

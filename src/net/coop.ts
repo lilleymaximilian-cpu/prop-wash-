@@ -1,8 +1,11 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, type Quaternion, type Scene } from 'three';
 import { config } from '../config';
 import { BOMB_IDS, type BombId, type BombSpec } from '../loadout';
 import type { StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
 import { RemoteDrone, type NetLook } from './remoteDrone';
+import { RemoteWalker, type WalkerMsg } from './remoteWalker';
+import type { Pilot } from '../strike/pilot';
 import { Room, type Message } from './room';
 
 /** Position updates per second for your own drone. */
@@ -12,6 +15,8 @@ const WORLD_HZ = 2;
 
 export interface CoopHooks {
   strike: StrikeWorld;
+  /** The physics world, for other players' pilots' hit capsules. */
+  world: RAPIER.World;
   scene: Scene;
   /**
    * A strike has played out. `mine` is true for this player's own bomb (on a
@@ -25,6 +30,17 @@ export interface CoopHooks {
   notice(text: string): void;
   /** A game-mode message ("hp-…", Hot Pursuit) from player `from`. */
   game(msg: Message, from: number): void;
+  /** Someone on foot punched someone down (`mine`: it was this player's punch). */
+  punched(result: StrikeResult, player: number, mine: boolean): void;
+  /** Another player on foot punched this player's pilot. */
+  knockedOut(by: number, from: Vector3): void;
+}
+
+/** This player's pilot on foot, as the others should see it (null while flying or driving). */
+export interface LocalWalker {
+  pilot: Pilot;
+  /** Just killed: tell the others once, with where the blow came from. */
+  died: Vector3 | null;
 }
 
 /** This player's drone, as the others should see it. */
@@ -55,6 +71,9 @@ export class Coop {
   status = 'Offline: flying solo.';
   private room: Room | null = null;
   private readonly remotes = new Map<number, RemoteDrone>();
+  private readonly walkers = new Map<number, RemoteWalker>();
+  /** Was this player on foot at the last update (so the others hear when they stop). */
+  private wasWalking = false;
   /** Player numbers in the room (the host's list, sent to guests). */
   private roster: number[] = [];
   private droneTimer = 0;
@@ -183,22 +202,72 @@ export class Coop {
     return { result, n };
   }
 
+  /**
+   * Your punch hit person `i` (see StrikeWorld.punchTarget), thrown from `from`.
+   * Single player and host: knock them down now and return what it got.
+   * Guest: ask the host, and return null; punched() reports it when it's done.
+   */
+  punch(i: number, from: Vector3): StrikeResult | null {
+    if (this.isGuest && this.room) {
+      this.room.send({ t: 'melee', i, f: vec(from) });
+      return null;
+    }
+    const result = this.hooks.strike.punch(i, from);
+    if (this.isHost) this.room?.send({ t: 'punch', i, f: vec(from), by: 1 });
+    return result;
+  }
+
+  /**
+   * Your punch from `fist` along `dir`: the number of another player on foot
+   * it knocks out (they're told), or 0 if it doesn't reach one.
+   */
+  punchPlayer(fist: Vector3, dir: Vector3, reach: number): number {
+    const at = new Vector3();
+    for (const w of this.walkers.values()) {
+      if (!w.shown) continue;
+      w.chest(at).sub(fist);
+      const ahead = at.dot(dir);
+      if (ahead < -0.35 || ahead > reach) continue;
+      if (at.addScaledVector(dir, -ahead).length() > 0.6) continue;
+      this.room?.send({ t: 'punchP', target: w.player, f: vec(fist) });
+      return w.player;
+    }
+    return 0;
+  }
+
+  /** The nearest other player on foot to `at`, or null if none. */
+  nearestWalker(at: Vector3): Vector3 | null {
+    let best: Vector3 | null = null;
+    for (const w of this.walkers.values()) {
+      if (w.shown && (!best || w.position.distanceToSquared(at) < best.distanceToSquared(at))) best = w.position;
+    }
+    return best;
+  }
+
   /** Host: the holed blimp has come down; tell the guests. */
   blimpDown(): void {
     if (this.isHost) this.room?.send({ t: 'blimpDown' });
   }
 
   /** Send your drone, send the world (host), and move the other drones. */
-  update(dt: number, local: LocalDrone): void {
+  update(dt: number, local: LocalDrone, walker: LocalWalker | null): void {
     const now = performance.now() / 1000;
     for (const r of this.remotes.values()) r.update(now);
+    for (const w of this.walkers.values()) w.update(now, dt);
     const room = this.room;
     if (!room || !this.active) return;
+    // Your death goes at once, not on the next tick.
+    if (walker?.died) {
+      room.send(walkerMsg(walker.pilot, 1, walker.died));
+      walker.died = null;
+    }
     this.droneTimer += dt;
     if (this.droneTimer >= 1 / DRONE_HZ) {
       this.droneTimer = 0;
       const q = local.quat;
       room.send({ t: 'drone', p: vec(local.pos), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], s: local.visible ? 1 : 0, l: local.look });
+      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, 0, null));
+      this.wasWalking = walker !== null;
     }
     if (room.role !== 'host') return;
     this.worldTimer += dt;
@@ -224,6 +293,24 @@ export class Coop {
       const result = this.hooks.strike.apply(at, bomb, plan);
       room.send({ t: 'strike', at: vec(at), b: bombId, plan, by: from, n: msg.n });
       this.hooks.strikeLanded(result, at, bomb, from, false, 0);
+    } else if (msg.t === 'walker') {
+      this.walkerUpdate(from, msg);
+      room.send({ ...msg, from }, from);
+    } else if (msg.t === 'melee') {
+      // A guest's punch: check they're on foot and near enough, then knock the person down for everyone.
+      const at = toVec(msg.f);
+      const i = Number(msg.i);
+      const w = this.walkers.get(from);
+      if (!at || !Number.isInteger(i) || !w?.shown || w.position.distanceTo(at) > 4) return;
+      const result = this.hooks.strike.punch(i, at);
+      if (!result) return;
+      room.send({ t: 'punch', i, f: vec(at), by: from });
+      this.hooks.punched(result, from, false);
+    } else if (msg.t === 'punchP') {
+      const at = toVec(msg.f);
+      if (!at) return;
+      if (msg.target === this.me) this.hooks.knockedOut(from, at);
+      else room.send({ ...msg, from }, from);
     } else if (msg.t.startsWith('hp-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
@@ -253,6 +340,22 @@ export class Coop {
       case 'blimpDown':
         this.hooks.blimpDown();
         break;
+      case 'walker':
+        if (from !== this.me) this.walkerUpdate(from, msg);
+        break;
+      case 'punch': {
+        const at = toVec(msg.f);
+        const i = Number(msg.i);
+        if (!at || !Number.isInteger(i)) return;
+        const result = strike.punch(i, at);
+        if (result) this.hooks.punched(result, Number(msg.by), msg.by === this.me);
+        break;
+      }
+      case 'punchP': {
+        const at = toVec(msg.f);
+        if (at && msg.target === this.me && from !== this.me) this.hooks.knockedOut(from, at);
+        break;
+      }
       case 'roster': {
         const players = Array.isArray(msg.players) ? msg.players.map(Number) : [];
         for (const p of players) if (!this.roster.includes(p) && p !== this.me && this.roster.length) this.hooks.notice(`P${p} JOINED`);
@@ -275,9 +378,31 @@ export class Coop {
     r.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], msg.s === 1, msg.l as NetLook);
   }
 
+  private walkerUpdate(player: number, msg: Message): void {
+    if (!Array.isArray(msg.p)) return;
+    let w = this.walkers.get(player);
+    if (!w) {
+      w = new RemoteWalker(this.hooks.scene, this.hooks.strike, this.hooks.world, player);
+      this.walkers.set(player, w);
+    }
+    const num = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+    w.receive(performance.now() / 1000, {
+      p: (msg.p as unknown[]).map((v) => num(v)),
+      h: num(msg.h),
+      k: num(msg.k),
+      ph: num(msg.ph),
+      pu: num(msg.pu, -1),
+      s: num(msg.s),
+      d: num(msg.d),
+      f: Array.isArray(msg.f) ? (msg.f as unknown[]).map((v) => num(v)) : undefined,
+    });
+  }
+
   private playerLeft(player: number): void {
     this.remotes.get(player)?.dispose();
     this.remotes.delete(player);
+    this.walkers.get(player)?.dispose();
+    this.walkers.delete(player);
     this.hooks.notice(`P${player} LEFT`);
     const room = this.room;
     if (room?.role === 'host') {
@@ -293,6 +418,9 @@ export class Coop {
     this.roster = [];
     for (const r of this.remotes.values()) r.dispose();
     this.remotes.clear();
+    for (const w of this.walkers.values()) w.dispose();
+    this.walkers.clear();
+    this.wasWalking = false;
     this.hooks.strike.authority = true;
     this.status = reason;
     if (reason !== 'Offline: flying solo.') this.hooks.notice('CO-OP DISCONNECTED');
@@ -310,4 +438,21 @@ function toVec(a: unknown): Vector3 | null {
 
 function toBombId(b: unknown): BombId | null {
   return typeof b === 'string' && (BOMB_IDS as string[]).includes(b) ? (b as BombId) : null;
+}
+
+/** Your pilot on foot for the others: where, which way, what the legs and fists are doing; or that you've stopped walking. */
+function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null): Message {
+  if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
+  const msg: WalkerMsg & { t: string } = {
+    t: 'walker',
+    p: vec(p.pos),
+    h: r3(p.heading),
+    k: p.gait,
+    ph: r3(p.phase % (Math.PI * 2)),
+    pu: r3(p.punch),
+    s: 1,
+    d: dead,
+  };
+  if (from) msg.f = vec(from);
+  return msg as unknown as Message;
 }
