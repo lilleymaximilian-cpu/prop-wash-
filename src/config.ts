@@ -1,3 +1,5 @@
+import { TARGET_NAMES } from './targetNames';
+
 /**
  * Every tunable value in the sim lives here.
  * These are the defaults. Anything the player can change in-game is copied
@@ -202,12 +204,17 @@ export const config = {
      * of shots show a tracer, aimed `missBy` m or more off the drone.
      */
     gunfire: { range: 140, burstMin: 3, burstMax: 5, shotGap: 0.11, pauseMin: 2, pauseMax: 5, tracerChance: 0.3, missBy: 3 },
-    /** Names on the special targets' kill screens ("<name> ELIMINATED XD"). */
+    /**
+     * Names on the special targets' kill screens ("<name> ELIMINATED XD"):
+     * these defaults, replaced by any set in src/targetNames.ts (the file to
+     * edit: updates never touch it).
+     */
     specialNames: {
       operative: 'THE OFF-LICENCE OPERATIVE',
       gremlin: 'THE DELIVERY GREMLIN',
       hoodie: 'DAX PUMBLETON',
       scrangini: 'SCRANGINI BANJO',
+      ...TARGET_NAMES,
     },
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */
     ragdollLifeSec: 45,
