@@ -99,7 +99,8 @@ export interface Settings {
   rates: RateSettings;
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
-  graphics: { quality: GraphicsQuality; gore: GoreLevel };
+  /** Quality preset, gore level, and night instead of day. */
+  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
@@ -109,6 +110,8 @@ export interface Settings {
   /** Soundtrack volume 0..1, and whether it carries on playing in flight. */
   musicVolume: number;
   musicInFlight: boolean;
+  /** Which soundtrack track plays (index into audio/tracks.ts TRACKS), or -1 for all of them in turn. */
+  musicTrack: number;
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -126,13 +129,14 @@ function defaults(): Settings {
     car: { model: 'supercar', colour: 6, startInCar: false },
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
-    graphics: { quality: config.graphics.defaultQuality, gore: 'normal' },
+    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,
     voiceVolume: config.audio.voiceVolume,
     musicVolume: config.audio.musicVolume,
     musicInFlight: config.audio.musicInFlight,
+    musicTrack: -1,
   };
 }
 

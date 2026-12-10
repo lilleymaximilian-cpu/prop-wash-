@@ -25,6 +25,8 @@ export const GROUP = {
   debris: (0x0002 << 16) | 0x0005,
   vehicle: (0x0004 << 16) | 0xffff,
   soldier: (0x0008 << 16) | 0x0000,
+  /** The player's car sweeping along: hits everything solid except people, whom it runs down instead. */
+  carSweep: (0x0004 << 16) | (0xffff & ~0x0008),
 };
 
 /**
@@ -165,7 +167,7 @@ export class CollisionWorld {
       this.box = new RAPIER.Cuboid(half.x, half.y, half.z);
     }
     const motion = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-    const res = this.world.castShape(from, quat, motion, this.box, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, ignore);
+    const res = this.world.castShape(from, quat, motion, this.box, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, GROUP.carSweep, ignore);
     if (!res) return null;
     this.hit.toi = res.time_of_impact;
     this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);

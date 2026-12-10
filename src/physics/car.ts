@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, Quaternion, Vector3, type Scene } from 'three';
+import { Group, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
@@ -38,6 +38,8 @@ const UP = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
 const DOWN = new Vector3(0, -1, 0);
+const local = new Vector3();
+const inverse = new Quaternion();
 const fwd = new Vector3();
 const right = new Vector3();
 const move = new Vector3();
@@ -87,12 +89,18 @@ export class Car {
   private gas = 0;
   private readonly body: RAPIER.RigidBody;
   private collider: RAPIER.Collider;
+  /** One wide beam from the front of the car, on at night while you drive (at zero otherwise, so the light count never changes). */
+  private readonly headlight: SpotLight;
 
   constructor(
     scene: Scene,
     private readonly collision: CollisionWorld,
   ) {
     scene.add(this.group);
+    const n = config.graphics.night;
+    this.headlight = new SpotLight(0xfff2dc, 0, n.headlightRange, 0.6, 0.55, 1.6);
+    this.headlight.target = new Object3D();
+    this.group.add(this.headlight, this.headlight.target);
     this.body = collision.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     this.collider = this.makeCollider();
     this.setLook();
@@ -107,6 +115,8 @@ export class Car {
     this.group.add(this.model);
     this.half.set(...kind.half);
     this.wheelbase = this.half.z * 1.25;
+    this.headlight.position.set(0, this.half.y * 0.9, -this.half.z);
+    this.headlight.target.position.set(0, -1, -this.half.z - 18);
     this.boxHalf.set(this.half.x, (this.half.y * 2 - CLEARANCE) / 2, this.half.z);
     this.collision.world.removeCollider(this.collider, false);
     this.collider = this.makeCollider();
@@ -170,6 +180,16 @@ export class Car {
   /** Point `forward` m ahead of the car's middle, `up` m above its ground point. */
   local(forward: number, up: number, out: Vector3): Vector3 {
     return out.set(0, up, -forward).applyQuaternion(this.quat).add(this.pos);
+  }
+
+  setHeadlights(on: boolean): void {
+    this.headlight.intensity = on ? config.graphics.night.headlightIntensity : 0;
+  }
+
+  /** Is world point `p` inside the car's body, grown by `margin` metres all round? */
+  contains(p: Vector3, margin: number): boolean {
+    const l = local.copy(p).sub(this.pos).applyQuaternion(inverse.copy(this.quat).invert());
+    return Math.abs(l.x) < this.half.x + margin && Math.abs(l.z) < this.half.z + margin && l.y > -margin && l.y < this.height + margin;
   }
 
   /**

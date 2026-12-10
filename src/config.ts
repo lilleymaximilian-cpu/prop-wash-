@@ -309,6 +309,32 @@ export const config = {
     sunBearingDeg: 220,
     fogNear: 120,
     fogFar: 750,
+    /** Night (Graphics → Time of day, or D-pad ← / L in flight). */
+    night: {
+      horizonColor: 0x101a2e,
+      zenithColor: 0x02040b,
+      fogColor: 0x0b1222,
+      fogFar: 520,
+      moonElevationDeg: 34,
+      moonBearingDeg: 60,
+      moonColor: 0x9fb6ff,
+      /** Moonlight and sky fill: just enough to make out shapes. */
+      moonIntensity: 0.35,
+      skyFill: 0x4a5f8f,
+      groundFill: 0x141a22,
+      fillIntensity: 0.22,
+      /** Warm sodium-ish street lamps. */
+      lampColor: 0xffc98a,
+      /** How many lamps nearest the camera cast real light (the rest just glow and paint a pool on the ground). */
+      litLamps: 6,
+      lampIntensity: 70,
+      lampRange: 24,
+      /** Light pool painted under every lamp (m across). */
+      poolSize: 15,
+      /** The car's headlights. */
+      headlightIntensity: 260,
+      headlightRange: 70,
+    },
     /** Shadows are drawn only within this distance of the drone (m); smaller = sharper. */
     shadowRange: 70,
   },

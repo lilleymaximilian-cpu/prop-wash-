@@ -1,62 +1,25 @@
 /*
- * The soundtrack: an original electronic track (140 BPM, F minor) built from
- * Web Audio oscillators and noise as it plays. Nothing is sampled.
- *
- * Arrangement, in bars, looping back to the first build after the second drop:
- *   intro   8  filtered arpeggio opening up, pads, hats, then a four-to-the-floor kick
- *   build   4  snare roll speeding up, a noise riser, the kick dropping out
- *   drop    8  half-time drums, wobble bass (filter swept by a tempo-synced LFO), sub
- *   break   4  pads and arpeggio, no kick
- *   build   4
- *   drop2   8  heavier: faster wobbles, offbeat chord stabs, busier kick
+ * The soundtrack: original electronic tracks built from Web Audio oscillators
+ * and noise as they play. Nothing is sampled. The tracks themselves (tempo,
+ * arrangement and what plays on each sixteenth) are in tracks.ts; this file is
+ * the player and the instruments they play.
  *
  * Notes are scheduled a little ahead of time from a timer (the usual Web Audio
  * lookahead scheduler), so timing stays tight even if a frame runs long.
+ *
+ * Playlist: with "All tracks" chosen, each track plays for at least
+ * PLAYLIST_SEC (finishing its current pass), then the next one starts.
  */
 
-type Section = 'intro' | 'build' | 'drop' | 'break' | 'drop2';
+import { TRACKS, type Track } from './tracks';
 
-const BPM = 140;
-const STEP = 60 / BPM / 4; // one sixteenth note (s)
 const LOOKAHEAD = 0.15;
 const TICK_MS = 25;
-const SONG: { name: Section; bars: number }[] = [
-  { name: 'intro', bars: 8 },
-  { name: 'build', bars: 4 },
-  { name: 'drop', bars: 8 },
-  { name: 'break', bars: 4 },
-  { name: 'build', bars: 4 },
-  { name: 'drop2', bars: 8 },
-];
-/** Where the song loops back to (in bars): the first build. */
-const LOOP_TO = 8;
-const TOTAL_BARS = SONG.reduce((n, s) => n + s.bars, 0);
+const PLAYLIST_SEC = 150;
 
-/** Chords, one per bar in a 4-bar cycle: Fm, D♭, A♭, E♭ (MIDI notes). */
-const CHORDS = [
-  [53, 56, 60],
-  [49, 53, 56],
-  [56, 60, 63],
-  [51, 55, 58],
-];
-/** Bass roots for the same bars, an octave or two down. */
-const ROOTS = [29, 25, 32, 27];
+export const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-/**
- * Wobble bass, one bar per pattern: [step, length in steps, semitones above
- * the root, LFO rate in wobbles per beat]. Rates of 2, 4 and 3 give eighths,
- * sixteenths and triplets.
- */
-const WOBBLE: [number, number, number, number][][] = [
-  [[0, 6, 0, 2], [6, 2, 12, 4], [8, 4, 0, 1], [12, 4, 7, 3]],
-  [[0, 4, 0, 4], [4, 4, 0, 2], [8, 8, 3, 3]],
-  [[0, 3, 0, 4], [3, 3, 12, 4], [6, 2, 0, 2], [8, 6, 5, 3], [14, 2, 12, 8]],
-  [[0, 8, 0, 1], [8, 4, 10, 4], [12, 4, 12, 6]],
-];
-
-const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
-
-class Music {
+export class Music {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
   private bus!: GainNode;
@@ -70,6 +33,15 @@ class Music {
   private step = 0;
   private volume = 0.5;
   private wanted = false;
+  /** Which track is playing, and whether to move on to the next one (playlist). */
+  private track: Track = TRACKS[0]!;
+  private playlist = true;
+  /** Seconds the current track has been playing. */
+  private played = 0;
+  /** Length of a sixteenth note at the current track's tempo (s). */
+  stepSec = 60 / TRACKS[0]!.bpm / 4;
+  /** Called when a new track starts (for a "now playing" line). */
+  onTrack: ((name: string) => void) | null = null;
 
   /** True while the music is meant to be on and the browser is letting it play. */
   get audible(): boolean {
@@ -79,6 +51,41 @@ class Music {
   setVolume(v: number): void {
     this.volume = v;
     if (this.ctx && this.wanted) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, 0.1);
+  }
+
+  /**
+   * Choose what plays: a track index, or null for all of them in turn.
+   * If music is playing it switches straight away.
+   */
+  choose(index: number | null): void {
+    this.playlist = index === null;
+    const next = TRACKS[index ?? 0] ?? TRACKS[0]!;
+    if (next === this.track && !this.playlist) return;
+    if (this.timer !== null && this.ctx) this.begin(index === null ? this.track : next);
+    else this.track = next;
+  }
+
+  /** Skip to the next track. */
+  next(): void {
+    const i = TRACKS.indexOf(this.track);
+    this.begin(TRACKS[(i + 1) % TRACKS.length]!);
+  }
+
+  /** The playing track's name. */
+  get nowPlaying(): string {
+    return this.track.name;
+  }
+
+  /** Start `track` from its top on the next beat. */
+  private begin(track: Track): void {
+    this.track = track;
+    this.stepSec = 60 / track.bpm / 4;
+    this.step = 0;
+    this.played = 0;
+    if (!this.ctx) return;
+    this.bassOff(Math.max(this.nextTime, this.ctx.currentTime));
+    this.echo.delayTime.setValueAtTime(this.stepSec * 3, this.ctx.currentTime);
+    this.onTrack?.(track.name);
   }
 
   /**
@@ -92,8 +99,8 @@ class Music {
     this.out.gain.cancelScheduledValues(ctx.currentTime);
     this.out.gain.setTargetAtTime(this.volume, ctx.currentTime, 0.05);
     if (this.timer !== null) return;
-    this.step = 0;
     this.nextTime = ctx.currentTime + 0.1;
+    this.begin(this.track);
     this.timer = window.setInterval(() => this.schedule(), TICK_MS);
   }
 
@@ -146,7 +153,7 @@ class Music {
     wet.gain.value = 0.3;
     this.reverb.connect(wet).connect(this.bus);
     this.echo = ctx.createDelay(1);
-    this.echo.delayTime.value = STEP * 3;
+    this.echo.delayTime.value = this.stepSec * 3;
     const fb = ctx.createGain();
     fb.gain.value = 0.35;
     const echoLow = ctx.createBiquadFilter();
@@ -200,110 +207,41 @@ class Music {
     // If the tab was hidden and timers stalled, skip ahead rather than play a burst of catch-up notes.
     if (this.nextTime < ctx.currentTime - 0.2) this.nextTime = ctx.currentTime + 0.05;
     while (this.nextTime < ctx.currentTime + LOOKAHEAD) {
-      this.playStep(this.step, this.nextTime);
+      const tr = this.track;
+      tr.play(this, this.step, this.nextTime);
       this.step++;
-      if (this.step >= TOTAL_BARS * 16) this.step = LOOP_TO * 16;
-      this.nextTime += STEP;
-    }
-  }
-
-  private playStep(step: number, t: number): void {
-    const bar = Math.floor(step / 16);
-    const s = step % 16;
-    let start = 0;
-    let section: Section = 'intro';
-    let length = 4;
-    for (const sec of SONG) {
-      if (bar < start + sec.bars) {
-        section = sec.name;
-        length = sec.bars;
-        break;
-      }
-      start += sec.bars;
-    }
-    const inSection = bar - start;
-    const chord = CHORDS[bar % 4]!;
-    const root = ROOTS[bar % 4]!;
-
-    switch (section) {
-      case 'intro': {
-        const open = (inSection + s / 16) / length;
-        if (s === 0) this.pad(chord, t, 16 * STEP, 0.06 + open * 0.04);
-        this.arp(chord, s, t, 500 + open * 3500, 0.05);
-        if (inSection >= 2 && s % 4 === 2) this.hat(t, 0.05, false);
-        if (inSection >= 4 && s % 4 === 0) this.kick(t, 0.8);
-        if (inSection === length - 1 && s >= 12) this.snare(t, 0.2 + (s - 12) * 0.08, 0);
-        break;
-      }
-      case 'build': {
-        const k = (inSection * 16 + s) / (length * 16);
-        if (s === 0) this.pad(chord, t, 16 * STEP, 0.07);
-        this.arp(chord, s, t, 1500 + k * 5000, 0.04 + k * 0.03);
-        if (inSection < 2 && s % 4 === 0) this.kick(t, 0.8);
-        // Snare roll: quarters, eighths, sixteenths, then thirty-seconds, rising.
-        const every = [4, 2, 1, 0.5][inSection] ?? 1;
-        if (every >= 1 ? s % every === 0 : true) {
-          this.snare(t, 0.15 + k * 0.45, k * 700);
-          if (every < 1) this.snare(t + STEP / 2, 0.15 + k * 0.45, k * 700);
-        }
-        if (s === 0 && inSection === 0) this.riser(t, length * 16 * STEP);
-        // A beat of silence before the drop.
-        if (inSection === length - 1 && s === 15) this.bassOff(t);
-        break;
-      }
-      case 'drop':
-      case 'drop2': {
-        const heavy = section === 'drop2';
-        if (inSection === 0 && s === 0) this.impact(t);
-        // Half-time: kick on 1 (and a pickup), snare on 3.
-        if (s === 0 || s === 10 || (heavy && (s === 3 || s === 14))) this.kick(t, 1);
-        if (s === 8) this.snare(t, 0.9, 0);
-        if (heavy && s === 15 && bar % 2 === 1) this.snare(t, 0.4, 200);
-        if (s % 2 === 0) this.hat(t, s % 4 === 2 ? 0.09 : 0.05, false);
-        else if (Math.random() < 0.35) this.hat(t, 0.03, false);
-        if (s === 14 && bar % 4 === 3) this.hat(t, 0.08, true);
-        // Wobble bass, pattern by bar; drop2 doubles the wobble rate on the second half.
-        for (const [at, len, semis, rate] of WOBBLE[bar % 4]!) {
-          if (at !== s) continue;
-          const r = heavy && s >= 8 ? rate * 2 : rate;
-          this.wobble(root + 12 + semis, t, len * STEP, r);
-        }
-        if (s === 0 || s === 8) this.sub(root, t, 8 * STEP);
-        if (heavy && (s === 6 || s === 14)) this.stab(chord, t);
-        break;
-      }
-      case 'break': {
-        if (s === 0) this.pad(chord, t, 16 * STEP, 0.1);
-        this.arp(chord, s, t, 2500, 0.05);
-        if (s % 4 === 2) this.hat(t, 0.04, false);
-        if (s === 0 && inSection === 0) this.bassOff(t);
-        break;
+      this.played += this.stepSec;
+      this.nextTime += this.stepSec;
+      if (this.step >= tr.bars * 16) {
+        if (this.playlist && this.played >= PLAYLIST_SEC) this.next();
+        else this.step = tr.loopTo * 16;
       }
     }
   }
 
   // ---- Instruments -------------------------------------------------------
 
-  private env(g: GainNode, t: number, level: number, attack: number, decay: number): void {
+  env(g: GainNode, t: number, level: number, attack: number, decay: number): void {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(level, t + attack);
     g.gain.exponentialRampToValueAtTime(0.0001, t + attack + decay);
   }
 
-  private kick(t: number, level: number): void {
+  /** Kick drum: a sine swooping from `from` down to `to` Hz, with a click on top. */
+  kick(t: number, level: number, from = 160, to = 42, decay = 0.35): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
-    o.frequency.setValueAtTime(160, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + 0.12);
     const g = ctx.createGain();
-    this.env(g, t, level, 0.002, 0.35);
+    this.env(g, t, level, 0.002, decay);
     o.connect(g).connect(this.bus);
     o.start(t);
-    o.stop(t + 0.4);
+    o.stop(t + decay + 0.05);
     this.noiseHit(t, 0.004, 0.02, 4000, 'highpass', level * 0.25, false);
   }
 
-  private snare(t: number, level: number, lift: number): void {
+  snare(t: number, level: number, lift: number): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     o.type = 'triangle';
@@ -317,11 +255,11 @@ class Music {
     this.noiseHit(t, 0.002, 0.18, 1800 + lift, 'bandpass', level, true);
   }
 
-  private hat(t: number, level: number, open: boolean): void {
+  hat(t: number, level: number, open: boolean): void {
     this.noiseHit(t, 0.001, open ? 0.25 : 0.04, 8000, 'highpass', level, false);
   }
 
-  private noiseHit(t: number, attack: number, decay: number, freq: number, type: BiquadFilterType, level: number, verb: boolean): void {
+  noiseHit(t: number, attack: number, decay: number, freq: number, type: BiquadFilterType, level: number, verb: boolean): void {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -337,7 +275,7 @@ class Music {
   }
 
   /** Sixteenth-note arpeggio up and down the chord over two octaves: a bright pluck through a low-pass at `cutoff`. */
-  private arp(chord: number[], s: number, t: number, cutoff: number, level: number): void {
+  arp(chord: number[], s: number, t: number, cutoff: number, level: number): void {
     const ctx = this.ctx!;
     const order = [0, 1, 2, 3, 4, 5, 4, 3, 1, 2, 0, 3, 5, 4, 2, 1];
     const i = order[s]!;
@@ -349,17 +287,17 @@ class Music {
     f.type = 'lowpass';
     f.Q.value = 4;
     f.frequency.setValueAtTime(cutoff, t);
-    f.frequency.exponentialRampToValueAtTime(Math.max(200, cutoff * 0.25), t + STEP * 1.5);
+    f.frequency.exponentialRampToValueAtTime(Math.max(200, cutoff * 0.25), t + this.stepSec * 1.5);
     const g = ctx.createGain();
-    this.env(g, t, level, 0.003, STEP * 1.6);
+    this.env(g, t, level, 0.003, this.stepSec * 1.6);
     o.connect(f).connect(g).connect(this.bus);
     g.connect(this.echo);
     o.start(t);
-    o.stop(t + STEP * 2);
+    o.stop(t + this.stepSec * 2);
   }
 
   /** Soft detuned-saw chord for a bar, swelling in and out. */
-  private pad(chord: number[], t: number, dur: number, level: number): void {
+  pad(chord: number[], t: number, dur: number, level: number): void {
     const ctx = this.ctx!;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
@@ -384,7 +322,7 @@ class Music {
   }
 
   /** Short supersaw chord stab, on the offbeat in the second drop. */
-  private stab(chord: number[], t: number): void {
+  stab(chord: number[], t: number): void {
     const ctx = this.ctx!;
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
@@ -408,13 +346,13 @@ class Music {
   }
 
   /** One wobble-bass note: set the pitch and LFO rate (wobbles per beat), open the gate for `dur`. */
-  private wobble(note: number, t: number, dur: number, perBeat: number): void {
+  wobble(note: number, t: number, dur: number, perBeat: number): void {
     const b = this.bass;
     const f = midi(note);
     b.oscs[0]!.frequency.setValueAtTime(f, t);
     b.oscs[1]!.frequency.setValueAtTime(f, t);
     b.oscs[2]!.frequency.setValueAtTime(f / 2, t);
-    b.lfo.frequency.setValueAtTime((perBeat * BPM) / 60, t);
+    b.lfo.frequency.setValueAtTime((perBeat * this.track.bpm) / 60, t);
     b.depth.gain.setValueAtTime(perBeat >= 4 ? 2200 : 1600, t);
     b.amp.gain.cancelScheduledValues(t);
     b.amp.gain.setValueAtTime(0.0001, t);
@@ -423,13 +361,13 @@ class Music {
     b.amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   }
 
-  private bassOff(t: number): void {
+  bassOff(t: number): void {
     this.bass.amp.gain.cancelScheduledValues(t);
     this.bass.amp.gain.setValueAtTime(0.0001, t);
   }
 
   /** Clean sine sub-bass under the wobble. */
-  private sub(note: number, t: number, dur: number): void {
+  sub(note: number, t: number, dur: number): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     o.frequency.value = midi(note);
@@ -444,7 +382,7 @@ class Music {
   }
 
   /** White-noise riser and a rising saw over `dur`, into the drop. */
-  private riser(t: number, dur: number): void {
+  riser(t: number, dur: number): void {
     const ctx = this.ctx!;
     const src = ctx.createBufferSource();
     src.buffer = this.noise;
@@ -476,7 +414,7 @@ class Music {
   }
 
   /** The hit at the top of a drop: a deep boom and a burst of noise into the reverb. */
-  private impact(t: number): void {
+  impact(t: number): void {
     const ctx = this.ctx!;
     const o = ctx.createOscillator();
     o.frequency.setValueAtTime(90, t);
@@ -488,7 +426,151 @@ class Music {
     o.stop(t + 1.5);
     this.noiseHit(t, 0.002, 1.2, 3000, 'lowpass', 0.4, true);
   }
+  // ---- Instruments for the darker tracks ---------------------------------
+
+  /**
+   * "Rumble": the low, distorted, reverb-smeared thud that fills the gaps
+   * between kicks in rumble techno. A low saw through a tight low-pass and the
+   * distortion, half of it sent into the reverb.
+   */
+  rumble(note: number, t: number, level: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = midi(note);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(220, t);
+    f.frequency.exponentialRampToValueAtTime(70, t + this.stepSec * 1.5);
+    const g = ctx.createGain();
+    this.env(g, t, level, 0.004, this.stepSec * 1.6);
+    const drive = ctx.createWaveShaper();
+    drive.curve = this.shaper.curve;
+    const shaped = ctx.createGain();
+    shaped.gain.value = 0.6;
+    o.connect(f).connect(g).connect(drive).connect(shaped).connect(this.bus);
+    g.connect(this.reverb);
+    o.start(t);
+    o.stop(t + this.stepSec * 2);
+  }
+
+  /** A deep war-drum tom: a pitched thump falling from `freq`, with a dull skin hit. */
+  tom(t: number, freq: number, level: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(freq, t);
+    o.frequency.exponentialRampToValueAtTime(freq * 0.55, t + 0.35);
+    const g = ctx.createGain();
+    this.env(g, t, level, 0.003, 0.5);
+    o.connect(g).connect(this.bus);
+    g.connect(this.reverb);
+    o.start(t);
+    o.stop(t + 0.6);
+    this.noiseHit(t, 0.002, 0.08, 900, 'lowpass', level * 0.4, false);
+  }
+
+  /** Hand clap: three quick noise bursts and a short room tail. */
+  clap(t: number, level: number): void {
+    for (const d of [0, 0.011, 0.023]) this.noiseHit(t + d, 0.001, d === 0.023 ? 0.16 : 0.012, 1400, 'bandpass', level, d === 0.023);
+  }
+
+  /**
+   * Squelchy low synth line: a saw through a very resonant low-pass whose
+   * cutoff snaps open and closes over the note. `accent` (0–1) opens it further.
+   */
+  acid(note: number, t: number, steps: number, cutoff: number, accent: number, level: number): void {
+    const ctx = this.ctx!;
+    const dur = steps * this.stepSec;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.value = midi(note);
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 14;
+    const top = cutoff * (1 + 2.5 * accent);
+    f.frequency.setValueAtTime(top, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(80, cutoff * 0.25), t + Math.max(dur, this.stepSec) * 0.9);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level * (1 + 0.5 * accent), t + 0.004);
+    g.gain.setValueAtTime(level * (1 + 0.5 * accent), t + dur * 0.8);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(f).connect(g).connect(this.bus);
+    if (accent > 0.5) g.connect(this.echo);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /** A radio beep (Morse-style): a pure tone with a little echo. */
+  blip(t: number, freq: number, dur: number, level: number): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.frequency.value = freq;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + 0.004);
+    g.gain.setValueAtTime(level, t + dur - 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(this.bus);
+    g.connect(this.echo);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /** A long, dark drone: detuned saws through a low-pass, swelling in and out over `dur`. */
+  drone(note: number, t: number, dur: number, level: number): void {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.setValueAtTime(180, t);
+    f.frequency.linearRampToValueAtTime(520, t + dur * 0.5);
+    f.frequency.linearRampToValueAtTime(180, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(level, t + dur * 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    f.connect(g).connect(this.bus);
+    g.connect(this.reverb);
+    for (const [n, det] of [[note, -8], [note, 8], [note + 7, 0], [note - 12, 0]] as const) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = midi(n);
+      o.detune.value = det;
+      o.connect(f);
+      o.start(t);
+      o.stop(t + dur + 0.05);
+    }
+  }
+
+  /** A metallic clang, like a hammer on steel: two clashing square tones, high-passed, into the reverb. */
+  metal(t: number, level: number): void {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter();
+    f.type = 'highpass';
+    f.frequency.value = 600;
+    const g = ctx.createGain();
+    this.env(g, t, level, 0.001, 0.45);
+    f.connect(g).connect(this.bus);
+    g.connect(this.reverb);
+    for (const hz of [317, 461, 742]) {
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = hz;
+      o.connect(f);
+      o.start(t);
+      o.stop(t + 0.5);
+    }
+  }
+
+  /** A marching-snare drag: two soft grace notes leading into a hit. */
+  drag(t: number, level: number): void {
+    const g = this.stepSec / 3;
+    this.snare(t - 2 * g, level * 0.35, 300);
+    this.snare(t - g, level * 0.45, 300);
+    this.snare(t, level, 300);
+  }
 }
+
 
 /** The one music player, shared by the boot screen and the game. */
 export const music = new Music();

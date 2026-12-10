@@ -9,7 +9,8 @@ import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
-import { buildDowntown, streetLight } from './structures/downtown';
+import { LAMP_HEAD, buildDowntown, streetLight } from './structures/downtown';
+import { StreetLighting } from './streetLighting';
 import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildTunnel } from './structures/tunnel';
@@ -29,6 +30,8 @@ export interface GameMap {
   /** Launch pads, in the order of layout.ts SPAWNS. */
   spawns: SpawnPoint[];
   race: Race;
+  /** Day or night: sky, moon, fog and the street lamps. */
+  setNight(on: boolean): void;
   /** Sun shadows on or off, and their resolution (Graphics quality). */
   setShadows(on: boolean, mapSize: number): void;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
@@ -67,10 +70,16 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   buildCheckpoint(b, CHECKPOINT.x, ground(CHECKPOINT.x, CHECKPOINT.z), CHECKPOINT.z, CHECKPOINT.headingDeg);
 
   buildDowntown(b);
+  const glass = b.sibling(41);
+  const heads: Vector3[] = [];
   for (const l of streetLights()) {
     b.setFrame(l.x, ground(l.x, l.z), l.z, l.headingDeg);
-    streetLight(b);
+    glass.setFrame(l.x, ground(l.x, l.z), l.z, l.headingDeg);
+    streetLight(b, glass);
+    heads.push(b.toWorld(...LAMP_HEAD));
   }
+  const lamps = new StreetLighting(heads, glass.build());
+  scene.add(lamps.group);
 
   scene.add(buildTunnel(b));
 
@@ -99,8 +108,13 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     spawns,
     race,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
+    setNight(on) {
+      sky.setNight(on);
+      lamps.setNight(on);
+    },
     update(time, dt, cameraPos, dronePos) {
       sky.update(cameraPos, dronePos);
+      lamps.update(cameraPos);
       race.updateLooks(time);
       banjo.update(time, dt);
       offLicence.update(dt);

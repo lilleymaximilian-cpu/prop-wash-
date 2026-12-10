@@ -34,10 +34,18 @@ export class DroneSound {
   private readonly noise: AudioBuffer;
   /** The helicopter's rotor: band-passed noise chopped by a square-wave LFO at the blade rate. */
   private readonly heliGain: GainNode;
-  /** Car engine: a low sawtooth and a sub-octave square through a lowpass, pitched by revs. */
-  private readonly engineGain: GainNode;
-  private readonly engineFilter: BiquadFilterNode;
-  private readonly engineOsc: OscillatorNode[] = [];
+  /** Car engine: see setEngine. */
+  private readonly engine: {
+    out: GainNode;
+    filter: BiquadFilterNode;
+    tone: OscillatorNode;
+    crank: OscillatorNode;
+    pulse: OscillatorNode;
+    exhaust: GainNode;
+    exhaustFilter: BiquadFilterNode;
+    tyres: GainNode;
+    tyreFilter: BiquadFilterNode;
+  };
   private readonly heliFilter: BiquadFilterNode;
   private readonly heliChop: GainNode;
   private started = false;
@@ -87,19 +95,7 @@ export class DroneSound {
     this.heliFilter.Q.value = 1.1;
     this.heliFilter.connect(this.heliChop);
 
-    this.engineGain = gain(ctx, 0, this.master);
-    this.engineFilter = ctx.createBiquadFilter();
-    this.engineFilter.type = 'lowpass';
-    this.engineFilter.frequency.value = 400;
-    this.engineFilter.Q.value = 2;
-    this.engineFilter.connect(this.engineGain);
-    for (const [type, level] of [['sawtooth', 0.5], ['square', 0.35]] as const) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = 40;
-      gain(ctx, level, this.engineFilter, o);
-      this.engineOsc.push(o);
-    }
+    this.engine = this.buildEngine();
 
     const unlock = () => this.start();
     window.addEventListener('pointerdown', unlock);
@@ -163,15 +159,71 @@ export class DroneSound {
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.
    */
-  setEngine(revs: number | null, load = 0): void {
+  setEngine(revs: number | null, load = 0, speed = 0): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
-    this.engineGain.gain.setTargetAtTime(revs === null ? 0 : 0.16 + 0.14 * load, t, 0.08);
-    if (revs === null) return;
-    const f = 38 + revs * 110;
-    this.engineOsc[0]?.frequency.setTargetAtTime(f, t, 0.05);
-    this.engineOsc[1]?.frequency.setTargetAtTime(f / 2, t, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(260 + revs * 700 + load * 500, t, 0.08);
+    const e = this.engine;
+    if (revs === null) {
+      e.out.gain.setTargetAtTime(0, t, 0.08);
+      e.tyres.gain.setTargetAtTime(0, t, 0.08);
+      return;
+    }
+    // A six-cylinder fires three times per crank turn: 900 rpm idle → 45 Hz,
+    // 7200 rpm redline → 360 Hz.
+    const rpm = 900 + revs * 6300;
+    const fire = (rpm / 60) * 3;
+    e.tone.frequency.setTargetAtTime(fire, t, 0.04);
+    e.crank.frequency.setTargetAtTime(fire / 3, t, 0.04);
+    e.pulse.frequency.setTargetAtTime(fire, t, 0.04);
+    // Muffled at idle and off the throttle, opening up as it's pushed.
+    e.filter.frequency.setTargetAtTime(180 + revs * 900 + load * 700, t, 0.06);
+    e.out.gain.setTargetAtTime(0.1 + 0.06 * revs + 0.08 * load, t, 0.06);
+    e.exhaust.gain.setTargetAtTime(0.02 + 0.1 * load * (0.4 + revs), t, 0.06);
+    e.exhaustFilter.frequency.setTargetAtTime(fire * 2, t, 0.04);
+    // Tyre roar: low rumble that grows with road speed.
+    const v = Math.min(1, Math.abs(speed) / 60);
+    e.tyres.gain.setTargetAtTime(0.12 * v * v, t, 0.1);
+    e.tyreFilter.frequency.setTargetAtTime(250 + 500 * v, t, 0.1);
+  }
+
+  /**
+   * The engine voice. A real engine's note is its firing rate plus a few
+   * harmonics that fall away quickly, a deeper "burble" at crank speed, and a
+   * breathy exhaust whose noise is chopped by each firing pulse. All of it is
+   * low-passed, which is most of what stops it sounding like a buzzer.
+   */
+  private buildEngine(): DroneSound['engine'] {
+    const ctx = this.ctx;
+    const out = gain(ctx, 0, this.motorBus);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 0.7;
+    filter.connect(out);
+    // Body of the note: harmonics 1–8, falling off steeply, odd ones a touch stronger.
+    const real = new Float32Array(9);
+    const imag = new Float32Array(9);
+    for (let n = 1; n < 9; n++) imag[n] = (n % 2 ? 1 : 0.6) / n ** 1.6;
+    const tone = ctx.createOscillator();
+    tone.setPeriodicWave(ctx.createPeriodicWave(real, imag));
+    gain(ctx, 0.55, filter, tone);
+    const crank = ctx.createOscillator();
+    crank.type = 'sine';
+    gain(ctx, 0.35, filter, crank);
+    // Exhaust: band-passed noise, its level throbbing with the firing pulse.
+    const exhaustFilter = ctx.createBiquadFilter();
+    exhaustFilter.type = 'bandpass';
+    exhaustFilter.Q.value = 1.2;
+    const exhaust = gain(ctx, 0, filter);
+    const chop = gain(ctx, 0.5, exhaust, exhaustFilter);
+    const pulse = ctx.createOscillator();
+    pulse.type = 'sine';
+    const depth = ctx.createGain();
+    depth.gain.value = 0.5;
+    pulse.connect(depth).connect(chop.gain);
+    const tyreFilter = ctx.createBiquadFilter();
+    tyreFilter.type = 'lowpass';
+    const tyres = gain(ctx, 0, this.motorBus, tyreFilter);
+    return { out, filter, tone, crank, pulse, exhaust, exhaustFilter, tyres, tyreFilter };
   }
 
   /**
@@ -386,7 +438,14 @@ export class DroneSound {
       v.whine.start();
       v.hum.start();
     }
-    for (const o of this.engineOsc) o.start();
+    const e = this.engine;
+    for (const o of [e.tone, e.crank, e.pulse]) o.start();
+    const exhaustNoise = this.noiseSource();
+    exhaustNoise.connect(e.exhaustFilter);
+    exhaustNoise.start(this.ctx.currentTime, 0.3);
+    const road = this.noiseSource();
+    road.connect(e.tyreFilter);
+    road.start(this.ctx.currentTime, 1.7);
     const wash = this.noiseSource();
     wash.connect(this.washFilter);
     wash.start();

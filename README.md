@@ -23,6 +23,8 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 | Pause menu | Start (☰) | Esc |
 | Skip the strike aftermath | A or B | R or Space |
 | Get in / out of the car | D-pad up | F |
+| Night vision on / off | D-pad down | N |
+| Day / night | D-pad left | L |
 
 ## OSD, menus and saving
 
@@ -34,7 +36,7 @@ The pause menu is fully controller-driven (D-pad or stick to move, left/right to
 - **Rates**: RC rate, super rate and expo per axis, with the full-stick rate shown live
 - **Camera**: FPV uptilt and field of view, chase camera distance
 - **Physics**, **Controller**, **Audio**
-- **Graphics**: quality Low / Medium / High (resolution and shadows)
+- **Graphics**: quality Low / Medium / High (resolution and shadows), time of day (Day / Night), gore
 - **Reset best lap**
 
 Every setting saves to the browser's localStorage as you change it, and so does your best lap.
@@ -57,7 +59,11 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Chase / bonnet camera | Y | C |
 | Reset car to spawn | A | R |
 
-Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). The car isn't part of a strike or a race, and other co-op players don't see it.
+Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). The car isn't part of a race, and other co-op players don't see it, so in co-op it passes through people instead. At night it has headlights.
+
+## Night
+
+Graphics → **Time of day** → Night (or D-pad left / L in flight): a dark sky with stars and a moon, cold moonlight, darker fog, glowing street lamps that light the roads (the lamps nearest you cast real light on cars, people and the drone), and headlights on your car. **Night vision** (D-pad down / N) works day or night: a green, grainy, amplified picture with blooming lights, like an image-intensifier tube.
 
 ## Flight tutorial
 
@@ -82,7 +88,7 @@ Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its
 - Pause menu → Graphics → **Gore**: *Low* (no blood, bodies stay whole), *Normal*, or *Extra* (heavy spray and red mist, flesh chunks and splatter, limbs off further out and more often, bodies that keep bleeding).
 - People hit by the blast become ragdolls; vehicles take damage, smoke, then jolt and burn, throwing wheels, panels and turrets, with a secondary fuel explosion (armour cooks off with extra pops). Hit a helicopter and it spins down and explodes where it lands.
 - If a strike kills anything, the feed cuts to an **aftermath** camera beside the blast, in slow motion for the first moments, with DOUBLE / TRIPLE / QUAD KILL banners and a radio callout. A or B skips it.
-- Pause menu → Audio has separate master, motor and voice volumes (the callouts use the browser's built-in speech), plus the soundtrack: an original synthesised techno track plays on the boot screen (click once to let the browser play it), and **Music in flight** keeps it going while you fly.
+- Pause menu → Audio has separate master, motor and voice volumes (the callouts use the browser's built-in speech), plus the soundtrack: four original synthesised tracks (Shifter, and the darker, lower military techno of Black Ops, Night Patrol and Convoy) play on the boot screen (click once to let the browser play it), and **Music in flight** keeps them going while you fly. **Soundtrack** picks one track or all of them in turn; **Next track** skips.
 - The dead and the wrecked respawn after 30 seconds. With no bomb fitted, crashes are just crashes, for racing.
 
 All tunable values live in `src/config.ts` (strike tuning under `strike`, `bombs` and `models`).

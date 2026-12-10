@@ -1,4 +1,5 @@
 import { music } from '../audio/music';
+import { TRACKS } from '../audio/tracks';
 import { config } from '../config';
 import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
 import { CAR_IDS, carId } from '../physics/car';
@@ -378,6 +379,18 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
       },
       {
         kind: 'choice',
+        label: 'Time of day',
+        hint: 'Night: dark sky, stars and moonlight, lit street lamps and car headlights. In flight, D-pad ← (keyboard L) switches; D-pad ↓ (N) is night vision.',
+        options: ['Day', 'Night'],
+        get: () => (settings.graphics.night ? 1 : 0),
+        set: (i) => {
+          settings.graphics.night = i === 1;
+          saveSettings();
+          hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
         label: 'Gore',
         hint: () => GORE_HINTS[settings.graphics.gore],
         options: ['Low', 'Normal', 'Extra'],
@@ -513,6 +526,24 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
           if (settings.musicInFlight) music.start();
           else music.stop();
         },
+      },
+      {
+        kind: 'choice',
+        label: 'Soundtrack',
+        hint: () => `Now playing: ${music.nowPlaying}. "All tracks" plays them one after another.`,
+        options: ['All tracks', ...TRACKS.map((t) => t.name)],
+        get: () => settings.musicTrack + 1,
+        set: (i) => {
+          settings.musicTrack = i - 1;
+          saveSettings();
+          music.choose(i === 0 ? null : i - 1);
+        },
+      },
+      {
+        kind: 'action',
+        label: 'Next track',
+        hint: () => `Now playing: ${music.nowPlaying}.`,
+        run: () => music.next(),
       },
       {
         kind: 'slider',

@@ -5,7 +5,7 @@ import { Controls, type Action } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
-import { graphicsPreset, loadBestLap, saveBestLap, settings } from './settings';
+import { graphicsPreset, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
 import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
@@ -30,6 +30,8 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
 import { terrainHeight } from './world/terrain';
+import { NightVision } from './world/nightVision';
+import { music } from './audio/music';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
@@ -41,10 +43,16 @@ const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
 await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
+map.setNight(settings.graphics.night);
+const nightVision = new NightVision();
 const rig = new CameraRig();
 
 const controls = new Controls();
 const osd = new Osd(app);
+// When the soundtrack moves on to a new track, say which (only while it's audible in flight).
+music.onTrack = (name) => {
+  if (music.audible) osd.flash(`♪ ${name.toUpperCase()}`);
+};
 const prompt = new ConnectPrompt(app);
 const tester = new ControllerTest(app);
 const crashFx = new CrashFx(app);
@@ -244,6 +252,15 @@ function frame(now: number): void {
   // The car: driven, or parked with the handbrake on. It stops while paused (solo).
   const carDt = menu.isOpen && !coop.active ? 0 : dt;
   const carHit = car.update(carDt, driving && !menu.isOpen ? input.drive : null);
+  // People in the car's way are knocked down (solo only: other players don't see your car).
+  if (driving && !coop.active) {
+    const hit = strike.runOver(car);
+    if (hit) {
+      sound.impact(0.5);
+      rumble(input.pad, 0.6, 0.8, 150);
+      osd.flash(hit.specials[0] ? `${hit.specials[0]} RUN DOWN` : hit.vips ? 'VIP RUN DOWN' : hit.hostiles ? 'ROADKILL' : 'CIVILIAN HIT');
+    }
+  }
   if (driving && carHit > 2) {
     const hard = carHit >= config.driving.hardHit;
     rumble(input.pad, hard ? 1 : 0.4, hard ? 1 : 0.5, hard ? 300 : 120);
@@ -251,7 +268,8 @@ function frame(now: number): void {
   }
   const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
-  sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load);
+  sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed);
+  car.setHeadlights(driving && settings.graphics.night);
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
@@ -293,7 +311,7 @@ function frame(now: number): void {
     previewVehicle();
     hangar.render(renderer, dt);
   }
-  else renderer.render(scene, rig.camera);
+  else nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000);
   osd.setVisible(!inHangar && aftermath === null);
   osd.update({
     drone,
@@ -466,6 +484,17 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
     else getInCar();
   }
   if (pressed.tester) tester.toggle();
+  if (pressed.nightVision) {
+    nightVision.on = !nightVision.on;
+    osd.flash(nightVision.on ? 'NIGHT VISION ON' : 'NIGHT VISION OFF');
+    sound.beep(nightVision.on ? 'arm' : 'disarm');
+  }
+  if (pressed.dayNight) {
+    settings.graphics.night = !settings.graphics.night;
+    saveSettings();
+    map.setNight(settings.graphics.night);
+    osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
+  }
   if (pressed.menu) menu.open(rootMenu);
   if (driving) {
     if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
@@ -593,6 +622,7 @@ function applyGraphics(): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
+  map.setNight(settings.graphics.night);
 }
 
 const DOWN = new Vector3(0, -1, 0);

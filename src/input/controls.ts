@@ -5,8 +5,8 @@ import { Keyboard } from './keyboard';
 import { MenuNav, type NavKey } from './menuNav';
 
 /** Discrete actions. Each has a gamepad button and a keyboard key. */
-export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'vehicle';
-export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'vehicle'];
+export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'vehicle' | 'nightVision' | 'dayNight';
+export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'vehicle', 'nightVision', 'dayNight'];
 
 const ACTION_BUTTON: Record<Action, number> = {
   arm: PadButton.B,
@@ -16,6 +16,8 @@ const ACTION_BUTTON: Record<Action, number> = {
   menu: PadButton.Menu,
   tester: PadButton.View,
   vehicle: PadButton.DUp,
+  nightVision: PadButton.DDown,
+  dayNight: PadButton.DLeft,
 };
 export const ACTION_KEY: Record<Action, string> = {
   arm: 'Space',
@@ -25,6 +27,8 @@ export const ACTION_KEY: Record<Action, string> = {
   menu: 'Escape',
   tester: 'KeyT',
   vehicle: 'KeyF',
+  nightVision: 'KeyN',
+  dayNight: 'KeyL',
 };
 
 export interface Stick {
@@ -72,6 +76,8 @@ const actionRecord = (): Record<Action, boolean> => ({
   menu: false,
   tester: false,
   vehicle: false,
+  nightVision: false,
+  dayNight: false,
 });
 
 /**

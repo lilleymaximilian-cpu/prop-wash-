@@ -322,6 +322,48 @@ export class StrikeWorld {
     return result;
   }
 
+  /**
+   * The player's car running people down. Anyone whose hips or chest are
+   * inside the car's body (plus a little) while it's moving faster than
+   * walking pace is killed and thrown, ragdolling, the way the car was going,
+   * harder the faster it was. They count in the tally like any other kill.
+   * Returns what was hit, or null for nobody.
+   */
+  runOver(car: { contains(p: Vector3, margin: number): boolean; heading: number; speed: number }): StrikeResult | null {
+    const speed = Math.abs(car.speed);
+    if (speed < 2.5) return null;
+    let result: StrikeResult | null = null;
+    dir.set(Math.sin(car.heading), 0, -Math.cos(car.heading)).multiplyScalar(Math.sign(car.speed));
+    for (const s of this.people) {
+      if (!s.alive) continue;
+      s.chest(chest);
+      tmp.copy(chest).y -= 0.55;
+      if (!car.contains(tmp, 0.35) && !car.contains(chest, 0.2)) continue;
+      result ??= { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
+      tally(result, s);
+      if (isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
+      if (s.side === 'hoodie') this.sounds.oi(chest);
+      // Thrown from a point behind and below the body, so it goes forward and up over the bonnet.
+      const from = chest.clone().addScaledVector(dir, -1.2);
+      from.y -= 0.9;
+      const hit = Math.min(1, speed / 25);
+      this.killPerson(s, from, speed * 0.9 + 2, false, 0.3 + 0.5 * hit);
+      const dog = this.dogs.get(s);
+      if (dog) {
+        result.dogs++;
+        this.killDog(dog, from, hit);
+      }
+    }
+    if (!result) return null;
+    const t = this.totals;
+    t.hostiles += result.hostiles;
+    t.vips += result.vips;
+    t.specials += result.specials.length;
+    t.civilians += result.civilians;
+    t.score += result.points;
+    return result;
+  }
+
   /** A carried dog dies with its owner: thrown, bloodied, and a pool where it lands. */
   private killDog(dog: Dog, at: Vector3, falloff: number): void {
     const gore = settings.graphics.gore;
