@@ -525,3 +525,6 @@ const uplink: Track = {
 };
 
 export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, uplink];
+
+/** What plays when the game opens (and where "All tracks" starts), unless one track is chosen. */
+export const OPENING = overclock;

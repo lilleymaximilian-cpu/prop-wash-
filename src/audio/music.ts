@@ -12,7 +12,7 @@
  */
 
 import { mixer } from './mixer';
-import { TRACKS, type Track } from './tracks';
+import { OPENING, TRACKS, type Track } from './tracks';
 
 const LOOKAHEAD = 0.15;
 const TICK_MS = 25;
@@ -35,12 +35,12 @@ export class Music {
   private volume = 0.5;
   private wanted = false;
   /** Which track is playing, and whether to move on to the next one (playlist). */
-  private track: Track = TRACKS[0]!;
+  private track: Track = OPENING;
   private playlist = true;
   /** Seconds the current track has been playing. */
   private played = 0;
   /** Length of a sixteenth note at the current track's tempo (s). */
-  stepSec = 60 / TRACKS[0]!.bpm / 4;
+  stepSec = 60 / OPENING.bpm / 4;
   /** Called when a new track starts (for a "now playing" line). */
   onTrack: ((name: string) => void) | null = null;
 
@@ -60,7 +60,7 @@ export class Music {
    */
   choose(index: number | null): void {
     this.playlist = index === null;
-    const next = TRACKS[index ?? 0] ?? TRACKS[0]!;
+    const next = index === null ? OPENING : TRACKS[index] ?? OPENING;
     if (next === this.track && !this.playlist) return;
     if (this.timer !== null && this.ctx) this.begin(index === null ? this.track : next);
     else this.track = next;
