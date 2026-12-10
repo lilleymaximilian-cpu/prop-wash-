@@ -6,7 +6,8 @@ import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
 import { graphicsPreset, loadBestLap, saveBestLap, settings } from './settings';
-import { bombId, currentBomb, currentModel, modelId, paint } from './loadout';
+import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
+import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
@@ -62,9 +63,19 @@ const strike = new StrikeWorld(scene, collision, {
   oi: (at) => sound.oi(at.distanceTo(rig.camera.position)),
   // The holed blimp came down on its own: tell the pilot, wherever they are.
   blimpDown: () => {
-    osd.flash('BLIMP DESTROYED', 4);
-    voice.say(BLIMP_CONFIRM, 'us');
+    blimpDown();
+    coop.blimpDown();
   },
+});
+const coop = new Coop({
+  strike,
+  scene,
+  strikeLanded: (result, at, bomb, player, mine, n) => {
+    if (mine) ownStrikeLanded(result, n);
+    else otherStrike(result, at, bomb, player);
+  },
+  blimpDown: () => blimpDown(),
+  notice: (text) => osd.flash(text, 2.5),
 });
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
@@ -79,6 +90,13 @@ const rootMenu = pauseMenu({
   },
   spawnNames: map.spawns.map((s) => s.name),
   targetNames: () => SPECIAL_SIDES.map(specialName),
+  multiplayer: {
+    status: () => coop.status,
+    inRoom: () => coop.active,
+    host: () => coop.host(),
+    join: (code) => coop.join(code),
+    leave: () => coop.leave(),
+  },
   respawn: () => respawn(),
   setVolume: (v) => sound.setVolume(v),
   setMotorVolume: (v) => sound.setMotorVolume(v),
@@ -123,6 +141,8 @@ let crashedFor: number | null = null;
  * static, then the aftermath camera).
  */
 let aftermath: { at: Vector3; approach: Vector3; t: number } | null = null;
+/** Co-op guest: your bomb has gone off and the host hasn't yet said what it hit. */
+let pendingStrike: { n: number; at: Vector3; approach: Vector3 } | null = null;
 
 function frame(now: number): void {
   // Clamp so a backgrounded tab doesn't produce a huge catch-up.
@@ -183,10 +203,11 @@ function frame(now: number): void {
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
-  // feed-loss static, in slow motion at the start of the aftermath.
+  // feed-loss static, in slow motion at the start of the aftermath. In co-op the
+  // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
   strike.target = drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
-  strike.update(menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
+  strike.update(coop.active ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
@@ -201,6 +222,7 @@ function frame(now: number): void {
   model.quaternion.copy(shown.quat);
   model.visible = rig.mode === 'chase' && aftermath === null;
   rig.update(shown, dt);
+  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null, look: netLook() });
   if (aftermath) aftermathCamera(aftermath);
   map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : shown.pos);
 
@@ -225,6 +247,7 @@ function frame(now: number): void {
       bombId() === 'none'
         ? null
         : { bomb: currentBomb().label, ...strike.totals },
+    coop: coop.osdLine,
   });
   prompt.update(input.pad, !sound.running);
   tester.update(input);
@@ -290,21 +313,58 @@ function detonate(pad: Gamepad | null): void {
   approach.normalize();
 
   const bomb = currentBomb();
-  const result = strike.detonate(at, bomb);
+  const { result, n } = coop.detonate(at, bombId());
   sound.explosion(bomb.fireball);
   rumble(pad, 1, 1, 700);
   accumulator = 0;
   prev.copy(drone.state);
   drone.disarm();
-  if (result.hostiles + result.vips + result.specials.length + result.civilians === 0 && result.vehicles.length === 0 && !result.blimp) {
-    crashedFor = 0;
-    return;
-  }
-  aftermath = { at, approach, t: 0 };
-  aftermathUi.show(result, bomb.label);
+  // The feed dies either way; the aftermath takes over if the bomb got anything.
+  crashedFor = 0;
+  if (result) showAftermath(result, at, approach, 0);
+  else pendingStrike = { n, at, approach };
+}
+
+/** Did a strike get anything at all? */
+const hitAnything = (r: StrikeResult) => r.hostiles + r.vips + r.specials.length + r.civilians > 0 || r.vehicles.length > 0 || r.blimp !== '';
+
+/** Cut from the static to the aftermath camera (`t` seconds in), with the report and the radio call. */
+function showAftermath(result: StrikeResult, at: Vector3, approach: Vector3, t: number): void {
+  if (!hitAnything(result)) return;
+  crashedFor = null;
+  aftermath = { at, approach, t };
+  aftermathUi.show(result, currentBomb().label);
   const said = callout(result);
   if (said) voice.say(said);
   if (result.blimp === 'destroyed') voice.say(BLIMP_CONFIRM, 'us', said !== '');
+}
+
+/** Co-op guest: the host has said what your bomb `n` did. Show it, unless you've already respawned. */
+function ownStrikeLanded(result: StrikeResult, n: number): void {
+  const pending = pendingStrike;
+  if (!pending || pending.n !== n) return;
+  pendingStrike = null;
+  if (crashedFor !== null) showAftermath(result, pending.at, pending.approach, Math.min(crashedFor, sc.feedLossSec));
+}
+
+/** Another pilot's bomb went off: hear it (quieter far away) and see what it got on the OSD. */
+function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: number): void {
+  sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 60));
+  if (result.blimp === 'destroyed') blimpDown();
+  else if (hitAnything(result)) osd.flash(`P${player} STRIKE  ${strikeSummary(result)}`, 3);
+}
+
+/** e.g. "3 KIA  1 VEH". */
+function strikeSummary(r: StrikeResult): string {
+  const kia = r.hostiles + r.vips + r.specials.length;
+  const parts = [kia ? `${kia} KIA` : '', r.vehicles.length ? `${r.vehicles.length} VEH` : '', r.civilians ? `${r.civilians} CIV` : '', r.blimp === 'hit' ? 'BLIMP HIT' : ''];
+  return parts.filter(Boolean).join('  ');
+}
+
+/** The blimp is down: say so, wherever the pilot is. */
+function blimpDown(): void {
+  osd.flash('BLIMP DESTROYED', 4);
+  voice.say(BLIMP_CONFIRM, 'us');
 }
 
 
@@ -312,6 +372,7 @@ function detonate(pad: Gamepad | null): void {
 function respawn(): void {
   crashedFor = null;
   aftermath = null;
+  pendingStrike = null;
   aftermathUi.hide();
   crashFx.hide();
   drone.reset(currentSpawn());
@@ -374,6 +435,11 @@ function applyGraphics(): void {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, g.pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
+}
+
+/** Your drone's looks, as sent to other co-op pilots. */
+function netLook(): [string, number, number, string] {
+  return [modelId(), settings.drone.frameColour, settings.drone.accentColour, bombId()];
 }
 
 function currentLook(): DroneLook {

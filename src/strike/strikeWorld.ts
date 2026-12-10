@@ -7,7 +7,7 @@ import { terrainHeight } from '../world/terrain';
 import { Dog } from './dog';
 import { Effects } from './effects';
 import { Gunfire } from './gunfire';
-import { Blimp, PUNCTURE } from './blimp';
+import { Blimp, PUNCTURE, type BlimpState } from './blimp';
 import { Helicopter, PATROLS } from './helicopter';
 import { PartRenderer } from './partRenderer';
 import { P } from './humanoid';
@@ -15,6 +15,7 @@ import { Person } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
 import { Vehicle } from './vehicle';
+import { withSeed } from './seeded';
 
 /** Special targets: the people with their own kill screen and dossier file. */
 export const SPECIAL_SIDES = ['special', 'gremlin', 'hoodie', 'scrangini'] as const;
@@ -45,6 +46,43 @@ export interface StrikeResult {
   /** The blimp: holed and going down ('hit'), or burst in mid-air ('destroyed'). */
   blimp: '' | 'hit' | 'destroyed';
   points: number;
+}
+
+/**
+ * Who a bomb hits, worked out by whoever runs the world (in co-op, the host)
+ * and played out by everyone, so every player sees the same people die and
+ * the same vehicles burn. Indices are into the world's lists, which are built
+ * in the same order with the same random seed on every machine.
+ */
+export interface StrikePlan {
+  /** People killed: [index, falloff (1 at the blast, 0 at the edge), limbs off (1/0)]. */
+  k: [number, number, number][];
+  /** Vehicles damaged: [index, hit points left]. */
+  v: [number, number][];
+  /** Helicopters damaged: [index, hit points left]. */
+  h: [number, number][];
+  /** What it did to the blimp. */
+  b: '' | 'hit' | 'destroyed';
+}
+
+/**
+ * The state of the world, sent by the co-op host about twice a second.
+ * Guests run the same world themselves and are only corrected where they
+ * have drifted (see applySync).
+ */
+export interface WorldSync {
+  /** Everyone alive ('1') or dead ('0'), in list order. */
+  a: string;
+  /** Walkers: [index, x, z, heading for end b (1) or a (0)]. */
+  m: [number, number, number, number][];
+  /** Vehicles: [route position, direction, turning time, hit points, destroyed (1/0)]. */
+  v: [number, number, number, number, number][];
+  /** Helicopters: [circuit position, destroyed (1/0)]. */
+  h: [number, number][];
+  /** Blimp: [state, circuit position]. */
+  b: [BlimpState, number];
+  /** Team totals. */
+  s: StrikeWorld['totals'];
 }
 
 export interface StrikeSounds {
@@ -108,14 +146,31 @@ export class StrikeWorld {
   private readonly gunfire: Gunfire;
   /** Where the drone is for the soldiers to shoot at, or null when it isn't flying. Set by the caller each frame. */
   target: Vector3 | null = null;
+  /**
+   * Does this machine decide what happens? True in single player and for the
+   * co-op host. A co-op guest (false) doesn't bring the dead back or score
+   * the blimp coming down itself: the host's snapshots and messages do that.
+   */
+  authority = true;
 
   constructor(
     scene: Scene,
     private readonly collision: CollisionWorld,
     private readonly sounds: StrikeSounds,
   ) {
-    const world = collision.world;
     this.fx = new Effects(scene);
+    // Everyone's looks and the vehicles' paint are random: seed it, so every
+    // co-op player builds the same world.
+    this.blimp = withSeed(0x5717, () => this.populate(scene, collision.world));
+    this.targets.add(this.blimp.handle);
+    this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at));
+    for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
+    for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
+    for (const v of this.vehicles) this.targets.add(v.handle);
+  }
+
+  /** Create the people, vehicles and helicopters, and return the blimp. */
+  private populate(scene: Scene, world: CollisionWorld['world']): Blimp {
     scene.add(this.parts.mesh);
 
     for (const post of PEOPLE) this.people.push(new Person(world, post));
@@ -140,12 +195,7 @@ export class StrikeWorld {
       this.helicopters.push(heli);
       this.targets.add(heli.handle);
     }
-    this.blimp = new Blimp(scene, world);
-    this.targets.add(this.blimp.handle);
-    this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at));
-    for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, world));
-    for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
-    for (const v of this.vehicles) this.targets.add(v.handle);
+    return new Blimp(scene, world);
   }
 
   /** Every special target's live state, in file order. */
@@ -165,65 +215,96 @@ export class StrikeWorld {
 
   /** Set off `bomb` at `at`. Returns what it killed and destroyed. */
   detonate(at: Vector3, bomb: BombSpec): StrikeResult {
-    const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
-    this.fx.explode(at, bomb.fireball, this.floorBelow(at));
-    const R = bomb.radius;
-    if (R <= 0) return result;
+    return this.apply(at, bomb, this.plan(at, bomb));
+  }
 
-    for (const s of this.people) {
-      if (!s.alive) continue;
+  /** The fireball alone (a co-op guest shows it at once, while the host works out who it hit). */
+  blast(at: Vector3, bomb: BombSpec): void {
+    this.fx.explode(at, bomb.fireball, this.floorBelow(at));
+  }
+
+  /** Work out who and what a bomb at `at` would hit, without changing anything. */
+  plan(at: Vector3, bomb: BombSpec): StrikePlan {
+    const plan: StrikePlan = { k: [], v: [], h: [], b: '' };
+    const R = bomb.radius;
+    if (R <= 0) return plan;
+    this.people.forEach((s, i) => {
+      if (!s.alive) return;
       const vehicle = this.vehicleOf(s);
       // Crew inside an armoured vehicle are only hurt if the vehicle goes.
-      if (vehicle && !vehicle.seatExposed(s)) continue;
+      if (vehicle && !vehicle.seatExposed(s)) return;
       s.chest(chest);
       const d = chest.distanceTo(at);
-      if (d >= R) continue;
+      if (d >= R) return;
       const falloff = 1 - d / R;
       const damage = bomb.personnel * falloff * (this.lineOfSight(at, chest) ? 1 : bomb.cover);
-      if (damage < cfg.killThreshold) continue;
-      this.killPerson(s, at, cfg.throwSpeed * falloff + 2, d < R * cfg.gibFraction * bomb.personnel, falloff);
+      if (damage < cfg.killThreshold) return;
+      plan.k.push([i, round(falloff, 3), d < R * cfg.gibFraction * bomb.personnel ? 1 : 0]);
+    });
+    this.vehicles.forEach((v, i) => {
+      if (v.destroyed) return;
+      const d = v.distanceTo(at);
+      if (d < R) plan.v.push([i, round(v.hp - bomb.armour * (1 - d / R) * cfg.vehicleDamageScale, 3)]);
+    });
+    this.helicopters.forEach((heli, i) => {
+      if (heli.destroyed) return;
+      const d = heli.distanceTo(at);
+      if (d < R) plan.h.push([i, round(heli.hp - bomb.armour * (1 - d / R) * cfg.vehicleDamageScale, 3)]);
+    });
+    if (this.blimp.airborne && this.blimp.distanceTo(at) < R) plan.b = this.blimp.state === 'flying' ? 'hit' : 'destroyed';
+    return plan;
+  }
+
+  /**
+   * Play out a planned strike: kill, wreck and score. `blastShown` skips the
+   * fireball when it has already been drawn (see blast). Anything the plan
+   * names that is already dead here (a co-op guest slightly out of step) is
+   * still counted, but not killed twice.
+   */
+  apply(at: Vector3, bomb: BombSpec, plan: StrikePlan, blastShown = false): StrikeResult {
+    const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
+    if (!blastShown) this.blast(at, bomb);
+    const R = bomb.radius;
+
+    for (const [i, falloff, gib] of plan.k) {
+      const s = this.people[i];
+      if (!s) continue;
       tally(result, s);
       if (isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
-      if (s.side === 'hoodie') this.sounds.oi(chest);
       const dog = this.dogs.get(s);
-      if (dog) {
-        const where = dog.kill(at, cfg.throwSpeed * falloff + 2, new Vector3(), settings.graphics.gore !== 'low');
-        const gore = settings.graphics.gore;
-        if (gore !== 'low') this.fx.blood(where, dir.copy(where).sub(at).normalize(), this.floorBelow(where), gore === 'extra' ? 70 : 25);
-        this.sounds.whimper(where);
-        result.dogs++;
-        if (gore !== 'low') this.timers.push({ t: 2.5, run: () => this.fx.pool(dog.position(tmp), this.floorBelow(tmp), gore === 'extra' ? 0.5 : 0.3) });
-      }
+      if (dog) result.dogs++;
+      if (!s.alive) continue;
+      s.chest(chest);
+      if (s.side === 'hoodie') this.sounds.oi(chest);
+      this.killPerson(s, at, cfg.throwSpeed * falloff + 2, gib === 1, falloff);
+      if (dog) this.killDog(dog, at, falloff);
     }
 
-    for (const v of this.vehicles) {
-      if (v.destroyed) continue;
-      const d = v.distanceTo(at);
-      if (d >= R) continue;
-      v.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
-      if (v.hp <= 0) {
-        for (const c of this.destroyVehicle(v, at)) tally(result, c);
+    for (const [i, hp] of plan.v) {
+      const v = this.vehicles[i];
+      if (!v) continue;
+      v.hp = hp;
+      if (hp <= 0) {
+        if (!v.destroyed) for (const c of this.destroyVehicle(v, at)) tally(result, c);
         if (v.kind.civilian) continue;
         result.vehicles.push(v.kind.name);
         result.points += cfg.points[v.kindId];
-      } else if (v.hp < v.kind.hp / 2 && !this.fires.has(v)) {
+      } else if (hp < v.kind.hp / 2 && !this.fires.has(v)) {
         this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), 1.2, true));
       }
     }
 
-    for (const heli of this.helicopters) {
-      if (heli.destroyed) continue;
-      const d = heli.distanceTo(at);
-      if (d >= R) continue;
-      heli.hp -= bomb.armour * (1 - d / R) * cfg.vehicleDamageScale;
-      if (heli.hp <= 0) {
-        for (const c of this.destroyHelicopter(heli, at)) tally(result, c);
-        result.vehicles.push(heli.name);
-        result.points += cfg.points.helicopter;
-      }
+    for (const [i, hp] of plan.h) {
+      const heli = this.helicopters[i];
+      if (!heli) continue;
+      heli.hp = hp;
+      if (hp > 0) continue;
+      if (!heli.destroyed) for (const c of this.destroyHelicopter(heli, at)) tally(result, c);
+      result.vehicles.push(heli.name);
+      result.points += cfg.points.helicopter;
     }
 
-    if (this.blimp.airborne && this.blimp.distanceTo(at) < R) this.hitBlimp(at, result);
+    if (plan.b) this.hitBlimp(at, result, plan.b);
 
     // The dead get thrown about again.
     for (const r of this.ragdolls) {
@@ -241,6 +322,104 @@ export class StrikeWorld {
     return result;
   }
 
+  /** A carried dog dies with its owner: thrown, bloodied, and a pool where it lands. */
+  private killDog(dog: Dog, at: Vector3, falloff: number): void {
+    const gore = settings.graphics.gore;
+    const where = dog.kill(at, cfg.throwSpeed * falloff + 2, new Vector3(), gore !== 'low');
+    if (gore !== 'low') this.fx.blood(where, dir.copy(where).sub(at).normalize(), this.floorBelow(where), gore === 'extra' ? 70 : 25);
+    this.sounds.whimper(where);
+    if (gore !== 'low') this.timers.push({ t: 2.5, run: () => this.fx.pool(dog.position(tmp), this.floorBelow(tmp), gore === 'extra' ? 0.5 : 0.3) });
+  }
+
+  /** The world as the co-op host sees it, for the guests (see WorldSync). */
+  syncState(): WorldSync {
+    const m: WorldSync['m'] = [];
+    this.people.forEach((s, i) => {
+      const walk = s.walkState();
+      if (walk) m.push([i, round(walk[0], 2), round(walk[1], 2), walk[2]]);
+    });
+    return {
+      a: this.people.map((s) => (s.alive ? '1' : '0')).join(''),
+      m,
+      v: this.vehicles.map((v) => {
+        const [u, d, turning] = v.driveState();
+        return [round(u, 5), d, round(turning, 2), round(v.hp, 3), v.destroyed ? 1 : 0];
+      }),
+      h: this.helicopters.map((h) => [round(h.progress, 5), h.destroyed ? 1 : 0]),
+      b: [this.blimp.state, round(this.blimp.progress, 5)],
+      s: { ...this.totals },
+    };
+  }
+
+  /**
+   * Bring a co-op guest's world into line with the host's snapshot. Things
+   * that only drifted a little are left alone (both sides move them the same
+   * way); anything that has died, been wrecked or come back on the host
+   * follows, quietly, without the explosions (the strike itself already
+   * showed those).
+   */
+  applySync(w: WorldSync): void {
+    this.vehicles.forEach((v, i) => {
+      const row = w.v[i];
+      if (!row) return;
+      const [u, d, turning, hp, wrecked] = row;
+      if (wrecked && !v.destroyed) {
+        v.wreck(v.toWorld([0, 0, 0], tmp));
+        for (const c of v.crew) if (c.alive) c.kill(0);
+        this.fires.set(v, this.fx.fire(v.toWorld(v.kind.fireAt, new Vector3()), 0.6, true));
+      } else if (!wrecked && v.destroyed) {
+        this.fires.get(v)?.stop();
+        this.fires.delete(v);
+        v.restore();
+      }
+      v.hp = hp;
+      if (!wrecked) v.followSync(u, d, turning);
+    });
+    this.helicopters.forEach((heli, i) => {
+      const row = w.h[i];
+      if (!row) return;
+      const [u, wrecked] = row;
+      if (wrecked && !heli.destroyed) {
+        heli.wreck();
+        for (const c of heli.crew) if (c.alive) c.kill(0);
+      } else if (!wrecked && heli.destroyed) {
+        this.heliFires.get(heli)?.fire.stop();
+        this.heliFires.delete(heli);
+        heli.restore();
+      }
+      if (!wrecked) heli.followSync(u);
+    });
+    this.syncBlimp(w.b[0], w.b[1]);
+    this.people.forEach((s, i) => {
+      const alive = w.a[i] === '1';
+      if (alive && !s.alive) s.revive();
+      else if (!alive && s.alive) s.kill(0);
+    });
+    for (const [i, x, z, toB] of w.m) this.people[i]?.followSync(x, z, toB);
+    Object.assign(this.totals, w.s);
+  }
+
+  /** The blimp part of applySync. */
+  private syncBlimp(state: BlimpState, u: number): void {
+    const b = this.blimp;
+    if (state === 'flying') {
+      if (b.state !== 'flying') {
+        this.blimpSmoke?.fire.stop();
+        this.blimpSmoke = null;
+        b.restore();
+      }
+      b.followSync(u);
+    } else if (state === 'sinking' && b.state === 'flying') {
+      b.puncture();
+      const hole = b.toWorld(PUNCTURE, new Vector3());
+      this.blimpSmoke = { at: hole, fire: this.fx.fire(hole, 2.2, false) };
+    } else if ((state === 'down' || state === 'gone') && b.airborne) {
+      this.blimpSmoke?.fire.stop();
+      this.blimpSmoke = null;
+      b.burst();
+    }
+  }
+
   /**
    * Advance people, vehicles, ragdolls and effects by `dt` (scaled for slow
    * motion by the caller), then step the physics world.
@@ -256,7 +435,7 @@ export class StrikeWorld {
     }
     for (const s of this.people) {
       if (s.alive) s.update(dt, time);
-      else if (!this.vehicleOf(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
+      else if (this.authority && !this.vehicleOf(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
     for (const [owner, dog] of this.dogs) {
       if (owner.alive && dog.dead) dog.revive();
@@ -265,7 +444,7 @@ export class StrikeWorld {
     }
     for (const v of this.vehicles) {
       v.update(dt);
-      if (v.destroyed && (v.deadFor += dt) >= cfg.respawnSec) {
+      if (this.authority && v.destroyed && (v.deadFor += dt) >= cfg.respawnSec) {
         this.fires.get(v)?.stop();
         this.fires.delete(v);
         v.restore();
@@ -281,7 +460,7 @@ export class StrikeWorld {
       if (!heli.destroyed) continue;
       const fire = this.heliFires.get(heli);
       if (fire) heli.toWorld([0, 3.2, 0.5], fire.at);
-      if ((heli.deadFor += dt) >= cfg.respawnSec) {
+      if (this.authority && (heli.deadFor += dt) >= cfg.respawnSec) {
         fire?.fire.stop();
         this.heliFires.delete(heli);
         heli.restore();
@@ -291,7 +470,7 @@ export class StrikeWorld {
     // Crew killed in a vehicle that survived (an open jeep) return on the usual timer;
     // a wrecked vehicle brings its whole crew back when it respawns.
     for (const v of this.vehicles) {
-      if (v.destroyed) continue;
+      if (v.destroyed || !this.authority) continue;
       for (const c of v.crew) if (!c.alive && (c.deadFor += dt) >= cfg.respawnSec) c.revive();
     }
 
@@ -315,21 +494,23 @@ export class StrikeWorld {
    * pouring from the hole as it sinks. A second hit on the way down bursts it:
    * a chain of fireballs along the envelope.
    */
-  private hitBlimp(at: Vector3, result: StrikeResult): void {
+  private hitBlimp(at: Vector3, result: StrikeResult, outcome: 'hit' | 'destroyed'): void {
     const b = this.blimp;
-    if (b.state === 'flying') {
-      b.puncture();
+    if (outcome === 'hit') {
       result.blimp = 'hit';
       result.points += cfg.points.blimpHit;
+      if (b.state !== 'flying') return;
+      b.puncture();
       this.fx.explode(at, 3, this.floorBelow(at));
       const hole = b.toWorld(PUNCTURE, new Vector3());
       this.blimpSmoke = { at: hole, fire: this.fx.fire(hole, 2.2, false) };
       return;
     }
-    b.burst();
     result.blimp = 'destroyed';
     result.vehicles.push(b.name);
     result.points += cfg.points.blimp;
+    if (!b.airborne) return;
+    b.burst();
     this.blimpSmoke?.fire.stop();
     this.blimpSmoke = null;
     const along = [0, -14, 14, -7, 7];
@@ -354,15 +535,18 @@ export class StrikeWorld {
       this.fx.explode(at, 5, floor);
       this.fx.sparks(at, floor, 40);
       this.sounds.boom(at, 5);
-      this.totals.vehicles++;
-      this.totals.score += cfg.points.blimp;
-      this.sounds.blimpDown();
+      // In co-op only the host scores it and calls it in (and tells the guests).
+      if (this.authority) {
+        this.totals.vehicles++;
+        this.totals.score += cfg.points.blimp;
+        this.sounds.blimpDown();
+      }
       // The smoke settles into a fire on the wreck.
       this.blimpSmoke?.fire.stop();
       this.blimpSmoke = { at: at.clone(), fire: this.fx.fire(at, 2.6, false) };
     });
     if (b.state === 'sinking' && this.blimpSmoke) b.toWorld(PUNCTURE, this.blimpSmoke.at);
-    if (b.state === 'down' || b.state === 'gone') {
+    if (this.authority && (b.state === 'down' || b.state === 'gone')) {
       if ((b.deadFor += dt) >= cfg.blimpRespawnSec) {
         this.blimpSmoke?.fire.stop();
         this.blimpSmoke = null;
@@ -517,4 +701,10 @@ function tally(r: StrikeResult, s: Person): void {
   else if (isSpecial(s)) r.specials.push(specialName(s.side as SpecialSide));
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];
+}
+
+/** `v` to `places` decimal places (keeps network messages short). */
+function round(v: number, places: number): number {
+  const k = 10 ** places;
+  return Math.round(v * k) / k;
 }

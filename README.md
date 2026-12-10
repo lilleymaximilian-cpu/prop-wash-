@@ -67,3 +67,19 @@ Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its
 - The dead and the wrecked respawn after 30 seconds. With no bomb fitted, crashes are just crashes, for racing.
 
 All tunable values live in `src/config.ts` (strike tuning under `strike`, `bombs` and `models`).
+
+## Co-op strike (multiplayer)
+
+Up to four pilots share one strike world, joined with a 4-letter room code. Pause menu → **Multiplayer**:
+
+- **Host a co-op room**: the status line shows the room code. Tell it to your friends.
+- To join: set the four **Room code letter** rows (left/right) to the host's code, then **Join room**.
+- Everyone sees the same enemies, vehicles, helicopters and blimp; a kill by anyone is a kill for everyone, and the score at the top is the team's. Other pilots' drones fly in your world with a **P1–P4** tag over them, and their strikes show on your OSD.
+- In co-op the world never pauses or slows down (the aftermath replay plays at normal speed), because it's shared.
+- **Leave room** goes back to flying solo. If the host leaves, the room closes.
+
+How it works: the host's game runs the world. Each bomb goes to the host, which works out who it hit and tells everyone, and the host sends a snapshot of the world twice a second so the others stay in step. Each pilot's own drone is flown on their own computer, so it feels exactly the same as solo. The connection is browser to browser (WebRTC); the free public PeerJS server only introduces the browsers to each other, and no game server is needed. A few strict networks (some offices and schools) block browser-to-browser connections.
+
+Everyone needs the game open in their own browser. On the same Wi-Fi, the host can run `npm run dev -- --host` and friends open the **Network** address it prints. Otherwise each player runs their own copy (clone this repository, `npm install`, `npm run dev`).
+
+To test with your own signalling server instead of the public one, open the game with `?peer=host:port`.

@@ -425,6 +425,27 @@ export class Vehicle {
     return this.kind.seats[this.crew.indexOf(c)]?.hip ?? [0, 1.2, 0];
   }
 
+  /** Where it is on its route, for co-op sync: [route position 0–1, direction, turning-round time left]. */
+  driveState(): [number, number, number] {
+    return [this.u, this.dir, this.turning];
+  }
+
+  /**
+   * Co-op: follow the host's copy of this vehicle. Both drive the same route
+   * at the same speed, so it's only moved if it's more than a few metres out
+   * or facing the other way (the host's copy is always a moment old).
+   */
+  followSync(u: number, dir: number, turning: number): void {
+    if (!this.curve) return;
+    let du = Math.abs(u - this.u);
+    if (this.loop) du = Math.min(du, 1 - du);
+    if (dir !== this.dir || (turning > 0) !== (this.turning > 0) || du * this.length > 5) {
+      this.u = u;
+      this.dir = dir;
+      this.turning = turning;
+    }
+  }
+
   seatExposed(c: Person): boolean {
     return this.kind.seats[this.crew.indexOf(c)]?.exposed ?? false;
   }

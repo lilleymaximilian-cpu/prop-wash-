@@ -16,6 +16,7 @@ import {
   type GoreLevel,
   type PhysicsSettings,
 } from '../settings';
+import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
 
@@ -35,6 +36,14 @@ export interface PauseMenuHooks {
   loadoutChanged: () => void;
   /** Called after the Graphics quality changes: apply it. */
   graphicsChanged: () => void;
+  /** Co-op rooms (see net/coop.ts). */
+  multiplayer: {
+    status: () => string;
+    inRoom: () => boolean;
+    host: () => void;
+    join: (code: string) => void;
+    leave: () => void;
+  };
   /** The saved best lap (s), or null. */
   bestLap: () => number | null;
   resetBestLap: () => void;
@@ -57,6 +66,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
           hooks.respawn();
         },
       },
+      { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
       { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
@@ -66,6 +76,49 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
+    ],
+  };
+}
+
+/** The room code being entered on the Multiplayer page, as indices into CODE_LETTERS (kept between visits). */
+const joinCode = [0, 0, 0, 0];
+const codeText = () => joinCode.map((i) => CODE_LETTERS[i]).join('');
+
+/**
+ * Host a co-op room, or dial in a friend's code one letter at a time
+ * (left/right on each letter row) and join it.
+ */
+function multiplayerPage(hooks: PauseMenuHooks): MenuPage {
+  const mp = hooks.multiplayer;
+  const letters = CODE_LETTERS.split('');
+  return {
+    title: 'MULTIPLAYER · CO-OP STRIKE',
+    items: [
+      { kind: 'info', label: 'Status', text: mp.status },
+      {
+        kind: 'action',
+        label: 'Host a co-op room',
+        hint: 'Opens a room and shows its 4-letter code above. Give it to up to 3 friends. Your world becomes everyone’s world.',
+        run: mp.host,
+      },
+      ...joinCode.map((_, n): MenuItem => ({
+        kind: 'choice',
+        label: `Room code letter ${n + 1}`,
+        hint: 'Left/right to pick each letter of your friend’s room code.',
+        options: letters,
+        get: () => joinCode[n]!,
+        set: (i) => {
+          joinCode[n] = i;
+        },
+      })),
+      { kind: 'action', label: 'Join room', hint: () => `Join room ${codeText()}.`, run: () => mp.join(codeText()) },
+      {
+        kind: 'action',
+        label: 'Leave room',
+        hint: () => (mp.inRoom() ? 'Back to flying solo. If you’re the host, the room closes for everyone.' : 'You’re not in a room.'),
+        run: mp.leave,
+      },
+      { kind: 'info', label: 'In co-op', text: () => 'Shared targets and team score. The world doesn’t pause.' },
     ],
   };
 }

@@ -1,0 +1,287 @@
+import { Vector3, type Quaternion, type Scene } from 'three';
+import { config } from '../config';
+import { BOMB_IDS, type BombId, type BombSpec } from '../loadout';
+import type { StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
+import { RemoteDrone, type NetLook } from './remoteDrone';
+import { Room, type Message } from './room';
+
+/** Position updates per second for your own drone. */
+const DRONE_HZ = 20;
+/** World snapshots per second from the host. */
+const WORLD_HZ = 2;
+
+export interface CoopHooks {
+  strike: StrikeWorld;
+  scene: Scene;
+  /**
+   * A strike has played out. `mine` is true for this player's own bomb (on a
+   * guest that's when the host's answer arrives); `n` matches the number
+   * detonate() returned.
+   */
+  strikeLanded(result: StrikeResult, at: Vector3, bomb: BombSpec, player: number, mine: boolean, n: number): void;
+  /** The holed blimp came down (told by the host). */
+  blimpDown(): void;
+  /** Something to tell the pilot, e.g. "P2 JOINED". */
+  notice(text: string): void;
+}
+
+/** This player's drone, as the others should see it. */
+export interface LocalDrone {
+  pos: Vector3;
+  quat: Quaternion;
+  /** False while crashed or in the aftermath (it's not there to see). */
+  visible: boolean;
+  look: NetLook;
+}
+
+/**
+ * Co-op strike: up to four pilots in the same world, joined with a room code.
+ *
+ * The host runs the world for everyone. Guests run their own copy too (so it
+ * moves smoothly), but the host decides:
+ *   - Every bomb goes to the host, which works out who it hit (a StrikePlan)
+ *     and sends that to everyone, so the same people die everywhere. A guest
+ *     sees its own fireball at once and the kills a moment later.
+ *   - Twice a second the host sends a snapshot of the world (who's alive,
+ *     where the walkers and vehicles are, the team score), and guests correct
+ *     anything that has drifted. Only the host brings the dead back.
+ * Each pilot flies their own drone on their own machine, with no delay, and
+ * sends where it is 20 times a second; the host passes that on to the others.
+ */
+export class Coop {
+  /** One line on the state of the connection, for the Multiplayer menu. */
+  status = 'Offline: flying solo.';
+  private room: Room | null = null;
+  private readonly remotes = new Map<number, RemoteDrone>();
+  /** Player numbers in the room (the host's list, sent to guests). */
+  private roster: number[] = [];
+  private droneTimer = 0;
+  private worldTimer = 0;
+  private bombs = 0;
+
+  constructor(private readonly hooks: CoopHooks) {}
+
+  /** In a room with at least the connection up (hosting or joined). */
+  get active(): boolean {
+    return this.room !== null && this.room.open && this.room.me > 0;
+  }
+
+  get isHost(): boolean {
+    return this.active && this.room?.role === 'host';
+  }
+
+  get isGuest(): boolean {
+    return this.active && this.room?.role === 'guest';
+  }
+
+  get code(): string {
+    return this.room?.code ?? '';
+  }
+
+  get me(): number {
+    return this.room?.me ?? 0;
+  }
+
+  /** Pilots in the room, this one included. */
+  get pilots(): number {
+    return Math.max(1, this.roster.length);
+  }
+
+  /** Short line for the OSD, or null when not in a room. */
+  get osdLine(): string | null {
+    if (!this.active) return null;
+    return `CO-OP ${this.code}  P${this.me}  ${this.pilots} PILOT${this.pilots === 1 ? '' : 'S'}`;
+  }
+
+  /** Open a room for others to join. */
+  host(): void {
+    this.leave();
+    this.status = 'Opening a room…';
+    const room = Room.host({
+      open: () => {
+        this.roster = [1];
+        this.status = `Hosting room ${room.code}. Tell your friends the code.`;
+      },
+      message: (msg, from) => this.fromGuest(msg, from),
+      join: (player) => {
+        this.roster = room.players();
+        room.send({ t: 'roster', players: this.roster });
+        room.sendTo(player, { t: 'world', w: this.hooks.strike.syncState() });
+        this.hooks.notice(`P${player} JOINED`);
+        this.status = `Hosting room ${room.code}: ${this.pilots} pilots.`;
+      },
+      leave: (player) => this.playerLeft(player),
+      failed: (reason) => this.closed(reason),
+    });
+    this.room = room;
+  }
+
+  /** Join a friend's room. */
+  join(code: string): void {
+    this.leave();
+    this.status = `Joining room ${code}…`;
+    const room = Room.join(code, {
+      open: () => {
+        // From now on the host decides who lives and dies.
+        this.hooks.strike.authority = false;
+        this.status = `In room ${room.code} as P${room.me}.`;
+        this.hooks.notice(`JOINED ROOM ${room.code}`);
+      },
+      message: (msg, from) => this.fromHost(msg, from),
+      join: () => undefined,
+      leave: () => undefined,
+      failed: (reason) => this.closed(reason),
+    });
+    this.room = room;
+  }
+
+  /** Leave the room (or close it, for the host). The world carries on as single player. */
+  leave(): void {
+    if (!this.room) return;
+    this.room.close();
+    this.closed('Offline: flying solo.');
+  }
+
+  /**
+   * Your bomb went off at `at`. Single player and host: work it out and play
+   * it out now, and return what it did. Guest: show the fireball, ask the
+   * host, and return null; strikeLanded() reports the result with number `n`.
+   */
+  detonate(at: Vector3, bombId: BombId): { result: StrikeResult | null; n: number } {
+    const strike = this.hooks.strike;
+    const bomb = config.bombs[bombId];
+    const n = ++this.bombs;
+    if (this.isGuest && this.room) {
+      strike.blast(at, bomb);
+      this.room.send({ t: 'bomb', at: vec(at), b: bombId, n });
+      return { result: null, n };
+    }
+    const plan = strike.plan(at, bomb);
+    const result = strike.apply(at, bomb, plan);
+    if (this.isHost) this.room?.send({ t: 'strike', at: vec(at), b: bombId, plan, by: 1, n });
+    return { result, n };
+  }
+
+  /** Host: the holed blimp has come down; tell the guests. */
+  blimpDown(): void {
+    if (this.isHost) this.room?.send({ t: 'blimpDown' });
+  }
+
+  /** Send your drone, send the world (host), and move the other drones. */
+  update(dt: number, local: LocalDrone): void {
+    const now = performance.now() / 1000;
+    for (const r of this.remotes.values()) r.update(now);
+    const room = this.room;
+    if (!room || !this.active) return;
+    this.droneTimer += dt;
+    if (this.droneTimer >= 1 / DRONE_HZ) {
+      this.droneTimer = 0;
+      const q = local.quat;
+      room.send({ t: 'drone', p: vec(local.pos), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], s: local.visible ? 1 : 0, l: local.look });
+    }
+    if (room.role !== 'host') return;
+    this.worldTimer += dt;
+    if (this.worldTimer >= 1 / WORLD_HZ) {
+      this.worldTimer = 0;
+      room.send({ t: 'world', w: this.hooks.strike.syncState() });
+    }
+  }
+
+  /** Host: a message from guest `from` (the connection says who; the message's own `from` isn't trusted). */
+  private fromGuest(msg: Message, from: number): void {
+    const room = this.room;
+    if (!room) return;
+    if (msg.t === 'drone') {
+      this.droneUpdate(from, msg);
+      room.send({ ...msg, from }, from);
+    } else if (msg.t === 'bomb') {
+      const at = toVec(msg.at);
+      const bombId = toBombId(msg.b);
+      if (!at || !bombId) return;
+      const bomb = config.bombs[bombId];
+      const plan = this.hooks.strike.plan(at, bomb);
+      const result = this.hooks.strike.apply(at, bomb, plan);
+      room.send({ t: 'strike', at: vec(at), b: bombId, plan, by: from, n: msg.n });
+      this.hooks.strikeLanded(result, at, bomb, from, false, 0);
+    }
+  }
+
+  /** Guest: a message from the host (or relayed by it from another guest). */
+  private fromHost(msg: Message, from: number): void {
+    const strike = this.hooks.strike;
+    switch (msg.t) {
+      case 'drone':
+        if (from !== this.me) this.droneUpdate(from, msg);
+        break;
+      case 'world':
+        strike.applySync(msg.w as WorldSync);
+        break;
+      case 'strike': {
+        const at = toVec(msg.at);
+        const bombId = toBombId(msg.b);
+        if (!at || !bombId) return;
+        const bomb = config.bombs[bombId];
+        const mine = msg.by === this.me;
+        const result = strike.apply(at, bomb, msg.plan as StrikePlan, mine);
+        this.hooks.strikeLanded(result, at, bomb, Number(msg.by), mine, Number(msg.n));
+        break;
+      }
+      case 'blimpDown':
+        this.hooks.blimpDown();
+        break;
+      case 'roster': {
+        const players = Array.isArray(msg.players) ? msg.players.map(Number) : [];
+        for (const p of players) if (!this.roster.includes(p) && p !== this.me && this.roster.length) this.hooks.notice(`P${p} JOINED`);
+        for (const p of this.roster) if (!players.includes(p)) this.playerLeft(p);
+        this.roster = players;
+        break;
+      }
+    }
+  }
+
+  private droneUpdate(player: number, msg: Message): void {
+    if (!Array.isArray(msg.p) || !Array.isArray(msg.q) || !Array.isArray(msg.l)) return;
+    let r = this.remotes.get(player);
+    if (!r) {
+      r = new RemoteDrone(this.hooks.scene, player);
+      this.remotes.set(player, r);
+    }
+    r.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], msg.s === 1, msg.l as NetLook);
+  }
+
+  private playerLeft(player: number): void {
+    this.remotes.get(player)?.dispose();
+    this.remotes.delete(player);
+    this.hooks.notice(`P${player} LEFT`);
+    const room = this.room;
+    if (room?.role === 'host') {
+      this.roster = room.players();
+      room.send({ t: 'roster', players: this.roster });
+      this.status = `Hosting room ${room.code}: ${this.pilots} pilot${this.pilots === 1 ? '' : 's'}.`;
+    } else this.roster = this.roster.filter((p) => p !== player);
+  }
+
+  /** The room is gone (left, or the connection failed): back to single player. */
+  private closed(reason: string): void {
+    this.room = null;
+    this.roster = [];
+    for (const r of this.remotes.values()) r.dispose();
+    this.remotes.clear();
+    this.hooks.strike.authority = true;
+    this.status = reason;
+    if (reason !== 'Offline: flying solo.') this.hooks.notice('CO-OP DISCONNECTED');
+  }
+}
+
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r4 = (v: number) => Math.round(v * 10000) / 10000;
+const vec = (v: Vector3): number[] => [r3(v.x), r3(v.y), r3(v.z)];
+
+function toVec(a: unknown): Vector3 | null {
+  if (!Array.isArray(a) || a.length !== 3 || !a.every((n) => typeof n === 'number' && Number.isFinite(n))) return null;
+  return new Vector3(a[0], a[1], a[2]);
+}
+
+function toBombId(b: unknown): BombId | null {
+  return typeof b === 'string' && (BOMB_IDS as string[]).includes(b) ? (b as BombId) : null;
+}

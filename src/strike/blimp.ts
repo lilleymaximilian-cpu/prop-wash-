@@ -147,6 +147,18 @@ export class Blimp {
     return out.set(...local).applyMatrix4(this.group.matrixWorld);
   }
 
+  /** How far round its circuit it is (0–1), for co-op sync. */
+  get progress(): number {
+    return this.u;
+  }
+
+  /** Co-op: jump to the host's position on the circuit if more than a few metres out. */
+  followSync(u: number): void {
+    let du = Math.abs(u - this.u);
+    du = Math.min(du, 1 - du);
+    if (du * this.length > 4) this.u = u;
+  }
+
   /** First hit: holed, it starts losing gas and sinking. */
   puncture(): void {
     this.state = 'sinking';

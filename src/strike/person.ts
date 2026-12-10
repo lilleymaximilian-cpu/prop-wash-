@@ -265,6 +265,21 @@ export class Person {
     }
   }
 
+  /** A walker's position and which end it's heading for (1 = b), for co-op sync; null for everyone else. */
+  walkState(): [number, number, number] | null {
+    return this.post.kind === 'patrol' && this.alive ? [this.pos.x, this.pos.z, this.target] : null;
+  }
+
+  /** Co-op: follow the host's copy of this walker if it has drifted more than a step or turned round. */
+  followSync(x: number, z: number, toB: number): void {
+    if (this.post.kind !== 'patrol' || !this.alive) return;
+    if (toB !== this.target || Math.hypot(x - this.pos.x, z - this.pos.z) > 1.5) {
+      this.pos.x = x;
+      this.pos.z = z;
+      this.target = toB;
+    }
+  }
+
   /** Dead: stop being hittable, and stain the parts nearest the blast. */
   kill(soak: number): void {
     this.alive = false;
