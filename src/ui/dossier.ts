@@ -42,6 +42,14 @@ const FILES: Record<SpecialSide, File> = {
     location: 'Downtown, north end of the east plaza. Wanders east–west.',
     spawn: 'Tower roof',
   },
+  scrangini: {
+    ref: 'HVT-04',
+    name: () => config.strike.specialNames.scrangini,
+    points: config.strike.points.scrangini,
+    description: ['Male, light blue skin', 'Red mohawk with glowing tips, black aviators', 'Black hoodie (car print), hood down', 'Cargo trousers, green wellies'],
+    location: 'Banjo’s house, front forecourt. Paces up and down behind the five supercars, on the road side.',
+    spawn: 'Banjo’s garden',
+  },
 };
 
 /** The mini-map's extent in world (x, z); north (−z) is up. */

@@ -11,6 +11,7 @@ const POSTS: Record<SpecialSide, Post> = {
   special: { kind: 'guard', side: 'special', x: 0, z: 0, y: 0, heading: 200, act: 'smokeDrink' },
   gremlin: { kind: 'patrol', side: 'gremlin', a: [0, 0], b: [0, -30], y: 0 },
   hoodie: { kind: 'patrol', side: 'hoodie', a: [0, 0], b: [0, -30], y: 0 },
+  scrangini: { kind: 'patrol', side: 'scrangini', a: [0, 0], b: [0, -30], y: 0 },
 };
 
 /**

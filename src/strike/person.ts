@@ -4,7 +4,10 @@ import { config } from '../config';
 import { GROUP } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
-import { COAT_BLUE, COAT_GREY, HOODIE_GREY, SPECIAL_COAT, SPECIAL_SKIN, hoodieFigure, specialFigure, withFace, type FaceStyle, type Figure } from './figure';
+import {
+  COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
+  hoodieFigure, scranginiFigure, specialFigure, withFace, type FaceStyle, type Figure,
+} from './figure';
 import type { PartRenderer } from './partRenderer';
 
 /**
@@ -18,8 +21,11 @@ import type { PartRenderer } from './partRenderer';
  *             downtown with a small white dog in his arms (see dog.ts)
  *   hoodie    a third: blue and grey rain jacket over a grey hoodie with the
  *             hood up, headphones and a rucksack, eyes on his phone
+ *   scrangini a fourth: light blue skin, red mohawk, black aviators, black
+ *             hoodie with a car on it, cargo trousers and wellies; hangs
+ *             about by the supercars outside Banjo's house
  */
-export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie';
+export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini';
 
 /**
  * Where a person is. `y` is an absolute floor height (a watchtower platform,
@@ -112,6 +118,20 @@ function dress(side: Side): Look {
       }
     });
     return { bands, face: { skin: HOODIE_SKIN, hair: 0x2a1d14, eyes: 0x4a2f1c, beard: 'stubble', glasses: false } };
+  }
+  if (side === 'scrangini') {
+    // Black hoodie, charcoal cargos, green wellies; the shaved head is a shade darker than the skin.
+    const bands = PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [SCRANGINI_SKIN];
+        case P.helmet: return [0x7ab0d2];
+        case P.torso: case P.armUL: case P.armUR: return [SCRANGINI_HOODIE];
+        case P.armLL: case P.armLR: return [SCRANGINI_SKIN, SCRANGINI_HOODIE, SCRANGINI_HOODIE, SCRANGINI_HOODIE];
+        case P.legLL: case P.legLR: return [SCRANGINI_WELLY, SCRANGINI_WELLY, SCRANGINI_WELLY, SCRANGINI_CARGO];
+        default: return [SCRANGINI_CARGO];
+      }
+    });
+    return { bands, face: { skin: SCRANGINI_SKIN, hair: 0xd81c1c, eyes: 0x2a2a2a, beard: 'none', glasses: false } };
   }
   if (side === 'gremlin') {
     // Blond, green jumper, blue jeans, white trainers.
@@ -213,7 +233,9 @@ export class Person {
     this.side = post.side;
     this.armed = post.side === 'enemy';
     const look = dress(post.side);
-    this.figure = !look.face ? specialFigure() : post.side === 'hoodie' ? hoodieFigure(look.face) : withFace(look.face);
+    this.figure = !look.face
+      ? specialFigure()
+      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : withFace(look.face);
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {

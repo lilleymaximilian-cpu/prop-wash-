@@ -16,7 +16,7 @@ import { Ragdoll } from './ragdoll';
 import { Vehicle } from './vehicle';
 
 /** Special targets: the people with their own kill screen and dossier file. */
-export const SPECIAL_SIDES = ['special', 'gremlin', 'hoodie'] as const;
+export const SPECIAL_SIDES = ['special', 'gremlin', 'hoodie', 'scrangini'] as const;
 export type SpecialSide = (typeof SPECIAL_SIDES)[number];
 
 /** A special target's live state, for the dossier. */
@@ -430,13 +430,17 @@ function isSpecial(s: Person): s is Person & { side: SpecialSide } {
   return (SPECIAL_SIDES as readonly string[]).includes(s.side);
 }
 
+/** A special target's kill-screen name, from config.strike.specialNames. */
+export function specialName(side: SpecialSide): string {
+  const names = cfg.specialNames;
+  return { special: names.operative, gremlin: names.gremlin, hoodie: names.hoodie, scrangini: names.scrangini }[side];
+}
+
 /** Count a death in a strike result. */
 function tally(r: StrikeResult, s: Person): void {
   if (s.side === 'enemy') r.hostiles++;
   else if (s.side === 'vip') r.vips++;
-  else if (s.side === 'special') r.specials.push(cfg.specialNames.operative);
-  else if (s.side === 'gremlin') r.specials.push(cfg.specialNames.gremlin);
-  else if (s.side === 'hoodie') r.specials.push(cfg.specialNames.hoodie);
+  else if (isSpecial(s)) r.specials.push(specialName(s.side as SpecialSide));
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];
 }

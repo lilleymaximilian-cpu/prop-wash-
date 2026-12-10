@@ -68,6 +68,8 @@ const CIVILIANS: Post[] = [
   stand('civilian', rel(BANJO, -2, 0.5), relHeading(BANJO, -1, -1), ground(BANJO) + 0.15),
   stand('civilian', rel(BANJO, -6, -9.2), relHeading(BANJO, 1, -0.6)),
   stand('civilian', rel(BANJO, -4.9, -9.8), relHeading(BANJO, -1, 0.6)),
+  // Scrangini Banjo, pacing along the back of the supercars on the forecourt.
+  stroll('scrangini', rel(BANJO, -8, -17), rel(BANJO, 8, -17)),
   // Balconies of the two-storey houses.
   onBalcony(0, -0.8, 'civilian'),
   onBalcony(0, 0.9, 'vip'),

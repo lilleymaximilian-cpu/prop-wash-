@@ -10,7 +10,7 @@ import { bombId, currentBomb, currentModel, modelId, paint } from './loadout';
 import { Drone, DroneState } from './physics/drone';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
-import { StrikeWorld, type StrikeResult } from './strike/strikeWorld';
+import { SPECIAL_SIDES, StrikeWorld, specialName, type StrikeResult } from './strike/strikeWorld';
 import { AftermathOverlay, multiKillName } from './ui/aftermath';
 import { loadScreen } from './ui/loadScreen';
 import { ConnectPrompt } from './ui/connectPrompt';
@@ -71,7 +71,7 @@ const rootMenu = pauseMenu({
     if (!tester.visible) tester.toggle();
   },
   spawnNames: map.spawns.map((s) => s.name),
-  targetNames: () => [config.strike.specialNames.operative, config.strike.specialNames.gremlin, config.strike.specialNames.hoodie],
+  targetNames: () => SPECIAL_SIDES.map(specialName),
   respawn: () => respawn(),
   setVolume: (v) => sound.setVolume(v),
   setMotorVolume: (v) => sound.setMotorVolume(v),

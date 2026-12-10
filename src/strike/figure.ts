@@ -205,3 +205,88 @@ export function hoodieFigure(style: FaceStyle): Figure {
   ];
   return { ...STANDARD, extras: [...face(style), ...extras] };
 }
+
+export const SCRANGINI_SKIN = 0x8fc6e8;
+export const SCRANGINI_HOODIE = 0x161618;
+export const SCRANGINI_CARGO = 0x3b3f42;
+export const SCRANGINI_WELLY = 0x2f4d2b;
+
+/**
+ * Scrangini Banjo: light blue skin, a tall red mohawk with glowing cyan tips
+ * and circuit lines shaved into the sides, black aviators, a black hoodie with
+ * the hood down and a car printed on the chest, techy cargo trousers with
+ * strapped side pockets, and green wellington boots.
+ */
+export function scranginiFigure(style: FaceStyle): Figure {
+  const red = new Color(0xd81c1c);
+  const darkRed = new Color(0x9a1010);
+  const glow = new Color(0x3ff4ff);
+  const black = new Color(SCRANGINI_HOODIE);
+  const lens = new Color(0x08080a);
+  const gold = new Color(0xc8a040);
+  const white = new Color(0xeeeeea);
+  const cargo = new Color(SCRANGINI_CARGO);
+  const pocket = cargo.clone().multiplyScalar(0.78);
+  const strap = new Color(0x111214);
+  const welly = new Color(SCRANGINI_WELLY);
+  const F = FACE_Z;
+  const extras: Extra[] = [];
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: Color) => extras.push({ part, at, size, colour });
+
+  // Mohawk: a crest of spikes front to back, tallest in the middle, each with a glowing tip.
+  const crest = [-0.12, -0.07, -0.02, 0.03, 0.08, 0.13];
+  crest.forEach((z, i) => {
+    const h = 0.12 + 0.07 * Math.sin((Math.PI * (i + 0.5)) / crest.length);
+    add(P.head, [0, 0.29 + h / 2, z], [0.034, h, 0.045], i % 2 ? darkRed : red);
+    add(P.head, [0, 0.295 + h, z], [0.024, 0.025, 0.03], glow);
+  });
+  add(P.head, [0, 0.297, 0.005], [0.05, 0.02, 0.27], red); // roots along the top
+  // Circuit lines shaved into each side of the head.
+  for (const s of [-1, 1]) {
+    add(P.head, [s * 0.106, 0.235, 0.02], [0.006, 0.01, 0.14], glow);
+    add(P.head, [s * 0.106, 0.21, 0.085], [0.006, 0.05, 0.01], glow);
+    add(P.head, [s * 0.106, 0.19, 0.11], [0.006, 0.01, 0.05], glow);
+    add(P.head, [s * 0.106, 0.26, -0.06], [0.006, 0.04, 0.01], glow);
+  }
+  // Black aviators over the eyes: teardrop lenses, thin gold frame, arms to the ears.
+  for (const s of [-1, 1]) {
+    add(P.head, [s * 0.047, 0.152, F - 0.018], [0.066, 0.036, 0.008], lens);
+    add(P.head, [s * 0.05, 0.129, F - 0.018], [0.05, 0.014, 0.008], lens);
+    add(P.head, [s * 0.088, 0.164, -0.06], [0.006, 0.008, 0.13], gold);
+  }
+  add(P.head, [0, 0.171, F - 0.02], [0.17, 0.007, 0.008], gold); // top bar
+  add(P.head, [0, 0.158, F - 0.022], [0.03, 0.006, 0.006], gold); // bridge
+
+  // Hoodie, hood down: bunched behind the neck and lying flat down the upper back.
+  add(P.torso, [0, 0.53, 0.09], [0.34, 0.1, 0.14], black);
+  add(P.torso, [0, 0.4, 0.15], [0.28, 0.2, 0.04], black);
+  for (const s of [-1, 1]) add(P.torso, [s * 0.05, 0.43, -0.142], [0.012, 0.14, 0.008], white); // drawstrings
+  add(P.torso, [0, 0.12, -0.142], [0.27, 0.12, 0.01], new Color(0x222226)); // front pocket
+  // A sports car printed on the chest, with speed lines behind it.
+  const paint = new Color(0xff6a00);
+  add(P.torso, [0.01, 0.3, -0.143], [0.17, 0.035, 0.006], paint); // body
+  add(P.torso, [0.0, 0.327, -0.143], [0.08, 0.025, 0.006], paint); // cabin
+  add(P.torso, [0.0, 0.327, -0.144], [0.06, 0.016, 0.006], new Color(0x9fd8ff)); // window
+  for (const x of [-0.045, 0.06]) add(P.torso, [x, 0.278, -0.144], [0.032, 0.032, 0.006], white); // wheels
+  for (const [y, w] of [[0.31, 0.06], [0.295, 0.08], [0.28, 0.05]] as const) add(P.torso, [-0.12 - w / 2, y, -0.143], [w, 0.006, 0.006], white);
+
+  // Cargo trousers: belt with a buckle, strapped side pockets, a cyan reflective tab.
+  add(P.pelvis, [0, 0.09, 0], [0.35, 0.035, 0.22], strap);
+  add(P.pelvis, [0, 0.09, -0.112], [0.05, 0.035, 0.01], new Color(0x9aa0a6));
+  for (const [part, s] of [[P.legUL, -1], [P.legUR, 1]] as const) {
+    add(part, [s * 0.082, -0.26, 0], [0.03, 0.14, 0.11], pocket);
+    add(part, [s * 0.098, -0.2, 0], [0.008, 0.012, 0.11], strap); // pocket flap strap
+    add(part, [s * 0.084, -0.1, 0.03], [0.012, 0.05, 0.02], glow); // reflective tab
+    add(part, [0, -0.38, 0], [0.16, 0.02, 0.17], strap); // knee strap
+  }
+  // Wellington boots: wide shafts up the shin, a darker rim, a toe and a heel.
+  for (const part of [P.legLL, P.legLR]) {
+    add(part, [0, -0.29, -0.005], [0.155, 0.34, 0.165], welly);
+    add(part, [0, -0.115, -0.005], [0.165, 0.03, 0.175], welly.clone().multiplyScalar(0.7));
+    add(part, [0, -0.43, -0.085], [0.145, 0.07, 0.12], welly);
+    add(part, [0, -0.455, 0.0], [0.15, 0.02, 0.3], new Color(0x141414)); // sole
+  }
+  // The hair cap shrunk to a close-shaved scalp, so the mohawk stands up on its own.
+  const bulk = PARTS.map((_, i) => (i === P.helmet ? new Vector3(0.78, 0.6, 0.86) : ONE));
+  return { ...STANDARD, bulk, extras: [...face(style), ...extras] };
+}
