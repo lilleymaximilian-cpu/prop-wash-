@@ -15,6 +15,10 @@ import {
 
 /** How big the drone is drawn in the Hangar, across its widest side (m in the preview scene). */
 const SHOW_SIZE = 1.15;
+/** The same for a car, which is parked on the turntable rather than hovering. */
+const PARKED_SIZE = 1.6;
+/** Height of the turntable's top surface. */
+const PLINTH_TOP = -0.44;
 
 /**
  * The drone on a turntable, drawn full-screen behind the Hangar menu page
@@ -26,6 +30,8 @@ export class Hangar {
   private readonly camera = new PerspectiveCamera(32, 1, 0.05, 50);
   private model: Group | null = null;
   private spin = 0.6;
+  /** Height a parked car sits at, or null for a hovering drone. */
+  private parkedY: number | null = null;
   private readonly size = new Vector3();
 
   constructor() {
@@ -37,17 +43,23 @@ export class Hangar {
     rim.position.set(2, 1.5, -3);
     this.scene.add(key, rim);
     const plinth = new Mesh(new CylinderGeometry(1.25, 1.35, 0.08, 64), new MeshLambertMaterial({ color: 0x232a33 }));
-    plinth.position.y = -0.48;
+    plinth.position.y = PLINTH_TOP - 0.04;
     this.scene.add(plinth);
     this.camera.position.set(0, 0.85, 4.2);
     this.camera.lookAt(0, -0.1, 0);
   }
 
-  /** Show `model` (a separate instance from the one flying in the world). */
-  setModel(model: Group): void {
+  /**
+   * Show `model` (a separate instance from the one flying in the world). A drone
+   * hovers above the turntable; a car (`parked`) is drawn bigger, sitting on it.
+   */
+  setModel(model: Group, parked = false): void {
     if (this.model) this.scene.remove(this.model);
-    new Box3().setFromObject(model).getSize(this.size);
-    model.scale.setScalar(SHOW_SIZE / Math.max(this.size.x, this.size.z));
+    const bounds = new Box3().setFromObject(model);
+    bounds.getSize(this.size);
+    const scale = (parked ? PARKED_SIZE : SHOW_SIZE) / Math.max(this.size.x, this.size.z);
+    model.scale.setScalar(scale);
+    this.parkedY = parked ? PLINTH_TOP - bounds.min.y * scale : null;
     this.model = model;
     this.scene.add(model);
   }
@@ -55,8 +67,8 @@ export class Hangar {
   render(renderer: WebGLRenderer, dt: number): void {
     this.spin += dt * 0.5;
     if (this.model) {
-      this.model.rotation.set(0.12, this.spin, 0);
-      this.model.position.y = 0.04 * Math.sin(this.spin * 2.2);
+      this.model.rotation.set(this.parkedY === null ? 0.12 : 0, this.spin, 0);
+      this.model.position.y = this.parkedY ?? 0.04 * Math.sin(this.spin * 2.2);
     }
     const w = window.innerWidth;
     const h = window.innerHeight;

@@ -516,3 +516,15 @@ function build(draw: VehicleDraw, paint: number): Mesh {
   draw(b, paint);
   return b.build();
 }
+
+/** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
+export function vehicleModel(kindId: KindId, paint: number): Group {
+  const kind: VehicleKind = KINDS[kindId];
+  const g = new Group();
+  g.add(build(kind.hull, paint));
+  if (kind.turret) g.add(build(kind.turret.draw, paint));
+  g.traverse((o) => {
+    o.castShadow = true;
+  });
+  return g;
+}

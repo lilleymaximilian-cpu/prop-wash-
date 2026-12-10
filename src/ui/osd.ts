@@ -17,6 +17,10 @@ export interface OsdInfo {
   soundOff: boolean;
   /** Carrying a bomb: strike tally instead of the race line. */
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
+  /** Driving: speed and camera, in place of the drone's telemetry. */
+  car: { kmh: number; view: string } | null;
+  /** A prompt along the bottom, e.g. how to get in the car. */
+  hint: string;
   /** In a co-op room: the room line (scores are then the team's). */
   coop: string | null;
 }
@@ -66,17 +70,22 @@ export class Osd {
   update(i: OsdInfo): void {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    this.set('tl', `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
+    this.set('tl', i.car ? `DRIVING\n${i.car.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS`);
     const top = i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime);
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
-    this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : '');
-    this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
-    this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
+    this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
+    if (i.car) {
+      this.set('bl', 'RT GAS · LT BRAKE\nD-PAD ↑ / F: GET OUT');
+      this.set('br', `${pad(Math.round(i.car.kmh), 3)} KM/H`);
+    } else {
+      this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
+      this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
+    }
 
     let centre = '';
     if (performance.now() / 1000 < this.flashUntil) centre = this.flashText;
-    else if (!i.drone.armed) centre = 'DISARMED';
+    else if (!i.drone.armed && !i.car) centre = 'DISARMED';
     this.set('centre', centre);
   }
 

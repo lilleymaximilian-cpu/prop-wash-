@@ -5,8 +5,8 @@ import { Keyboard } from './keyboard';
 import { MenuNav, type NavKey } from './menuNav';
 
 /** Discrete actions. Each has a gamepad button and a keyboard key. */
-export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester';
-export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester'];
+export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'vehicle';
+export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'vehicle'];
 
 const ACTION_BUTTON: Record<Action, number> = {
   arm: PadButton.B,
@@ -15,6 +15,7 @@ const ACTION_BUTTON: Record<Action, number> = {
   angleMode: PadButton.X,
   menu: PadButton.Menu,
   tester: PadButton.View,
+  vehicle: PadButton.DUp,
 };
 export const ACTION_KEY: Record<Action, string> = {
   arm: 'Space',
@@ -23,6 +24,7 @@ export const ACTION_KEY: Record<Action, string> = {
   angleMode: 'KeyE',
   menu: 'Escape',
   tester: 'KeyT',
+  vehicle: 'KeyF',
 };
 
 export interface Stick {
@@ -49,6 +51,11 @@ export interface ControlState {
   yaw: number;
   pitch: number;
   roll: number;
+  /**
+   * Driving (standard pad layout): gas on RT, brake/reverse on LT, steer on
+   * the left stick. Keyboard: W, S, A / D.
+   */
+  drive: { gas: number; brake: number; steer: number };
   /** Action button currently held. */
   held: Record<Action, boolean>;
   /** Action button went down this frame (edge). */
@@ -64,6 +71,7 @@ const actionRecord = (): Record<Action, boolean> => ({
   angleMode: false,
   menu: false,
   tester: false,
+  vehicle: false,
 });
 
 /**
@@ -96,6 +104,7 @@ export class Controls {
     yaw: 0,
     pitch: 0,
     roll: 0,
+    drive: { gas: 0, brake: 0, steer: 0 },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -140,11 +149,18 @@ export class Controls {
       s.yaw = s.left.x;
       s.pitch = s.right.y;
       s.roll = s.right.x;
+      s.drive.gas = pad.buttons[PadButton.RT]?.value ?? 0;
+      s.drive.brake = pad.buttons[PadButton.LT]?.value ?? 0;
+      s.drive.steer = s.left.x;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
       s.pitch = this.keyboard.pitch;
       s.roll = this.keyboard.roll;
+      const key = (code: string) => (this.keyboard.isDown(code) ? 1 : 0);
+      s.drive.gas = Math.max(key('KeyW'), key('ArrowUp'));
+      s.drive.brake = Math.max(key('KeyS'), key('ArrowDown'));
+      s.drive.steer = this.keyboard.yaw || this.keyboard.roll;
     }
 
     for (const a of ACTIONS) {

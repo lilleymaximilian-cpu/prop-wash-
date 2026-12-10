@@ -1,6 +1,7 @@
 import { music } from '../audio/music';
 import { config } from '../config';
 import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
+import { CAR_IDS, carId } from '../physics/car';
 import { hoverThrottle } from '../physics/drone';
 import { stickToRate, type AxisRates } from '../physics/rates';
 import {
@@ -189,10 +190,24 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
       changed();
     },
   });
+  const c = settings.car;
   return {
     title: 'HANGAR',
     layout: 'hangar',
     items: [
+      {
+        kind: 'choice',
+        label: 'Vehicle',
+        group: 'vehicle',
+        hint: 'What you start in. Either way, the car is parked by your pad: D-pad ↑ (keyboard F) gets in and out.',
+        options: ['Drone', 'Car'],
+        get: () => (c.startInCar ? 1 : 0),
+        set: (i) => {
+          c.startInCar = i === 1;
+          saveSettings();
+          hooks.respawn();
+        },
+      },
       {
         kind: 'choice',
         label: 'Drone',
@@ -218,6 +233,30 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
       colour('frameColour', 'Frame colour', 'Colour of the frame and rear arms.'),
       colour('accentColour', 'Accent colour', 'Front arms and camera: shows which way the drone faces.'),
       {
+        kind: 'choice',
+        label: 'Car',
+        group: 'car',
+        hint: () => CAR_HINTS[carId()] ?? '',
+        options: CAR_IDS.map((id) => config.cars[id].label),
+        get: () => CAR_IDS.indexOf(carId()),
+        set: (i) => {
+          c.model = CAR_IDS[i] ?? 'supercar';
+          changed();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Car colour',
+        group: 'car',
+        hint: 'Paint for your car.',
+        options: colourNames,
+        get: () => c.colour % colourNames.length,
+        set: (i) => {
+          c.colour = i;
+          changed();
+        },
+      },
+      {
         kind: 'info',
         label: 'All-up weight',
         text: () => `${Math.round(massAndThrust(settings.physics).total * 1000)} g · hover ≈ ${Math.round(hoverThrottle(settings.physics) * 100)}%`,
@@ -225,6 +264,15 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
     ],
   };
 }
+
+/** What each car is like to drive. */
+const CAR_HINTS: Partial<Record<string, string>> = {
+  supercar: 'Fastest by far (about 250 km/h) and grips hard, but low: it scrapes over hills.',
+  hatch: 'An everyday hatchback: easy to drive, about 180 km/h.',
+  jeep: 'Light 4×4: nimble on rough ground, about 145 km/h.',
+  technical: 'Pickup with a gun mount on the back: about 135 km/h.',
+  mrap: 'Heavy armoured truck: slow to get going and to stop, about 110 km/h.',
+};
 
 const AXES = [
   ['roll', 'Roll'],

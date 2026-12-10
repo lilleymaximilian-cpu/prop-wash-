@@ -34,6 +34,10 @@ export class DroneSound {
   private readonly noise: AudioBuffer;
   /** The helicopter's rotor: band-passed noise chopped by a square-wave LFO at the blade rate. */
   private readonly heliGain: GainNode;
+  /** Car engine: a low sawtooth and a sub-octave square through a lowpass, pitched by revs. */
+  private readonly engineGain: GainNode;
+  private readonly engineFilter: BiquadFilterNode;
+  private readonly engineOsc: OscillatorNode[] = [];
   private readonly heliFilter: BiquadFilterNode;
   private readonly heliChop: GainNode;
   private started = false;
@@ -82,6 +86,20 @@ export class DroneSound {
     this.heliFilter.frequency.value = 180;
     this.heliFilter.Q.value = 1.1;
     this.heliFilter.connect(this.heliChop);
+
+    this.engineGain = gain(ctx, 0, this.master);
+    this.engineFilter = ctx.createBiquadFilter();
+    this.engineFilter.type = 'lowpass';
+    this.engineFilter.frequency.value = 400;
+    this.engineFilter.Q.value = 2;
+    this.engineFilter.connect(this.engineGain);
+    for (const [type, level] of [['sawtooth', 0.5], ['square', 0.35]] as const) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = 40;
+      gain(ctx, level, this.engineFilter, o);
+      this.engineOsc.push(o);
+    }
 
     const unlock = () => this.start();
     window.addEventListener('pointerdown', unlock);
@@ -139,6 +157,21 @@ export class DroneSound {
     const level = distance === null ? 0 : 0.9 / (1 + (distance / 70) ** 2);
     this.heliGain.gain.setTargetAtTime(level, t, 0.15);
     this.heliFilter.frequency.setTargetAtTime(distance === null ? 180 : 140 + 200 / (1 + distance / 60), t, 0.2);
+  }
+
+  /**
+   * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
+   * it's being pushed: louder and brighter on the throttle). Null switches it off.
+   */
+  setEngine(revs: number | null, load = 0): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    this.engineGain.gain.setTargetAtTime(revs === null ? 0 : 0.16 + 0.14 * load, t, 0.08);
+    if (revs === null) return;
+    const f = 38 + revs * 110;
+    this.engineOsc[0]?.frequency.setTargetAtTime(f, t, 0.05);
+    this.engineOsc[1]?.frequency.setTargetAtTime(f / 2, t, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(260 + revs * 700 + load * 500, t, 0.08);
   }
 
   /**
@@ -353,6 +386,7 @@ export class DroneSound {
       v.whine.start();
       v.hum.start();
     }
+    for (const o of this.engineOsc) o.start();
     const wash = this.noiseSource();
     wash.connect(this.washFilter);
     wash.start();

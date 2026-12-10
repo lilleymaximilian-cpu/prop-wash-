@@ -63,6 +63,14 @@ export interface DroneSettings {
   bomb: string;
 }
 
+/** Hangar → Car. `model` is a key of config.cars; `colour` indexes config.colours. */
+export interface CarSettings {
+  model: string;
+  colour: number;
+  /** Start each life in the car rather than the drone. */
+  startInCar: boolean;
+}
+
 /** Acro rates per axis (Rates menu page). */
 export interface RateSettings {
   roll: AxisRates;
@@ -87,6 +95,7 @@ export interface Settings {
   input: InputSettings;
   physics: PhysicsSettings;
   drone: DroneSettings;
+  car: CarSettings;
   rates: RateSettings;
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
@@ -114,6 +123,7 @@ function defaults(): Settings {
     },
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
+    car: { model: 'supercar', colour: 6, startInCar: false },
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
     graphics: { quality: config.graphics.defaultQuality, gore: 'normal' },

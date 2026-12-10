@@ -119,6 +119,36 @@ export const config = {
    * how fast it can start and stop rotating, `dragScale` × air drag.
    * Sizes are for the 3D model and the collision box.
    */
+  /**
+   * Cars you can drive (Hangar → Car). `kind` is the strike vehicle whose body
+   * it uses. Handling (see physics/car.ts):
+   *   topSpeed   m/s flat out on level ground
+   *   accel      m/s² from rest at full throttle (tapers to 0 at top speed)
+   *   brake      m/s² at full brake
+   *   grip       most sideways acceleration the tyres hold (m/s²); turning
+   *              harder than this just runs wide
+   *   maxSteerDeg front-wheel angle at full lock (less at speed)
+   */
+  cars: {
+    supercar: { label: 'Supercar', kind: 'supercar', topSpeed: 72, accel: 11, brake: 13, grip: 12, maxSteerDeg: 30 },
+    hatch: { label: 'Hatchback', kind: 'car', topSpeed: 50, accel: 6.5, brake: 10, grip: 8.5, maxSteerDeg: 34 },
+    jeep: { label: 'Jeep', kind: 'jeep', topSpeed: 40, accel: 7, brake: 10, grip: 8, maxSteerDeg: 34 },
+    technical: { label: 'Technical (pickup)', kind: 'technical', topSpeed: 38, accel: 6, brake: 9, grip: 7.5, maxSteerDeg: 32 },
+    mrap: { label: 'MRAP', kind: 'mrap', topSpeed: 30, accel: 4, brake: 8, grip: 6.5, maxSteerDeg: 30 },
+  },
+
+  /** Driving: camera, getting in and out. */
+  driving: {
+    /** How close (m) the drone must be to the car to get in. */
+    enterDistance: 7,
+    /** Chase camera: distance behind and height above the car (m), and how quickly it follows (1/s). */
+    chaseBack: 7.5,
+    chaseUp: 2.6,
+    chaseFollow: 6,
+    /** Speed into a wall (m/s) above which it's a big hit: rumble and a bang. */
+    hardHit: 9,
+  },
+
   models: {
     freestyle5: {
       label: '5-inch freestyle',

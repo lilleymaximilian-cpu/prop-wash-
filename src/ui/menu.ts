@@ -19,7 +19,16 @@ export type MenuItem =
       format: (v: number) => string;
     }
   /** Pick one of several options with left/right. */
-  | { kind: 'choice'; label: string; hint?: Hint; options: readonly string[]; get: () => number; set: (i: number) => void }
+  | {
+      kind: 'choice';
+      label: string;
+      hint?: Hint;
+      options: readonly string[];
+      get: () => number;
+      set: (i: number) => void;
+      /** Which part of a page it belongs to, e.g. the Hangar's 'car' rows (decides the preview). */
+      group?: string;
+    }
   /** Read-only line, skipped by the cursor. */
   | { kind: 'info'; label: string; text: () => string };
 

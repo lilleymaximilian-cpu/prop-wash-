@@ -42,6 +42,9 @@ export class CollisionWorld {
   private readonly hit: SweepHit = { toi: 0, normal: new Vector3(), collider: -1 };
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private dirty = true;
+  /** Shape for sweepBox, rebuilt only when the size changes. */
+  private box = new RAPIER.Cuboid(1, 1, 1);
+  private boxKey = '';
 
   /** Size of the drone's collision box (half-extents, m). Changes with the chosen frame. */
   setDroneSize(h: { x: number; y: number; z: number }): void {
@@ -147,6 +150,38 @@ export class CollisionWorld {
     this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);
     this.hit.collider = res.collider.handle;
     return this.hit;
+  }
+
+  /**
+   * Sweep any box (half-extents `half`, orientation `quat`) from `from` to
+   * `to`, ignoring the collider `ignore` (the car's own body). Ragdolls and
+   * debris don't stop it.
+   */
+  sweepBox(half: Vector3, from: Vector3, to: Vector3, quat: Quaternion, ignore: RAPIER.Collider): SweepHit | null {
+    this.updateQueries();
+    const key = `${half.x}|${half.y}|${half.z}`;
+    if (key !== this.boxKey) {
+      this.boxKey = key;
+      this.box = new RAPIER.Cuboid(half.x, half.y, half.z);
+    }
+    const motion = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+    const res = this.world.castShape(from, quat, motion, this.box, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, ignore);
+    if (!res) return null;
+    this.hit.toi = res.time_of_impact;
+    this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);
+    this.hit.collider = res.collider.handle;
+    return this.hit;
+  }
+
+  /** Is a box (centre, half-extents, orientation) clear of everything solid apart from `ignore`? */
+  boxFree(centre: Vector3, half: Vector3, quat: Quaternion, ignore: RAPIER.Collider): boolean {
+    this.updateQueries();
+    let free = true;
+    this.world.intersectionsWithShape(centre, quat, new RAPIER.Cuboid(half.x, half.y, half.z), () => {
+      free = false;
+      return false;
+    }, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, undefined, ignore);
+    return free;
   }
 
   private updateQueries(): void {

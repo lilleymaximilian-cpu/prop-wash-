@@ -292,7 +292,7 @@ export function buildDowntown(b: StaticBuilder): void {
   put(-100, -178, 0, (bb) => shopRow(bb, 22, 12, 4, 0xb8a88a, 0x9c2f2f));
   put(-10, -178, 0, (bb) => shopRow(bb, 26, 12, 3, 0x7a6a5a, 0x3d5a80));
   put(-80, -282, 180, (bb) => shopRow(bb, 24, 12, 5, 0x9a8f80, 0xc98b2b));
-  put(48, -255, 270, (bb) => shopRow(bb, 20, 16, 6, 0xa49a8a, 0x6b4f8a));
+  put(48, -285, 180, (bb) => shopRow(bb, 20, 16, 6, 0xa49a8a, 0x6b4f8a));
   put(-15, -210, 180, (bb) => shopRow(bb, 18, 10, 2, 0xc2b8a3, 0x9c2f2f));
   put(62, -208, 270, carPark);
   put(-150, -185, 90, (bb) => shopRow(bb, 20, 14, 5, 0x8a7a6a, 0x2f6b4a));

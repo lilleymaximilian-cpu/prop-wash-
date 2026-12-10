@@ -11,6 +11,7 @@ const ACTION_LABELS: Record<Action, string> = {
   angleMode: 'Angle mode (X)',
   menu: 'Menu (Start)',
   tester: 'This screen (View)',
+  vehicle: 'Car in/out (D↑)',
 };
 
 const STICK_SIZE = 150;

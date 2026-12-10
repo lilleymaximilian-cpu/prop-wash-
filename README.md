@@ -22,6 +22,7 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 | Controller test + input settings | View | T |
 | Pause menu | Start (☰) | Esc |
 | Skip the strike aftermath | A or B | R or Space |
+| Get in / out of the car | D-pad up | F |
 
 ## OSD, menus and saving
 
@@ -29,7 +30,7 @@ The OSD shows flight mode and camera (top left), the flight timer and FPS (top r
 
 The pause menu is fully controller-driven (D-pad or stick to move, left/right to adjust, A select, B back, Start close):
 
-- **Spawn point**, **Hangar** (drone, paint, bomb)
+- **Spawn point**, **Hangar** (start in the drone or the car, drone, paint, bomb, car model and colour)
 - **Rates**: RC rate, super rate and expo per axis, with the full-stick rate shown live
 - **Camera**: FPV uptilt and field of view, chase camera distance
 - **Physics**, **Controller**, **Audio**
@@ -43,6 +44,20 @@ Every setting saves to the browser's localStorage as you change it, and so does 
 Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights; civilian cars, vans, supercars and bikes drive them, keeping left, and two military helicopters patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
 
 Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop and the office tower roof. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
+
+## Driving
+
+There's always a car parked by your spawn pad (on a rooftop spawn, it waits down at the race start). Land or fly within 7 m of it and press **D-pad up** (keyboard **F**) to get in; press it again, nearly stopped, to get out, and the drone sits on the roof ready to launch. To start every flight in the car, set Hangar → **Vehicle** to **Car**.
+
+| Action | Xbox | Keyboard |
+| --- | --- | --- |
+| Accelerate | Right trigger | W / ↑ |
+| Brake, then reverse | Left trigger | S / ↓ |
+| Steer | Left stick | A / D or ← / → |
+| Chase / bonnet camera | Y | C |
+| Reset car to spawn | A | R |
+
+Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). The car isn't part of a strike or a race, and other co-op players don't see it.
 
 ## Flight tutorial
 

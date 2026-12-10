@@ -9,6 +9,8 @@ import { graphicsPreset, loadBestLap, saveBestLap, settings } from './settings';
 import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
+import { Car, carId } from './physics/car';
+import { vehicleModel } from './strike/vehicle';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
 import { SPECIAL_SIDES, StrikeWorld, specialName, type StrikeResult } from './strike/strikeWorld';
@@ -80,6 +82,20 @@ const coop = new Coop({
   notice: (text) => osd.flash(text, 2.5),
 });
 
+/** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
+const car = new Car(scene, collision);
+let driving = false;
+/** Hangar preview: showing the car (true) or the drone. */
+let hangarShowsCar = false;
+/** Driving camera: where it is (it trails the car), and scratch vectors. */
+const carCam = new Vector3();
+let carCamReady = false;
+/** Camera while driving: behind the car, or from the driver's seat. Y switches. */
+let carView: 'chase' | 'bonnet' = 'chase';
+const carAim = new Vector3();
+const carFrom = new Vector3();
+const carAt = new Vector3();
+
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
 let model = new Group();
 applyLoadout();
@@ -118,7 +134,10 @@ const rootMenu = pauseMenu({
   setVolume: (v) => sound.setVolume(v),
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
-  loadoutChanged: () => applyLoadout(),
+  loadoutChanged: () => {
+    applyLoadout();
+    if (!driving) parkCar();
+  },
   graphicsChanged: () => applyGraphics(),
   bestLap: () => map.race.bestLap,
   resetBestLap: () => {
@@ -134,6 +153,8 @@ const currentSpawn = () => (tutorial.active ? map.spawns[0]! : (map.spawns[setti
 await loadScreen.step('FLIGHT CONTROLLER');
 const drone = new Drone();
 drone.reset(currentSpawn());
+parkCar();
+driving = settings.car.startInCar;
 /** State at the start of the latest physics step; rendering interpolates from here to drone.state. */
 const prev = new DroneState();
 /** Interpolated state actually drawn this frame. */
@@ -178,8 +199,9 @@ function frame(now: number): void {
     if (aftermath) {
       aftermath.t += dt;
       if (aftermath.t >= sc.feedLossSec + sc.aftermathSec) respawn();
-    } else if (crashedFor === null) accumulator += dt;
-    else {
+    } else if (crashedFor === null) {
+      if (!driving) accumulator += dt;
+    } else {
       // Crashed: the drone is frozen while the static plays, then respawns.
       crashedFor += dt;
       if (crashedFor >= config.crash.respawnDelay) respawn();
@@ -219,14 +241,23 @@ function frame(now: number): void {
     sound.impact((0.5 * hardestBump) / config.crash.speed);
   }
   // Motors fall silent while crashed, blown up or paused.
-  const silent = crashedFor !== null || aftermath !== null || menu.isOpen;
+  // The car: driven, or parked with the handbrake on. It stops while paused (solo).
+  const carDt = menu.isOpen && !coop.active ? 0 : dt;
+  const carHit = car.update(carDt, driving && !menu.isOpen ? input.drive : null);
+  if (driving && carHit > 2) {
+    const hard = carHit >= config.driving.hardHit;
+    rumble(input.pad, hard ? 1 : 0.4, hard ? 1 : 0.5, hard ? 300 : 120);
+    sound.impact(Math.min(1, carHit / config.driving.hardHit));
+  }
+  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
+  sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load);
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
-  strike.target = drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
+  strike.target = driving ? car.local(0, 1.2, carAim) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   strike.update(coop.active ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
@@ -240,21 +271,28 @@ function frame(now: number): void {
   shown.quat.slerpQuaternions(prev.quat, drone.state.quat, alpha);
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
-  model.visible = rig.mode === 'chase' && aftermath === null;
-  rig.update(shown, dt);
+  model.visible = rig.mode === 'chase' && aftermath === null && !driving;
+  if (driving) carCamera(dt);
+  else {
+    car.group.visible = true;
+    rig.update(shown, dt);
+  }
   if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
   }
-  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null, look: netLook() });
+  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving, look: netLook() });
   if (aftermath) aftermathCamera(aftermath);
-  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : shown.pos);
+  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : shown.pos);
 
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
   else dossier.hide();
   const inHangar = menu.page?.layout === 'hangar';
-  if (inHangar) hangar.render(renderer, dt);
+  if (inHangar) {
+    previewVehicle();
+    hangar.render(renderer, dt);
+  }
   else renderer.render(scene, rig.camera);
   osd.setVisible(!inHangar && aftermath === null);
   osd.update({
@@ -267,6 +305,8 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
+    car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE' } : null,
+    hint: driving ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
       bombId() === 'none' || tutorial.active
@@ -402,6 +442,9 @@ function respawn(): void {
   aftermathUi.hide();
   crashFx.hide();
   drone.reset(currentSpawn());
+  parkCar();
+  driving = settings.car.startInCar && !tutorial.active;
+  if (driving) drone.disarm();
   map.race.reset();
   flightTime = 0;
   prev.copy(drone.state);
@@ -410,12 +453,24 @@ function respawn(): void {
 }
 
 function handleActions(pressed: Record<Action, boolean>, throttle: number): void {
-  if (pressed.reset) respawn();
+  // A while driving puts the car back by the spawn pad, and you stay in it.
+  if (pressed.reset && driving && !aftermath) parkCar();
+  else if (pressed.reset) respawn();
   if (aftermath) {
     if (pressed.arm) respawn(); // B skips the aftermath too
     return;
   }
   if (crashedFor !== null) return;
+  if (pressed.vehicle) {
+    if (driving) getOutOfCar();
+    else getInCar();
+  }
+  if (pressed.tester) tester.toggle();
+  if (pressed.menu) menu.open(rootMenu);
+  if (driving) {
+    if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
+    return;
+  }
   if (pressed.arm) {
     if (drone.armed) {
       drone.disarm();
@@ -433,8 +488,85 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
   }
   if (pressed.camera) rig.toggle();
   if (pressed.angleMode) drone.angleMode = !drone.angleMode;
-  if (pressed.tester) tester.toggle();
-  if (pressed.menu) menu.open(rootMenu);
+}
+
+
+/**
+ * Camera while driving. Chase: behind and above the car, following smoothly
+ * (it swings round wide in a fast turn, like a car game's camera). Bonnet: low
+ * on the bonnet, looking ahead. Y switches between them.
+ */
+function carCamera(dt: number): void {
+  const d = config.driving;
+  // In bonnet view the body is hidden: the camera sits where the driver's eyes
+  // would be, and the car's own panels would otherwise fill the screen.
+  car.group.visible = carView === 'chase';
+  if (carView === 'bonnet') {
+    car.local(0.3, car.height * 0.85, carFrom);
+    car.local(30, car.height * 0.75, carAt);
+    carCam.copy(carFrom);
+  } else {
+    car.local(-d.chaseBack, d.chaseUp + car.height * 0.5, carFrom);
+    carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
+    if (!carCamReady) carCam.copy(carFrom);
+    else carCam.lerp(carFrom, Math.min(1, dt * d.chaseFollow));
+    car.local(4, car.height * 0.7, carAt);
+  }
+  carCamReady = true;
+  rig.look(carCam, carAt);
+}
+
+/** Park the car beside the spawn pad (on a roof-top pad, down at the race start instead). */
+function parkCar(): void {
+  const s = currentSpawn();
+  const raised = s.y - terrainHeight(s.x, s.z) > 3;
+  const at = raised ? map.spawns[0]! : s;
+  car.parkNear(at.x, at.z, at.headingDeg);
+  carCamReady = false;
+}
+
+/** Is the drone close enough to the car to get in? */
+function nearCar(): boolean {
+  return crashedFor === null && aftermath === null && drone.state.pos.distanceTo(car.local(0, car.height / 2, carAim)) < config.driving.enterDistance;
+}
+
+/** From the drone into the car: only when it's close by. */
+function getInCar(): void {
+  const gap = drone.state.pos.distanceTo(car.local(0, car.height / 2, carAim));
+  if (gap >= config.driving.enterDistance) {
+    osd.flash(`CAR TOO FAR (${Math.round(gap)} M)`);
+    sound.beep('error');
+    return;
+  }
+  drone.disarm();
+  driving = true;
+  carCamReady = false;
+}
+
+/** Out of the car: the drone sits on its roof, disarmed, ready to launch. Only when (nearly) stopped. */
+function getOutOfCar(): void {
+  if (Math.abs(car.speed) > 3) {
+    osd.flash('SLOW DOWN TO GET OUT');
+    sound.beep('error');
+    return;
+  }
+  driving = false;
+  car.local(0, car.height + config.models[modelId()].half.y + 0.05, carAim);
+  drone.reset({ x: carAim.x, y: carAim.y, z: carAim.z, headingDeg: (car.heading * 180) / Math.PI });
+  prev.copy(drone.state);
+  accumulator = 0;
+  rig.snap();
+}
+
+/** Hangar preview: the car while a car row is highlighted (or the car is the chosen vehicle), else the drone. */
+function previewVehicle(): void {
+  const item = menu.page?.items[menu.selected];
+  const group = item?.kind === 'choice' ? item.group : undefined;
+  const wantCar = group === 'car' || (group === 'vehicle' && settings.car.startInCar);
+  if (wantCar === hangarShowsCar) return;
+  hangarShowsCar = wantCar;
+  if (wantCar) hangar.setModel(vehicleModel(config.cars[carId()].kind, paint(settings.car.colour)), true);
+  else hangar.setModel(createDroneModel(currentLook()));
 }
 
 /** What the radio says after a strike: the multi-kill, a VIP, or plain confirmation. */
@@ -486,7 +618,9 @@ function applyLoadout(): void {
   model = createDroneModel(currentLook());
   scene.add(model);
   hangar.setModel(createDroneModel(currentLook()));
+  hangarShowsCar = false;
   collision.setDroneSize(config.models[modelId()].half);
+  car.setLook();
 }
 
 // Compile every shader now, behind the boot screen, so the first seconds of flight don't stutter.
