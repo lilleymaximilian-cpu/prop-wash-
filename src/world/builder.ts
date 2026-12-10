@@ -190,6 +190,42 @@ export class StaticBuilder {
   }
 
   /**
+   * A convex profile (x, y pairs, either winding) extruded along local Z from
+   * z0 to z1, with a collider. `slope` shears it up towards −Z (rise per metre)
+   * so it can follow a gradient with its sides staying vertical.
+   */
+  extrude(profile: [number, number][], z0: number, z1: number, color: ColorRepresentation, slope = 0): this {
+    let pts = profile;
+    let area = 0;
+    for (let i = 0; i < pts.length; i++) {
+      const [x0, y0] = pts[i]!;
+      const [x1, y1] = pts[(i + 1) % pts.length]!;
+      area += x0 * y1 - x1 * y0;
+    }
+    if (area < 0) pts = [...pts].reverse(); // make it anticlockwise seen from +Z
+    const at = (i: number, z: number) => {
+      const [x, y] = pts[i % pts.length]!;
+      return new Vector3(x, y - z * slope, z).applyMatrix4(this.frame).toArray();
+    };
+    const tris: number[][] = [];
+    for (let i = 1; i < pts.length - 1; i++) {
+      tris.push([...at(0, z1), ...at(i, z1), ...at(i + 1, z1)]); // +Z cap
+      tris.push([...at(0, z0), ...at(i + 1, z0), ...at(i, z0)]); // −Z cap
+    }
+    for (let i = 0; i < pts.length; i++) {
+      tris.push([...at(i, z0), ...at(i + 1, z0), ...at(i + 1, z1)]);
+      tris.push([...at(i, z0), ...at(i + 1, z1), ...at(i, z1)]);
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(tris.flat()), 3));
+    geo.computeVertexNormals();
+    this.add(geo, color);
+    const hull = pts.flatMap((_, i) => [...at(i, z0), ...at(i, z1)]);
+    this.collision?.addConvexHull(new Float32Array(hull));
+    return this;
+  }
+
+  /**
    * A wall with rectangular openings (windows, doors, holes).
    * axis 'x': the wall runs along local X at z = `at`; 'z': runs along local Z at x = `at`.
    * Openings use a = position along the wall, b = height.

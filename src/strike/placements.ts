@@ -226,4 +226,19 @@ export const CONVOYS: { kind: KindId; route: Route; crew?: Side[] }[] = [
   { kind: 'bike', route: { road: 1, from: 0.4, to: 0.95 }, crew: ['civilian'] },
   { kind: 'bike', route: { road: 10, from: 0.05, to: 0.95 }, crew: ['civilian'] },
   { kind: 'car', route: { road: 7, from: 0.3, to: 0.9 }, crew: ['civilian'] },
+  // Through the tunnel (road 12): a supercar, a car each way and a van.
+  { kind: 'supercar', route: { road: 12, from: 0.02, to: 0.98 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 12, from: 0.3, to: 0.95 }, crew: ['civilian', 'civilian'] },
+  { kind: 'car', route: { road: 12, from: 0.05, to: 0.7 }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 12, from: 0.5, to: 0.98 }, crew: ['civilian'] },
+  // The new west road, the bando lane, and more on the older roads.
+  { kind: 'car', route: { road: 13, from: 0.03, to: 0.97 }, crew: ['civilian'] },
+  { kind: 'bike', route: { road: 13, from: 0.2, to: 0.8 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 15, from: 0.05, to: 0.95 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 0, from: 0.1, to: 0.9 }, crew: ['civilian', 'civilian'] },
+  { kind: 'car', route: { road: 3, from: 0.1, to: 0.9 }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 2, from: 0.1, to: 0.8 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 8, from: 0.1, to: 0.85 }, crew: ['civilian'] },
+  { kind: 'car', route: { road: 10, from: 0.05, to: 0.95 }, crew: ['civilian'] },
+  { kind: 'supercar', route: { road: 9, from: 0.2, to: 0.8 }, crew: ['civilian'] },
 ];

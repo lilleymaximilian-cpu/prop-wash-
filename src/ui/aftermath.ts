@@ -31,6 +31,7 @@ export class AftermathOverlay {
     const counts = new Map<string, number>();
     for (const v of r.vehicles) counts.set(v, (counts.get(v) ?? 0) + 1);
     for (const [name, n] of counts) lines.push(`${n > 1 ? `${n} × ` : ''}${name} DESTROYED`);
+    if (r.blimp === 'hit') lines.push('BLIMP HIT — LOSING GAS');
     if (r.civilians) lines.push(`<span class="am-civ">${r.civilians} × CIVILIAN ${r.civilians > 1 ? 'CASUALTIES' : 'CASUALTY'}</span>`);
     if (r.points) lines.push(`<span class="am-points">+${r.points} PTS</span>`);
     const multi = multiKillName(r);
@@ -39,6 +40,7 @@ export class AftermathOverlay {
       <div class="am-bar am-bottom"></div>
       <div class="am-tag"><span class="am-dot">●</span> AFTERMATH</div>
       ${r.specials.length ? `<div class="am-special">${r.specials.join('<br>')}<br>ELIMINATED XD</div>` : ''}
+      ${r.blimp === 'destroyed' && !r.specials.length ? '<div class="am-special am-blimp">BLIMP DESTROYED</div>' : ''}
       ${multi ? `<div class="am-multi${r.specials.length ? ' am-multi-low' : ''}">${multi}</div>` : ''}
       <div class="am-report">
         <div class="am-title">STRIKE CONFIRMED</div>

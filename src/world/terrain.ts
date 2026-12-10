@@ -10,7 +10,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, TUNNEL, type FlatZone } from './layout';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
 const SIZE = 1400;
@@ -51,9 +51,30 @@ function heightWithZones(x: number, z: number, levels: Map<FlatZone, number>): n
   return h;
 }
 
+/**
+ * The tunnel's strip: the ground between its portals is graded to a straight
+ * line from the height at one portal to the height at the other, so the road
+ * through it runs straight and even, blending back to the land around it.
+ */
+const STRIP_BLEND = 20;
+const stripA = heightWithZones(TUNNEL.a[0], TUNNEL.a[1], zoneHeights);
+const stripB = heightWithZones(TUNNEL.b[0], TUNNEL.b[1], zoneHeights);
+
+/** Height of the graded tunnel line at fraction t (0 = west portal, 1 = east portal). */
+export function tunnelLevel(t: number): number {
+  return stripA + (stripB - stripA) * Math.min(1, Math.max(0, t));
+}
+
 /** Ground height at (x, z), including flattened zones. Use this to place anything on the ground. */
 export function terrainHeight(x: number, z: number): number {
-  return heightWithZones(x, z, zoneHeights);
+  const h = heightWithZones(x, z, zoneHeights);
+  const [ax, az] = TUNNEL.a;
+  const dx = TUNNEL.b[0] - ax;
+  const dz = TUNNEL.b[1] - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+  const d = Math.hypot(x - (ax + t * dx), z - (az + t * dz));
+  const w = 1 - smoothstep(TUNNEL.halfWidth, TUNNEL.halfWidth + STRIP_BLEND, d);
+  return w > 0 ? h + (tunnelLevel(t) - h) * w : h;
 }
 
 /** Builds the ground mesh and its matching triangle-mesh collider. */

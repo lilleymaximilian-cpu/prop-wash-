@@ -134,3 +134,4 @@ canvas { display: block; }
   animation: am-pop 0.4s ease-out both;
 }
 .am-multi-low { top: 46%; font-size: 34px; }
+.am-blimp { color: #ffb02e; text-shadow: 0 0 16px rgba(255, 140, 30, 0.85), 3px 3px 0 #000; }

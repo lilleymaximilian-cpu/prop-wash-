@@ -7,6 +7,7 @@ import { terrainHeight } from '../world/terrain';
 import { Dog } from './dog';
 import { Effects } from './effects';
 import { Gunfire } from './gunfire';
+import { Blimp, PUNCTURE } from './blimp';
 import { Helicopter, PATROLS } from './helicopter';
 import { PartRenderer } from './partRenderer';
 import { P } from './humanoid';
@@ -41,6 +42,8 @@ export interface StrikeResult {
   civilians: number;
   /** Names of vehicles destroyed, e.g. ['TRUCK']. */
   vehicles: string[];
+  /** The blimp: holed and going down ('hit'), or burst in mid-air ('destroyed'). */
+  blimp: '' | 'hit' | 'destroyed';
   points: number;
 }
 
@@ -53,6 +56,8 @@ export interface StrikeSounds {
   whimper(at: Vector3): void;
   /** A shouted "Oi!" at `at`. */
   oi(at: Vector3): void;
+  /** The holed blimp has come down (not during a strike): say so. */
+  blimpDown(): void;
 }
 
 const cfg = config.strike;
@@ -97,6 +102,9 @@ export class StrikeWorld {
   readonly helicopters: Helicopter[] = [];
   /** A falling or crashed helicopter's fire, and where it burns (it follows the wreck down). */
   private readonly heliFires = new Map<Helicopter, { at: Vector3; fire: { stop(): void } }>();
+  /** The SHIFTER blimp, and the smoke from its hole (it follows the blimp down). */
+  readonly blimp: Blimp;
+  private blimpSmoke: { at: Vector3; fire: { stop(): void } } | null = null;
   private readonly gunfire: Gunfire;
   /** Where the drone is for the soldiers to shoot at, or null when it isn't flying. Set by the caller each frame. */
   target: Vector3 | null = null;
@@ -132,6 +140,8 @@ export class StrikeWorld {
       this.helicopters.push(heli);
       this.targets.add(heli.handle);
     }
+    this.blimp = new Blimp(scene, world);
+    this.targets.add(this.blimp.handle);
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, world));
     for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
@@ -155,7 +165,7 @@ export class StrikeWorld {
 
   /** Set off `bomb` at `at`. Returns what it killed and destroyed. */
   detonate(at: Vector3, bomb: BombSpec): StrikeResult {
-    const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], points: 0 };
+    const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
     this.fx.explode(at, bomb.fireball, this.floorBelow(at));
     const R = bomb.radius;
     if (R <= 0) return result;
@@ -212,6 +222,8 @@ export class StrikeWorld {
         result.points += cfg.points.helicopter;
       }
     }
+
+    if (this.blimp.airborne && this.blimp.distanceTo(at) < R) this.hitBlimp(at, result);
 
     // The dead get thrown about again.
     for (const r of this.ragdolls) {
@@ -275,6 +287,7 @@ export class StrikeWorld {
         heli.restore();
       }
     }
+    this.updateBlimp(dt);
     // Crew killed in a vehicle that survived (an open jeep) return on the usual timer;
     // a wrecked vehicle brings its whole crew back when it respawns.
     for (const v of this.vehicles) {
@@ -295,6 +308,67 @@ export class StrikeWorld {
     for (const s of this.people) if (s.alive) s.draw(this.parts);
     for (const r of this.ragdolls) r.draw(this.parts);
     this.parts.end();
+  }
+
+  /**
+   * A bomb at the blimp. The first hit holes it: a burst of flame, then smoke
+   * pouring from the hole as it sinks. A second hit on the way down bursts it:
+   * a chain of fireballs along the envelope.
+   */
+  private hitBlimp(at: Vector3, result: StrikeResult): void {
+    const b = this.blimp;
+    if (b.state === 'flying') {
+      b.puncture();
+      result.blimp = 'hit';
+      result.points += cfg.points.blimpHit;
+      this.fx.explode(at, 3, this.floorBelow(at));
+      const hole = b.toWorld(PUNCTURE, new Vector3());
+      this.blimpSmoke = { at: hole, fire: this.fx.fire(hole, 2.2, false) };
+      return;
+    }
+    b.burst();
+    result.blimp = 'destroyed';
+    result.vehicles.push(b.name);
+    result.points += cfg.points.blimp;
+    this.blimpSmoke?.fire.stop();
+    this.blimpSmoke = null;
+    const along = [0, -14, 14, -7, 7];
+    along.forEach((z, i) => {
+      const p = b.toWorld([0, 0, z], new Vector3());
+      const boom = () => {
+        const floor = this.floorBelow(p);
+        this.fx.explode(p, i === 0 ? 9 : 6, floor);
+        this.fx.sparks(p, floor, 40);
+        this.sounds.boom(p, i === 0 ? 9 : 6);
+      };
+      if (i === 0) boom();
+      else this.timers.push({ t: i * 0.18, run: boom });
+    });
+  }
+
+  /** Fly the blimp, keep its smoke on the hole, crash it where it lands, and bring it back after a while. */
+  private updateBlimp(dt: number): void {
+    const b = this.blimp;
+    b.update(dt, (p) => this.floorBelow(p), (at) => {
+      const floor = this.floorBelow(at);
+      this.fx.explode(at, 5, floor);
+      this.fx.sparks(at, floor, 40);
+      this.sounds.boom(at, 5);
+      this.totals.vehicles++;
+      this.totals.score += cfg.points.blimp;
+      this.sounds.blimpDown();
+      // The smoke settles into a fire on the wreck.
+      this.blimpSmoke?.fire.stop();
+      this.blimpSmoke = { at: at.clone(), fire: this.fx.fire(at, 2.6, false) };
+    });
+    if (b.state === 'sinking' && this.blimpSmoke) b.toWorld(PUNCTURE, this.blimpSmoke.at);
+    if (b.state === 'down' || b.state === 'gone') {
+      if ((b.deadFor += dt) >= cfg.blimpRespawnSec) {
+        this.blimpSmoke?.fire.stop();
+        this.blimpSmoke = null;
+        b.restore();
+      }
+    }
   }
 
   /** The vehicle (or helicopter) someone is riding in, if any. */

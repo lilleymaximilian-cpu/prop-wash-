@@ -174,6 +174,8 @@ export const config = {
   strike: {
     /** Dead enemies and destroyed vehicles come back after this long (s). */
     respawnSec: 30,
+    /** The blimp takes longer to come back (s). */
+    blimpRespawnSec: 60,
     /** A soldier dies when blast damage (lethality × (1 − distance / radius), less behind cover) reaches this. */
     killThreshold: 0.3,
     /** Vehicle damage = armour × (1 − distance / radius) × this, against hit points of 0.4 (jeep) to 1.4 (tank). */
@@ -190,6 +192,8 @@ export const config = {
       hostile: 100, vip: 500, special: 1000, gremlin: 750, hoodie: 750, scrangini: 750, civilian: 0,
       jeep: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
       car: 0, van: 0, supercar: 0, bike: 0,
+      /** The blimp: a hit that holes it, and bringing it down (on the ground, or burst by a second hit). */
+      blimpHit: 200, blimp: 1200,
     },
     /**
      * Soldiers fire at the drone but never hit it. Within `range` (m) with a

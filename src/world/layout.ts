@@ -47,6 +47,13 @@ export const HILLTOP: Spot = { x: -300, z: -350 };
  * x −110, −45 and 20). See world/structures/downtown.ts.
  */
 export const DOWNTOWN = { x: -45, z: -230, north: -265, south: -195, west: -110, mid: -45, east: 20 };
+/**
+ * The tunnel: a straight, slightly climbing road tunnel under a long grassy
+ * embankment, east of downtown. `a` is the west portal, `b` the east portal
+ * (road-level centres); the ground is graded in a straight line between them.
+ * See world/structures/tunnel.ts.
+ */
+export const TUNNEL = { a: [95, -250] as [number, number], b: [290, -210] as [number, number], halfWidth: 9 };
 /** The office tower with a helipad on its roof (a spawn point). */
 export const OFFICE_TOWER = { x: -82, z: -238, width: 24, height: 108 };
 
@@ -89,6 +96,17 @@ export const ROADS: Road[] = [
   { width: 6, points: [[0, 42], [4, 90], [-6, 150], [-10, 226]] },
   // 11: Dirt track from downtown up to the hilltop lookout.
   { width: 4, dirt: true, points: [[-110, -265], [-150, -300], [-215, -320], [-270, -340], [-298, -350]] },
+  // 12: Tunnel road: downtown's north-east corner, straight through the tunnel, round and down to the east road.
+  {
+    width: 7,
+    points: [[20, -265], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
+  },
+  // 13: West road: the far end of the house street north past the houses to downtown's west side.
+  { width: 7, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
+  // 14: Dirt track on from the forest clearing south to the ring road.
+  { width: 4, dirt: true, points: [[-100, 115], [-108, 150], [-118, 180], [-130, 205]] },
+  // 15: Bando lane: from the main road by the bando east to the east road, short of the base.
+  { width: 6, points: [[140, 92], [175, 72], [215, 63], [262, 60]] },
 ];
 
 /**

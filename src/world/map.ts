@@ -12,6 +12,7 @@ import { HOUSE_STYLES, buildBanjosHouse, buildHouse, buildOffLicence } from './s
 import { buildDowntown, streetLight } from './structures/downtown';
 import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
+import { buildTunnel } from './structures/tunnel';
 import { buildWarehouse } from './structures/warehouse';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
@@ -70,6 +71,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     b.setFrame(l.x, ground(l.x, l.z), l.z, l.headingDeg);
     streetLight(b);
   }
+
+  scene.add(buildTunnel(b));
 
   const cables = buildPowerLines(b, collision);
   scene.add(cables);

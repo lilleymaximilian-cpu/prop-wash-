@@ -50,6 +50,8 @@ const hangar = new Hangar();
 const dossier = new Dossier(app);
 const sound = new DroneSound(settings.volume, settings.motorVolume);
 const voice = new Voice();
+/** What the American command net says when the blimp goes down. */
+const BLIMP_CONFIRM = 'Copy that, target destroyed.';
 voice.setVolume(settings.voiceVolume);
 await loadScreen.step('TARGETS AND VEHICLES');
 const strike = new StrikeWorld(scene, collision, {
@@ -58,6 +60,11 @@ const strike = new StrikeWorld(scene, collision, {
   shot: (at) => sound.gunshot(at.distanceTo(rig.camera.position)),
   whimper: (at) => sound.whimper(at.distanceTo(rig.camera.position)),
   oi: (at) => sound.oi(at.distanceTo(rig.camera.position)),
+  // The holed blimp came down on its own: tell the pilot, wherever they are.
+  blimpDown: () => {
+    osd.flash('BLIMP DESTROYED', 4);
+    voice.say(BLIMP_CONFIRM, 'us');
+  },
 });
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
@@ -289,14 +296,17 @@ function detonate(pad: Gamepad | null): void {
   accumulator = 0;
   prev.copy(drone.state);
   drone.disarm();
-  if (result.hostiles + result.vips + result.specials.length + result.civilians === 0 && result.vehicles.length === 0) {
+  if (result.hostiles + result.vips + result.specials.length + result.civilians === 0 && result.vehicles.length === 0 && !result.blimp) {
     crashedFor = 0;
     return;
   }
   aftermath = { at, approach, t: 0 };
   aftermathUi.show(result, bomb.label);
-  voice.say(callout(result));
+  const said = callout(result);
+  if (said) voice.say(said);
+  if (result.blimp === 'destroyed') voice.say(BLIMP_CONFIRM, 'us', said !== '');
 }
+
 
 /** Back to the launch pad, disarmed. Used after a crash and by the reset button. */
 function respawn(): void {
@@ -347,6 +357,9 @@ function callout(r: StrikeResult): string {
   for (const name of r.specials) parts.push(`${name.toLowerCase()} eliminated.`);
   if (multi) parts.push(multi.replace(/ ×\d+$/, '').toLowerCase() + '.');
   if (r.vips) parts.push(r.vips > 1 ? 'High value targets eliminated.' : 'High value target eliminated.');
+  if (r.blimp === 'hit') parts.push('Blimp hit. She is losing gas.');
+  // A burst blimp gets its own confirmation (BLIMP_CONFIRM), in the American voice.
+  if (r.blimp === 'destroyed' && r.hostiles + r.vips + r.civilians === 0 && r.vehicles.length === 1) return parts.join(' ');
   if (!parts.length) {
     if (r.hostiles) parts.push('Target down.');
     else if (r.vehicles.length) parts.push('Vehicle destroyed.');
