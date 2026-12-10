@@ -20,9 +20,6 @@ const PLAYLIST_SEC = 150;
 
 export const midi = (n: number) => 440 * 2 ** ((n - 69) / 12);
 
-/** A power chord: root, fifth and octave (semitones). */
-export const POWER = [0, 7, 12] as const;
-
 export class Music {
   private ctx: AudioContext | null = null;
   private out!: GainNode;
@@ -31,8 +28,6 @@ export class Music {
   private echo!: DelayNode;
   private noise!: AudioBuffer;
   private shaper!: WaveShaperNode;
-  /** Guitar amps (built on first use; see amp()). */
-  private amps: Partial<Record<'rhythm' | 'lead', GainNode>> = {};
   private bass!: { oscs: OscillatorNode[]; filter: BiquadFilterNode; lfo: OscillatorNode; depth: GainNode; amp: GainNode };
   private timer: number | null = null;
   private nextTime = 0;
@@ -577,233 +572,64 @@ export class Music {
     this.snare(t, level, 300);
   }
 
-  // ---- Guitars and a rock kit --------------------------------------------
-  //
-  // An electric guitar here is a few slightly detuned saws per string (a
-  // power chord is root, fifth and octave) fed into an "amp": a lot of gain
-  // into a soft clipper, then a speaker cabinet's shape: low end trimmed,
-  // the mids a little scooped, the fizz above ~5 kHz cut off. Everything
-  // played on one amp is distorted together, as on a real one. Palm mutes are
-  // the same notes muffled before the amp, short and chunky.
+  // ---- Instruments for the faster techno tracks --------------------------
 
-  /** The rhythm amp (crunchy, tight) or the lead amp (more gain, echo and reverb). Built on first use. */
-  private amp(kind: 'rhythm' | 'lead'): GainNode {
-    const built = this.amps[kind];
-    if (built) return built;
+  /** Hard-techno kick: a fast pitch drop driven into the distortion, so it punches and growls. */
+  hardKick(t: number, level: number): void {
     const ctx = this.ctx!;
-    const lead = kind === 'lead';
-    const input = ctx.createGain();
-    input.gain.value = lead ? 26 : 14;
-    // Tighten the lows before the clipping so chords don't turn to mud.
-    const tight = ctx.createBiquadFilter();
-    tight.type = 'highpass';
-    tight.frequency.value = lead ? 220 : 110;
-    const clip = ctx.createWaveShaper();
-    const curve = new Float32Array(2048);
-    for (let i = 0; i < curve.length; i++) {
-      const x = (i / (curve.length - 1)) * 2 - 1;
-      // Slightly asymmetric soft clip: a touch of even harmonics, like valves.
-      curve[i] = Math.tanh(2.2 * x + 0.25 * x * x) * 0.9;
-    }
-    clip.curve = curve;
-    clip.oversample = '4x';
-    const low = ctx.createBiquadFilter();
-    low.type = 'highpass';
-    low.frequency.value = 85;
-    const scoop = ctx.createBiquadFilter();
-    scoop.type = 'peaking';
-    scoop.frequency.value = lead ? 900 : 550;
-    scoop.Q.value = 0.9;
-    scoop.gain.value = lead ? 2 : -5;
-    const bite = ctx.createBiquadFilter();
-    bite.type = 'peaking';
-    bite.frequency.value = 2400;
-    bite.Q.value = 1.2;
-    bite.gain.value = 4;
-    const cab = ctx.createBiquadFilter();
-    cab.type = 'lowpass';
-    cab.frequency.value = lead ? 5200 : 4600;
-    cab.Q.value = 0.8;
-    const cab2 = ctx.createBiquadFilter();
-    cab2.type = 'lowpass';
-    cab2.frequency.value = 7000;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(190, t);
+    o.frequency.exponentialRampToValueAtTime(48, t + 0.09);
+    const g = ctx.createGain();
+    this.env(g, t, 1.6 * level, 0.002, 0.28);
+    const drive = ctx.createWaveShaper();
+    drive.curve = this.shaper.curve;
     const out = ctx.createGain();
-    out.gain.value = lead ? 0.15 : 0.24;
-    input.connect(tight).connect(clip).connect(low).connect(scoop).connect(bite).connect(cab).connect(cab2).connect(out).connect(this.bus);
-    const room = ctx.createGain();
-    room.gain.value = lead ? 0.5 : 0.18;
-    out.connect(room).connect(this.reverb);
-    if (lead) {
-      const send = ctx.createGain();
-      send.gain.value = 0.35;
-      out.connect(send).connect(this.echo);
-    }
-    this.amps[kind] = input;
-    return input;
+    out.gain.value = 0.75;
+    o.connect(g).connect(drive).connect(out).connect(this.bus);
+    o.start(t);
+    o.stop(t + 0.35);
+    this.noiseHit(t, 0.001, 0.015, 5000, 'highpass', level * 0.3, false);
   }
 
-  /**
-   * A distorted chord on the rhythm guitar, rooted on MIDI `root`, lasting
-   * `steps` sixteenths. `shape` is the intervals (default a power chord:
-   * root, fifth, octave). Muted: palm-muted, short and chunky.
-   */
-  gtr(root: number, t: number, steps: number, mute = false, level = 1, shape: readonly number[] = POWER): void {
+  /** A zap: a square tone diving (or rising) in pitch, like data or a laser, with a little echo. */
+  zap(t: number, from: number, to: number, dur: number, level: number): void {
     const ctx = this.ctx!;
-    const dur = steps * this.stepSec;
-    const pre = ctx.createBiquadFilter();
-    pre.type = 'lowpass';
-    pre.frequency.setValueAtTime(mute ? 900 : 4200, t);
-    if (mute) pre.frequency.exponentialRampToValueAtTime(380, t + 0.09);
-    const g = ctx.createGain();
-    const peak = 0.05 * level * (mute ? 0.8 : 1);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + 0.004);
-    if (mute) g.gain.exponentialRampToValueAtTime(0.0001, t + Math.min(dur, 0.16));
-    else {
-      // A held chord fades a little (the amp's compression keeps it singing), then stops at the next hit.
-      g.gain.exponentialRampToValueAtTime(peak * 0.55, t + Math.max(0.05, dur * 0.85));
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.04);
-    }
-    pre.connect(g).connect(this.amp('rhythm'));
-    const end = t + (mute ? Math.min(dur, 0.16) : dur + 0.04) + 0.02;
-    shape.forEach((iv, i) => {
-      // Strummed: each string a few milliseconds after the last. Two detuned voices per string.
-      const at = t + i * 0.005;
-      for (const det of [-7, 6]) {
-        const o = ctx.createOscillator();
-        o.type = 'sawtooth';
-        o.frequency.value = midi(root + iv);
-        o.detune.value = det + (Math.random() - 0.5) * 4;
-        o.connect(pre);
-        o.start(at);
-        o.stop(end);
-      }
-    });
-  }
-
-  /**
-   * A lead guitar note: `note` (MIDI) for `steps` sixteenths. `bend` starts it
-   * that many semitones flat and bends up into it; long notes get vibrato.
-   */
-  lead(note: number, t: number, steps: number, bend = 0, level = 1): void {
-    const ctx = this.ctx!;
-    const dur = steps * this.stepSec;
-    const g = ctx.createGain();
-    const peak = 0.05 * level;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
-    g.gain.exponentialRampToValueAtTime(peak * 0.7, t + dur * 0.9);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.05);
-    g.connect(this.amp('lead'));
-    const vib = ctx.createOscillator();
-    vib.frequency.value = 5.6;
-    const depth = ctx.createGain();
-    depth.gain.setValueAtTime(0, t);
-    if (dur > 0.3) {
-      depth.gain.setValueAtTime(0, t + dur * 0.35);
-      depth.gain.linearRampToValueAtTime(22, t + dur * 0.7);
-    }
-    vib.connect(depth);
-    for (const [type, det] of [['sawtooth', -4], ['square', 5]] as const) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.detune.value = det;
-      if (bend) {
-        o.frequency.setValueAtTime(midi(note - bend), t);
-        o.frequency.setValueAtTime(midi(note - bend), t + 0.03);
-        o.frequency.exponentialRampToValueAtTime(midi(note), t + Math.min(0.16, dur * 0.6));
-      } else o.frequency.value = midi(note);
-      depth.connect(o.detune);
-      o.connect(g);
-      o.start(t);
-      o.stop(t + dur + 0.08);
-    }
-    vib.start(t);
-    vib.stop(t + dur + 0.08);
-  }
-
-  /** A clean electric guitar note: a bright pluck that rings and darkens, with a little chorus and echo. */
-  clean(note: number, t: number, steps: number, level = 1): void {
-    const ctx = this.ctx!;
-    const dur = Math.max(steps * this.stepSec, 0.25);
+    const o = ctx.createOscillator();
+    o.type = 'square';
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass';
-    f.Q.value = 1.5;
-    f.frequency.setValueAtTime(3200, t);
-    f.frequency.exponentialRampToValueAtTime(900, t + dur);
+    f.frequency.value = 4000;
     const g = ctx.createGain();
-    this.env(g, t, 0.09 * level, 0.003, dur * 1.3);
-    f.connect(g).connect(this.bus);
+    this.env(g, t, level, 0.002, dur);
+    o.connect(f).connect(g).connect(this.bus);
     g.connect(this.echo);
-    g.connect(this.reverb);
-    for (const [type, det] of [['triangle', 0], ['sawtooth', 9]] as const) {
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  /** One short, punchy bass sixteenth, for a rolling kick-bass-bass-bass line. `cutoff` opens it up. */
+  roll(note: number, t: number, cutoff: number, level: number): void {
+    const ctx = this.ctx!;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.Q.value = 3;
+    f.frequency.setValueAtTime(cutoff, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(90, cutoff * 0.2), t + this.stepSec * 0.8);
+    const g = ctx.createGain();
+    this.env(g, t, level, 0.003, this.stepSec * 0.85);
+    f.connect(g).connect(this.bus);
+    for (const [type, det] of [['sawtooth', -6], ['square', 6]] as const) {
       const o = ctx.createOscillator();
       o.type = type;
       o.frequency.value = midi(note);
       o.detune.value = det;
-      const v = ctx.createGain();
-      v.gain.value = type === 'sawtooth' ? 0.35 : 1;
-      o.connect(v).connect(f);
+      o.connect(f);
       o.start(t);
-      o.stop(t + dur * 1.3 + 0.05);
+      o.stop(t + this.stepSec + 0.02);
     }
-  }
-
-  /** Picked bass guitar: a round, slightly gritty low note. */
-  bassGtr(note: number, t: number, steps: number, level = 1): void {
-    const ctx = this.ctx!;
-    const dur = steps * this.stepSec;
-    const f = ctx.createBiquadFilter();
-    f.type = 'lowpass';
-    f.Q.value = 1;
-    f.frequency.setValueAtTime(1100, t);
-    f.frequency.exponentialRampToValueAtTime(380, t + 0.12);
-    const g = ctx.createGain();
-    const peak = 0.2 * level;
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(peak, t + 0.005);
-    g.gain.exponentialRampToValueAtTime(peak * 0.6, t + dur * 0.8);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.03);
-    f.connect(g).connect(this.bus);
-    for (const [type, n, v] of [['sawtooth', note, 0.6], ['sine', note, 1]] as const) {
-      const o = ctx.createOscillator();
-      o.type = type;
-      o.frequency.value = midi(n);
-      const vg = ctx.createGain();
-      vg.gain.value = v;
-      o.connect(vg).connect(f);
-      o.start(t);
-      o.stop(t + dur + 0.05);
-    }
-  }
-
-  /** A rock kick: shorter and punchier than the electronic one. */
-  rockKick(t: number, level: number): void {
-    this.kick(t, level * 0.85, 125, 52, 0.2);
-    this.noiseHit(t, 0.001, 0.03, 2500, 'bandpass', level * 0.12, false);
-  }
-
-  /** A crash cymbal: a long, bright wash. */
-  crash(t: number, level: number): void {
-    this.noiseHit(t, 0.002, 1.6, 5500, 'highpass', level, true);
-    this.noiseHit(t, 0.001, 0.5, 9500, 'bandpass', level * 0.6, false);
-  }
-
-  /** A ride cymbal "ping". */
-  ride(t: number, level: number): void {
-    this.noiseHit(t, 0.001, 0.35, 7000, 'bandpass', level, false);
-    const ctx = this.ctx!;
-    const o = ctx.createOscillator();
-    o.type = 'square';
-    o.frequency.value = 3100;
-    const f = ctx.createBiquadFilter();
-    f.type = 'highpass';
-    f.frequency.value = 2500;
-    const g = ctx.createGain();
-    this.env(g, t, level * 0.08, 0.001, 0.4);
-    o.connect(f).connect(g).connect(this.bus);
-    o.start(t);
-    o.stop(t + 0.45);
   }
 }
 
