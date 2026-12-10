@@ -1,6 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { face, type Extra, type Figure } from './figure';
-import { P, PARTS, newAngles, partMatrix, pose, solve, type Angles } from './humanoid';
+import { HIP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
 import type { PartRenderer } from './partRenderer';
 
 /**
@@ -107,6 +107,7 @@ const tmpAngles = newAngles();
 const m = new Matrix4();
 const box = new Matrix4();
 const q = new Quaternion();
+const seatAt = new Matrix4();
 const sz = new Vector3();
 const ONE = new Vector3(1, 1, 1);
 const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
@@ -210,6 +211,18 @@ export class Pilot {
     if (!(gun && this.aiming)) a[P.torso * 3] = (a[P.torso * 3] ?? 0) - look * 0.25;
     this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading), ONE);
     solve(this.root, a, this.frames);
+  }
+
+  /**
+   * Sit (or stand) in a car instead: `vehicle` is the car's world matrix,
+   * `hip` the seat's hip point in its coordinates, `kind` the pose (at the
+   * wheel, sitting with the rifle, or standing in the back).
+   */
+  sit(vehicle: Matrix4, hip: readonly [number, number, number], kind: PoseKind): void {
+    pose(this.angles, kind, 0, 0);
+    this.root.multiplyMatrices(vehicle, seatAt.makeTranslation(hip[0], hip[1] - HIP, hip[2]));
+    this.pos.setFromMatrixPosition(this.root);
+    solve(this.root, this.angles, this.frames);
   }
 
   /** Right cross: fist up to guard, twist the shoulders and drive the arm straight out, then back. */

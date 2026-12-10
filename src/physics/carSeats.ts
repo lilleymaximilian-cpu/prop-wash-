@@ -1,0 +1,61 @@
+import type { PoseKind } from '../strike/humanoid';
+
+/** Where a player sits in a car: hip point in the car's own coordinates (x right, y up, −z forward), and how. */
+export interface CarSeat {
+  hip: readonly [number, number, number];
+  pose: PoseKind;
+  /**
+   * Inside a closed cab. The cars are solid blocks with blacked-out windows
+   * and hardly any room inside, so whoever sits here isn't drawn from outside
+   * (they'd poke through the roof); with the bodywork hidden (seat view)
+   * they are.
+   */
+  closed?: boolean;
+  /** Eye height in seat view, where the seat's hip + 0.72 m would be above the roof. */
+  eye?: number;
+}
+
+const DRIVE: PoseKind = 'drive';
+const SIT: PoseKind = 'sit';
+const STAND: PoseKind = 'stand';
+
+/**
+ * The seats of each kind of player car, driver first. Passengers sit with
+ * their rifle across their lap; on the pickup and the MRAP the last place is
+ * standing up in the bed or the roof hatch. The same layout everywhere, so
+ * every player sees everyone in the same seat. The jeep is open, so everyone
+ * in it is seen; in the others only whoever's standing in the back is.
+ */
+const SEATS: Record<string, CarSeat[]> = {
+  supercar: [
+    { hip: [0.36, 0.62, -0.1], pose: DRIVE, closed: true, eye: 0.98 },
+    { hip: [-0.36, 0.62, -0.1], pose: SIT, closed: true, eye: 0.98 },
+  ],
+  car: [
+    { hip: [0.38, 0.95, 0.1], pose: DRIVE, closed: true, eye: 1.4 },
+    { hip: [-0.38, 0.95, 0.1], pose: SIT, closed: true, eye: 1.4 },
+    { hip: [0.38, 0.95, 0.95], pose: SIT, closed: true, eye: 1.4 },
+    { hip: [-0.38, 0.95, 0.95], pose: SIT, closed: true, eye: 1.4 },
+  ],
+  jeep: [
+    { hip: [-0.45, 1.22, 0.25], pose: DRIVE },
+    { hip: [0.45, 1.22, 0.25], pose: SIT },
+    { hip: [-0.42, 1.22, 1.4], pose: SIT },
+    { hip: [0.42, 1.22, 1.4], pose: SIT },
+  ],
+  technical: [
+    { hip: [0.45, 0.85, -0.3], pose: DRIVE, closed: true },
+    { hip: [-0.45, 0.85, -0.3], pose: SIT, closed: true },
+    { hip: [0, 2.12, 1.45], pose: STAND },
+  ],
+  mrap: [
+    { hip: [-0.55, 1.75, -1.1], pose: DRIVE, closed: true },
+    { hip: [0.55, 1.75, -1.1], pose: SIT, closed: true },
+    { hip: [0, 3.55, 0.6], pose: STAND },
+  ],
+};
+
+/** The seats of a car of `kind` (strike/vehicle.ts kind id), driver first. */
+export function carSeats(kind: string): CarSeat[] {
+  return SEATS[kind] ?? SEATS.car!;
+}

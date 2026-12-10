@@ -1,10 +1,11 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
-import { Vector3, type Quaternion, type Scene } from 'three';
+import { Vector3, type Matrix4, type Quaternion, type Scene } from 'three';
 import { config } from '../config';
 import { BOMB_IDS, type BombId, type BombSpec } from '../loadout';
 import type { StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
 import { RemoteDrone, type NetLook } from './remoteDrone';
-import { RemoteWalker, type WalkerMsg } from './remoteWalker';
+import { RemoteWalker, type SeatFrame, type WalkerMsg } from './remoteWalker';
+import { carSeats } from '../physics/carSeats';
 import { RemoteCar } from './remoteCar';
 import type { CollisionWorld } from '../physics/collision';
 import type { Pilot } from '../strike/pilot';
@@ -12,6 +13,7 @@ import { Room, type Message } from './room';
 
 /** Position updates per second for your own drone. */
 const DRONE_HZ = 20;
+const mid = new Vector3();
 /** World snapshots per second from the host. */
 const WORLD_HZ = 2;
 
@@ -29,6 +31,8 @@ export interface CoopHooks {
   strikeLanded(result: StrikeResult, at: Vector3, bomb: BombSpec, player: number, mine: boolean, n: number): void;
   /** The holed blimp came down (told by the host). */
   blimpDown(): void;
+  /** Your own car's world matrix (into `out`), kind and whether its bodywork is drawn, while the others can see it, else null: for drawing who's sat in it. */
+  localCar(out: Matrix4): { kind: string; body: boolean } | null;
   /** Something to tell the pilot, e.g. "P2 JOINED". */
   notice(text: string): void;
   /** A game-mode message ("hp-…", Hot Pursuit) from player `from`. */
@@ -54,6 +58,8 @@ export interface LocalWalker {
   by: number;
   /** Thrown out of a moving car and tumbling: the velocity they were thrown at (null when on their feet). */
   tumble: Vector3 | null;
+  /** In a car: whose (player number; your own when driving) and which seat (0 the driver's); null on foot. */
+  seat: { car: number; index: number } | null;
 }
 
 /** This player's car while they're driving it or out of it on foot. */
@@ -329,6 +335,52 @@ export class Coop {
     return best;
   }
 
+  /** Where a player's car is drawn (yours from the hooks), for the pilots sat in it. */
+  private readonly seatFrame: SeatFrame = (player, out) => {
+    if (player === this.me) return this.hooks.localCar(out);
+    const c = this.cars.get(player);
+    if (!c?.hasData) return null;
+    c.frame(out);
+    return { kind: c.kind, body: c.bodyShown };
+  };
+
+  /** Another player's car, as drawn here (null if they haven't got one out). */
+  carOf(player: number): RemoteCar | null {
+    const c = this.cars.get(player);
+    return c?.hasData ? c : null;
+  }
+
+  /** The nearest other player's car to `at`, with how far its middle is (m); null if there are none. */
+  nearestCar(at: Vector3): { player: number; car: RemoteCar; distance: number } | null {
+    let best: { player: number; car: RemoteCar; distance: number } | null = null;
+    for (const [player, c] of this.cars) {
+      if (!c.hasData) continue;
+      const distance = c.local(0, c.height / 2, mid).distanceTo(at);
+      if (!best || distance < best.distance) best = { player, car: c, distance };
+    }
+    return best;
+  }
+
+  /**
+   * The seat to sit in, in player `driver`'s car: `want` if no one else has it
+   * (a clash goes to the lower player number), else the first free passenger
+   * seat; −1 if the car's full.
+   */
+  seatIn(driver: number, want = -1): number {
+    const c = this.cars.get(driver);
+    if (!c) return -1;
+    const seats = carSeats(c.kind).length;
+    const taken = new Map<number, number>();
+    for (const w of this.walkers.values()) {
+      const r = w.riding;
+      if (r && r.car === driver && w.player !== this.me) taken.set(r.index, Math.min(w.player, taken.get(r.index) ?? Infinity));
+    }
+    const free = (i: number) => i > 0 && i < seats && (!taken.has(i) || taken.get(i)! > this.me);
+    if (free(want)) return want;
+    for (let i = 1; i < seats; i++) if (!taken.has(i)) return i;
+    return -1;
+  }
+
   /** Host: the holed blimp has come down; tell the guests. */
   blimpDown(): void {
     if (this.isHost) this.room?.send({ t: 'blimpDown' });
@@ -338,7 +390,7 @@ export class Coop {
   update(dt: number, local: LocalDrone, walker: LocalWalker | null, car: LocalCar | null): void {
     const now = performance.now() / 1000;
     for (const r of this.remotes.values()) r.update(now);
-    for (const w of this.walkers.values()) w.update(now, dt);
+    for (const w of this.walkers.values()) w.update(now, dt, this.seatFrame);
     for (const c of this.cars.values()) c.update(now);
     const room = this.room;
     if (!room || !this.active) return;
@@ -352,7 +404,7 @@ export class Coop {
       this.droneTimer = 0;
       const q = local.quat;
       room.send({ t: 'drone', p: vec(local.pos), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], s: local.visible ? 1 : 0, l: local.look });
-      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, walker?.tumble ? 2 : 0, walker?.tumble ?? null, 0));
+      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, walker?.tumble ? 2 : 0, walker?.tumble ?? null, 0, walker?.seat ?? null));
       this.wasWalking = walker !== null;
       if (car) {
         const cq = car.quat;
@@ -541,6 +593,8 @@ export class Coop {
       w: num(msg.w),
       e: num(msg.e),
       l: typeof msg.l === 'string' ? msg.l : undefined,
+      r: Number.isInteger(msg.r) && (msg.r as number) > 0 && (msg.r as number) < 100 ? (msg.r as number) : undefined,
+      st: num(msg.st),
     });
   }
 
@@ -604,7 +658,7 @@ function clampDamage(d: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
 }
 
-function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number): Message {
+function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number, seat: { car: number; index: number } | null = null): Message {
   if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
   const msg: WalkerMsg & { t: string } = {
     t: 'walker',
@@ -621,6 +675,10 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.aiming) msg.w = 1;
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;
+  if (seat) {
+    msg.r = seat.car;
+    msg.st = seat.index;
+  }
   return msg as unknown as Message;
 }
 

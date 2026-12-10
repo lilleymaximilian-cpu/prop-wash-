@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, Quaternion, Vector3, type Scene } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { CAR_IDS, type CarId } from '../physics/car';
@@ -11,6 +11,7 @@ const DELAY = 0.12;
 const HISTORY = 24;
 const local = new Vector3();
 const inverse = new Quaternion();
+const ONE = new Vector3(1, 1, 1);
 
 interface Sample {
   t: number;
@@ -36,6 +37,8 @@ export class RemoteCar {
   /** How fast it's going (m/s, world): its driver's speedo along the way it's facing. */
   readonly velocity = new Vector3();
   private speed = 0;
+  /** Kind of car (strike/vehicle.ts kind id), for its seats. */
+  kind = 'car';
 
   constructor(
     private readonly scene: Scene,
@@ -59,8 +62,42 @@ export class RemoteCar {
     return this.collider?.handle ?? -1;
   }
 
+  /** Speed along the way it's facing (m/s), as its driver last sent it. */
+  get forwardSpeed(): number {
+    return this.speed;
+  }
+
   get height(): number {
     return this.half.y * 2;
+  }
+
+  /** Half its width (m). */
+  get halfWidth(): number {
+    return this.half.x;
+  }
+
+  get quat(): Quaternion {
+    return this.group.quaternion;
+  }
+
+  /** A point `forward` m ahead of its ground point and `up` m above it, in the world. */
+  local(forward: number, up: number, out: Vector3): Vector3 {
+    return out.set(0, up, -forward).applyQuaternion(this.group.quaternion).add(this.group.position);
+  }
+
+  /** Its world matrix as drawn now (seats are in these coordinates). */
+  frame(out: Matrix4): Matrix4 {
+    return out.compose(this.group.position, this.group.quaternion, ONE);
+  }
+
+  /** Is the bodywork drawn (not while you're riding in it in seat view)? */
+  get bodyShown(): boolean {
+    return this.model?.visible ?? true;
+  }
+
+  /** Show or hide the bodywork (hidden for a passenger's seat view). */
+  showBody(on: boolean): void {
+    if (this.model) this.model.visible = on;
   }
 
   receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0): void {
@@ -113,6 +150,7 @@ export class RemoteCar {
     this.lookKey = key;
     const id: CarId = (CAR_IDS as string[]).includes(car) ? (car as CarId) : CAR_IDS[0]!;
     const kind = config.cars[id].kind;
+    this.kind = kind;
     if (this.model) this.group.remove(this.model);
     this.model = vehicleModel(kind, paint(colour));
     this.group.add(this.model);

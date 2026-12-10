@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, MathUtils, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
+import { Group, MathUtils, Matrix4, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
@@ -77,6 +77,7 @@ interface Wheel {
 }
 
 const UP = new Vector3(0, 1, 0);
+const ONE3 = new Vector3(1, 1, 1);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
 const DOWN = new Vector3(0, -1, 0);
@@ -285,6 +286,21 @@ export class Car {
     return out.set(0, up, -forward).applyQuaternion(this.quat).add(this.pos);
   }
 
+  /** Kind of car (strike/vehicle.ts kind id), for its seats. */
+  get kind(): string {
+    return this.spec.kind;
+  }
+
+  /** Its world matrix as drawn (seats are in these coordinates). */
+  frame(out: Matrix4): Matrix4 {
+    return out.compose(this.group.position, this.group.quaternion, ONE3);
+  }
+
+  /** Half its width (m). */
+  get halfWidth(): number {
+    return this.half.x;
+  }
+
   /** The solid body's collider, so a drone hitting it can be recognised. */
   get colliderHandle(): number {
     return this.collider.handle;
@@ -326,6 +342,11 @@ export class Car {
   setPresent(on: boolean): void {
     this.showBody(on);
     this.collider.setEnabled(on);
+  }
+
+  /** Is the bodywork drawn (not in bonnet view)? */
+  get bodyShown(): boolean {
+    return this.model?.visible ?? true;
   }
 
   /** Draw the bodywork or not (hidden from the driver's seat). */

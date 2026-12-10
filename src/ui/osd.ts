@@ -20,7 +20,7 @@ export interface OsdInfo {
   /** Carrying a bomb: strike tally instead of the race line. */
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
   /** Driving: speed and camera, in place of the drone's telemetry. */
-  car: { kmh: number; view: string; canGetOut: boolean } | null;
+  car: { kmh: number; view: string; canGetOut: boolean; passenger?: number } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
   foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
@@ -76,13 +76,14 @@ export class Osd {
   update(i: OsdInfo): void {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    this.set('tl', i.car ? `DRIVING\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
+    this.set('tl', i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'}\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
     const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
     if (i.car) {
-      this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
+      if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR · R STICK: LOOK · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);
+      else this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
       this.set('br', `${pad(Math.round(i.car.kmh), 3)} KM/H`);
     } else if (i.foot) {
       this.set(

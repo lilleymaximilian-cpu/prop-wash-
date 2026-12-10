@@ -1,5 +1,5 @@
 import './style.css';
-import { Group, MathUtils, Quaternion, Vector3 } from 'three';
+import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
@@ -31,6 +31,8 @@ import { GunFx } from './strike/gunFx';
 import { Crosshair, ScopeView } from './ui/crosshair';
 import { buildRifle } from './strike/rifle';
 import type { Ragdoll } from './strike/ragdoll';
+import { carSeats } from './physics/carSeats';
+import type { RemoteCar } from './net/remoteCar';
 import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
@@ -104,6 +106,11 @@ const coop = new Coop({
   },
   blimpDown: () => blimpDown(),
   notice: (text) => osd.flash(text, 2.5),
+  localCar: (out: Matrix4) => {
+    if (!(driving || walking || riding) || pursuitActive()) return null;
+    car.frame(out);
+    return { kind: car.kind, body: car.bodyShown };
+  },
   game: (msg, from) => pursuit.fromRoom(msg, from),
   world: collision.world,
   collision,
@@ -123,6 +130,15 @@ const coop = new Coop({
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
 const car = new Car(scene, collision);
 let driving = false;
+/**
+ * Riding in another player's car in co-op: whose it is (player number) and
+ * which seat (0 is the driver's, so never yours). Not driving, not on foot.
+ */
+let riding: { car: number; seat: number } | null = null;
+const rideFrame = new Matrix4();
+const rideEye = new Vector3();
+/** Your own pilot is being drawn sat in a car (at the wheel of yours, or riding in someone else's). */
+let pilotSeated = false;
 /** Hangar preview: showing the car (true) or the drone. */
 let hangarShows = 'drone';
 /** Driving camera: where it is (it trails the car), and scratch vectors. */
@@ -382,7 +398,7 @@ function frame(now: number): void {
       aftermath.t += dt;
       if (aftermath.t >= sc.feedLossSec + sc.aftermathSec) respawn();
     } else if (crashedFor === null) {
-      if (!driving && !walking) accumulator += dt;
+      if (!driving && !walking && !riding) accumulator += dt;
     } else {
       // Crashed: the drone is frozen while the static plays, then respawns.
       crashedFor += dt;
@@ -462,16 +478,22 @@ function frame(now: number): void {
       hurtByCars(dt, input.pad);
     }
   }
-  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking;
+  keepRide();
+  const ride = rideCar();
+  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking || !!ride;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
-  sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid);
+  if (ride) {
+    // Riding: you hear the car you're in, from its speed.
+    const v = Math.abs(ride.forwardSpeed);
+    sound.setEngine(menu.isOpen ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
+  } else sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid);
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
-  strike.target = driving ? car.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
+  strike.target = driving ? car.local(0, 1.2, carAim) : ride ? ride.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
   strike.targetOnFoot = !driving && walking && walkerDeadFor === null && !tumble;
@@ -492,9 +514,15 @@ function frame(now: number): void {
   shown.quat.slerpQuaternions(prev.quat, drone.state.quat, alpha);
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
-  model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking;
-  if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack);
-  else if (walking) {
+  model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking && !ride;
+  if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack, car, null);
+  else if (ride && riding) {
+    // From your seat (in seat view) or behind the car, looking round with the right stick.
+    const seat = carSeats(ride.kind)[riding.seat];
+    ride.frame(rideFrame);
+    if (seat) rideEye.set(seat.hip[0], seat.eye ?? seat.hip[1] + 0.72, seat.hip[2] + 0.05).applyMatrix4(rideFrame);
+    carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack, ride, rideEye);
+  } else if (walking) {
     car.showBody(true);
     if (tumble) {
       // Tumbling: the camera follows the body from behind and above, the way it was thrown.
@@ -518,22 +546,25 @@ function frame(now: number): void {
     rig.update(shown, dt);
   }
   footGun(dt, input.foot, input.pad);
+  seatPilot();
   gunFx.update(dt);
   if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
   }
-  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null } : null;
-  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, tumble: null } : onFoot;
+  // In a car (yours at the wheel, or riding), the others see you sat in it.
+  const seat = pursuit.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
+  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat } : null;
+  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, tumble: null, seat: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
-  const carNet = (driving || walking) && !pursuit.active
+  const carNet = (driving || walking || riding) && !pursuit.active
     ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed }
     : null;
-  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking, look: netLook() }, footNet, carNet);
+  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
-  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : walking ? walker.pos : shown.pos);
+  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
 
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
@@ -576,9 +607,13 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
-    car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
+    car: driving
+      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active }
+      : ride && riding
+        ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car }
+        : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: gun.reloading > 0 ? `${gun.weapon.short}  RELOADING` : `${gun.weapon.short}  ${String(gun.mag).padStart(2, '0')} / ∞` } : null,
-    hint: driving || pursuit.active || walkerDeadFor !== null || tumble ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
+    hint: driving || ride || pursuit.active || walkerDeadFor !== null || tumble ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -791,6 +826,8 @@ function pursuitStatus(): string {
 function handleActions(pressed: Record<Action, boolean>, throttle: number, jump: boolean): void {
   // On foot, A is jump: it doesn't send you back to the pad (R on the keyboard still does).
   if (walking && jump) pressed = { ...pressed, reset: false };
+  // A passenger can't put someone else's car back (get out first).
+  if (riding) pressed = { ...pressed, reset: false };
   // No putting the car back by the spawn pad mid-chase.
   if (pressed.reset && pursuit.running) {
     if (!aftermath) osd.flash('NO RESETS IN A CHASE');
@@ -807,7 +844,8 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     if (pressed.menu) menu.open(rootMenu);
     return;
   }
-  if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
+  if (riding && (pressed.vehicle || pressed.onFoot)) leaveRide();
+  else if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
   else if (pressed.vehicle) {
     if (driving) getOutOfCar();
     else getInCar();
@@ -837,7 +875,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
   }
   if (pressed.menu) menu.open(rootMenu);
-  if (driving) {
+  if (driving || riding) {
     if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
     return;
   }
@@ -873,7 +911,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
  * (it swings round wide in a fast turn, like a car game's camera). Bonnet: low
  * on the bonnet, looking ahead. Y switches between them.
  */
-function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean): void {
+function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, v: CamCar, eye: Vector3 | null): void {
   const d = config.driving;
   // Right stick: look round (up to ~150° either way) and up/down; let go and it swings back.
   // Clicking the right stick in (B on the keyboard) looks straight behind while held,
@@ -891,28 +929,168 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean):
   }
   // In bonnet view the body is hidden: the camera sits where the driver's eyes
   // would be, and the car's own panels would otherwise fill the screen.
-  car.showBody(carView === 'chase');
+  v.showBody(carView === 'chase');
   if (carView === 'bonnet') {
-    // From the driver's seat: turn your head.
-    car.local(0.3, car.height * 0.85, carFrom);
-    car.local(30, car.height * 0.75, carAt);
+    // From the driver's seat (or a passenger's): turn your head.
+    if (eye) {
+      carFrom.copy(eye);
+      v.local(30, 0, carAt).sub(v.local(0, 0, carCentre)).add(eye);
+      carAt.y -= 0.3;
+    } else {
+      v.local(0.3, v.height * 0.85, carFrom);
+      v.local(30, v.height * 0.75, carAt);
+    }
     carAt.sub(carFrom).applyAxisAngle(UP, -lookYaw).add(carFrom);
     carAt.y += lookPitch * 30;
     carCam.copy(carFrom);
   } else {
     // Behind the car, swung round it by the right stick.
-    car.local(0, car.height * 0.7, carCentre);
-    car.local(-d.chaseBack, d.chaseUp + car.height * 0.5, carFrom);
+    v.local(0, v.height * 0.7, carCentre);
+    v.local(-d.chaseBack, d.chaseUp + v.height * 0.5, carFrom);
     carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
     if (!carCamReady || glance) carCam.copy(carFrom);
     else carCam.lerp(carFrom, Math.min(1, dt * d.chaseFollow));
-    car.local(4, car.height * 0.7, carAt);
+    v.local(4, v.height * 0.7, carAt);
     carAt.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carAt.y += lookPitch * 8;
   }
   carCamReady = true;
   rig.look(carCam, carAt);
+}
+
+/** In a Hot Pursuit round (for the co-op hooks, which are made before the pursuit). */
+function pursuitActive(): boolean {
+  return pursuit.active;
+}
+
+/** What the driving camera follows: your car or the one you're riding in. */
+interface CamCar {
+  local(forward: number, up: number, out: Vector3): Vector3;
+  readonly height: number;
+  showBody(on: boolean): void;
+}
+
+/** The other player's car you're riding in (null when you're not, or it's gone). */
+function rideCar(): RemoteCar | null {
+  return riding && coop.active ? coop.carOf(riding.car) : null;
+}
+
+/** On foot (or flying) beside another player's car: who it is, if you're close enough to get in. */
+function rideNear(): number {
+  if (!coop.active || pursuit.active || crashedFor !== null || aftermath !== null || driving || riding) return 0;
+  if (walking && (walkerDeadFor !== null || tumble)) return 0;
+  const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
+  const near = coop.nearestCar(me);
+  return near && near.distance < config.driving.enterDistance ? near.player : 0;
+}
+
+function rideHint(): string {
+  const player = rideNear();
+  return player ? `D-PAD ↑ / F: RIDE WITH P${player}` : '';
+}
+
+/** Into another player's car as a passenger, in the first free seat. */
+function rideWith(player: number): void {
+  const seat = coop.seatIn(player);
+  if (seat < 0) {
+    osd.flash(`P${player}'S CAR IS FULL`);
+    sound.beep('error');
+    return;
+  }
+  drone.disarm();
+  controls.zeroThrottle();
+  setWalking(false);
+  riding = { car: player, seat };
+  carCamReady = false;
+  carView = 'chase';
+  osd.flash(`RIDING WITH P${player}`, 1.5);
+}
+
+/**
+ * Every frame while riding: keep your seat (if someone with a lower player
+ * number took the same one at the same moment, move to a free one), and if
+ * the car's gone (its driver took off in their drone, or left), you're
+ * left standing where it was.
+ */
+function keepRide(): void {
+  if (!riding) return;
+  const rc = rideCar();
+  if (!rc) {
+    const player = riding.car;
+    const at = walker.pilot.pos.clone();
+    at.y += 0.6;
+    landOnFoot(at, walker.yaw, new Vector3(), new Vector3());
+    osd.flash(`P${player}'S CAR HAS GONE`, 2);
+    return;
+  }
+  const seat = coop.seatIn(riding.car, riding.seat);
+  if (seat < 0) {
+    leaveRide();
+    osd.flash(`P${riding ? riding.car : ''}'S CAR IS FULL`);
+    return;
+  }
+  riding.seat = seat;
+}
+
+/** Out of the car you're riding in, on your side of it (the other side if that's against a wall), moving or not. */
+function leaveRide(): void {
+  const rc = rideCar();
+  if (!riding || !rc) return;
+  const seat = carSeats(rc.kind)[riding.seat];
+  rc.frame(rideFrame);
+  const z = seat ? seat.hip[2] : 0;
+  let side = seat && seat.hip[0] < 0 ? -1 : 1;
+  const centre = new Vector3(0, 0.9, z).applyMatrix4(rideFrame);
+  const across = new Vector3(1, 0, 0).transformDirection(rideFrame);
+  across.y = 0;
+  across.normalize();
+  const out = rc.halfWidth + 0.55;
+  const blocked = (s: number) => (collision.rayStatic(centre, footDir.copy(across).multiplyScalar(s), out + 0.4) ?? Infinity) < out + 0.4;
+  if (blocked(side) && !blocked(-side)) side = -side;
+  const at = centre.clone().addScaledVector(across, side * out);
+  const ahead = new Vector3(0, 0, -1).transformDirection(rideFrame);
+  const heading = Math.atan2(ahead.x, -ahead.z);
+  const moving = new Vector3(ahead.x, 0, ahead.z).normalize().multiplyScalar(rc.forwardSpeed);
+  landOnFoot(at, heading, moving, across.multiplyScalar(side));
+}
+
+/** Leaving a car you were riding in: its bodywork back on show (seat view hides it). */
+function endRide(): void {
+  if (!riding) return;
+  rideCar()?.showBody(true);
+  riding = null;
+}
+
+/**
+ * Your own pilot sat in a car: at the wheel of yours, or in your seat in
+ * someone else's, holding the rifle as a passenger. Drawn in the chase view
+ * (in seat or bonnet view the camera's inside your head).
+ */
+function seatPilot(): void {
+  const p = walker.pilot;
+  const ride = rideCar();
+  const kind = driving ? car.kind : ride ? ride.kind : null;
+  const seat = kind ? carSeats(kind)[driving ? 0 : riding!.seat] : undefined;
+  if (!seat || menu.page?.layout === 'hangar') {
+    if (pilotSeated && !walking) strike.figures.delete(p);
+    pilotSeated = false;
+    return;
+  }
+  if (driving) car.frame(rideFrame);
+  else ride!.frame(rideFrame);
+  p.hideHead = false;
+  p.hideArms = false;
+  p.sit(rideFrame, seat.hip, seat.pose);
+  // In a closed cab you're out of sight (see carSeats); in seat view the camera's in your head.
+  const show = carView === 'chase' && !seat.closed;
+  if (show) strike.figures.add(p);
+  else strike.figures.delete(p);
+  pilotSeated = true;
+  if (show && seat.pose !== 'drive') {
+    p.placeRifle(gun.body.group);
+    gun.body.group.visible = true;
+  }
 }
 
 /** Park the car beside the spawn pad (on a roof-top pad, down at the race start instead). */
@@ -934,6 +1112,12 @@ function nearCar(): boolean {
 function getInCar(): void {
   const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
   const gap = me.distanceTo(car.local(0, car.height / 2, carAim));
+  // Another player's car closer than yours: ride with them.
+  const other = rideNear();
+  if (other && coop.nearestCar(me)!.distance < gap) {
+    rideWith(other);
+    return;
+  }
   if (gap >= config.driving.enterDistance) {
     osd.flash(`CAR TOO FAR (${Math.round(gap)} M)`);
     sound.beep('error');
@@ -954,14 +1138,13 @@ function getInCar(): void {
  */
 function getOutOnFoot(): void {
   const moving = car.velocity(new Vector3());
-  const v = Math.hypot(moving.x, moving.z);
   const right = new Vector3(Math.cos(car.heading), 0, Math.sin(car.heading));
   const centre = car.local(0, 0.9, new Vector3());
   const out = car.width / 2 + 0.55;
-  // Driver's side is the left; step out the right if there's a wall there.
-  let side = -1;
+  // Out of the driver's door (the side the wheel is on); the other side if there's a wall there.
+  let side = (carSeats(car.kind)[0]?.hip[0] ?? -1) < 0 ? -1 : 1;
   const blocked = (s: number) => (collision.rayStatic(centre, footDir.copy(right).multiplyScalar(s), out + 0.4) ?? Infinity) < out + 0.4;
-  if (blocked(-1) && !blocked(1)) side = 1;
+  if (blocked(side) && !blocked(-side)) side = -side;
   const at = centre.addScaledVector(right, side * out);
   at.y = car.pos.y + 0.5;
   driving = false;
@@ -972,7 +1155,17 @@ function getOutOnFoot(): void {
   prev.copy(drone.state);
   accumulator = 0;
   // Standing by the door, looking the way the car faces.
-  walker.place(at, car.heading);
+  landOnFoot(at, car.heading, moving, right.multiplyScalar(side));
+}
+
+/**
+ * Out of a car at `at`, facing `heading`: `moving` is the car's velocity and
+ * `outward` the way out of the door. Slow, you just step out; a little over
+ * walking pace you stagger; fast, you're thrown down and tumble.
+ */
+function landOnFoot(at: Vector3, heading: number, moving: Vector3, outward: Vector3): void {
+  const v = Math.hypot(moving.x, moving.z);
+  walker.place(at, heading);
   setWalking(true);
   if (v < STUMBLE_SPEED) {
     osd.flash('ON FOOT', 1.5);
@@ -990,7 +1183,7 @@ function getOutOnFoot(): void {
   // Thrown out at speed: the body tumbles on, slowed right down (you don't keep the car's speed),
   // with a little push away from the door.
   const carry = Math.min(6.5, 2 + v * 0.22);
-  tumbleVel.set(along.x * carry + right.x * side * 1.2, 1.2, along.z * carry + right.z * side * 1.2);
+  tumbleVel.set(along.x * carry + outward.x * 1.2, 1.2, along.z * carry + outward.z * 1.2);
   walker.pilot.gait = 0;
   walker.pilot.air = true;
   walker.pilot.hideHead = false;
@@ -1039,6 +1232,7 @@ function backToDrone(): void {
 
 /** On foot or not; your pilot is drawn (and a target) only while on foot and alive. */
 function setWalking(on: boolean): void {
+  endRide();
   if (tumble) strike.endTumble(tumble);
   tumble = null;
   walking = on;

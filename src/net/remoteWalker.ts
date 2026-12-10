@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, Quaternion, Vector3, type Scene } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
 import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
 import { parseLoadoutKey } from '../strike/loadout';
@@ -7,10 +7,15 @@ import { bakedRifle } from '../strike/rifle';
 import type { Ragdoll } from '../strike/ragdoll';
 import { HitBox } from '../strike/hitbox';
 import type { StrikeWorld } from '../strike/strikeWorld';
+import { carSeats } from '../physics/carSeats';
 import { tag } from './remoteDrone';
 
 const turn = new Quaternion();
 const UP_AXIS = new Vector3(0, 1, 0);
+const carFrame = new Matrix4();
+
+/** A car's world matrix (into `out`), kind and whether its bodywork is drawn here, for the player whose car it is; null if it isn't shown. */
+export type SeatFrame = (player: number, out: Matrix4) => { kind: string; body: boolean } | null;
 
 /** Drawn this far behind the newest update (s), as for the drones. */
 const DELAY = 0.12;
@@ -46,6 +51,10 @@ export interface WalkerMsg {
   e?: number;
   /** Their Armoury set-up (strike/loadout.ts loadoutKey). */
   l?: string;
+  /** In a car: whose (player number; their own when driving). */
+  r?: number;
+  /** In a car: which seat (0 is the driver's). */
+  st?: number;
 }
 
 /**
@@ -61,6 +70,8 @@ export class RemoteWalker {
   private rifleKey = '';
   private readonly samples: Sample[] = [];
   private visible = false;
+  /** Riding in a car (driving or a passenger): whose and which seat; null when not. */
+  private seat: { car: number; index: number } | null = null;
   /** Their body tumbling after bailing out of a moving car. */
   private tumbling: Ragdoll | null = null;
   /** What bullets hit: body capsule and head ball. */
@@ -114,6 +125,17 @@ export class RemoteWalker {
     }
     // Up again (or gone): the tumbling body goes and they're shown on their feet.
     this.endTumble();
+    if (msg.r && msg.s === 1 && msg.d === 0) {
+      // In a car: drawn in their seat, moved with the car (not a target there: rounds spark off cars).
+      if (!this.seat) {
+        this.hide();
+        this.strike.figures.add(this.pilot);
+      }
+      this.seat = { car: msg.r, index: Math.max(0, Math.min(3, Math.round(msg.st ?? 0))) };
+      this.setRifle(msg.l);
+      return;
+    }
+    this.unseat();
     if (msg.d === 1 && this.visible) {
       // Killed: the body drops where it stood, thrown from the blow or the blast.
       const from = msg.f && msg.f.length === 3 ? new Vector3(msg.f[0], msg.f[1], msg.f[2]) : this.pilot.pos.clone().setY(this.pilot.pos.y + 0.5);
@@ -138,21 +160,59 @@ export class RemoteWalker {
     this.pilot.phase = msg.ph;
     this.pilot.punch = msg.pu;
     this.pilot.aiming = msg.w === 1;
-    if (typeof msg.l === 'string' && msg.l !== this.rifleKey && msg.l.length < 80) {
-      // They've changed their rifle in the Armoury: swap the model.
-      this.rifleKey = msg.l;
-      const visible = this.rifle.visible;
-      this.scene.remove(this.rifle);
-      this.rifle = bakedRifle(parseLoadoutKey(msg.l)).group;
-      this.rifle.visible = visible;
-      this.scene.add(this.rifle);
-    }
+    this.setRifle(msg.l);
     this.pilot.aimPitch = Number(msg.e) || 0;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();
   }
 
-  update(now: number, dt: number): void {
+  /** Their rifle, as set up in their Armoury (swapped when they change it). */
+  private setRifle(key: string | undefined): void {
+    if (typeof key !== 'string' || key === this.rifleKey || key.length >= 80) return;
+    this.rifleKey = key;
+    const visible = this.rifle.visible;
+    this.scene.remove(this.rifle);
+    this.rifle = bakedRifle(parseLoadoutKey(key)).group;
+    this.rifle.visible = visible;
+    this.scene.add(this.rifle);
+  }
+
+  /** Out of the car (or gone): no longer drawn in a seat. */
+  private unseat(): void {
+    if (!this.seat) return;
+    this.seat = null;
+    this.strike.figures.delete(this.pilot);
+    this.group.visible = false;
+    this.rifle.visible = false;
+  }
+
+  /** In a car: whose and which seat (null when not). */
+  get riding(): { car: number; index: number } | null {
+    return this.seat;
+  }
+
+  update(now: number, dt: number, seatFrame: SeatFrame): void {
+    if (this.seat) {
+      // Sat in the car, wherever it's drawn; hidden while the car isn't.
+      const car = seatFrame(this.seat.car, carFrame);
+      const seats = car ? carSeats(car.kind) : [];
+      const at = seats[this.seat.index] ?? seats[seats.length - 1];
+      // Inside a closed cab they're only drawn with its bodywork hidden (you riding with them in seat view).
+      const s = at && (!at.closed || !car?.body) ? at : undefined;
+      this.group.visible = !!at;
+      this.rifle.visible = !!s && s.pose !== 'drive';
+      // The P tag goes over the seat even when they aren't drawn.
+      if (at) this.group.position.set(at.hip[0], at.hip[1] - 0.95, at.hip[2]).applyMatrix4(carFrame);
+      if (!s) {
+        this.strike.figures.delete(this.pilot);
+        return;
+      }
+      this.strike.figures.add(this.pilot);
+      this.pilot.sit(carFrame, s.hip, s.pose);
+      this.pilot.aiming = false;
+      if (this.rifle.visible) this.pilot.placeRifle(this.rifle);
+      return;
+    }
     this.group.visible = this.visible;
     this.rifle.visible = this.visible;
     if (!this.visible) return;
@@ -193,6 +253,7 @@ export class RemoteWalker {
 
   hide(): void {
     this.endTumble();
+    this.unseat();
     if (!this.visible) return;
     this.visible = false;
     this.group.visible = false;
