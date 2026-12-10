@@ -32,6 +32,7 @@ import { buildMap } from './world/map';
 import { terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
 import { music } from './audio/music';
+import { Pursuit } from './modes/pursuit';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
@@ -88,6 +89,7 @@ const coop = new Coop({
   },
   blimpDown: () => blimpDown(),
   notice: (text) => osd.flash(text, 2.5),
+  game: (msg, from) => pursuit.fromRoom(msg, from),
 });
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
@@ -103,6 +105,31 @@ let carView: 'chase' | 'bonnet' = 'chase';
 const carAim = new Vector3();
 const carFrom = new Vector3();
 const carAt = new Vector3();
+
+/** Hot Pursuit: a getaway car, and drones hunting it. */
+const pursuit = new Pursuit({
+  scene,
+  collision,
+  strike,
+  car,
+  enterCar: (x, z, headingDeg) => {
+    clearFeed();
+    car.park(x, z, headingDeg);
+    drone.disarm();
+    driving = true;
+    carView = 'chase';
+    carCamReady = false;
+  },
+  placeDrone: (x, z, headingDeg) => placeDrone(x, z, headingDeg),
+  finished: () => respawn(),
+  flash: (text, seconds) => osd.flash(text, seconds),
+  say: (text) => voice.say(text),
+  beep: (kind) => sound.beep(kind),
+  boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 60)),
+  send: (msg) => coop.sendGame(msg),
+  me: () => coop.me || 1,
+  nearestDrone: (at) => coop.nearestDrone(at),
+});
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
 let model = new Group();
@@ -147,6 +174,24 @@ const rootMenu = pauseMenu({
     if (!driving) parkCar();
   },
   graphicsChanged: () => applyGraphics(),
+  pursuit: {
+    status: () => pursuitStatus(),
+    canStart: () => !coop.isGuest,
+    start: () => {
+      if (coop.isGuest) {
+        osd.flash('THE HOST STARTS THE ROUND');
+        return;
+      }
+      menu.close();
+      if (tutorial.active) tutorial.end();
+      if (coop.active && coop.players.length > 1) pursuit.startRoom(coop.players);
+      else pursuit.startSolo(settings.pursuitRole);
+    },
+    end: () => {
+      menu.close();
+      pursuit.endRound();
+    },
+  },
   bestLap: () => map.race.bestLap,
   resetBestLap: () => {
     map.race.bestLap = null;
@@ -229,6 +274,10 @@ function frame(now: number): void {
     if (drone.armed) flightTime += STEP;
     // Armed with a bomb aboard: touching an enemy, or any crash, sets it off.
     // The bomb is made safe during the flight tutorial.
+    if (drone.armed && pursuit.hunting && pursuit.hits(drone.state.pos, contact.collider)) {
+      pursuitKill(input.pad);
+      break;
+    }
     const live = drone.armed && bombId() !== 'none' && !tutorial.active;
     if (live && contact.collider >= 0 && (strike.isTarget(contact.collider) || contact.impact >= config.crash.speed)) {
       detonate(input.pad);
@@ -251,7 +300,8 @@ function frame(now: number): void {
   // Motors fall silent while crashed, blown up or paused.
   // The car: driven, or parked with the handbrake on. It stops while paused (solo).
   const carDt = menu.isOpen && !coop.active ? 0 : dt;
-  const carHit = car.update(carDt, driving && !menu.isOpen ? input.drive : null);
+  const carHit = car.update(carDt, driving && !menu.isOpen && !pursuit.carHeld ? input.drive : null);
+  pursuit.update(carDt, drone.state.pos);
   // People in the car's way are knocked down (solo only: other players don't see your car).
   if (driving && !coop.active) {
     const hit = strike.runOver(car);
@@ -268,7 +318,7 @@ function frame(now: number): void {
   }
   const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
-  sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed);
+  sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid);
   car.setHeadlights(driving && settings.graphics.night);
 
   // Enemies, vehicles, ragdolls and effects: frozen while paused and during the
@@ -292,7 +342,7 @@ function frame(now: number): void {
   model.visible = rig.mode === 'chase' && aftermath === null && !driving;
   if (driving) carCamera(dt);
   else {
-    car.group.visible = true;
+    car.showBody(true);
     rig.update(shown, dt);
   }
   if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen) {
@@ -323,8 +373,9 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
-    car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE' } : null,
-    hint: driving ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
+    car: driving ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active } : null,
+    hint: driving || pursuit.active ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : '',
+    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
       bombId() === 'none' || tutorial.active
@@ -453,12 +504,14 @@ function blimpDown(): void {
 
 /** Back to the launch pad, disarmed. Used after a crash and by the reset button. */
 function respawn(): void {
-  crashedFor = null;
-  aftermath = null;
-  pendingStrike = null;
+  clearFeed();
   tutorial.respawned();
-  aftermathUi.hide();
-  crashFx.hide();
+  // Hunting in Hot Pursuit: back on the road, a way behind the car.
+  const back = pursuit.respawnPoint();
+  if (back) {
+    placeDrone(...back);
+    return;
+  }
   drone.reset(currentSpawn());
   parkCar();
   driving = settings.car.startInCar && !tutorial.active;
@@ -470,16 +523,68 @@ function respawn(): void {
   rig.snap();
 }
 
+/** Stop showing a crash or an aftermath. */
+function clearFeed(): void {
+  crashedFor = null;
+  aftermath = null;
+  pendingStrike = null;
+  aftermathUi.hide();
+  crashFx.hide();
+}
+
+/** The drone on the ground at (x, z) (on whatever's there), facing `headingDeg`, disarmed. */
+function placeDrone(x: number, z: number, headingDeg: number): void {
+  clearFeed();
+  driving = false;
+  const top = new Vector3(x, 400, z);
+  const d = collision.rayStatic(top, DOWN, 500);
+  const floor = d === null ? terrainHeight(x, z) : 400 - d;
+  drone.reset({ x, y: floor + config.models[modelId()].half.y + 0.05, z, headingDeg });
+  drone.disarm();
+  flightTime = 0;
+  prev.copy(drone.state);
+  accumulator = 0;
+  rig.snap();
+}
+
+/** Your drone flew into the getaway car: it goes up, and the camera circles the wreck. */
+function pursuitKill(pad: Gamepad | null): void {
+  const at = drone.state.pos.clone();
+  const approach = drone.state.vel.clone().setY(0);
+  if (approach.lengthSq() < 1e-6) approach.set(0, 0, -1);
+  approach.normalize();
+  pursuit.hunterHit();
+  rumble(pad, 1, 1, 700);
+  accumulator = 0;
+  prev.copy(drone.state);
+  drone.disarm();
+  crashedFor = null;
+  aftermath = { at, approach, t: 0 };
+}
+
+/** One line for the Hot Pursuit menu page. */
+function pursuitStatus(): string {
+  if (pursuit.active) return pursuit.role === 'runner' ? 'Round on: you’re driving.' : 'Round on: you’re hunting.';
+  if (coop.isGuest) return 'Waiting for the host to start a round.';
+  if (coop.active && coop.players.length > 1) return `Ready: ${coop.players.length} players in the room.`;
+  return settings.pursuitRole === 'runner' ? 'Solo: you drive, the computer hunts.' : 'Solo: you hunt, the computer drives.';
+}
+
 function handleActions(pressed: Record<Action, boolean>, throttle: number): void {
+  // No putting the car back by the spawn pad mid-chase.
+  if (pressed.reset && pursuit.running) {
+    if (!aftermath) osd.flash('NO RESETS IN A CHASE');
+  }
   // A while driving puts the car back by the spawn pad, and you stay in it.
-  if (pressed.reset && driving && !aftermath) parkCar();
+  else if (pressed.reset && driving && !aftermath) parkCar();
   else if (pressed.reset) respawn();
   if (aftermath) {
     if (pressed.arm) respawn(); // B skips the aftermath too
     return;
   }
   if (crashedFor !== null) return;
-  if (pressed.vehicle) {
+  if (pressed.vehicle && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
+  else if (pressed.vehicle) {
     if (driving) getOutOfCar();
     else getInCar();
   }
@@ -500,7 +605,10 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number): void
     if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
     return;
   }
-  if (pressed.arm) {
+  if (pressed.arm && !drone.armed && !pursuit.canLaunch) {
+    osd.flash(`LAUNCH IN ${Math.ceil(pursuit.launchIn)}`);
+    sound.beep('error');
+  } else if (pressed.arm) {
     if (drone.armed) {
       drone.disarm();
       sound.beep('disarm');
@@ -529,7 +637,7 @@ function carCamera(dt: number): void {
   const d = config.driving;
   // In bonnet view the body is hidden: the camera sits where the driver's eyes
   // would be, and the car's own panels would otherwise fill the screen.
-  car.group.visible = carView === 'chase';
+  car.showBody(carView === 'chase');
   if (carView === 'bonnet') {
     car.local(0.3, car.height * 0.85, carFrom);
     car.local(30, car.height * 0.75, carAt);

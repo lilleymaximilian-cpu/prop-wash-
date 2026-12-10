@@ -5,7 +5,7 @@ import type { BombSpec } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 import { Dog } from './dog';
-import { Effects } from './effects';
+import { Effects, type Fire } from './effects';
 import { Gunfire } from './gunfire';
 import { Blimp, PUNCTURE, type BlimpState } from './blimp';
 import { Helicopter, PATROLS } from './helicopter';
@@ -219,8 +219,13 @@ export class StrikeWorld {
   }
 
   /** The fireball alone (a co-op guest shows it at once, while the host works out who it hit). */
-  blast(at: Vector3, bomb: BombSpec): void {
+  blast(at: Vector3, bomb: { fireball: number }): void {
     this.fx.explode(at, bomb.fireball, this.floorBelow(at));
+  }
+
+  /** A wreck burning at `at`, until it's stopped. */
+  burn(at: Vector3, size: number): Fire {
+    return this.fx.fire(at, size, false);
   }
 
   /** Work out who and what a bomb at `at` would hit, without changing anything. */
@@ -326,10 +331,11 @@ export class StrikeWorld {
    * The player's car running people down. Anyone whose hips or chest are
    * inside the car's body (plus a little) while it's moving faster than
    * walking pace is killed and thrown, ragdolling, the way the car was going,
-   * harder the faster it was. They count in the tally like any other kill.
+   * harder the faster it was. They count in the tally like any other kill
+   * (unless `scores` is false: the computer's getaway car).
    * Returns what was hit, or null for nobody.
    */
-  runOver(car: { contains(p: Vector3, margin: number): boolean; heading: number; speed: number }): StrikeResult | null {
+  runOver(car: { contains(p: Vector3, margin: number): boolean; heading: number; speed: number }, scores = true): StrikeResult | null {
     const speed = Math.abs(car.speed);
     if (speed < 2.5) return null;
     let result: StrikeResult | null = null;
@@ -341,7 +347,7 @@ export class StrikeWorld {
       if (!car.contains(tmp, 0.35) && !car.contains(chest, 0.2)) continue;
       result ??= { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
       tally(result, s);
-      if (isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
+      if (scores && isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
       if (s.side === 'hoodie') this.sounds.oi(chest);
       // Thrown from a point behind and below the body, so it goes forward and up over the bonnet.
       const from = chest.clone().addScaledVector(dir, -1.2);
@@ -354,7 +360,7 @@ export class StrikeWorld {
         this.killDog(dog, from, hit);
       }
     }
-    if (!result) return null;
+    if (!result || !scores) return result;
     const t = this.totals;
     t.hostiles += result.hostiles;
     t.vips += result.vips;

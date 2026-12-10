@@ -43,7 +43,7 @@ Every setting saves to the browser's localStorage as you change it, and so does 
 
 ## The map
 
-Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights; civilian cars, vans, supercars and bikes drive them, keeping left, and two military helicopters patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
+Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights; civilian cars, vans, supercars and bikes drive them, keeping left, and two Apache-style attack helicopters (tandem cockpits, chin gun, stub wings with rocket pods and missiles) patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
 
 Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop and the office tower roof. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
@@ -56,10 +56,24 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Accelerate | Right trigger | W / ↑ |
 | Brake, then reverse | Left trigger | S / ↓ |
 | Steer | Left stick | A / D or ← / → |
+| Handbrake (skid, stop fast) | B or RB | Space |
 | Chase / bonnet camera | Y | C |
 | Reset car to spawn | A | R |
 
+The handbrake locks the rear wheels: the car stops much harder, and steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns.
+
 Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and armoured MRAP, each with its own top speed, acceleration and grip (`cars` in `src/config.ts`). Drive into people and they're knocked flying as ragdolls (counted in the strike tally like any other kill). The car isn't part of a race, and other co-op players don't see it, so in co-op it passes through people instead. At night it has headlights.
+
+## Hot Pursuit
+
+A car on the run, drones hunting it. Pause menu → **Hot Pursuit**: pick **Your role**, then **Start round**.
+
+- **Hunter (drone)**: the computer drives a getaway car round the roads, choosing turns that take it away from you. A red arrow marks it and the OSD shows how far it is. Fly into it to blow it up. Crash and you're put back on the road a way behind it.
+- **Runner (car)**: you drive, and the computer flies a hunting drone after you. Survive the clock. The handbrake is your friend.
+- Each round: **3, 2, 1, GO**, then the car gets a 6-second head start (hunters can't take off yet), then 3 minutes of chase. Your fastest catch is saved as **BEST CATCH**. **End round** stops it early.
+- **Multiplayer**: in a co-op room, the host starts the round for everyone. If the host's role is Runner the host drives and everyone else hunts; otherwise P2 drives. Hunters see the runner's car (in their Hangar paint) with the red arrow over it; the first hunter to hit it wins the round.
+
+Round lengths and the computer's speeds are in `pursuit` in `src/config.ts`.
 
 ## Night
 

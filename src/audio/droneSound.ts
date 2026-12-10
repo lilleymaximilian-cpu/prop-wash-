@@ -45,6 +45,8 @@ export class DroneSound {
     exhaustFilter: BiquadFilterNode;
     tyres: GainNode;
     tyreFilter: BiquadFilterNode;
+    screech: GainNode;
+    screechFilter: BiquadFilterNode;
   };
   private readonly heliFilter: BiquadFilterNode;
   private readonly heliChop: GainNode;
@@ -159,15 +161,19 @@ export class DroneSound {
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.
    */
-  setEngine(revs: number | null, load = 0, speed = 0): void {
+  setEngine(revs: number | null, load = 0, speed = 0, skid = 0): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
     const e = this.engine;
     if (revs === null) {
       e.out.gain.setTargetAtTime(0, t, 0.08);
       e.tyres.gain.setTargetAtTime(0, t, 0.08);
+      e.screech.gain.setTargetAtTime(0, t, 0.05);
       return;
     }
+    // Tyre squeal while sliding: a narrow band of noise that rises in pitch as the slide gets worse.
+    e.screech.gain.setTargetAtTime(0.16 * skid, t, 0.04);
+    e.screechFilter.frequency.setTargetAtTime(1300 + 900 * skid, t, 0.05);
     // A six-cylinder fires three times per crank turn: 900 rpm idle → 45 Hz,
     // 7200 rpm redline → 360 Hz.
     const rpm = 900 + revs * 6300;
@@ -223,7 +229,11 @@ export class DroneSound {
     const tyreFilter = ctx.createBiquadFilter();
     tyreFilter.type = 'lowpass';
     const tyres = gain(ctx, 0, this.motorBus, tyreFilter);
-    return { out, filter, tone, crank, pulse, exhaust, exhaustFilter, tyres, tyreFilter };
+    const screechFilter = ctx.createBiquadFilter();
+    screechFilter.type = 'bandpass';
+    screechFilter.Q.value = 9;
+    const screech = gain(ctx, 0, this.motorBus, screechFilter);
+    return { out, filter, tone, crank, pulse, exhaust, exhaustFilter, tyres, tyreFilter, screech, screechFilter };
   }
 
   /**
@@ -446,6 +456,9 @@ export class DroneSound {
     const road = this.noiseSource();
     road.connect(e.tyreFilter);
     road.start(this.ctx.currentTime, 1.7);
+    const squeal = this.noiseSource();
+    squeal.connect(e.screechFilter);
+    squeal.start(this.ctx.currentTime, 0.9);
     const wash = this.noiseSource();
     wash.connect(this.washFilter);
     wash.start();

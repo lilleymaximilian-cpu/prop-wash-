@@ -112,6 +112,8 @@ export interface Settings {
   musicInFlight: boolean;
   /** Which soundtrack track plays (index into audio/tracks.ts TRACKS), or -1 for all of them in turn. */
   musicTrack: number;
+  /** Hot Pursuit: hunt the car with your drone, or drive it and get away. */
+  pursuitRole: 'hunter' | 'runner';
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -137,6 +139,7 @@ function defaults(): Settings {
     musicVolume: config.audio.musicVolume,
     musicInFlight: config.audio.musicInFlight,
     musicTrack: -1,
+    pursuitRole: 'hunter',
   };
 }
 
@@ -220,6 +223,26 @@ export function loadBestLap(): number | null {
     return null;
   }
 }
+
+/** Fastest Hot Pursuit catch (s), or null. */
+export function loadBestCatch(): number | null {
+  try {
+    const t = Number(localStorage.getItem(CATCH_KEY));
+    return t > 0 ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveBestCatch(t: number): void {
+  try {
+    localStorage.setItem(CATCH_KEY, String(t));
+  } catch {
+    // Storage blocked: the record lasts for this session only.
+  }
+}
+
+const CATCH_KEY = 'propwash.pursuit.best';
 
 export function saveBestLap(lap: number | null): void {
   try {

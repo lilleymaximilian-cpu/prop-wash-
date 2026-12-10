@@ -1,0 +1,116 @@
+import RAPIER from '@dimforge/rapier3d-compat';
+import { Group, Quaternion, Vector3, type Scene } from 'three';
+import { config } from '../config';
+import { paint } from '../loadout';
+import { CAR_IDS, type CarId } from '../physics/car';
+import { GROUP, type CollisionWorld } from '../physics/collision';
+import { KINDS, vehicleModel } from '../strike/vehicle';
+
+/** Drawn this far behind the newest update (s), so there are two to blend between. */
+const DELAY = 0.12;
+const HISTORY = 24;
+const local = new Vector3();
+const inverse = new Quaternion();
+
+interface Sample {
+  t: number;
+  pos: Vector3;
+  quat: Quaternion;
+}
+
+/**
+ * Another player's car (the runner in Hot Pursuit), drawn a moment in the past
+ * and blended between updates like a remote drone. It's solid, so a hunter's
+ * drone hits it.
+ */
+export class RemoteCar {
+  private readonly group = new Group();
+  private model: Group | null = null;
+  private lookKey = '';
+  private readonly half = new Vector3(1, 0.6, 2.3);
+  private readonly samples: Sample[] = [];
+  private readonly body: RAPIER.RigidBody;
+  private collider: RAPIER.Collider | null = null;
+  /** When the last update arrived (s). */
+  lastHeard = 0;
+
+  constructor(
+    private readonly scene: Scene,
+    private readonly collision: CollisionWorld,
+  ) {
+    scene.add(this.group);
+    this.body = collision.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
+  }
+
+  /** Where it's drawn now (its ground point). */
+  get pos(): Vector3 {
+    return this.group.position;
+  }
+
+  get colliderHandle(): number {
+    return this.collider?.handle ?? -1;
+  }
+
+  get height(): number {
+    return this.half.y * 2;
+  }
+
+  receive(now: number, pos: number[], quat: number[], car: string, colour: number): void {
+    this.setLook(car, colour);
+    const [x = 0, y = 0, z = 0] = pos;
+    const [qx = 0, qy = 0, qz = 0, qw = 1] = quat;
+    this.samples.push({ t: now, pos: new Vector3(x, y, z), quat: new Quaternion(qx, qy, qz, qw).normalize() });
+    if (this.samples.length > HISTORY) this.samples.shift();
+    this.lastHeard = now;
+  }
+
+  update(now: number): void {
+    const s = this.samples;
+    this.group.visible = s.length > 0;
+    if (!s.length) return;
+    const t = now - DELAY;
+    let i = s.length - 1;
+    while (i > 0 && s[i - 1]!.t > t) i--;
+    const b = s[i]!;
+    const a = s[i - 1];
+    if (!a || t >= b.t) {
+      this.group.position.copy(b.pos);
+      this.group.quaternion.copy(b.quat);
+    } else {
+      const k = Math.max(0, Math.min(1, (t - a.t) / (b.t - a.t)));
+      this.group.position.lerpVectors(a.pos, b.pos, k);
+      this.group.quaternion.slerpQuaternions(a.quat, b.quat, k);
+    }
+    this.body.setNextKinematicTranslation(this.group.position);
+    this.body.setNextKinematicRotation(this.group.quaternion);
+  }
+
+  /** Is world point `p` inside the car, grown by `margin` m all round? */
+  contains(p: Vector3, margin: number): boolean {
+    if (!this.samples.length) return false;
+    const l = local.copy(p).sub(this.group.position).applyQuaternion(inverse.copy(this.group.quaternion).invert());
+    return Math.abs(l.x) < this.half.x + margin && Math.abs(l.z) < this.half.z + margin && l.y > -margin && l.y < this.height + margin;
+  }
+
+  dispose(): void {
+    this.scene.remove(this.group);
+    this.collision.world.removeRigidBody(this.body);
+  }
+
+  private setLook(car: string, colour: number): void {
+    const key = `${car}|${colour}`;
+    if (key === this.lookKey) return;
+    this.lookKey = key;
+    const id: CarId = (CAR_IDS as string[]).includes(car) ? (car as CarId) : CAR_IDS[0]!;
+    const kind = config.cars[id].kind;
+    if (this.model) this.group.remove(this.model);
+    this.model = vehicleModel(kind, paint(colour));
+    this.group.add(this.model);
+    this.half.set(...KINDS[kind].half);
+    if (this.collider) this.collision.world.removeCollider(this.collider, false);
+    this.collider = this.collision.world.createCollider(
+      RAPIER.ColliderDesc.cuboid(this.half.x, this.half.y, this.half.z).setTranslation(0, this.half.y, 0).setCollisionGroups(GROUP.vehicle),
+      this.body,
+    );
+  }
+}

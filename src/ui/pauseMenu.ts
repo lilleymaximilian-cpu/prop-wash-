@@ -53,6 +53,15 @@ export interface PauseMenuHooks {
     join: (code: string) => void;
     leave: () => void;
   };
+  /** Hot Pursuit (see modes/pursuit.ts). */
+  pursuit: {
+    /** One line: what's going on. */
+    status: () => string;
+    /** Can this player start a round? (Not a guest in a room: the host starts.) */
+    canStart: () => boolean;
+    start: () => void;
+    end: () => void;
+  };
   /** The saved best lap (s), or null. */
   bestLap: () => number | null;
   resetBestLap: () => void;
@@ -76,6 +85,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
         },
       },
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
+      { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
@@ -105,6 +115,51 @@ function tutorialPage(hooks: PauseMenuHooks): MenuPage {
       },
       { kind: 'action', label: 'Skip this lesson', hint: () => (t.active() ? 'Move on to the next lesson.' : 'The tutorial isn’t running.'), run: t.skip },
       { kind: 'action', label: 'End tutorial', hint: () => (t.active() ? 'Stop the tutorial and fly freely.' : 'The tutorial isn’t running.'), run: t.end },
+    ],
+  };
+}
+
+const ROLES = ['hunter', 'runner'] as const;
+
+/** Hot Pursuit: pick hunter or runner, then start (on your own, or for the whole room if you're hosting). */
+function pursuitPage(hooks: PauseMenuHooks): MenuPage {
+  const hp = hooks.pursuit;
+  const room = hooks.multiplayer.inRoom;
+  return {
+    title: 'HOT PURSUIT',
+    items: [
+      { kind: 'info', label: 'Status', text: hp.status },
+      {
+        kind: 'choice',
+        label: 'Your role',
+        hint: () =>
+          room()
+            ? 'Host’s choice: Runner, you drive and everyone else hunts; Hunter, P2 drives and you hunt.'
+            : 'Hunter: fly into the computer’s getaway car before time runs out. Runner: drive, and survive its drone.',
+        options: ['Hunter (drone)', 'Runner (car)'],
+        get: () => ROLES.indexOf(settings.pursuitRole),
+        set: (i) => {
+          settings.pursuitRole = ROLES[i] ?? 'hunter';
+          saveSettings();
+        },
+      },
+      {
+        kind: 'action',
+        label: 'Start round',
+        hint: () =>
+          !hp.canStart()
+            ? 'In a room, the host starts the round.'
+            : room()
+              ? 'Starts a round for everyone in your room: one runner, the rest hunt.'
+              : `3, 2, 1, GO. The car gets a ${config.pursuit.headStartSec}-second head start, then ${Math.round(config.pursuit.roundSec / 60)} minutes to catch it.`,
+        run: hp.start,
+      },
+      { kind: 'action', label: 'End round', hint: 'Stop the round (for everyone, in a room).', run: hp.end },
+      {
+        kind: 'info',
+        label: 'How to play',
+        text: () => 'Hunter: arm after the head start and fly into the car. Runner: B / Space for the handbrake.',
+      },
     ],
   };
 }

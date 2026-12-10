@@ -149,6 +149,30 @@ export const config = {
     hardHit: 9,
   },
 
+  /** Hot Pursuit: one car runs, drones hunt it. */
+  pursuit: {
+    /** Seconds the runner has to survive. */
+    roundSec: 180,
+    /** "3, 2, 1" before anyone moves (s). */
+    countdownSec: 3,
+    /** The car's head start: hunters can't take off yet (s). */
+    headStartSec: 6,
+    /** The result stays up this long before everyone is put back (s). */
+    resultSec: 7.5,
+    /** The computer's getaway car (one of `cars`), and its speeds (m/s): cruising, and with a drone close behind. */
+    aiCar: 'hatch',
+    aiCarColour: 6,
+    aiCruise: 24,
+    aiFlee: 30,
+    /** The computer's hunting drone: top speed (m/s) and acceleration (m/s²). */
+    aiDroneSpeed: 36,
+    aiDroneAccel: 26,
+    /** How far apart car and hunters start (m). */
+    startGap: 180,
+    /** A drone this close to the car's body (m) counts as a hit. */
+    hitMargin: 0.7,
+  },
+
   models: {
     freestyle5: {
       label: '5-inch freestyle',

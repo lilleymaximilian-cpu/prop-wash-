@@ -23,6 +23,8 @@ export interface CoopHooks {
   blimpDown(): void;
   /** Something to tell the pilot, e.g. "P2 JOINED". */
   notice(text: string): void;
+  /** A game-mode message ("hp-…", Hot Pursuit) from player `from`. */
+  game(msg: Message, from: number): void;
 }
 
 /** This player's drone, as the others should see it. */
@@ -85,6 +87,23 @@ export class Coop {
   /** Pilots in the room, this one included. */
   get pilots(): number {
     return Math.max(1, this.roster.length);
+  }
+
+  /** Everyone's player numbers, this one included. */
+  get players(): number[] {
+    return this.roster.length ? [...this.roster] : [this.me];
+  }
+
+  /** Send a game-mode message to everyone else in the room. */
+  sendGame(msg: Message): void {
+    if (this.active) this.room?.send(msg);
+  }
+
+  /** Distance from `at` to the nearest other pilot's drone that's flying (Infinity if none). */
+  nearestDrone(at: Vector3): number {
+    let best = Infinity;
+    for (const r of this.remotes.values()) if (r.shown) best = Math.min(best, r.position.distanceTo(at));
+    return best;
   }
 
   /** Short line for the OSD, or null when not in a room. */
@@ -203,6 +222,9 @@ export class Coop {
       const result = this.hooks.strike.apply(at, bomb, plan);
       room.send({ t: 'strike', at: vec(at), b: bombId, plan, by: from, n: msg.n });
       this.hooks.strikeLanded(result, at, bomb, from, false, 0);
+    } else if (msg.t.startsWith('hp-')) {
+      room.send({ ...msg, from }, from);
+      this.hooks.game(msg, from);
     }
   }
 
@@ -236,6 +258,8 @@ export class Coop {
         this.roster = players;
         break;
       }
+      default:
+        if (msg.t.startsWith('hp-') && from !== this.me) this.hooks.game(msg, from);
     }
   }
 
