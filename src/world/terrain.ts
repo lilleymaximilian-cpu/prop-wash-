@@ -10,7 +10,8 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, TUNNEL, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, ROADS, TUNNEL, type FlatZone } from './layout';
+import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
 const SIZE = 1400;
@@ -65,8 +66,8 @@ export function tunnelLevel(t: number): number {
   return stripA + (stripB - stripA) * Math.min(1, Math.max(0, t));
 }
 
-/** Ground height at (x, z), including flattened zones. Use this to place anything on the ground. */
-export function terrainHeight(x: number, z: number): number {
+/** Ground height before the roads are smoothed in. */
+function baseHeight(x: number, z: number): number {
   const h = heightWithZones(x, z, zoneHeights);
   const [ax, az] = TUNNEL.a;
   const dx = TUNNEL.b[0] - ax;
@@ -75,6 +76,115 @@ export function terrainHeight(x: number, z: number): number {
   const d = Math.hypot(x - (ax + t * dx), z - (az + t * dz));
   const w = 1 - smoothstep(TUNNEL.halfWidth, TUNNEL.halfWidth + STRIP_BLEND, d);
   return w > 0 ? h + (tunnelLevel(t) - h) * w : h;
+}
+
+/*
+ * Roads: the ground under every road follows a smoothed profile along it
+ * (heights averaged over about 25 m either way, so no little dips and rises
+ * from the rolling hills) and is level across it, blending back into the
+ * land a few metres off each edge. That's what makes the roads smooth to
+ * drive on.
+ */
+const ROAD_STEP = 2.5;
+/** Half-width of the averaging window along a road (m). */
+const ROAD_SMOOTH = 25;
+/** How far past a road's edge the ground blends back to the natural land (m). */
+const ROAD_SHOULDER = 7;
+const ROAD_CELL = 16;
+
+interface RoadSample {
+  x: number;
+  z: number;
+  /** Unit vector across the road. */
+  sx: number;
+  sz: number;
+  h: number;
+  half: number;
+  road: number;
+  /** Profile heights at the previous and next samples (for interpolating between them). */
+  ph: number;
+  nh: number;
+  /** Spacing to those samples (m). */
+  gap: number;
+}
+
+const roadGrid = new Map<number, RoadSample[]>();
+const cellKey = (cx: number, cz: number) => (cx + 1000) * 4000 + (cz + 1000);
+
+ROADS.forEach((road, ri) => {
+  const curve = roadCurve(road);
+  const n = Math.max(2, Math.ceil(curve.getLength() / ROAD_STEP));
+  const pts = curve.getSpacedPoints(n);
+  const raw = pts.map((p) => baseHeight(p.x, p.z));
+  const k = Math.round(ROAD_SMOOTH / ROAD_STEP);
+  const smooth: number[] = [];
+  const made: RoadSample[] = [];
+  pts.forEach((p, i) => {
+    // Weighted (triangular) average of the heights along the road around this point.
+    let sum = 0;
+    let wsum = 0;
+    for (let j = -k; j <= k; j++) {
+      let idx = i + j;
+      if (road.loop) idx = (idx + pts.length) % pts.length;
+      else if (idx < 0 || idx >= pts.length) continue;
+      const w = k + 1 - Math.abs(j);
+      sum += raw[idx]! * w;
+      wsum += w;
+    }
+    const prev = pts[Math.max(0, i - 1)]!;
+    const next = pts[Math.min(pts.length - 1, i + 1)]!;
+    const dx = next.x - prev.x;
+    const dz = next.z - prev.z;
+    const len = Math.hypot(dx, dz) || 1;
+    smooth.push(sum / wsum);
+    const sample: RoadSample = { x: p.x, z: p.z, sx: -dz / len, sz: dx / len, h: 0, half: road.width / 2 + (road.town ? 2.6 : 0.6), road: ri, ph: 0, nh: 0, gap: curve.getLength() / n };
+    made.push(sample);
+    const key = cellKey(Math.floor(p.x / ROAD_CELL), Math.floor(p.z / ROAD_CELL));
+    const list = roadGrid.get(key) ?? [];
+    list.push(sample);
+    roadGrid.set(key, list);
+  });
+  made.forEach((m, i) => {
+    const last = made.length - 1;
+    m.h = smooth[i]!;
+    m.ph = smooth[road.loop ? (i - 1 + last) % last : Math.max(0, i - 1)]!;
+    m.nh = smooth[road.loop ? (i + 1) % last : Math.min(last, i + 1)]!;
+  });
+});
+
+/** Ground height at (x, z), including flattened zones and the smoothed roads. Use this to place anything on the ground. */
+export function terrainHeight(x: number, z: number): number {
+  const h = baseHeight(x, z);
+  const cx = Math.floor(x / ROAD_CELL);
+  const cz = Math.floor(z / ROAD_CELL);
+  // Each road near here pulls the ground towards its profile (nearest sample per road).
+  const best = new Map<number, { s: RoadSample; d: number }>();
+  for (let i = -1; i <= 1; i++) {
+    for (let j = -1; j <= 1; j++) {
+      const list = roadGrid.get(cellKey(cx + i, cz + j));
+      if (!list) continue;
+      for (const s of list) {
+        const d = (s.x - x) ** 2 + (s.z - z) ** 2;
+        const cur = best.get(s.road);
+        if (!cur || d < cur.d) best.set(s.road, { s, d });
+      }
+    }
+  }
+  if (best.size === 0) return h;
+  let pull = 0;
+  let wsum = 0;
+  for (const { s } of best.values()) {
+    const along = (x - s.x) * s.sz - (z - s.z) * s.sx;
+    // Distance off the road: sideways, plus how far past a road's end we are.
+    const across = Math.hypot((x - s.x) * s.sx + (z - s.z) * s.sz, Math.max(0, Math.abs(along) - s.gap));
+    const w = 1 - smoothstep(s.half, s.half + ROAD_SHOULDER, across);
+    // Along the road, interpolate between this sample and the next one either side.
+    const f = Math.min(1, Math.abs(along) / s.gap);
+    const level = s.h + ((along > 0 ? s.nh : s.ph) - s.h) * f;
+    pull += (level - h) * w;
+    wsum += w;
+  }
+  return wsum > 1 ? h + pull / wsum : h + pull;
 }
 
 /** Builds the ground mesh and its matching triangle-mesh collider. */

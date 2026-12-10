@@ -35,8 +35,8 @@ export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodi
  *   crew    rides in a vehicle (positioned by the vehicle each frame)
  */
 export type Post =
-  | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink' }
-  | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number }
+  | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink'; lethal?: boolean }
+  | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean }
   | { kind: 'crew'; side: Side };
 
 const SKIN = [0xe0b896, 0xc69a72, 0x9a6b4a, 0x6b4630];

@@ -2,7 +2,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  CatmullRomCurve3,
   DoubleSide,
   Group,
   LinearMipmapLinearFilter,
@@ -13,7 +12,9 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import type { CollisionWorld } from '../physics/collision';
 import { ROADS, type Road } from './layout';
+import { roadCurve } from './roadCurve';
 import { terrainHeight } from './terrain';
 
 /** Distance between cross-sections along a road (m). Half the terrain cell, so roads hug the ground. */
@@ -29,15 +30,7 @@ const JUNCTION_LIFT = LIFT + 0.16;
 /** Street lights along town roads, this far apart (m). */
 const LIGHT_SPACING = 30;
 
-/**
- * A road's smoothed centreline. Town roads are pulled tight (low tension) so
- * their corners stay square-ish; country roads curve freely. Vehicles drive
- * along this same curve.
- */
-export function roadCurve(road: Road): CatmullRomCurve3 {
-  const pts = road.points.map(([x, z]) => new Vector3(x, 0, z));
-  return road.town ? new CatmullRomCurve3(pts, !!road.loop, 'catmullrom', 0.2) : new CatmullRomCurve3(pts, !!road.loop);
-}
+export { roadCurve };
 
 /** Evenly spaced centreline samples with their sideways unit vectors. */
 interface Section {
@@ -98,10 +91,10 @@ const nearJunction = (x: number, z: number, margin: number) =>
 /**
  * Roads as textured ribbons laid over the terrain; town roads get raised
  * pavements with a kerb, and every junction gets a plain asphalt patch so
- * the lane markings don't cross over each other. All visual only: the
- * terrain underneath does the colliding, so landing on a road just works.
+ * the lane markings don't cross over each other. The road surfaces get
+ * their own fine collider so cars drive on exactly what you see.
  */
-export function buildRoads(renderer: WebGLRenderer): Group {
+export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld): Group {
   const mats = {
     rural: roadMaterial(renderer, asphaltCanvas('rural')),
     town: roadMaterial(renderer, asphaltCanvas('town')),
@@ -110,12 +103,14 @@ export function buildRoads(renderer: WebGLRenderer): Group {
     pavement: roadMaterial(renderer, pavementCanvas()),
   };
   const group = new Group();
+  const surfaces: BufferGeometry[] = [];
   ROADS.forEach((road, i) => {
     const secs = sections(road);
     const lift = LIFT + i * 0.01;
     const surface = new Mesh(strip(secs, -road.width / 2, road.width / 2, lift, lift, 0, 1), road.dirt ? mats.dirt : road.town ? mats.town : mats.rural);
     surface.receiveShadow = true;
     group.add(surface);
+    surfaces.push(surface.geometry);
     if (road.town) {
       for (const s of [-1, 1]) {
         const inner = (road.width / 2) * s;
@@ -134,6 +129,23 @@ export function buildRoads(renderer: WebGLRenderer): Group {
     const patch = new Mesh(disc(j), mats.plain);
     patch.receiveShadow = true;
     group.add(patch);
+  }
+  if (collision) {
+    // The road surfaces collide too (finer than the 5 m terrain grid), so
+    // cars drive on exactly the smooth road you see.
+    let count = 0;
+    for (const g of surfaces) count += g.getAttribute('position').count;
+    const verts = new Float32Array(count * 3);
+    const tris: number[] = [];
+    let base = 0;
+    for (const g of surfaces) {
+      const pos = g.getAttribute('position');
+      verts.set(pos.array as Float32Array, base * 3);
+      const index = g.getIndex()!;
+      for (let k = 0; k < index.count; k++) tris.push(index.getX(k) + base);
+      base += pos.count;
+    }
+    collision.addTrimesh(verts, new Uint32Array(tris));
   }
   return group;
 }

@@ -12,9 +12,22 @@ import {
 } from 'three';
 import { config } from '../config';
 import type { CollisionWorld } from '../physics/collision';
+import { COMBAT_ZONE } from '../world/layout';
 import type { Person } from './person';
 
 const cfg = config.strike.gunfire;
+/**
+ * The combat zone's soldiers (posts marked `lethal`) can hit a pilot on foot:
+ * this likely per shot up close, falling off to HIT_FAR at FAR metres (and
+ * nothing beyond), for DAMAGE health a hit.
+ */
+const HIT_NEAR = 0.22;
+const HIT_FAR = 0.04;
+const NEAR = 10;
+const FAR = 80;
+const DAMAGE = [7, 13] as const;
+/** Only while the pilot is in or near the zone (m from its middle), so its edge is a safe place to start from. */
+const REACH = COMBAT_ZONE.radius + 14;
 const tmp = new Vector3();
 const dir = new Vector3();
 const muzzle = new Vector3();
@@ -63,6 +76,8 @@ export class Gunfire {
     private readonly collision: CollisionWorld,
     people: Person[],
     private readonly onShot: (at: Vector3) => void,
+    /** A lethal soldier's bullet hit the pilot on foot. */
+    private readonly onHit: (damage: number, from: Vector3) => void = () => {},
   ) {
     this.shooters = people
       .filter((p) => p.armed && p.post.kind !== 'crew')
@@ -84,8 +99,11 @@ export class Gunfire {
     }
   }
 
-  /** `drone` is where to shoot (null when it's not flying: disarmed, crashed, blown up). */
-  update(dt: number, drone: Vector3 | null): void {
+  /**
+   * `drone` is where to shoot (null when it's not flying: disarmed, crashed,
+   * blown up); `onFoot` when that's the pilot on foot rather than a drone or car.
+   */
+  update(dt: number, drone: Vector3 | null, onFoot = false): void {
     for (const s of this.shooters) {
       const p = s.person;
       if (!p.alive || !drone) {
@@ -104,7 +122,7 @@ export class Gunfire {
       if (!s.sees || !p.onTarget) continue;
       if ((s.wait -= dt) > 0) continue;
       if (s.burst <= 0) s.burst = cfg.burstMin + Math.floor(Math.random() * (cfg.burstMax - cfg.burstMin + 1));
-      this.fire(p, drone);
+      this.fire(p, drone, onFoot);
       s.burst--;
       s.wait = s.burst > 0 ? cfg.shotGap * (0.8 + Math.random() * 0.4) : cfg.pauseMin + Math.random() * (cfg.pauseMax - cfg.pauseMin);
     }
@@ -117,8 +135,15 @@ export class Gunfire {
     return this.collision.rayStatic(from, dir, d - 0.5) === null;
   }
 
-  private fire(p: Person, drone: Vector3): void {
+  private fire(p: Person, drone: Vector3, onFoot: boolean): void {
     p.muzzle(muzzle);
+    let hit = false;
+    const inZone = Math.hypot(drone.x - COMBAT_ZONE.x, drone.z - COMBAT_ZONE.z) < REACH;
+    if (onFoot && inZone && p.post.kind !== 'crew' && p.post.lethal) {
+      const d = muzzle.distanceTo(drone);
+      const k = Math.min(1, Math.max(0, (d - NEAR) / (FAR - NEAR)));
+      hit = d < FAR && Math.random() < HIT_NEAR + (HIT_FAR - HIT_NEAR) * k;
+    }
     const f = this.flashes.find((x) => x.life <= 0) ?? this.flashes[0]!;
     f.life = 0.05;
     f.sprite.position.copy(muzzle);
@@ -129,8 +154,9 @@ export class Gunfire {
     this.lightLevel = 6;
     if (Math.random() < cfg.tracerChance) {
       const t = this.tracers.find((x) => x.life <= 0) ?? this.tracers[0]!;
-      // Aim at a point a few metres off the drone: they always miss.
-      tmp.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(cfg.missBy * (1 + Math.random()));
+      // Aim at a point a few metres off the drone: they always miss (unless this one hit).
+      if (hit) tmp.set(0, 0, 0);
+      else tmp.set(Math.random() - 0.5, Math.random() - 0.3, Math.random() - 0.5).normalize().multiplyScalar(cfg.missBy * (1 + Math.random()));
       dir.copy(drone).add(tmp).sub(muzzle).normalize();
       t.vel.copy(dir).multiplyScalar(320);
       t.mesh.position.copy(muzzle).addScaledVector(dir, 2);
@@ -139,6 +165,7 @@ export class Gunfire {
       t.mesh.visible = true;
     }
     this.onShot(muzzle);
+    if (hit) this.onHit(Math.round(DAMAGE[0] + Math.random() * (DAMAGE[1] - DAMAGE[0])), muzzle);
   }
 
   private animate(dt: number): void {

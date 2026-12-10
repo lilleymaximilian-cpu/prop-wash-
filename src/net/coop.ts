@@ -42,7 +42,7 @@ export interface CoopHooks {
   /** Another player shot this player's drone out of the sky. */
   droneShot(by: number): void;
   /** Another player fired a round from `a` that landed at `b` (for the flash, tracer and sound). */
-  gunfire(a: Vector3, b: Vector3, player: number): void;
+  gunfire(a: Vector3, b: Vector3, player: number, suppressed: boolean): void;
 }
 
 /** This player's pilot on foot, as the others should see it (null while flying or driving). */
@@ -282,8 +282,8 @@ export class Coop {
   }
 
   /** A round you fired from `a` landing at `b`: the others see and hear it. */
-  gunfire(a: Vector3, b: Vector3): void {
-    this.room?.send({ t: 'shot', a: vec(a), b: vec(b) });
+  gunfire(a: Vector3, b: Vector3, suppressed: boolean): void {
+    this.room?.send({ t: 'shot', a: vec(a), b: vec(b), s: suppressed ? 1 : 0 });
   }
 
   /**
@@ -411,7 +411,7 @@ export class Coop {
       const a = toVec(msg.a);
       const b = toVec(msg.b);
       if (!a || !b) return;
-      this.hooks.gunfire(a, b, from);
+      this.hooks.gunfire(a, b, from, msg.s === 1);
       room.send({ ...msg, from }, from);
     } else if (msg.t.startsWith('hp-')) {
       room.send({ ...msg, from }, from);
@@ -468,7 +468,7 @@ export class Coop {
       case 'shot': {
         const a = toVec(msg.a);
         const b = toVec(msg.b);
-        if (a && b && from !== this.me) this.hooks.gunfire(a, b, from);
+        if (a && b && from !== this.me) this.hooks.gunfire(a, b, from, msg.s === 1);
         break;
       }
       case 'punchP': {
@@ -531,6 +531,9 @@ export class Coop {
       s: num(msg.s),
       d: num(msg.d),
       f: Array.isArray(msg.f) ? (msg.f as unknown[]).map((v) => num(v)) : undefined,
+      w: num(msg.w),
+      e: num(msg.e),
+      l: typeof msg.l === 'string' ? msg.l : undefined,
     });
   }
 
@@ -610,5 +613,6 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1, from: Vector3 | null, by: numbe
   if (by) msg.b = by;
   if (p.aiming) msg.w = 1;
   if (p.aimPitch) msg.e = r3(p.aimPitch);
+  if (p.rifleKey) msg.l = p.rifleKey;
   return msg as unknown as Message;
 }

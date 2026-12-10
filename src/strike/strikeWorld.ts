@@ -77,7 +77,8 @@ export interface WorldSync {
   /** Walkers: [index, x, z, heading for end b (1) or a (0)]. */
   m: [number, number, number, number][];
   /** Vehicles: [route position, direction, turning time, hit points, destroyed (1/0)]. */
-  v: [number, number, number, number, number][];
+  /** Vehicles: [position along road, direction, turning-round time, hp, wrecked, road, junctions passed]. */
+  v: [number, number, number, number, number, number?, number?][];
   /** Helicopters: [circuit position, destroyed (1/0)]. */
   h: [number, number][];
   /** Blimp: [state, circuit position]. */
@@ -147,6 +148,10 @@ export class StrikeWorld {
   private readonly gunfire: Gunfire;
   /** Where the drone is for the soldiers to shoot at, or null when it isn't flying. Set by the caller each frame. */
   target: Vector3 | null = null;
+  /** The target is the pilot on foot (the combat zone's soldiers can hit them). */
+  targetOnFoot = false;
+  /** A soldier shot the pilot on foot. */
+  onPlayerShot: (damage: number, from: Vector3) => void = () => {};
   /**
    * Does this machine decide what happens? True in single player and for the
    * co-op host. A co-op guest (false) doesn't bring the dead back or score
@@ -164,7 +169,7 @@ export class StrikeWorld {
     // co-op player builds the same world.
     this.blimp = withSeed(0x5717, () => this.populate(scene, collision.world));
     this.targets.add(this.blimp.handle);
-    this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at));
+    this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at), (damage, from) => this.onPlayerShot(damage, from));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
     for (const s of this.people) if (s.handle >= 0) this.targets.add(s.handle);
     for (const v of this.vehicles) this.targets.add(v.handle);
@@ -517,8 +522,8 @@ export class StrikeWorld {
       a: this.people.map((s) => (s.alive ? '1' : '0')).join(''),
       m,
       v: this.vehicles.map((v) => {
-        const [u, d, turning] = v.driveState();
-        return [round(u, 5), d, round(turning, 2), round(v.hp, 3), v.destroyed ? 1 : 0];
+        const [u, d, turning, road, legs] = v.driveState();
+        return [round(u, 5), d, round(turning, 2), round(v.hp, 3), v.destroyed ? 1 : 0, road, legs];
       }),
       h: this.helicopters.map((h) => [round(h.progress, 5), h.destroyed ? 1 : 0]),
       b: [this.blimp.state, round(this.blimp.progress, 5)],
@@ -537,7 +542,7 @@ export class StrikeWorld {
     this.vehicles.forEach((v, i) => {
       const row = w.v[i];
       if (!row) return;
-      const [u, d, turning, hp, wrecked] = row;
+      const [u, d, turning, hp, wrecked, road, legs] = row;
       if (wrecked && !v.destroyed) {
         v.wreck(v.toWorld([0, 0, 0], tmp));
         for (const c of v.crew) if (c.alive) c.kill(0);
@@ -548,7 +553,7 @@ export class StrikeWorld {
         v.restore();
       }
       v.hp = hp;
-      if (!wrecked) v.followSync(u, d, turning);
+      if (!wrecked) v.followSync(u, d, turning, road, legs);
     });
     this.helicopters.forEach((heli, i) => {
       const row = w.h[i];
@@ -654,7 +659,7 @@ export class StrikeWorld {
       this.ragdolls.shift()?.dispose();
     }
 
-    this.gunfire.update(dt, dt > 0 ? this.target : null);
+    this.gunfire.update(dt, dt > 0 ? this.target : null, this.targetOnFoot);
     this.collision.step(dt);
     this.fx.update(dt);
 

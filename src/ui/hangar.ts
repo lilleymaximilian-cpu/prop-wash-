@@ -9,6 +9,7 @@ import {
   PerspectiveCamera,
   Scene,
   Vector3,
+  Group as GroupClass,
   type Group,
   type WebGLRenderer,
 } from 'three';
@@ -17,6 +18,8 @@ import {
 const SHOW_SIZE = 1.15;
 /** The same for a car, which is parked on the turntable rather than hovering. */
 const PARKED_SIZE = 1.6;
+/** The rifle in the Armoury, end to end. */
+const RIFLE_SIZE = 2.3;
 /** Height of the turntable's top surface. */
 const PLINTH_TOP = -0.44;
 
@@ -33,6 +36,8 @@ export class Hangar {
   /** Height a parked car sits at, or null for a hovering drone. */
   private parkedY: number | null = null;
   private readonly size = new Vector3();
+  /** Showing the rifle (Armoury): bigger, turning slowly side-on to side-on. */
+  private rifle = false;
 
   constructor() {
     this.scene.background = new Color(0x11151a);
@@ -53,11 +58,19 @@ export class Hangar {
    * Show `model` (a separate instance from the one flying in the world). A drone
    * hovers above the turntable; a car (`parked`) is drawn bigger, sitting on it.
    */
-  setModel(model: Group, parked = false): void {
+  setModel(model: Group, parked = false, rifle = false): void {
     if (this.model) this.scene.remove(this.model);
+    if (rifle) {
+      // Turn about the rifle's middle, not its trigger.
+      const wrap = new GroupClass();
+      model.position.sub(new Box3().setFromObject(model).getCenter(new Vector3()));
+      wrap.add(model);
+      model = wrap;
+    }
     const bounds = new Box3().setFromObject(model);
     bounds.getSize(this.size);
-    const scale = (parked ? PARKED_SIZE : SHOW_SIZE) / Math.max(this.size.x, this.size.z);
+    this.rifle = rifle;
+    const scale = (parked ? PARKED_SIZE : rifle ? RIFLE_SIZE : SHOW_SIZE) / Math.max(this.size.x, this.size.z);
     model.scale.setScalar(scale);
     this.parkedY = parked ? PLINTH_TOP - bounds.min.y * scale : null;
     this.model = model;
@@ -67,8 +80,14 @@ export class Hangar {
   render(renderer: WebGLRenderer, dt: number): void {
     this.spin += dt * 0.5;
     if (this.model) {
-      this.model.rotation.set(this.parkedY === null ? 0.12 : 0, this.spin, 0);
-      this.model.position.y = this.parkedY ?? 0.04 * Math.sin(this.spin * 2.2);
+      if (this.rifle) {
+        // Swing gently from one side to the other, so you mostly see it side-on.
+        this.model.rotation.set(0.1, Math.PI / 2 + Math.sin(this.spin * 0.6) * 1.1, 0);
+        this.model.position.y = 0.25 + 0.03 * Math.sin(this.spin * 1.7);
+      } else {
+        this.model.rotation.set(this.parkedY === null ? 0.12 : 0, this.spin, 0);
+        this.model.position.y = this.parkedY ?? 0.04 * Math.sin(this.spin * 2.2);
+      }
     }
     const w = window.innerWidth;
     const h = window.innerHeight;

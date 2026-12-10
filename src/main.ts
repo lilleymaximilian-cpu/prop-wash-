@@ -25,10 +25,11 @@ import { Menu } from './ui/menu';
 import { Osd } from './ui/osd';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
-import { ADS_FOV, Gun } from './strike/gun';
+import { FOV, Gun } from './strike/gun';
+import { loadoutKey, myLoadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
-import { LASER_AT, MUZZLE_AT, PORT_AT } from './strike/rifle';
-import { Crosshair } from './ui/crosshair';
+import { Crosshair, ScopeView } from './ui/crosshair';
+import { buildRifle } from './strike/rifle';
 import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
@@ -91,6 +92,8 @@ const strike = new StrikeWorld(scene, collision, {
     coop.blimpDown();
   },
 });
+strike.onPlayerShot = (damage, from) => shotBySoldier(damage, from);
+
 const coop = new Coop({
   strike,
   scene,
@@ -110,9 +113,9 @@ const coop = new Coop({
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
   shot: (by, damage, from) => shotByPlayer(by, damage, from),
   droneShot: (by) => droneShotDown(by),
-  gunfire: (a, b) => {
-    gunFx.shot(a, b);
-    sound.rifleShot(a.distanceTo(rig.camera.position));
+  gunfire: (a, b, _player, suppressed) => {
+    gunFx.shot(a, b, suppressed ? 0.15 : 1, !suppressed);
+    sound.rifleShot(a.distanceTo(rig.camera.position), suppressed);
   },
 });
 
@@ -120,7 +123,7 @@ const coop = new Coop({
 const car = new Car(scene, collision);
 let driving = false;
 /** Hangar preview: showing the car (true) or the drone. */
-let hangarShowsCar = false;
+let hangarShows = 'drone';
 /** Driving camera: where it is (it trails the car), and scratch vectors. */
 const carCam = new Vector3();
 let carCamReady = false;
@@ -175,8 +178,8 @@ const footDir = new Vector3();
  * everything else.
  */
 scene.add(rig.camera);
-const gun = new Gun(rig.camera, sound);
-scene.add(gun.body);
+const gun = new Gun(rig.camera, sound, scene, myLoadout());
+const scopeView = new ScopeView();
 const gunFx = new GunFx(scene);
 const crosshair = new Crosshair();
 const NO_TRIGGER = { fire: false, aim: false, reload: false };
@@ -268,6 +271,7 @@ const menuHooks: PauseMenuHooks = {
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
   loadoutChanged: () => {
+    gun.setLoadout(myLoadout());
     applyLoadout();
     if (!driving) parkCar();
   },
@@ -445,6 +449,7 @@ function frame(now: number): void {
   strike.target = driving ? car.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
+  strike.targetOnFoot = !driving && walking && walkerDeadFor === null;
   strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
@@ -469,7 +474,7 @@ function frame(now: number): void {
       footEye.copy(walker.cam);
       footAt.copy(walker.pos);
     }
-    rig.look(footEye, footAt, MathUtils.lerp(75, walker.view === 'first' ? ADS_FOV : 56, gun.ads));
+    rig.look(footEye, footAt, MathUtils.lerp(FOV, walker.view === 'first' ? gun.adsFov : Math.max(40, gun.adsFov + 8), gun.ads));
   } else {
     car.showBody(true);
     rig.update(shown, dt);
@@ -1003,7 +1008,8 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const first = walker.view === 'first';
   if (!alive) {
     gun.view.group.visible = false;
-    gun.body.visible = false;
+    gun.body.group.visible = false;
+    scopeView.update(null, 0);
     p.hideArms = false;
     gunFx.laser(null, laserEnd);
     crosshair.update(dt, false, 0, false);
@@ -1012,6 +1018,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const canShoot = !menu.isOpen && !walker.sprinting && p.punch < 0;
   const shots = gun.update(dt, menu.isOpen ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
+  p.rifleKey = loadoutKey(gun.loadout);
   walker.yaw += gun.recoil.yaw;
 
   const cam = rig.camera;
@@ -1020,20 +1027,22 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const room = first ? (collision.rayStatic(cam.position, aimDir, 1.2) ?? 1.2) : 1.2;
   gun.placeView(dt, first, walker.speed, f.lookX, room, walker.sprinting);
   p.hideArms = first;
-  gun.body.visible = !first;
+  const body = gun.body.group;
+  body.visible = !first;
   if (!first) {
-    p.placeRifle(gun.body);
-    gun.body.updateMatrixWorld();
+    p.placeRifle(body);
+    body.updateMatrixWorld();
   } else gun.view.group.updateMatrixWorld(true);
+  scopeView.update(first && gun.scoped && !menu.isOpen ? gun.loadout.optic : null, gun.ads);
 
   for (let i = 0; i < shots; i++) fireRound(first, pad);
 
   // The laser, zeroed on whatever's in the middle of the screen.
-  if (!walker.sprinting && gun.reloading === 0 && !menu.isOpen) {
+  if (gun.laserOn && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
     const hit = collision.rayHit(cam.position, aimDir, RANGE);
     laserEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
     if (first) gun.view.laser.getWorldPosition(muzzleAt);
-    else muzzleAt.set(...LASER_AT).applyMatrix4(gun.body.matrixWorld);
+    else muzzleAt.copy(gun.body.laser).applyMatrix4(body.matrixWorld);
     gunFx.laser(muzzleAt, laserEnd);
   } else gunFx.laser(null, laserEnd);
 
@@ -1108,13 +1117,13 @@ function fireRound(first: boolean, pad: Gamepad | null): void {
     gun.view.port.getWorldPosition(portAt);
     gunRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
   } else {
-    muzzleAt.set(...MUZZLE_AT).applyMatrix4(gun.body.matrixWorld);
-    portAt.set(...PORT_AT).applyMatrix4(gun.body.matrixWorld);
+    muzzleAt.copy(gun.body.muzzle).applyMatrix4(gun.body.group.matrixWorld);
+    portAt.copy(gun.body.port).applyMatrix4(gun.body.group.matrixWorld);
     gunRight.set(Math.cos(p.heading), 0, Math.sin(p.heading));
   }
-  gunFx.shot(muzzleAt, shotEnd, first ? 0.75 : 1);
+  gunFx.shot(muzzleAt, shotEnd, (first ? 0.75 : 1) * gun.flash, !gun.suppressed);
   gunFx.eject(portAt, gunRight, walker.pos.y);
-  if (coop.active) coop.gunfire(muzzleAt, shotEnd);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd, gun.suppressed);
   rumble(pad, 0.35, 0.6, 45);
 }
 
@@ -1130,6 +1139,20 @@ function shotByPlayer(by: number, damage: number, from: Vector3): void {
   }
   sound.impact(0.35);
   osd.flash(`HIT BY P${by}  −${damage}`, 1.2);
+}
+
+/** A soldier in the woodland combat zone shot you on foot. */
+function shotBySoldier(damage: number, from: Vector3): void {
+  if (!walking || walkerDeadFor !== null) return;
+  walkerHp -= damage;
+  walkerSafeFor = 0;
+  rumble(controls.state.pad, 0.6, 0.9, 90);
+  if (walkerHp <= 0) {
+    walkerKilled('SHOT BY A SOLDIER', from, 4);
+    return;
+  }
+  sound.impact(0.3);
+  osd.flash(`HIT  −${damage}`, 1);
 }
 
 /** Another player shot your drone out of the sky (with a bomb aboard, it goes off). */
@@ -1208,10 +1231,12 @@ function getOutOfCar(): void {
 function previewVehicle(): void {
   const item = menu.page?.items[menu.selected];
   const group = item?.kind === 'choice' ? item.group : undefined;
-  const wantCar = group === 'car' || (group === 'vehicle' && settings.car.startInCar);
-  if (wantCar === hangarShowsCar) return;
-  hangarShowsCar = wantCar;
-  if (wantCar) hangar.setModel(vehicleModel(config.cars[carId()].kind, paint(settings.car.colour)), true);
+  const rifle = menu.page?.title === 'ARMOURY' || (item?.kind === 'page' && item.label === 'Armoury');
+  const want = rifle ? `rifle:${loadoutKey(myLoadout())}` : group === 'car' || (group === 'vehicle' && settings.car.startInCar) ? 'car' : 'drone';
+  if (want === hangarShows) return;
+  hangarShows = want;
+  if (rifle) hangar.setModel(buildRifle(myLoadout()).group, false, true);
+  else if (want === 'car') hangar.setModel(vehicleModel(config.cars[carId()].kind, paint(settings.car.colour)), true);
   else hangar.setModel(createDroneModel(currentLook()));
 }
 
@@ -1272,7 +1297,7 @@ function applyLoadout(): void {
   model = createDroneModel(currentLook());
   scene.add(model);
   hangar.setModel(createDroneModel(currentLook()));
-  hangarShowsCar = false;
+  hangarShows = 'drone';
   collision.setDroneSize(config.models[modelId()].half);
   car.setLook();
 }

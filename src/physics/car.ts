@@ -319,7 +319,7 @@ export class Car {
 
     // Steering: less lock at speed, and no more turn than the tyres can hold.
     const lock = ((s.maxSteerDeg * Math.PI) / 180) / (1 + Math.abs(this.speed) / 18);
-    this.steer += ((input?.steer ?? 0) * lock - this.steer) * Math.min(1, dt * 10);
+    this.steer += ((input?.steer ?? 0) * lock - this.steer) * Math.min(1, dt * 14);
     // The car's actual motion, which may not be the way it's pointing.
     vel.copy(fwd).multiplyScalar(this.speed).addScaledVector(right, this.side);
     if (!this.airborne) {

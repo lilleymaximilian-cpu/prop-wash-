@@ -367,8 +367,12 @@ export class DroneSound {
    * echo off the buildings. Close up it's loud and chesty; far off it thins to
    * a pop with the echo trailing after.
    */
-  rifleShot(distance = 0): void {
+  rifleShot(distance = 0, suppressed = false): void {
     if (!this.started) return;
+    if (suppressed) {
+      this.suppressedShot(distance);
+      return;
+    }
     const ctx = this.ctx;
     const t = ctx.currentTime + distance / 343;
     const near = 1 / (1 + distance / 30);
@@ -420,6 +424,114 @@ export class DroneSound {
     eg.gain.exponentialRampToValueAtTime(0.0001, te + 0.45);
     echo.start(te, Math.random() * 1.5);
     echo.stop(te + 0.5);
+  }
+
+  /**
+   * Suppressed: no crack at the muzzle, a dull "thwap" and the mechanical
+   * clatter of the bolt; far off, just a faint snap of the round going by.
+   */
+  private suppressedShot(distance: number): void {
+    const ctx = this.ctx;
+    const t = ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance / 12);
+    const src = this.noiseSource();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1500;
+    src.connect(lp);
+    const g = gain(ctx, 0, this.master, lp);
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.45 * near, t + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.12);
+    const thump = ctx.createOscillator();
+    thump.frequency.setValueAtTime(110, t);
+    thump.frequency.exponentialRampToValueAtTime(45, t + 0.08);
+    const tg = gain(ctx, 0, this.master, thump);
+    tg.gain.setValueAtTime(0, t);
+    tg.gain.linearRampToValueAtTime(0.45 * near * near, t + 0.004);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+    thump.start(t);
+    thump.stop(t + 0.12);
+    // The bolt cycling (only heard close by).
+    if (distance < 8) {
+      const bolt = this.noiseSource();
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 3200;
+      bp.Q.value = 4;
+      bolt.connect(bp);
+      const bg = gain(ctx, 0, this.master, bp);
+      bg.gain.setValueAtTime(0.22 * near, t + 0.012);
+      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      bolt.start(t + 0.012, Math.random() * 1.5);
+      bolt.stop(t + 0.06);
+    }
+  }
+
+  /**
+   * Changing magazines: the release click and the magazine sliding out, the
+   * old one hitting the ground (a heavier thud for a drum), the new one
+   * scraping into the well, the click as it seats, and the bolt slamming
+   * home (from empty).
+   */
+  reload(stage: 'release' | 'drop' | 'dropHeavy' | 'insert' | 'seat' | 'bolt'): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const noise = (start: number, len: number, type: BiquadFilterType, freq: number, q: number, level: number, attack = 0.002) => {
+      const src = this.noiseSource();
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      src.connect(f);
+      const g = gain(ctx, 0, this.master, f);
+      g.gain.setValueAtTime(0, t + start);
+      g.gain.linearRampToValueAtTime(level, t + start + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + start + len);
+      src.start(t + start, Math.random() * 1.5);
+      src.stop(t + start + len + 0.02);
+    };
+    const tone = (start: number, freq: number, len: number, level: number, type: OscillatorType = 'triangle') => {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t + start);
+      o.frequency.exponentialRampToValueAtTime(freq * 0.7, t + start + len);
+      const g = gain(ctx, 0, this.master, o);
+      g.gain.setValueAtTime(level, t + start);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + start + len);
+      o.start(t + start);
+      o.stop(t + start + len + 0.02);
+    };
+    switch (stage) {
+      case 'release':
+        this.gunClick(1.1, 0.4);
+        noise(0.02, 0.12, 'bandpass', 1800, 2, 0.12, 0.03); // sliding out of the well
+        break;
+      case 'drop':
+        noise(0, 0.08, 'lowpass', 900, 0.7, 0.18);
+        tone(0, 380, 0.09, 0.06);
+        noise(0.09, 0.05, 'lowpass', 1200, 0.7, 0.07); // bounce
+        break;
+      case 'dropHeavy':
+        noise(0, 0.14, 'lowpass', 600, 0.7, 0.26);
+        tone(0, 160, 0.16, 0.12, 'sine');
+        break;
+      case 'insert':
+        noise(0, 0.11, 'bandpass', 2400, 1.5, 0.14, 0.04);
+        break;
+      case 'seat':
+        this.gunClick(0.95, 0.55);
+        noise(0.005, 0.05, 'lowpass', 700, 0.7, 0.2); // palm slap
+        break;
+      case 'bolt':
+        this.gunClick(1.35, 0.6);
+        noise(0, 0.06, 'bandpass', 1400, 1.2, 0.35);
+        tone(0.004, 900, 0.08, 0.08);
+        break;
+    }
   }
 
   /** A metallic click (reload stages and the dry trigger): `pitch` sets how high and bright it is. */

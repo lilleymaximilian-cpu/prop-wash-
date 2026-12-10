@@ -98,7 +98,7 @@ export class GunFx {
   }
 
   /** A round fired from `muzzle` that lands at `end`: flash, light and a tracer. */
-  shot(muzzle: Vector3, end: Vector3, flashScale = 1): void {
+  shot(muzzle: Vector3, end: Vector3, flashScale = 1, tracer = true): void {
     const dir = tmp.copy(end).sub(muzzle);
     const dist = dir.length();
     dir.divideScalar(dist || 1);
@@ -112,9 +112,9 @@ export class GunFx {
     f.jet.material.rotation = Math.random() * Math.PI;
     f.star.visible = f.jet.visible = true;
     this.light.position.copy(muzzle).addScaledVector(dir, 0.3);
-    this.lightLevel = 9;
+    this.lightLevel = 9 * Math.min(1, flashScale);
 
-    if (dist > 3) {
+    if (tracer && dist > 3) {
       const t = this.tracers.find((x) => x.life <= 0) ?? this.tracers[0]!;
       t.vel.copy(dir).multiplyScalar(TRACER_SPEED);
       t.mesh.position.copy(muzzle).addScaledVector(dir, 2.6);

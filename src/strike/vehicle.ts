@@ -15,7 +15,7 @@ import {
 import { GROUP } from '../physics/collision';
 import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
-import { roadCurve } from '../world/roads';
+import { roadNet, type Exit } from '../world/roadLinks';
 import {
   apcHull, apcTurret, bicycle, car, jeep, mrap, samHull, samLauncher, supercar, tankHull, tankTurret, tanker, technical, truck, van,
 } from '../world/structures/vehicles';
@@ -145,6 +145,12 @@ export interface Route {
   from: number;
   to: number;
   reverse?: boolean;
+  /**
+   * Drive the whole road network from here instead: at every junction pick a
+   * way on (the same pick on every co-op player's screen), and only turn
+   * round at a dead end.
+   */
+  roam?: boolean;
 }
 
 const DEG = Math.PI / 180;
@@ -154,6 +160,18 @@ const FORWARD = new Vector3(0, 0, 1);
 const CHARRED = new Color(0x2a2724);
 const WHITE = new Color(0xffffff);
 const TURN_SEC = 3;
+/** How long a turn into another road takes to blend round the corner (s). */
+const CORNER_SEC = 1.1;
+/** Repeatable 0–1 random number from two integers (so co-op players' traffic picks the same turns). */
+function hash01(a: number, b: number): number {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35);
+  h ^= h >>> 15;
+  h = Math.imul(h, 0x2c1b3c6d);
+  h ^= h >>> 12;
+  h = Math.imul(h, 0x297a2d39);
+  h ^= h >>> 15;
+  return (h >>> 0) / 4294967296;
+}
 /** Traffic keeps left: this far left of the centreline (m), or less on narrow roads. */
 const LANE = 1.8;
 /** The wreck's jolt: how long it's in the air (s). */
@@ -185,10 +203,21 @@ export class Vehicle {
   private readonly debris: Debris[] = [];
   private readonly paint: number;
   private heading: number;
-  private readonly curve: CatmullRomCurve3 | null = null;
-  private readonly loop: boolean = false;
-  private readonly lane: number = 0;
+  private curve: CatmullRomCurve3 | null = null;
+  private loop = false;
+  private lane = 0;
   private length = 1;
+  /** The road it's on now (roaming traffic changes road at junctions). */
+  private road = -1;
+  /** Junctions passed (picks the way on at the next one). */
+  private legs = 0;
+  private readonly seed: number;
+  /** The junction just taken, and how far it's driven since (so it isn't taken twice). */
+  private lastNode = -1;
+  private sinceNode = 0;
+  /** Turning into a new road: where it was, eased away over CORNER_SEC. */
+  private corner: { x: number; z: number; h: number; t: number } | null = null;
+  private cornerFrom: { x: number; z: number; h: number } | null = null;
   private u = 0;
   private dir = 1;
   private turning = 0;
@@ -233,15 +262,8 @@ export class Vehicle {
     );
     this.handle = collider.handle;
 
-    if (route) {
-      const road = ROADS[route.road];
-      if (!road) throw new Error(`Vehicle route: no road ${route.road}`);
-      this.curve = roadCurve(road);
-      this.length = this.curve.getLength();
-      this.loop = !!road.loop;
-      // Bikes ride near the kerb; everything else in the middle of its lane.
-      this.lane = Math.min(LANE, road.width / 4) * (kindId === 'bike' ? 1.6 : 1);
-    }
+    if (route && !ROADS[route.road]) throw new Error(`Vehicle route: no road ${route.road}`);
+    this.seed = route ? route.road * 7919 + Math.round(route.from * 10007) + (route.reverse ? 1 : 0) + kindId.length * 131 : 0;
     this.restore();
   }
 
@@ -288,9 +310,13 @@ export class Vehicle {
       this.world.removeRigidBody(d.body);
     }
     this.debris.length = 0;
+    if (this.route) this.setRoad(this.route.road);
     this.u = this.route?.from ?? 0;
     this.dir = this.route?.reverse ? -1 : 1;
     this.turning = 0;
+    this.legs = 0;
+    this.lastNode = -1;
+    this.corner = this.cornerFrom = null;
     this.heading = this.home.heading;
     if (this.curve) this.followRoad(0);
     else this.placeAt(this.home.x, this.home.z, this.heading);
@@ -425,9 +451,21 @@ export class Vehicle {
     return this.kind.seats[this.crew.indexOf(c)]?.hip ?? [0, 1.2, 0];
   }
 
-  /** Where it is on its route, for co-op sync: [route position 0–1, direction, turning-round time left]. */
-  driveState(): [number, number, number] {
-    return [this.u, this.dir, this.turning];
+  /** Where it is on its route, for co-op sync: [position 0–1 along its road, direction, turning-round time left, road, junctions passed]. */
+  driveState(): [number, number, number, number, number] {
+    return [this.u, this.dir, this.turning, this.road, this.legs];
+  }
+
+  /** Put it on road `road` (curve, lane width). */
+  private setRoad(road: number): void {
+    const net = roadNet();
+    const r = ROADS[road]!;
+    this.road = road;
+    this.curve = net.curves[road]!;
+    this.length = net.lengths[road]!;
+    this.loop = !!r.loop;
+    // Bikes ride near the kerb; everything else in the middle of its lane.
+    this.lane = Math.min(LANE, r.width / 4) * (this.kindId === 'bike' ? 1.6 : 1);
   }
 
   /**
@@ -435,8 +473,18 @@ export class Vehicle {
    * at the same speed, so it's only moved if it's more than a few metres out
    * or facing the other way (the host's copy is always a moment old).
    */
-  followSync(u: number, dir: number, turning: number): void {
+  followSync(u: number, dir: number, turning: number, road?: number, legs?: number): void {
     if (!this.curve) return;
+    if (legs !== undefined) this.legs = legs;
+    if (road !== undefined && road >= 0 && road !== this.road) {
+      this.cornerFrom = { x: this.group.position.x, z: this.group.position.z, h: this.heading };
+      this.setRoad(road);
+      this.u = u;
+      this.dir = dir;
+      this.turning = turning;
+      this.lastNode = -1;
+      return;
+    }
     let du = Math.abs(u - this.u);
     if (this.loop) du = Math.min(du, 1 - du);
     if (dir !== this.dir || (turning > 0) !== (this.turning > 0) || du * this.length > 5) {
@@ -461,7 +509,9 @@ export class Vehicle {
     if (!curve || !r) return;
     const step = (this.kind.speed * dt) / this.length;
     let turnK = 0;
-    if (this.loop) {
+    if (r.roam && this.turning <= 0) {
+      this.roam(step);
+    } else if (this.loop) {
       this.u = (((this.u + this.dir * step) % 1) + 1) % 1;
     } else if (this.turning > 0) {
       this.turning -= dt;
@@ -478,8 +528,9 @@ export class Vehicle {
       }
     }
     if (this.turning <= 0) this.phase += this.kind.speed * dt * 2.2;
-    const p = curve.getPointAt(this.u);
-    const tan = curve.getTangentAt(this.u);
+    const c = this.curve ?? curve;
+    const p = c.getPointAt(this.u);
+    const tan = c.getTangentAt(this.u);
     // Keep left of the direction of travel; while turning round, swing across to the other side.
     const side = -this.dir * (1 - 2 * turnK);
     const nx = -tan.z;
@@ -487,7 +538,98 @@ export class Vehicle {
     tmp.copy(tan).multiplyScalar(this.dir);
     let heading = Math.atan2(tmp.x, -tmp.z) / DEG;
     if (this.turning > 0) heading += 180 * turnK;
-    this.placeAt(p.x - nx * side * this.lane, p.z - nz * side * this.lane, heading);
+    let x = p.x - nx * side * this.lane;
+    let z = p.z - nz * side * this.lane;
+    // Just turned into another road: start from where it was and ease round the corner.
+    if (this.cornerFrom) {
+      const f = this.cornerFrom;
+      this.corner = { x: f.x - x, z: f.z - z, h: ((((f.h - heading) % 360) + 540) % 360) - 180, t: 0 };
+      this.cornerFrom = null;
+    }
+    if (this.corner) {
+      const k = this.corner;
+      k.t += dt / CORNER_SEC;
+      if (k.t >= 1 || Math.hypot(k.x, k.z) > 25) this.corner = null;
+      else {
+        const e = 1 - k.t * k.t * (3 - 2 * k.t);
+        x += k.x * e;
+        z += k.z * e;
+        heading += k.h * e;
+      }
+    }
+    this.placeAt(x, z, heading);
+  }
+
+  /**
+   * Roaming: drive on along the road, and at each junction pick a way on
+   * (never straight back the way it came). With no way on, turn round.
+   */
+  private roam(step: number): void {
+    const net = roadNet();
+    const links = net.links[this.road]!;
+    this.sinceNode += step * this.length;
+    if (this.sinceNode > 15) this.lastNode = -1;
+    // The first junction between here and where this step ends.
+    let next: { u: number; node: number } | null = null;
+    let nextDa = Infinity;
+    for (const l of links) {
+      if (l.node === this.lastNode) continue;
+      let da = this.dir > 0 ? l.u - this.u : this.u - l.u;
+      if (this.loop && da < 0) da += 1;
+      if (da > 0 && da <= step && da < nextDa) {
+        next = l;
+        nextDa = da;
+      }
+    }
+    if (next) {
+      this.lastNode = next.node;
+      this.sinceNode = 0;
+      const exit = this.pickExit(net.exits[next.node]!);
+      if (!exit) {
+        this.u = next.u;
+        this.turning = TURN_SEC;
+      } else if (exit.road === this.road && exit.dir === this.dir) {
+        this.u = this.wrapU(this.u + this.dir * step);
+      } else {
+        this.cornerFrom = { x: this.group.position.x, z: this.group.position.z, h: this.heading };
+        this.setRoad(exit.road);
+        this.u = exit.u;
+        this.dir = exit.dir;
+      }
+      return;
+    }
+    if (this.loop) {
+      this.u = this.wrapU(this.u + this.dir * step);
+      return;
+    }
+    // A dead end (no junction there): stop a few metres short and turn round.
+    const margin = 3 / this.length;
+    const lo = links.some((l) => l.u < margin * 1.5) ? 0 : margin;
+    const hi = links.some((l) => l.u > 1 - margin * 1.5) ? 1 : 1 - margin;
+    const to = this.u + this.dir * step;
+    if (to >= hi || to <= lo) {
+      this.u = Math.min(hi, Math.max(lo, to));
+      this.turning = TURN_SEC;
+    } else this.u = to;
+  }
+
+  private wrapU(u: number): number {
+    return this.loop ? ((u % 1) + 1) % 1 : Math.min(1, Math.max(0, u));
+  }
+
+  /** The way on at a junction: anything but straight back, a little more likely straight on. */
+  private pickExit(exits: Exit[]): Exit | null {
+    const ways = exits.filter((e) => !(e.road === this.road && e.dir === -this.dir));
+    if (ways.length === 0) return null;
+    const weight = (e: Exit) => (e.road === this.road ? 1.4 : 1);
+    let total = 0;
+    for (const e of ways) total += weight(e);
+    let pick = hash01(this.seed, this.legs++) * total;
+    for (const e of ways) {
+      pick -= weight(e);
+      if (pick <= 0) return e;
+    }
+    return ways[ways.length - 1]!;
   }
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */

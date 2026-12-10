@@ -136,6 +136,8 @@ export class Pilot {
   aiming = false;
   /** How far up the rifle points when aiming (rad, + = up). */
   aimPitch = 0;
+  /** The Armoury set-up of the rifle carried (strike/loadout.ts loadoutKey), sent to other players. */
+  rifleKey = '';
   readonly paint = pilotPaint();
   readonly figure = pilotFigure();
   readonly frames = PARTS.map(() => new Matrix4());

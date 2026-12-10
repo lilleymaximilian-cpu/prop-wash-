@@ -3,6 +3,7 @@ import { Group, Vector3, type Scene } from 'three';
 import { GROUP } from '../physics/collision';
 import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
+import { parseLoadoutKey } from '../strike/loadout';
 import { bakedRifle } from '../strike/rifle';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import { tag } from './remoteDrone';
@@ -39,6 +40,8 @@ export interface WalkerMsg {
   w?: number;
   /** Where the rifle points up or down (rad). */
   e?: number;
+  /** Their Armoury set-up (strike/loadout.ts loadoutKey). */
+  l?: string;
 }
 
 /**
@@ -50,7 +53,8 @@ export interface WalkerMsg {
 export class RemoteWalker {
   readonly pilot = new Pilot();
   private readonly group = new Group();
-  private readonly rifle = bakedRifle();
+  private rifle = bakedRifle(parseLoadoutKey('')).group;
+  private rifleKey = '';
   private readonly samples: Sample[] = [];
   private visible = false;
   private readonly body: RAPIER.RigidBody;
@@ -110,6 +114,15 @@ export class RemoteWalker {
     this.pilot.phase = msg.ph;
     this.pilot.punch = msg.pu;
     this.pilot.aiming = msg.w === 1;
+    if (typeof msg.l === 'string' && msg.l !== this.rifleKey && msg.l.length < 80) {
+      // They've changed their rifle in the Armoury: swap the model.
+      this.rifleKey = msg.l;
+      const visible = this.rifle.visible;
+      this.scene.remove(this.rifle);
+      this.rifle = bakedRifle(parseLoadoutKey(msg.l)).group;
+      this.rifle.visible = visible;
+      this.scene.add(this.rifle);
+    }
     this.pilot.aimPitch = Number(msg.e) || 0;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();

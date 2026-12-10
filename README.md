@@ -50,9 +50,9 @@ If it's not smooth: Pause → Graphics → **Quality** Medium or Low is the bigg
 
 ## The map
 
-Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an off-licence on the house street with a terrace of four council houses joined on to each side (brick, some with pebble-dashed upstairs, porch canopies, satellite dishes, chimney stacks, wheelie bins in the front gardens and washing lines out the back), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights; civilian cars, vans, supercars and bikes drive them, keeping left, and two Apache-style attack helicopters (tandem cockpits, chin gun, stub wings with rocket pods and missiles) patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
+Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an off-licence on the house street with a terrace of four council houses joined on to each side (brick, some with pebble-dashed upstairs, porch canopies, satellite dishes, chimney stacks, wheelie bins in the front gardens and washing lines out the back) and more terraces like them across the street, up both sides of the town road to downtown and along the west road, with their residents out walking past, chatting at the gates and in the back gardens, a woodland combat zone in a clearing in the east of the forest (see **On foot**), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights. The ground under every road is graded smooth along it and level across it, and the road surface has its own fine collider, so cars drive on exactly the road you see. Civilian cars, vans, supercars and bikes and the military convoys drive the whole road network, keeping left: at every junction each one picks a way on (easing round the corner), and only turns round at a dead end; in co-op every player sees the same turns. and two Apache-style attack helicopters (tandem cockpits, chin gun, stub wings with rocket pods and missiles) patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
 
-Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop and the office tower roof. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
+Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop, the office tower roof and the woodland combat zone. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
 ## Driving
 
@@ -75,7 +75,20 @@ Five cars to choose from in the Hangar: supercar, hatchback, jeep, pickup and ar
 
 ## On foot
 
-Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pilot on the street: sage flight suit, G-suit, harness, light grey helmet with the dark visor down and the oxygen mask hanging loose, gloves and black boots. You carry an AR-15: black receiver, tungsten-grey M-LOK handguard, flat dark earth furniture, bronze muzzle brake, a holographic sight with a red ring-and-dot reticle, a green aiming laser and a weapon light.
+Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pilot on the street: sage flight suit, G-suit, harness, light grey helmet with the dark visor down and the oxygen mask hanging loose, gloves and black boots. You carry an AR-15: black receiver, tungsten-grey M-LOK handguard, flat dark earth furniture, bronze muzzle brake, a low-profile holographic sight with a clear window and a red ring-and-dot reticle, a green aiming laser and a weapon light.
+
+**Armoury** (pause menu → Hangar → Armoury) sets the rifle up, with a turning preview and what each choice does to it:
+
+| Part | Choices |
+| --- | --- |
+| Sight | Holographic (1.5× zoom), micro red dot (quickest to aim), 3× combat scope, 6× long scope (the two scopes fill the screen with their reticle when you aim), iron sights |
+| Muzzle | Muzzle brake (less climb, big flash), suppressor (quiet, almost no flash, no tracers), flash hider |
+| Magazine | 30-round standard, 40-round extended (slower reload), 60-round drum (slowest reload, heavier to aim) |
+| Foregrip | Vertical grip (steadier), angled grip (quicker to aim), none |
+| Laser | On / off |
+| Finish | Flat dark earth, all black, olive drab, wolf grey, desert tan |
+
+Other players see your rifle as you've built it, and hear a suppressed rifle as a muffled crack.
 
 | Action | Xbox | Keyboard |
 | --- | --- | --- |
@@ -93,13 +106,15 @@ Get out of the car with **D-pad right** (keyboard **G**) and you're a fighter pi
 
 Third person follows over your right shoulder (aiming pulls it in tight); first person looks out through your visor at the rifle in your gloved hands, and aiming brings the holographic sight up to your eye with the view zoomed in. Walls, fences and vehicles stop you; kerbs and steps don't, and you can jump up onto a garden wall.
 
-The rifle holds 30 rounds (spare magazines are unlimited) and fires about 700 a minute; it reloads by itself when it runs dry, or press reload any time. A round goes where the middle of the screen is, within a spread that's wide from the hip, grows as you keep the trigger down or move, and is tight when aimed. The muzzle climbs as you fire and settles back when you let go. You can't fire or aim while sprinting. Every round has a muzzle flash, a tracer, a spent case flicked out of the side, and grit and sparks where it strikes. The OSD shows the magazine bottom right, and the crosshair opens up with the spread and flashes a hit marker (red for a kill).
+The rifle holds 30 rounds with the standard magazine (spare magazines are unlimited) and fires about 700 a minute; it reloads by itself when it runs dry, or press reload any time. A reload is quick (about 1.3 s with a standard magazine, quicker still with a round chambered): the rifle cants over, your hand drops the old magazine out, brings the new one up and seats it and, if it ran dry, slaps the bolt release, with a click, rattle and clack for every step. A round goes where the middle of the screen is, within a spread that's wide from the hip, grows as you keep the trigger down or move, and is tight when aimed. The muzzle climbs as you fire and settles back when you let go. You can't fire or aim while sprinting. Every round has a muzzle flash, a tracer, a spent case flicked out of the side, and grit and sparks where it strikes. The OSD shows the magazine bottom right, and the crosshair opens up with the spread and flashes a hit marker (red for a kill).
 
 One round kills anyone on foot, special targets included: they get their kill card (KILL CONFIRMED, or HEADSHOT CONFIRMED) just as with a bomb. People in or on vehicles are behind metal and glass, so rounds just spark off.
 
 A punch kills anyone it lands on, in one blow, and counts like any other kill, special targets included (they get their kill card, KNOCKOUT CONFIRMED, just as with a bomb), but only someone on foot: people in or on a vehicle (drivers, crews, cyclists) are out of reach.
 
 In co-op, the other players see your pilot (with your **P** tag), and your car while you're driving it or have left it to walk. You have health (**HP** on the OSD, bottom right). Another player driving into you knocks you flying and takes health off: more the faster they're going, so at about 30 km/h or more it kills you outright. Their armed drone flying into you, a blast near you, or a punch from another player on foot kills you at once. Their rifle takes a third of your health a round, or all of it in the head. You can shoot their drone out of the air (with a bomb aboard, it goes off), and they can shoot yours. Health comes back slowly once you've gone five seconds without being hurt. When you die you're back at the spawn pad four seconds later, and whoever got you sees "P2 DOWN". On foot isn't available during Hot Pursuit.
+
+**Woodland combat zone:** a clearing in the east of the forest, reached by a dirt track off the lane south of the start (or spawn there: pause menu → spawn point → Woodland combat). It's laid out for gun fights: an enemy bunker under camo netting on the west side, a watchtower, a roofless log cabin in the middle, log piles, fallen trees, a burnt-out car and a wrecked truck, sandbag nests, concrete barriers, tyre stacks, crates and drums, and a sandbag line on the east side where you come in. Seven soldiers hold it, and unlike everyone else's, their bullets hit you on foot (about 7–13 health a hit, more likely the closer they are), so use the cover. They come back 30 seconds after you drop them. In co-op, it's a fight you can take on together.
 
 ## Hot Pursuit
 
@@ -124,7 +139,7 @@ Pause menu → **Flight tutorial** → **Start tutorial**: twelve short lessons 
 
 Fit a bomb in the pause menu's **Hangar** (where you also pick the drone and its colours, with a live preview). Armed and carrying a bomb ("BOMB ARMED" shows as you arm), the drone detonates when it touches a person or an enemy vehicle, or on any crash.
 
-- Enemies guard the base and the checkpoint, patrol the warehouse, the bando and the outlying houses, and guard a downtown tank and the car park roof, and drive the roads in a jeep, a technical, a truck, a fuel tanker, an MRAP and an APC. Parked armour includes tanks, a SAM launcher, an MRAP and a tanker. Soldiers shoot at the drone (muzzle flashes, tracers and distant pops) but can never hit it.
+- Enemies guard the base and the checkpoint, patrol the warehouse, the bando and the outlying houses, guard a downtown tank and the car park roof, hold the woodland combat zone, and drive the roads in a jeep, a technical, a truck, a fuel tanker, an MRAP and an APC. Parked armour includes tanks, a SAM launcher, an MRAP and a tanker. Soldiers shoot at the drone (muzzle flashes, tracers and distant pops) but can never hit it; only the woodland soldiers can hit you on foot.
 - Civilians live in and around the houses, some up on balconies; Banjo's smokers stand out on the open lawn beside the patio. Hitting them scores nothing and counts as civilian casualties.
 - VIPs (rainbow jumpers, dyed hair) are worth extra points.
 - A special target stands outside the off-licence on the house street, smoking and drinking a can of beer. Taking her out brings up her own kill screen ("THE OFF-LICENCE OPERATIVE ELIMINATED XD").

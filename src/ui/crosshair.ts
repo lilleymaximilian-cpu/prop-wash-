@@ -69,3 +69,53 @@ export class Crosshair {
     for (const t of this.ticks) t.style.display = show && !dotOnly ? 'block' : 'none';
   }
 }
+
+const scopeCss = `
+.scope { position: fixed; inset: 0; pointer-events: none; z-index: 5; display: none;
+  background: radial-gradient(circle at 50% 50%, rgba(0,0,0,0) 0, rgba(0,0,0,0) 40vmin, rgba(0,0,0,0.55) 41.5vmin, #000 43vmin); }
+.scope svg { position: absolute; left: 50%; top: 50%; width: 86vmin; height: 86vmin; transform: translate(-50%, -50%); }
+`;
+
+/**
+ * Looking through a magnifying scope (3× or 6×), fully aimed in first
+ * person: the round eyepiece with black all round it and the scope's
+ * reticle. (The holographic, red-dot and iron sights are seen on the rifle.)
+ */
+export class ScopeView {
+  private readonly el = document.createElement('div');
+  private shown: string | null = null;
+
+  constructor() {
+    const style = document.createElement('style');
+    style.textContent = scopeCss;
+    document.head.appendChild(style);
+    this.el.className = 'scope';
+    document.body.appendChild(this.el);
+  }
+
+  /** `optic`: which scope (null: none); `ads`: how far it's up to the eye. */
+  update(optic: string | null, ads: number): void {
+    const on = optic !== null && ads > 0.92;
+    this.el.style.display = on ? 'block' : 'none';
+    if (!on || optic === this.shown) return;
+    this.shown = optic;
+    // Drawn in a 200 × 200 box centred on 100, 100.
+    this.el.innerHTML =
+      optic === 'sniper'
+        ? `<svg viewBox="0 0 200 200">
+            <g stroke="#000" fill="none">
+              <line x1="0" y1="100" x2="72" y2="100" stroke-width="2.4"/><line x1="128" y1="100" x2="200" y2="100" stroke-width="2.4"/>
+              <line x1="100" y1="128" x2="100" y2="200" stroke-width="2.4"/><line x1="100" y1="0" x2="100" y2="72" stroke-width="1.2"/>
+              <line x1="72" y1="100" x2="128" y2="100" stroke-width="0.35"/><line x1="100" y1="72" x2="100" y2="128" stroke-width="0.35"/>
+            </g>
+            <g fill="#000">${[-24, -18, -12, -6, 6, 12, 18, 24].map((d) => `<circle cx="${100 + d}" cy="100" r="0.8"/><circle cx="100" cy="${100 + d}" r="0.8"/>`).join('')}</g>
+            <circle cx="100" cy="100" r="0.6" fill="#ff2a2a"/>
+          </svg>`
+        : `<svg viewBox="0 0 200 200">
+            <g stroke="#111" stroke-width="0.6"><line x1="20" y1="100" x2="88" y2="100"/><line x1="112" y1="100" x2="180" y2="100"/><line x1="100" y1="104" x2="100" y2="180"/></g>
+            <g stroke="#111" stroke-width="0.5">${[8, 16, 24, 32].map((d) => `<line x1="${100 - 4 + d / 12}" y1="${104 + d}" x2="${100 + 4 - d / 12}" y2="${104 + d}"/>`).join('')}</g>
+            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="#ff2a2a" stroke-width="1.6" stroke-linejoin="miter"/>
+            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="rgba(255,60,60,0.35)" stroke-width="4"/>
+          </svg>`;
+  }
+}

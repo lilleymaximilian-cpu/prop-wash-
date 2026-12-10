@@ -21,6 +21,7 @@ import {
 import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
+import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, myLoadout, type Loadout } from '../strike/loadout';
 
 export interface PauseMenuHooks {
   resume: () => void;
@@ -345,10 +346,54 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
           changed();
         },
       },
+      { kind: 'page', label: 'Armoury', hint: 'Set up your AR-15 for on foot: sight, muzzle, magazine, grip, laser and finish.', page: () => armouryPage(hooks) },
       {
         kind: 'info',
         label: 'All-up weight',
         text: () => `${Math.round(massAndThrust(settings.physics).total * 1000)} g · hover ≈ ${Math.round(hoverThrottle(settings.physics) * 100)}%`,
+      },
+    ],
+  };
+}
+
+/**
+ * Hangar → Armoury: the rifle's set-up (strike/loadout.ts). The preview on
+ * the right shows the rifle as you change it.
+ */
+export function armouryPage(hooks: PauseMenuHooks): MenuPage {
+  const row = <K extends keyof Loadout>(key: K, label: string, table: Record<Loadout[K], { label: string; hint: string }>): MenuItem => {
+    const ids = Object.keys(table) as Loadout[K][];
+    return {
+      kind: 'choice',
+      label,
+      group: 'armoury',
+      hint: () => table[myLoadout()[key]].hint,
+      options: ids.map((id) => table[id].label),
+      get: () => Math.max(0, ids.indexOf(myLoadout()[key])),
+      set: (i) => {
+        settings.rifle[key] = ids[i] ?? ids[0]!;
+        saveSettings();
+        hooks.loadoutChanged();
+      },
+    };
+  };
+  return {
+    title: 'ARMOURY',
+    layout: 'hangar',
+    items: [
+      row('optic', 'Sight', OPTICS),
+      row('muzzle', 'Muzzle', MUZZLES),
+      row('mag', 'Magazine', MAGS),
+      row('grip', 'Foregrip', GRIPS),
+      row('laser', 'Laser', LASERS),
+      row('finish', 'Finish', FINISHES),
+      {
+        kind: 'info',
+        label: 'Rifle',
+        text: () => {
+          const l = myLoadout();
+          return `${MAGS[l.mag].rounds} rounds · reload ${MAGS[l.mag].reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}× zoom${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
+        },
       },
     ],
   };

@@ -39,10 +39,26 @@ export const OFF_LICENCE: GateSpot = { x: -158, z: -5, headingDeg: 0 };
 export const TERRACES: (GateSpot & { houses: number; seed: number })[] = [
   { x: -172.9, z: -4, headingDeg: 0, houses: 4, seed: 41 },
   { x: -139.6, z: -4, headingDeg: 0, houses: 4, seed: 77 },
+  // Across the house street from the off-licence.
+  { x: -150.4, z: -31.6, headingDeg: 183, houses: 3, seed: 12 },
+  // Both sides of the town road up to downtown.
+  { x: -53.8, z: -116.8, headingDeg: 260, houses: 5, seed: 23 },
+  { x: -80.6, z: -130.4, headingDeg: 80, houses: 5, seed: 58 },
+  { x: -85.1, z: -160.3, headingDeg: 82, houses: 4, seed: 91 },
+  // Along the west road, past the houses.
+  { x: -214.5, z: -51.5, headingDeg: 74, houses: 4, seed: 33 },
+  { x: -218.6, z: -84.6, headingDeg: 91, houses: 5, seed: 64 },
 ];
+/** Middle of a terrace row's plot (house plus gardens), and a radius covering it. */
+export function terracePlot(t: (typeof TERRACES)[number]): { x: number; z: number; radius: number } {
+  const a = (-t.headingDeg * Math.PI) / 180;
+  return { x: t.x + 1.5 * Math.sin(a), z: t.z + 1.5 * Math.cos(a), radius: Math.max(15, Math.hypot((t.houses * 5.2) / 2 + 1, 9.5)) };
+}
 /** Power line running north–south. */
 export const POWER_LINE = { x: 150, zStart: -300, zEnd: 300, span: 40 };
 export const FOREST = { x: -100, z: 125, radius: 85 };
+/** Woodland combat zone: a clearing in the east of the forest with cover, and soldiers who shoot back. */
+export const COMBAT_ZONE = { x: -62, z: 152, radius: 30 };
 /** Forward operating base: fortified compound with vehicles and a helipad. */
 export const BASE: Spot = { x: 250, z: 150 };
 /** Road checkpoint west of the start. */
@@ -116,6 +132,8 @@ export const ROADS: Road[] = [
   { width: 4, dirt: true, points: [[-100, 115], [-108, 150], [-118, 180], [-130, 205]] },
   // 15: Bando lane: from the main road by the bando east to the east road, short of the base.
   { width: 6, points: [[140, 92], [175, 72], [215, 63], [262, 60]] },
+  // 16: Dirt track from the lane into the woodland combat zone.
+  { width: 4, dirt: true, points: [[-6, 150], [-20, 151], [-34, 152]] },
 ];
 
 /**
@@ -156,6 +174,8 @@ export const SPAWNS: SpawnSpot[] = [
   { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
   { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },
   { name: 'Tower roof', x: OFFICE_TOWER.x, z: OFFICE_TOWER.z, headingDeg: 135, raised: OFFICE_TOWER.height + 0.25 },
+  // Just off the track into the woodland combat zone, facing in.
+  { name: 'Woodland combat', x: -10, z: 156, headingDeg: 270, raised: 0 },
 ];
 
 /** Areas the terrain is flattened for, so buildings and gates sit level. */
@@ -169,10 +189,12 @@ export const FLAT_ZONES: FlatZone[] = [
   { ...BANDO, radius: 22 },
   { x: -130, z: -62, radius: 55 }, // house cluster
   { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
-  ...TERRACES.map((t) => ({ x: t.x, z: t.z + 1, radius: 15 })),
+  ...TERRACES.map(terracePlot),
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },
   { x: DOWNTOWN.x, z: DOWNTOWN.z, radius: 118 },
   ...GATES.map((g) => ({ x: g.x, z: g.z, radius: 6 })),
+  { ...COMBAT_ZONE },
+  { x: -10, z: 156, radius: 6 },
 ];

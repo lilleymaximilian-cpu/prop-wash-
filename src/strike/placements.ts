@@ -1,4 +1,5 @@
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
 import { terrainHeight } from '../world/terrain';
 import type { Post, Side } from './person';
@@ -87,6 +88,26 @@ const CIVILIANS: Post[] = [
 ];
 
 /**
+ * Residents of the newer terraces (the first two rows by the off-licence have
+ * their own crowd): someone walking past the front walls, two neighbours
+ * chatting at a gate, and someone out in a back garden.
+ */
+function terraceFolk(): Post[] {
+  const out: Post[] = [];
+  TERRACES.slice(2).forEach((t, i) => {
+    const half = (t.houses * TERRACE_HOUSE_WIDTH) / 2;
+    const wall = -4 - 3 - 0.8;
+    out.push(stroll('civilian', rel(t, -half + 1, wall), rel(t, half - 1, wall)));
+    const gx = ((i % 3) - 1) * TERRACE_HOUSE_WIDTH;
+    out.push(stand(i % 3 === 1 ? 'vip' : 'civilian', rel(t, gx - 0.5, wall), relHeading(t, 1, 0.3)));
+    out.push(i % 2 ? smoker('civilian', rel(t, gx + 0.5, wall), relHeading(t, -1, 0.3)) : stand('civilian', rel(t, gx + 0.5, wall), relHeading(t, -1, 0.3)));
+    const bx = (((i + 1) % t.houses) - (t.houses - 1) / 2) * TERRACE_HOUSE_WIDTH;
+    out.push(stand('civilian', rel(t, bx + 1, 7), relHeading(t, -0.4, 1)));
+  });
+  return out;
+}
+
+/**
  * Downtown pedestrians on the pavements (which are 0.3 m above the ground),
  * walking up and down the avenues or standing about outside the shops.
  */
@@ -164,7 +185,29 @@ const SOLDIERS: Post[] = [
   guard(at(HOUSES[3]!, -7, -8), 180),
 ];
 
-export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...DOWNTOWN_PEOPLE];
+/**
+ * The woodland combat zone's defenders (see structures/combatZone.ts for the
+ * layout). Unlike other soldiers, their bullets hit a pilot on foot.
+ */
+const zone = (lx: number, lz: number) => at(COMBAT_ZONE, lx, lz);
+const fighter = (p: At, heading: number, y?: number): Post =>
+  y === undefined ? { kind: 'guard', side: 'enemy', ...p, heading, lethal: true } : { kind: 'guard', side: 'enemy', ...p, heading, y, lethal: true };
+const sweeper = (a: At, b: At): Post => ({ kind: 'patrol', side: 'enemy', a: [a.x, a.z], b: [b.x, b.z], lethal: true });
+const WOODS: Post[] = [
+  // In the sandbagged bunker, watching the clearing.
+  fighter(zone(-17, -3), 95),
+  fighter(zone(-17, 3), 80),
+  // Up the watchtower.
+  fighter(zone(-6, -20), 130, floorAt(COMBAT_ZONE, 4.58)),
+  // In the cabin, by the east doorway.
+  fighter(zone(0, -2), 90),
+  // Behind the log pile, and two on the move.
+  fighter(zone(-8, 11), 100),
+  sweeper(zone(-9, -10.5), zone(7, -10.5)),
+  sweeper(zone(-13, 2), zone(-13, 14)),
+];
+
+export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...DOWNTOWN_PEOPLE, ...WOODS];
 
 /** Five supercars on Banjo's front forecourt, nosed in towards the house at an angle. */
 const SUPERCAR_PAINTS = [0x8fd400, 0xff6a00, 0xc8102e, 0xf2c200, 0x1a1a1c];
@@ -195,9 +238,10 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number; pain
 
 /**
  * Vehicles driving the roads. Military ones carry an enemy crew in every
- * seat; civilian ones carry whoever `crew` lists (driver first).
+ * seat; civilian ones carry whoever `crew` lists (driver first). Each starts
+ * on the road given and then roams the whole network (see the list's end).
  */
-export const CONVOYS: { kind: KindId; route: Route; crew?: Side[] }[] = [
+const START: { kind: KindId; route: Route; crew?: Side[] }[] = [
   // Main road between the base gate and the start area.
   { kind: 'jeep', route: { road: 0, from: 0.03, to: 0.62 } },
   // East road: warehouse to the base's north gate.
@@ -242,3 +286,6 @@ export const CONVOYS: { kind: KindId; route: Route; crew?: Side[] }[] = [
   { kind: 'car', route: { road: 10, from: 0.05, to: 0.95 }, crew: ['civilian'] },
   { kind: 'supercar', route: { road: 9, from: 0.2, to: 0.8 }, crew: ['civilian'] },
 ];
+
+/** Every vehicle roams: it turns off at junctions instead of shuttling up and down one road. */
+export const CONVOYS = START.map((c) => ({ ...c, route: { ...c.route, roam: true } }));

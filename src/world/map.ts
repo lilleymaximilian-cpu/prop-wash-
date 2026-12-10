@@ -3,7 +3,8 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, GATES, HOUSES, OFF_LICENCE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
+import { buildCombatZone } from './structures/combatZone';
 import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
 import { buildRoads, streetLights } from './roads';
@@ -42,7 +43,7 @@ export interface GameMap {
 /** Builds the whole outdoor map into `scene` and `collision`. */
 export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: CollisionWorld): GameMap {
   scene.add(buildTerrain(renderer, collision));
-  scene.add(buildRoads(renderer));
+  scene.add(buildRoads(renderer, collision));
 
   // All static structures go through one builder, so they merge into a single mesh.
   const b = new StaticBuilder(collision, 7);
@@ -66,6 +67,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     b.setFrame(t.x, ground(t.x, t.z), t.z, t.headingDeg);
     buildTerrace(b, t.houses, t.seed);
   }
+
+  b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
+  scene.add(buildCombatZone(b));
 
   HOUSES.forEach((h, i) => {
     b.setFrame(h.x, ground(h.x, h.z), h.z, h.headingDeg);
