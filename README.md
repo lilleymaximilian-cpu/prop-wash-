@@ -80,6 +80,13 @@ Up to four pilots share one strike world, joined with a 4-letter room code. Paus
 
 How it works: the host's game runs the world. Each bomb goes to the host, which works out who it hit and tells everyone, and the host sends a snapshot of the world twice a second so the others stay in step. Each pilot's own drone is flown on their own computer, so it feels exactly the same as solo. The connection is browser to browser (WebRTC); the free public PeerJS server only introduces the browsers to each other, and no game server is needed. A few strict networks (some offices and schools) block browser-to-browser connections.
 
-Everyone needs the game open in their own browser. On the same Wi-Fi, the host can run `npm run dev -- --host` and friends open the **Network** address it prints. Otherwise each player runs their own copy (clone this repository, `npm install`, `npm run dev`).
+Everyone needs the game open in their own browser. The easiest way is the public website (see **Play online** below): everyone opens the same link. On the same Wi-Fi, the host can also run `npm run dev -- --host` and friends open the **Network** address it prints.
 
 To test with your own signalling server instead of the public one, open the game with `?peer=host:port`.
+
+## Play online
+
+Every push to `main` builds the game and publishes it to GitHub Pages (`.github/workflows/pages.yml`) at
+https://lilleymaximilian-cpu.github.io/prop-wash-/
+
+One-off setup: the repository must be public (or on a paid GitHub plan), and Settings → Pages → Build and deployment → Source must be **GitHub Actions**.
