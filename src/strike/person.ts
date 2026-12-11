@@ -315,6 +315,15 @@ const CIGARETTE = { size: [0.012, 0.012, 0.085] as const, colour: new Color(0xf2
 const PHONE = { size: [0.075, 0.15, 0.012] as const, colour: new Color(0x111114) };
 const SCREEN = { size: [0.064, 0.13, 0.004] as const, colour: new Color(0xbfe4ff) };
 const EMBER = { size: [0.014, 0.014, 0.014] as const, colour: new Color(0xff6a1a) };
+/** Scrangini's sword, in his left hand: pommel, grip, a red crossguard and a long steel blade, as boxes on the forearm (y down the arm). */
+const SWORD: { at: [number, number, number]; size: [number, number, number]; colour: Color }[] = [
+  { at: [0, -0.255, -0.02], size: [0.045, 0.04, 0.045], colour: new Color(0xd81c1c) }, // pommel
+  { at: [0, -0.34, -0.02], size: [0.032, 0.14, 0.032], colour: new Color(0x161618) }, // grip
+  { at: [0, -0.425, -0.02], size: [0.17, 0.026, 0.045], colour: new Color(0xd81c1c) }, // crossguard
+  { at: [0, -0.8, -0.02], size: [0.045, 0.72, 0.012], colour: new Color(0xc9ced4) }, // blade
+  { at: [0, -0.8, -0.02], size: [0.008, 0.7, 0.016], colour: new Color(0x8a9098) }, // fuller down the middle
+  { at: [0, -1.175, -0.02], size: [0.026, 0.04, 0.012], colour: new Color(0xe2e6ea) }, // tip
+];
 
 /**
  * Where a soldier in a fight has been told to be (see fighters.ts): run to
@@ -370,6 +379,8 @@ export class Person {
   private phase = Math.random() * 6;
   private target = 1;
   private readonly lookSeed = Math.random() * 10;
+  /** Scrangini's smoking rhythm (rad), separate from his walk. */
+  private smoke = Math.random() * 6;
   /** Some civilians walk along with their eyes on their phone. */
   private readonly onPhone = Math.random() < 0.15;
   private kind: PoseKind = 'stand';
@@ -586,15 +597,19 @@ export class Person {
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
         this.phase += step * 3.2;
-        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' || (this.side === 'civilian' && this.onPhone) ? 'phone' : 'stroll';
+        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' || (this.side === 'civilian' && this.onPhone) ? 'phone' : this.side === 'scrangini' ? 'swagger' : 'stroll';
         look *= 0.3;
       }
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);
     }
+    if (this.side === 'scrangini') {
+      this.smoke += dt * 0.9;
+      if (kind === 'idle' || kind === 'stroll') kind = 'swagger';
+    }
     this.kind = kind;
     // Kneeling and getting up take a moment.
     this.down += (crouch - this.down) * Math.min(1, dt * 9);
-    pose(this.angles, this.down > 0.5 ? 'kneel' : kind === 'kneel' ? 'stand' : kind, this.phase, look, this.elevation);
+    pose(this.angles, this.down > 0.5 ? 'kneel' : kind === 'kneel' ? 'stand' : kind, this.phase, look, kind === 'swagger' ? this.smoke : this.elevation);
     tmp.copy(this.pos);
     tmp.y -= KNEEL_DROP * (this.down > 0.5 ? this.down : 0);
     this.root.compose(tmp, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
@@ -674,8 +689,18 @@ export class Person {
       if (smallest > 0 && Math.max(e.size[0], e.size[1], e.size[2]) < smallest) continue;
       r.push(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
     }
+    if (this.side === 'scrangini') {
+      // The sword is big enough to see from a way off.
+      const left = this.frames[P.armLL]!;
+      for (const b of SWORD) r.push(prop.multiplyMatrices(left, m.makeTranslation(...b.at).scale(propScale.set(...b.size))), b.colour);
+    }
     if (detail === 0) return;
     if (this.kind === 'smokeDrink') this.drawProps(r);
+    if (this.side === 'scrangini') {
+      const right = this.frames[P.armLR]!;
+      r.push(prop.multiplyMatrices(right, m.makeTranslation(0, -0.33, -0.06).scale(propScale.set(...CIGARETTE.size))), CIGARETTE.colour);
+      r.push(prop.multiplyMatrices(right, m.makeTranslation(0, -0.33, -0.105).scale(propScale.set(...EMBER.size))), EMBER.colour);
+    }
     if (this.kind === 'phone') {
       // A phone in the right hand, its lit screen turned up towards his face.
       const f = this.frames[P.armLR]!;

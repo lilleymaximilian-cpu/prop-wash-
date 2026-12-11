@@ -75,7 +75,7 @@ export const PARTS: PartDef[] = [
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink';
+export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -162,6 +162,23 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armLR, 1.35);
     set(a, P.torso, 0.22, 0.12 * s);
     set(a, P.head, -0.05, look * 0.4);
+    return;
+  }
+  if (kind === 'swagger') {
+    // Strolling with a sword in the left hand, blade down and a little ahead, and a cigarette in the
+    // right that comes up to the mouth now and then (`elevation` carries the smoking rhythm here).
+    const s = Math.sin(phase);
+    set(a, P.legUL, 0.42 * s);
+    set(a, P.legUR, -0.42 * s);
+    set(a, P.legLL, -0.65 * Math.max(0, -Math.cos(phase)));
+    set(a, P.legLR, -0.65 * Math.max(0, Math.cos(phase)));
+    set(a, P.torso, 0.04, 0.06 * s);
+    set(a, P.armUL, 0.2 - 0.12 * s, 0, 0.14);
+    set(a, P.armLL, 0.35);
+    const drag = Math.max(0, Math.sin(elevation)) ** 2;
+    set(a, P.armUR, 0.2 + 0.5 * drag + 0.1 * s * (1 - drag), 0, 0.25 * drag);
+    set(a, P.armLR, 0.5 + 1.8 * drag);
+    set(a, P.head, -0.1 * drag, look * 0.4);
     return;
   }
   if (kind === 'walk' || kind === 'stroll') {
