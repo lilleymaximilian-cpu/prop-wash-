@@ -16,7 +16,7 @@ import type { Figure } from './figure';
 import { Person } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
-import { Vehicle } from './vehicle';
+import { Vehicle, vehicleMass, type Obstacle } from './vehicle';
 import { withSeed } from './seeded';
 
 /** Special targets: the people with their own kill screen and dossier file. */
@@ -78,8 +78,11 @@ export interface WorldSync {
   /** Walkers: [index, x, z, heading for end b (1) or a (0)]. */
   m: [number, number, number, number][];
   /** Vehicles: [route position, direction, turning time, hit points, destroyed (1/0)]. */
-  /** Vehicles: [position along road, direction, turning-round time, hp, wrecked, road, junctions passed]. */
-  v: [number, number, number, number, number, number?, number?][];
+  /**
+   * Vehicles: [position along road, direction, turning-round time, hp, wrecked, road, junctions passed],
+   * then, while a car has knocked it off its road, [x, z, heading (deg)].
+   */
+  v: [number, number, number, number, number, number?, number?, number?, number?, number?][];
   /** Helicopters: [circuit position, destroyed (1/0)]. */
   h: [number, number][];
   /** Blimp: [state, circuit position]. */
@@ -136,6 +139,10 @@ export class StrikeWorld {
 
   private readonly people: Person[] = [];
   private readonly vehicles: Vehicle[] = [];
+  /** The players' cars, for road traffic to stop behind (filled in each frame by the game). */
+  readonly playerCars: Obstacle[] = [];
+  private readonly obstacles: Obstacle[] = [];
+  private readonly obstaclePool: Obstacle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   /** Living players tumbling after jumping out of a moving car: kept until they get up (not culled with the dead). */
   private readonly tumbles = new Set<Ragdoll>();
@@ -248,6 +255,39 @@ export class StrikeWorld {
   }
 
   /** A bullet hits something that isn't a person: grit and sparks off the surface. */
+  /** A car crashing at `at` (sparks; glass and bodywork too if it's hard): see Effects.crash. */
+  carCrash(at: Vector3, normal: Vector3, speed: number, paint: Color): void {
+    this.fx.crash(at, normal, this.floorBelow(at), speed, paint);
+  }
+
+  /** The road vehicle (index) whose collider is `handle`, or −1. */
+  vehicleByHandle(handle: number): number {
+    return this.vehicles.findIndex((v) => v.handle === handle && !v.destroyed);
+  }
+
+  /** Rough mass (kg) of vehicle `i`. */
+  vehicleMass(i: number): number {
+    const v = this.vehicles[i];
+    return v ? vehicleMass(v.kindId) : Infinity;
+  }
+
+  /** How fast vehicle `i` is moving (m/s, into `out`). */
+  vehicleVelocity(i: number, out: Vector3): Vector3 {
+    const v = this.vehicles[i];
+    return v ? v.velocity(out) : out.set(0, 0, 0);
+  }
+
+  /** Where vehicle `i` is (its ground point). */
+  vehicleCentre(i: number, out: Vector3): Vector3 {
+    const v = this.vehicles[i];
+    return v ? out.copy(v.group.position) : out.set(0, 0, 0);
+  }
+
+  /** A car has knocked vehicle `i`: sliding at (vx, vz) m/s, spinning at `spin` deg/s. */
+  knockVehicle(i: number, vx: number, vz: number, spin: number): void {
+    this.vehicles[i]?.knock(vx, vz, spin);
+  }
+
   bulletHit(at: Vector3, normal: Vector3): void {
     this.fx.impact(at, normal, this.floorBelow(at));
   }
@@ -602,7 +642,12 @@ export class StrikeWorld {
       m,
       v: this.vehicles.map((v) => {
         const [u, d, turning, road, legs] = v.driveState();
-        return [round(u, 5), d, round(turning, 2), round(v.hp, 3), v.destroyed ? 1 : 0, road, legs];
+        const row: WorldSync['v'][number] = [round(u, 5), d, round(turning, 2), round(v.hp, 3), v.destroyed ? 1 : 0, road, legs];
+        if (v.displaced && !v.destroyed) {
+          const [x, z, h] = v.pose;
+          row.push(round(x, 2), round(z, 2), round(h, 1));
+        }
+        return row;
       }),
       h: this.helicopters.map((h) => [round(h.progress, 5), h.destroyed ? 1 : 0]),
       b: [this.blimp.state, round(this.blimp.progress, 5)],
@@ -621,7 +666,7 @@ export class StrikeWorld {
     this.vehicles.forEach((v, i) => {
       const row = w.v[i];
       if (!row) return;
-      const [u, d, turning, hp, wrecked, road, legs] = row;
+      const [u, d, turning, hp, wrecked, road, legs, px, pz, ph] = row;
       if (wrecked && !v.destroyed) {
         v.wreck(v.toWorld([0, 0, 0], tmp));
         for (const c of v.crew) if (c.alive) c.kill(0);
@@ -633,6 +678,7 @@ export class StrikeWorld {
       }
       v.hp = hp;
       if (!wrecked) v.followSync(u, d, turning, road, legs);
+      if (!wrecked && px !== undefined && pz !== undefined && ph !== undefined) v.followPose(px, pz, ph, false);
     });
     this.helicopters.forEach((heli, i) => {
       const row = w.h[i];
@@ -713,6 +759,20 @@ export class StrikeWorld {
       if (owner.alive && dog.dead) dog.revive();
       if (owner.alive) dog.carry(owner.frames[P.torso] ?? IDENTITY);
       else dog.update();
+    }
+    // Road traffic waits behind the players' cars, and behind each other.
+    if (dt > 0) {
+      const obstacles = this.obstacles;
+      obstacles.length = 0;
+      this.vehicles.forEach((v, i) => {
+        const o = (this.obstaclePool[i] ??= { x: 0, z: 0, r: 0, player: false });
+        if (v.destroyed) o.x = o.z = 1e9;
+        else v.obstacle(o);
+        obstacles.push(o);
+      });
+      const self = obstacles.length;
+      for (const c of this.playerCars) obstacles.push(c);
+      this.vehicles.forEach((v, i) => v.queue(dt, obstacles, i < self ? i : -1));
     }
     for (const v of this.vehicles) {
       v.update(dt);

@@ -199,10 +199,38 @@ function hash01(a: number, b: number): number {
 const LANE = 1.8;
 /** The wreck's jolt: how long it's in the air (s). */
 const JOLT_SEC = 0.9;
+/** Knocked by a car: how hard the tyres scrub a slide to a stop (m/s²), and how fast a spin dies (1/s). */
+const SKID_STOP = 6.5;
+const SKID_SPIN_DAMP = 2.4;
+/** Stopped after being knocked: seconds before it pulls back into its lane. */
+const SKID_REST = 3.5;
+/** Road traffic waits for anything in its lane within this many metres ahead of its nose. */
+const QUEUE_GAP = 6;
+/** Held up this long (s) by other traffic, it gives up waiting for a moment (so two never block each other for good). */
+const QUEUE_PATIENCE = 7;
+const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
 const tmp = new Vector3();
 const inverse = new Matrix4();
 const qa = new Quaternion();
 const qb = new Quaternion();
+
+/** Rough mass (kg) of a vehicle of this kind, from its size: for who shoves whom in a crash. */
+export function vehicleMass(id: KindId): number {
+  const kind = KINDS[id] as VehicleKind | undefined;
+  if (!kind) return 1400;
+  const [hx, hy, hz] = kind.half;
+  const dense = 100 + kind.hp * 230;
+  return 8 * hx * hy * hz * dense;
+}
+
+/** Something on the road a vehicle might have to stop for: a point and how wide it is either side (m). */
+export interface Obstacle {
+  x: number;
+  z: number;
+  r: number;
+  /** A player's car (waited for however long it takes) rather than other traffic. */
+  player: boolean;
+}
 
 /** A loose bit flying off a wreck: a wheel or a torn panel. */
 interface Debris {
@@ -252,6 +280,15 @@ export class Vehicle {
   private readonly restQuat = new Quaternion();
   private readonly wreckQuat = new Quaternion();
   private jolt = 0;
+  /** Knocked by a car: sliding and spinning (m/s, deg/s) until it stops, then resting before it drives on. */
+  private skid: { vx: number; vz: number; spin: number; rest: number } | null = null;
+  /** Off its road where a car pushed it (a parked vehicle stays where it ends up). */
+  private moved = false;
+  /** Fraction of full speed it's driving at: eases down behind something in the way, and back up. */
+  private pace = 1;
+  /** Seconds it's been held up by other traffic. */
+  private queued = 0;
+  private impatient = 0;
 
   constructor(
     readonly kindId: KindId,
@@ -340,6 +377,10 @@ export class Vehicle {
     this.legs = 0;
     this.lastNode = -1;
     this.corner = this.cornerFrom = null;
+    this.skid = null;
+    this.moved = false;
+    this.pace = 1;
+    this.queued = 0;
     this.heading = this.home.heading;
     if (this.curve) this.followRoad(0);
     else this.placeAt(this.home.x, this.home.z, this.heading);
@@ -451,7 +492,8 @@ export class Vehicle {
       d.mesh.quaternion.set(r.x, r.y, r.z, r.w);
     }
     if (this.wreckAge < JOLT_SEC) this.animateJolt(dt);
-    if (!this.destroyed && this.curve) this.followRoad(dt);
+    else if (!this.destroyed && this.skid) this.slide(dt);
+    else if (!this.destroyed && this.curve) this.followRoad(dt);
     this.kind.seats.forEach((seat, i) => {
       const c = this.crew[i];
       if (c?.alive) c.seat(this.group.matrixWorld, seat.hip, seat.pose ?? (c.armed ? 'sit' : 'drive'), this.phase);
@@ -468,6 +510,144 @@ export class Vehicle {
     this.group.updateMatrixWorld();
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);
+  }
+
+  /** Knocked by a car: sent sliding at (vx, vz) m/s and spinning at `spin` deg/s (+ = clockwise from above). */
+  knock(vx: number, vz: number, spin: number): void {
+    if (this.destroyed || this.wreckAge < JOLT_SEC) return;
+    // Knocked while driving along: it carries on with the speed it had, plus the shove.
+    const v = this.skid ? null : this.velocity(tmp);
+    const s = this.skid ?? { vx: v?.x ?? 0, vz: v?.z ?? 0, spin: 0, rest: 0 };
+    s.vx += vx;
+    s.vz += vz;
+    s.spin += spin;
+    s.rest = 0;
+    this.skid = s;
+    this.corner = this.cornerFrom = null;
+    this.moved = true;
+  }
+
+  /** How fast it's moving over the ground (m/s, into `out`). */
+  velocity(out: Vector3): Vector3 {
+    if (this.destroyed) return out.set(0, 0, 0);
+    if (this.skid) return out.set(this.skid.vx, 0, this.skid.vz);
+    if (!this.curve || this.turning > 0) return out.set(0, 0, 0);
+    const h = this.heading * DEG;
+    const v = this.kind.speed * this.pace;
+    return out.set(Math.sin(h) * v, 0, -Math.cos(h) * v);
+  }
+
+  /** Sliding or spun out after a knock, or sat where it was pushed. */
+  get displaced(): boolean {
+    return this.moved;
+  }
+
+  /** Where it is and which way it faces (deg): for co-op, while it's off its road. */
+  get pose(): [number, number, number] {
+    return [this.group.position.x, this.group.position.z, this.heading];
+  }
+
+  /** Co-op: the host's copy has been knocked off its road and is at (x, z) facing `heading`: be there too. */
+  followPose(x: number, z: number, heading: number, sliding: boolean): void {
+    if (this.destroyed) return;
+    this.moved = true;
+    const p = this.group.position;
+    if (!this.skid) this.skid = { vx: 0, vz: 0, spin: 0, rest: sliding ? 0 : SKID_REST * 0.5 };
+    if (Math.hypot(p.x - x, p.z - z) > 0.6 || Math.abs(((((heading - this.heading) % 360) + 540) % 360) - 180) > 8) {
+      this.placeAt(x, z, heading);
+    }
+  }
+
+  /**
+   * Knocked: slide and spin, the tyres scrubbing it all off, stopping dead
+   * against a wall; then sit a moment and pull back into its lane (a parked
+   * one just stays where it ended up).
+   */
+  private slide(dt: number): void {
+    const s = this.skid!;
+    const p = this.group.position;
+    const v = Math.hypot(s.vx, s.vz);
+    if (v > 0.05) {
+      // Anything solid in the way stops it (and it bounces back a little).
+      const reach = Math.max(this.kind.half[0], this.kind.half[2]) + v * dt;
+      ray.origin = { x: p.x, y: p.y + this.kind.half[1], z: p.z };
+      ray.dir = { x: s.vx / v, y: 0, z: s.vz / v };
+      const hit = this.world.castRay(ray, reach, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+      if (hit) {
+        s.vx *= -0.2;
+        s.vz *= -0.2;
+        s.spin *= 0.5;
+      }
+      const drop = Math.max(0, v - SKID_STOP * dt) / v;
+      s.vx *= drop;
+      s.vz *= drop;
+    } else s.vx = s.vz = 0;
+    s.spin *= Math.exp(-SKID_SPIN_DAMP * dt);
+    if (Math.abs(s.spin) < 4) s.spin = 0;
+    this.placeAt(p.x + s.vx * dt, p.z + s.vz * dt, this.heading + s.spin * dt);
+    if (s.vx === 0 && s.vz === 0 && s.spin === 0) {
+      s.rest += dt;
+      // Parked vehicles stay put; traffic pulls back into its lane.
+      if (s.rest >= SKID_REST && this.curve) {
+        this.skid = null;
+        this.moved = false;
+        this.pace = 0;
+        this.cornerFrom = { x: p.x, z: p.z, h: this.heading };
+      }
+    }
+  }
+
+  /**
+   * Is anything in its lane just ahead of its nose? Other traffic only holds
+   * it up so long (then it squeezes by), a player's car for as long as it's
+   * there.
+   */
+  private held(obstacles: readonly Obstacle[], self: number): boolean {
+    const h = this.heading * DEG;
+    const fx = Math.sin(h);
+    const fz = -Math.cos(h);
+    const p = this.group.position;
+    const [hx, , hz] = this.kind.half;
+    for (let i = 0; i < obstacles.length; i++) {
+      if (i === self) continue;
+      const o = obstacles[i]!;
+      if (!o.player && this.impatient > 0) continue;
+      const dx = o.x - p.x;
+      const dz = o.z - p.z;
+      const along = dx * fx + dz * fz;
+      if (along < hz * 0.5 || along > hz + o.r + QUEUE_GAP) continue;
+      if (Math.abs(dx * -fz + dz * fx) < hx + o.r * 0.6) return true;
+    }
+    return false;
+  }
+
+  /** The road traffic's speed for this frame: easing off behind something in the way, back up once it's clear. */
+  queue(dt: number, obstacles: readonly Obstacle[], self: number): void {
+    if (!this.curve || this.skid || this.destroyed || this.turning > 0) return;
+    this.impatient = Math.max(0, this.impatient - dt);
+    const held = this.held(obstacles, self);
+    const want = held ? 0 : 1;
+    this.pace += (want - this.pace) * Math.min(1, dt * (held ? 6 : 1.5));
+    if (held && obstacles.every((o, i) => i === self || o.player === false || !this.heldBy(o))) {
+      this.queued += dt;
+      if (this.queued > QUEUE_PATIENCE) {
+        this.impatient = 3;
+        this.queued = 0;
+      }
+    } else this.queued = 0;
+  }
+
+  private heldBy(o: Obstacle): boolean {
+    return this.held([o], -1);
+  }
+
+  /** Where it is in the world (x, z) and how far it reaches either side (m): as an obstacle for other traffic. */
+  obstacle(out: Obstacle): Obstacle {
+    out.x = this.group.position.x;
+    out.z = this.group.position.z;
+    out.r = this.kind.half[0];
+    out.player = false;
+    return out;
   }
 
   seatOf(c: Person): Vec3 {
@@ -530,7 +710,7 @@ export class Vehicle {
     const curve = this.curve;
     const r = this.route;
     if (!curve || !r) return;
-    const step = (this.kind.speed * dt) / this.length;
+    const step = (this.kind.speed * this.pace * dt) / this.length;
     let turnK = 0;
     if (r.roam && this.turning <= 0) {
       this.roam(step);
@@ -550,7 +730,7 @@ export class Vehicle {
         this.turning = TURN_SEC;
       }
     }
-    if (this.turning <= 0) this.phase += this.kind.speed * dt * 2.2;
+    if (this.turning <= 0) this.phase += this.kind.speed * this.pace * dt * 2.2;
     const c = this.curve ?? curve;
     const p = c.getPointAt(this.u);
     const tan = c.getTangentAt(this.u);

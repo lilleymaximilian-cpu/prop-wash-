@@ -53,6 +53,11 @@ export class RemoteCar {
     return this.group.position;
   }
 
+  /** Is it in the world (drawn and solid)? */
+  get present(): boolean {
+    return this.group.visible;
+  }
+
   /** Has any update arrived yet? */
   get hasData(): boolean {
     return this.samples.length > 0;

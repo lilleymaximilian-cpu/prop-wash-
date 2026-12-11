@@ -648,6 +648,54 @@ export class DroneSound {
     crack.stop(t + 0.15);
   }
 
+  /**
+   * Metal crumpling in a car crash: a harsh mid-range crunch, a low boom from
+   * the body panels and a few broken-glass tinkles on the hardest hits.
+   */
+  crunch(level: number): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    const s = Math.min(1, level);
+    const src = this.noiseSource();
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.setValueAtTime(900 + 600 * s, t);
+    band.frequency.exponentialRampToValueAtTime(380, t + 0.35);
+    band.Q.value = 1.6;
+    const g = gain(this.ctx, 0, this.master);
+    src.connect(band).connect(g);
+    // Two or three quick crumples, then it dies away.
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.9 * s, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.25 * s, t + 0.06);
+    g.gain.exponentialRampToValueAtTime(0.6 * s, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3 + 0.35 * s);
+    src.start(t, Math.random());
+    src.stop(t + 0.8);
+    const boom = this.ctx.createOscillator();
+    boom.type = 'triangle';
+    boom.frequency.setValueAtTime(70, t);
+    boom.frequency.exponentialRampToValueAtTime(38, t + 0.4);
+    const bg = gain(this.ctx, 0, this.master, boom);
+    bg.gain.setValueAtTime(0.7 * s, t);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    boom.start(t);
+    boom.stop(t + 0.5);
+    if (s < 0.5) return;
+    for (let i = 0; i < 6; i++) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 3200 + Math.random() * 4200;
+      const at = t + 0.04 + Math.random() * 0.35;
+      const tg = gain(this.ctx, 0, this.master, o);
+      tg.gain.setValueAtTime(0.0001, at);
+      tg.gain.exponentialRampToValueAtTime(0.06 * s, at + 0.003);
+      tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.08 + Math.random() * 0.1);
+      o.start(at);
+      o.stop(at + 0.25);
+    }
+  }
+
   /** A steel target ringing from a hit: a bright, inharmonic ping that rings out (quieter far off). */
   ding(level: number): void {
     if (!this.started) return;

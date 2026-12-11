@@ -168,6 +168,35 @@ export class Effects {
     }
   }
 
+  /**
+   * A car crashing into something at `speed` m/s: sparks off the metal, and
+   * on a hard hit, glass and chips of `paint` thrown back off the surface.
+   */
+  crash(at: Vector3, normal: Vector3, floor: number, speed: number, paint: Color): void {
+    const hard = Math.min(1, speed / 18);
+    for (let i = 0; i < 4 + Math.round(16 * hard); i++) {
+      const v = randomDir().multiplyScalar(2 + Math.random() * 5 * (0.5 + hard)).addScaledVector(normal, 2 + Math.random() * 3);
+      v.y = Math.abs(v.y) + 1;
+      const hot = Math.random();
+      this.spawn(at, v, 0.012 + Math.random() * 0.02, new Color(1, 0.6 + hot * 0.35, 0.2 + hot * 0.3), floor, false, 0.3 + Math.random() * 0.35);
+    }
+    if (speed < 7) return;
+    // Glass: little pale blue-white squares that skitter over the ground.
+    for (let i = 0; i < Math.round(30 * hard); i++) {
+      const v = randomDir().multiplyScalar(1.5 + Math.random() * 4).addScaledVector(normal, 1 + Math.random() * 3);
+      v.y = Math.abs(v.y) * 1.2 + 1.5;
+      const g = 0.75 + Math.random() * 0.25;
+      this.spawn(at, v, 0.02 + Math.random() * 0.04, new Color(g * 0.85, g * 0.95, g), floor, false, 6 + Math.random() * 4);
+    }
+    // Bits of bodywork and trim.
+    for (let i = 0; i < Math.round(12 * hard); i++) {
+      const v = randomDir().multiplyScalar(2 + Math.random() * 4).addScaledVector(normal, 2 + Math.random() * 2);
+      v.y = Math.abs(v.y) * 1.3 + 2;
+      const c = Math.random() < 0.6 ? paint.clone().multiplyScalar(0.8 + Math.random() * 0.3) : new Color(0.08, 0.08, 0.09);
+      this.spawn(at, v, 0.05 + Math.random() * 0.1, c, floor, false, 8 + Math.random() * 4);
+    }
+  }
+
   /** A bullet striking something hard: a puff of grit off the surface along its normal, and a spark or two. */
   impact(at: Vector3, normal: Vector3, floor: number): void {
     for (let i = 0; i < 7; i++) {

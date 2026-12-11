@@ -9,6 +9,7 @@ import { carSeats } from '../physics/carSeats';
 import { RemoteCar } from './remoteCar';
 import type { CollisionWorld } from '../physics/collision';
 import type { Pilot } from '../strike/pilot';
+import { vehicleMass, type KindId, type Obstacle } from '../strike/vehicle';
 import { Room, type Message } from './room';
 
 /** Position updates per second for your own drone. */
@@ -47,6 +48,8 @@ export interface CoopHooks {
   shot(by: number, damage: number, from: Vector3, head: boolean): void;
   /** Another player shot this player's drone out of the sky. */
   droneShot(by: number): void;
+  /** Another player's car hit yours at `at`: your car's velocity changes by `dv` and it spins by `spin` (rad/s). */
+  bumped(by: number, dv: Vector3, spin: number, at: Vector3, speed: number): void;
   /** Another player fired a round from `a` that landed at `b` (for the flash, tracer and sound). */
   gunfire(a: Vector3, b: Vector3, player: number, suppressed: boolean, heavy: number): void;
 }
@@ -286,6 +289,61 @@ export class Coop {
     return !!this.walkers.get(player)?.hitbox.isHead(handle);
   }
 
+  /** The other player whose car is collider `handle`, or 0. */
+  carByHandle(handle: number): number {
+    for (const [player, c] of this.cars) if (c.colliderHandle === handle && c.hasData) return player;
+    return 0;
+  }
+
+  /** How fast player `player`'s car is going (m/s, into `out`). */
+  carVelocity(player: number, out: Vector3): Vector3 {
+    const c = this.cars.get(player);
+    return c ? out.copy(c.velocity) : out.set(0, 0, 0);
+  }
+
+  /** Rough mass (kg) of player `player`'s car. */
+  carMass(player: number): number {
+    const c = this.cars.get(player);
+    return c ? vehicleMass(c.kind as KindId) : Infinity;
+  }
+
+  /** Where player `player`'s car is (its ground point), or null. */
+  carCentre(player: number): Vector3 | null {
+    return this.cars.get(player)?.pos ?? null;
+  }
+
+  /** The other players' cars, as things on the road for traffic to stop behind. */
+  carObstacles(out: Obstacle[]): void {
+    for (const c of this.cars.values()) if (c.hasData && c.present) out.push({ x: c.pos.x, z: c.pos.z, r: c.halfWidth, player: true });
+  }
+
+  /** Your car hit player `target`'s at `at` (at `speed` m/s): shove theirs by `dv`, spinning it by `spin` rad/s. */
+  bumpCar(target: number, dv: Vector3, spin: number, at: Vector3, speed: number): void {
+    this.room?.send({ t: 'bump', target, v: [r3(dv.x), r3(dv.z)], s: r3(spin), a: vec(at), sp: r3(speed) });
+  }
+
+  /** A car knocked road vehicle `i` (sliding at (vx, vz) m/s, spinning `spin` deg/s): everyone sees it go. */
+  knockVehicle(i: number, vx: number, vz: number, spin: number): void {
+    this.hooks.strike.knockVehicle(i, vx, vz, spin);
+    this.room?.send({ t: 'vknock', i, v: [r3(vx), r3(vz)], s: r3(spin) });
+  }
+
+  private bumpFrom(msg: Message, from: number): void {
+    const at = toVec(msg.a);
+    const v = Array.isArray(msg.v) ? msg.v.map(Number) : [];
+    if (!at || v.length !== 2 || !v.every(Number.isFinite)) return;
+    const clamp = (n: number, m: number) => Math.max(-m, Math.min(m, n));
+    this.hooks.bumped(from, new Vector3(clamp(v[0]!, 25), 0, clamp(v[1]!, 25)), clamp(Number(msg.s) || 0, 7), at, clamp(Number(msg.sp) || 0, 60));
+  }
+
+  private knockFrom(msg: Message): void {
+    const v = Array.isArray(msg.v) ? msg.v.map(Number) : [];
+    const i = Number(msg.i);
+    if (!Number.isInteger(i) || v.length !== 2 || !v.every(Number.isFinite)) return;
+    const clamp = (n: number, m: number) => Math.max(-m, Math.min(m, n));
+    this.hooks.strike.knockVehicle(i, clamp(v[0]!, 25), clamp(v[1]!, 25), clamp(Number(msg.s) || 0, 720));
+  }
+
   /** You shot player `target` on foot for `damage`, from `from`: tell them. */
   shootPlayer(target: number, damage: number, from: Vector3, head = false): void {
     this.room?.send({ t: 'shotP', target, d: damage, f: vec(from), hd: head ? 1 : 0 });
@@ -502,6 +560,12 @@ export class Coop {
     } else if (msg.t === 'shotD') {
       if (msg.target === this.me) this.hooks.droneShot(from);
       else room.send({ ...msg, from }, from);
+    } else if (msg.t === 'bump') {
+      if (msg.target === this.me) this.bumpFrom(msg, from);
+      else room.send({ ...msg, from }, from);
+    } else if (msg.t === 'vknock') {
+      this.knockFrom(msg);
+      room.send({ ...msg, from }, from);
     } else if (msg.t === 'shot') {
       const a = toVec(msg.a);
       const b = toVec(msg.b);
@@ -568,6 +632,12 @@ export class Coop {
       }
       case 'shotD':
         if (msg.target === this.me && from !== this.me) this.hooks.droneShot(from);
+        break;
+      case 'bump':
+        if (msg.target === this.me && from !== this.me) this.bumpFrom(msg, from);
+        break;
+      case 'vknock':
+        if (from !== this.me) this.knockFrom(msg);
         break;
       case 'shot': {
         const a = toVec(msg.a);

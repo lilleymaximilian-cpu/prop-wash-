@@ -1,5 +1,5 @@
 import './style.css';
-import { Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
@@ -127,6 +127,7 @@ const coop = new Coop({
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
   shot: (by, damage, from, head) => shotByPlayer(by, damage, from, head),
   droneShot: (by) => droneShotDown(by),
+  bumped: (by, dv, spin, at, speed) => carBumped(by, dv, spin, at, speed),
   gunfire: (a, b, _player, suppressed, heavy) => {
     gunFx.shot(a, b, suppressed ? 0.15 : 1, !suppressed);
     sound.rifleShot(a.distanceTo(rig.camera.position), suppressed, heavy);
@@ -135,6 +136,24 @@ const coop = new Coop({
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
 const car = new Car(scene, collision);
+// What the car can shove when it hits it (road traffic, other players' cars), and how fast those are going.
+car.massOf = (handle) => {
+  const i = strike.vehicleByHandle(handle);
+  if (i >= 0) return strike.vehicleMass(i);
+  const player = coop.active ? coop.carByHandle(handle) : 0;
+  return player ? coop.carMass(player) : Infinity;
+};
+car.velocityOf = (handle, out) => {
+  const i = strike.vehicleByHandle(handle);
+  if (i >= 0) {
+    strike.vehicleVelocity(i, out);
+    return true;
+  }
+  const player = coop.active ? coop.carByHandle(handle) : 0;
+  if (!player) return false;
+  coop.carVelocity(player, out);
+  return true;
+};
 let driving = false;
 /**
  * The black off-roader, parked on the grass at the end of Banjo's forecourt
@@ -549,6 +568,16 @@ function frame(now: number): void {
     rumble(input.pad, hard ? 1 : 0.4, hard ? 1 : 0.5, hard ? 300 : 120);
     sound.impact(Math.min(1, carHit / config.driving.hardHit));
   }
+  carCrashed(carDt);
+  // Road traffic stops behind the players' cars rather than driving through them.
+  strike.playerCars.length = 0;
+  if (car.present) {
+    ownCarObstacle.x = car.pos.x;
+    ownCarObstacle.z = car.pos.z;
+    ownCarObstacle.r = car.halfWidth;
+    strike.playerCars.push(ownCarObstacle);
+  }
+  if (coop.active) coop.carObstacles(strike.playerCars);
   if (walking) {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
@@ -913,6 +942,77 @@ function aimFov(first: boolean): number {
   return MathUtils.lerp(FOV, first ? gun.adsFov : Math.max(40, gun.adsFov + 8), gun.ads);
 }
 
+/** Your own car as something on the road for traffic to stop behind. */
+const ownCarObstacle = { x: 0, z: 0, r: 1, player: true };
+const camRay = new Vector3();
+/** The chase or bonnet camera's shake after a crash (m), dying away. */
+let carShake = 0;
+/** Time since the last scrape sparks (s). */
+let scrapeFor = 0;
+const crashPaint = new Color();
+const crashCentre = new Vector3();
+/** When (ms) the last shove went to each road vehicle and each other player's car, so a long push isn't a flood. */
+const shovedAt = new Map<string, number>();
+
+/** How much a shove `push` (m/s) at `at` spins something whose middle is `centre` (rad/s, + clockwise from above). */
+function shoveSpin(push: Vector3, at: Vector3, centre: Vector3): number {
+  const rx = at.x - centre.x;
+  const rz = at.z - centre.z;
+  // A car-sized box's turning inertia per unit mass, about (length² + width²) / 12.
+  return (push.x * -rz + push.z * rx) * 0.45;
+}
+
+/**
+ * The car hit something in the last update: sparks (and glass and bits of
+ * bodywork on a hard hit), a crunch and a shake, sparks while it scrapes
+ * along a wall, and the shove it gives road traffic or another player's car.
+ */
+function carCrashed(dt: number): void {
+  const imp = car.impact;
+  scrapeFor += dt;
+  if (!imp) return;
+  crashPaint.set(paint(settings.car.colour));
+  if (imp.speed > 1.5) {
+    strike.carCrash(imp.at, imp.normal, imp.speed, crashPaint);
+    if (driving || rideCar()) carShake = Math.max(carShake, Math.min(0.35, imp.speed * 0.02));
+    if (imp.speed > 7) sound.crunch(Math.min(1, imp.speed / 22));
+  } else if (imp.scrape > 3 && scrapeFor > 0.06) {
+    scrapeFor = 0;
+    strike.carCrash(imp.at, imp.normal, 0.5, crashPaint);
+  }
+  if (imp.push.lengthSq() < 0.04) return;
+  const now = performance.now();
+  const fresh = (key: string) => {
+    if (now - (shovedAt.get(key) ?? -1e9) < 150) return false;
+    shovedAt.set(key, now);
+    return true;
+  };
+  const vi = strike.vehicleByHandle(imp.collider);
+  if (vi >= 0 && fresh(`v${vi}`)) {
+    const spin = shoveSpin(imp.push, imp.at, strike.vehicleCentre(vi, crashCentre));
+    coop.knockVehicle(vi, imp.push.x, imp.push.z, (spin * 180) / Math.PI);
+    return;
+  }
+  const player = coop.active ? coop.carByHandle(imp.collider) : 0;
+  const centre = player ? coop.carCentre(player) : null;
+  if (player && centre && fresh(`p${player}`)) coop.bumpCar(player, imp.push, shoveSpin(imp.push, imp.at, centre), imp.at, imp.speed);
+}
+
+/** Another player's car hit yours: it's shoved (and spun), with the sparks and bang on your side too. */
+function carBumped(by: number, dv: Vector3, spin: number, at: Vector3, speed: number): void {
+  if (!car.present) return;
+  car.shove(dv, spin);
+  crashPaint.set(paint(settings.car.colour));
+  const normal = crashCentre.copy(dv).normalize();
+  if (speed > 1.5) strike.carCrash(at, normal, speed, crashPaint);
+  if (driving || rideCar()) {
+    carShake = Math.max(carShake, Math.min(0.35, speed * 0.02));
+    sound.impact(Math.min(1, speed / config.driving.hardHit));
+    if (speed > 7) sound.crunch(Math.min(1, speed / 22));
+    if (speed > 8) osd.flash(`RAMMED BY P${by}`, 1.5);
+  }
+}
+
 /** Stop showing a crash or an aftermath. */
 function clearFeed(): void {
   crashedFor = null;
@@ -1089,13 +1189,35 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
     v.local(-d.chaseBack, d.chaseUp + v.height * 0.5, carFrom);
     carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
+    // Never behind a wall: pulled in towards the car if something's between them.
+    const back = camRay.copy(carFrom).sub(carCentre);
+    const reach = back.length();
+    if (reach > 0.5) {
+      const wall = collision.rayStatic(carCentre, back.divideScalar(reach), reach);
+      if (wall !== null) carFrom.copy(carCentre).addScaledVector(back, Math.max(0.8, wall - 0.4));
+    }
     if (!carCamReady || glance) carCam.copy(carFrom);
     else carCam.lerp(carFrom, Math.min(1, dt * d.chaseFollow));
+    // The camera trails behind where it should be: keep that out of walls too.
+    const trail = camRay.copy(carCam).sub(carCentre);
+    const far = trail.length();
+    if (far > 0.5) {
+      const wall = collision.rayStatic(carCentre, trail.divideScalar(far), far);
+      if (wall !== null) carCam.copy(carCentre).addScaledVector(trail, Math.max(0.8, wall - 0.4));
+    }
     v.local(4, v.height * 0.7, carAt);
     carAt.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carAt.y += lookPitch * 8;
   }
   carCamReady = true;
+  if (carShake > 0.002) {
+    const k = carShake;
+    carCam.x += (Math.random() - 0.5) * k;
+    carCam.y += (Math.random() - 0.5) * k;
+    carCam.z += (Math.random() - 0.5) * k;
+    carAt.y += (Math.random() - 0.5) * k * 2;
+    carShake *= Math.exp(-dt * 7);
+  } else carShake = 0;
   rig.look(carCam, carAt);
 }
 

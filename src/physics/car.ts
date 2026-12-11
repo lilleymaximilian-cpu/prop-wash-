@@ -3,7 +3,7 @@ import { BoxGeometry, CylinderGeometry, Group, MathUtils, Matrix4, Mesh, MeshBas
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
-import { KINDS, vehicleWithWheels, type LooseWheel, type VehicleKind } from '../strike/vehicle';
+import { KINDS, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { terrainHeight } from '../world/terrain';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
@@ -67,6 +67,40 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
   technical: { freq: 1.2, damping: 0.38, bump: 0.23 },
   mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
 };
+/** Bounce off what it hits: this much of the speed into it comes back, gently at a nudge, hardly at all flat out. */
+const BOUNCE_SLOW = 0.35;
+const BOUNCE_FAST = 0.1;
+/** Friction scraping along whatever it's hit (of the push into it). */
+const SCRAPE_GRIP = 0.35;
+/** A spin from a hit dies away this fast on its tyres (1/s), and no faster than this in the air. */
+const SPIN_GRIP = 2.2;
+const SPIN_AIR = 0.3;
+const MAX_SPIN = 5;
+/**
+ * The crumple zone spreads a corner hit over the front or side of the car,
+ * as if it landed this much nearer the middle: less spin than a rigid box gets.
+ */
+const CRUMPLE_ARM = 0.6;
+
+/**
+ * A crash, for sparks, sounds and the shove it gives the other thing: the
+ * hardest one in the last update.
+ */
+export interface CarImpact {
+  /** Where it touched (world) and the surface's normal, pointing back at the car. */
+  readonly at: Vector3;
+  readonly normal: Vector3;
+  /** Speed into the surface (m/s) at the point of contact. */
+  speed: number;
+  /** Speed scraping along it (m/s). */
+  scrape: number;
+  /** What it hit. */
+  collider: number;
+  /** Change in the other thing's velocity (m/s) and spin (rad/s, + clockwise), if it can move. */
+  readonly push: Vector3;
+  pushSpin: number;
+}
+
 /** Most the body can pitch or roll (rad): cars here don't flip over. */
 const MAX_TILT = 0.75;
 
@@ -105,6 +139,9 @@ const vel = new Vector3();
 const n = new Vector3();
 const qa = new Quaternion();
 const qb = new Quaternion();
+const contact = new Vector3();
+const otherVel = new Vector3();
+const tangent = new Vector3();
 
 /**
  * The car you can drive. Like the drone, its handling is our own code, with
@@ -172,6 +209,20 @@ export class Car {
   private cgHeight = 0.5;
   private airborne = false;
   private gas = 0;
+  /** Spin (rad/s, + clockwise) knocked into it by a hit, on top of the steering; the tyres kill it off. */
+  private spin = 0;
+  /** Mass (kg), from the size of the car. */
+  private mass = 1400;
+  /** The hardest crash since the last update began, or null (see CarImpact). */
+  impact: CarImpact | null = null;
+  private readonly impactStore: CarImpact = { at: new Vector3(), normal: new Vector3(), speed: 0, scrape: 0, collider: -1, push: new Vector3(), pushSpin: 0 };
+  /**
+   * Mass (kg) of what collider `handle` belongs to, if it can be shoved (another
+   * car, road traffic); Infinity for anything that can't (the default: walls).
+   */
+  massOf: (handle: number) => number = () => Infinity;
+  /** Velocity (m/s, into `out`) of what collider `handle` belongs to, if it's moving; false for something still. */
+  velocityOf: (handle: number, out: Vector3) => boolean = () => false;
   private readonly body: RAPIER.RigidBody;
   private collider: RAPIER.Collider;
   /** One wide beam from the front of the car, on at night while you drive (at zero otherwise, so the light count never changes). */
@@ -210,6 +261,7 @@ export class Car {
     this.model.visible = shown;
     this.group.add(this.model);
     this.half.set(...kind.half);
+    this.mass = vehicleMass(this.spec.kind as KindId);
     // The wheels: their own parts, on the front and back axles.
     const zs = built.wheels.map((w) => w.z);
     const frontZ = Math.min(...zs);
@@ -261,6 +313,7 @@ export class Car {
     this.pos.y = this.floorAt(x, z, 400);
     this.speed = 0;
     this.side = 0;
+    this.spin = 0;
     this.steer = 0;
     this.rest();
     this.place();
@@ -363,6 +416,28 @@ export class Car {
     return hit.toi * max;
   }
 
+  /**
+   * Shoved by something else hitting it (another player's car): its
+   * velocity changes by `dv` (m/s, flat) and it's set spinning by `dspin` (rad/s).
+   */
+  shove(dv: Vector3, dspin: number): void {
+    fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
+    right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
+    this.speed += dv.x * fwd.x + dv.z * fwd.z;
+    this.side += dv.x * right.x + dv.z * right.z;
+    this.spin = MathUtils.clamp(this.spin + dspin, -MAX_SPIN, MAX_SPIN);
+  }
+
+  /** In the world (drawn and solid)? */
+  get present(): boolean {
+    return this.collider.isEnabled();
+  }
+
+  /** Mass of this car (kg). */
+  get kg(): number {
+    return this.mass;
+  }
+
   /** Hit something light (a bike): a jolt that takes some speed off, keeping fraction `keep` of it. */
   knock(keep: number): void {
     this.speed *= keep;
@@ -421,6 +496,7 @@ export class Car {
    */
   update(dt: number, input: DriveInput | null): number {
     let hardest = 0;
+    this.impact = null;
     // Paused (no time passing): nothing moves, and nothing may divide by the zero step.
     if (!(dt > 0)) {
       this.place();
@@ -477,9 +553,15 @@ export class Car {
       let w = ((this.speed * Math.tan(this.steer)) / this.wheelbase) * (1 + 0.8 * hb);
       const maxW = (s.grip / Math.max(1, Math.abs(this.speed))) * (1 + 1.6 * hb);
       w = Math.max(-maxW, Math.min(maxW, w));
-      this.heading += w * dt;
+      this.heading += (w + this.spin) * dt;
       this.yawRate = w;
-    } else this.yawRate = 0;
+    } else {
+      this.heading += this.spin * dt;
+      this.yawRate = 0;
+    }
+    // A spin from a crash: the tyres scrub it off (the slide it leaves is scrubbed below).
+    this.spin *= Math.exp(-(this.airborne ? SPIN_AIR : SPIN_GRIP * (1 - 0.5 * hb)) * dt);
+    if (Math.abs(this.spin) < 0.02) this.spin = 0;
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
     right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
     // Same motion, seen from the car's new heading; then the tyres scrub off the sideways part.
@@ -682,13 +764,59 @@ export class Car {
     if (n.lengthSq() < 1e-6) return 0;
     n.normalize();
     this.pos.addScaledVector(m, Math.max(0, hit.toi - 0.02));
+    // Where it touched, from the middle of the car (flat): a hit off to one side of the middle turns it.
+    contact.copy(hit.local).applyQuaternion(this.quat);
+    const rx = contact.x;
+    const rz = contact.z;
+    // Turning at w, a point (rx, rz) from the middle moves at w × (−rz, rx).
+    const w = this.yawRate + this.spin;
     vel.copy(fwd).multiplyScalar(this.speed).addScaledVector(right, this.side);
-    const into = -vel.dot(n);
+    // Against something moving (traffic, another car), what counts is how fast they close.
+    const moving = this.velocityOf(hit.collider, otherVel);
+    const px = vel.x - w * rz - (moving ? otherVel.x : 0);
+    const pz = vel.z + w * rx - (moving ? otherVel.z : 0);
+    const into = -(px * n.x + pz * n.z);
     if (into <= 0) return 0;
-    // Lose the part of the motion into the wall (and bounce back a little); keep what runs along it.
-    vel.addScaledVector(n, into * 1.25);
+    // A box's turning inertia per unit mass: (length² + width²) / 12.
+    const k = 3 / (this.half.x * this.half.x + this.half.z * this.half.z);
+    const arm = (-n.x * rz + n.z * rx) * CRUMPLE_ARM;
+    // Something that can move takes its share of the blow; a wall takes it all.
+    const other = this.massOf(hit.collider);
+    const share = Number.isFinite(other) ? other / (other + this.mass) : 1;
+    const bounce = MathUtils.lerp(BOUNCE_SLOW, BOUNCE_FAST, Math.min(1, into / 15));
+    const j = (((1 + bounce) * into) / (1 + arm * arm * k)) * share;
+    vel.addScaledVector(n, j);
+    let spinKick = j * arm * k;
+    // Scraping along it: friction slows the slide and twists the car a little more.
+    tangent.set(px + n.x * into, 0, pz + n.z * into);
+    const scrape = tangent.length();
+    if (scrape > 0.01) {
+      const f = Math.min(scrape, SCRAPE_GRIP * j);
+      tangent.multiplyScalar(-f / scrape);
+      vel.add(tangent);
+      spinKick += (tangent.z * rx - tangent.x * rz) * k * CRUMPLE_ARM;
+    }
+    this.spin = MathUtils.clamp(this.spin + spinKick, -MAX_SPIN, MAX_SPIN);
     this.speed = vel.dot(fwd);
     this.side = vel.dot(right);
+    // Remember the hardest one for the sparks and the bang, and the shove it gave.
+    if (!this.impact || into > this.impact.speed) {
+      const c = this.impactStore;
+      this.boxCentre(c.at).add(contact);
+      c.normal.copy(n);
+      c.speed = into;
+      c.scrape = scrape;
+      c.collider = hit.collider;
+      c.push.set(0, 0, 0);
+      c.pushSpin = 0;
+      if (Number.isFinite(other)) {
+        // Equal and opposite: what this car lost, the other gains, by the ratio of the masses.
+        const give = (j * this.mass) / other;
+        c.push.copy(n).multiplyScalar(-give);
+        c.pushSpin = 0;
+      }
+      this.impact = c;
+    }
     return into;
   }
 
