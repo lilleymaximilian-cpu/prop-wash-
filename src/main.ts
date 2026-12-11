@@ -51,6 +51,7 @@ import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
 import { BANJOS_HOUSE, BASE, HELI_PARK } from './world/layout';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
+import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
 import { Canopy } from './strike/parachute';
 import { terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
@@ -168,11 +169,15 @@ const heli = new StolenHeli(scene, collision, new Vector3(HELI_PARK.x, terrainHe
 });
 /** Flying the helicopter. */
 let flying = false;
-/** Riding in the helicopter's front seat on the chain gun, while another player flies it (co-op). */
+/** On the helicopter's door gun, while another player flies it (co-op). */
 let gunner = false;
-/** The gunner's aim, relative to the helicopter's nose (rad): round and up. */
-let gunYaw = 0;
-let gunPitch = -0.15;
+/** The gunner's aim, relative to straight out of the right-hand door (rad): round (+ towards the nose) and up. */
+let gunYaw = 0.1;
+let gunPitch = -0.2;
+/** The door gun firing this frame (yours, or the gunner's as they last said), and how the gunner last aimed it (co-op). */
+let doorFiring = false;
+let doorSendFor = 0;
+const doorRemote = { yaw: 0.25, pitch: -0.35, firing: false, heard: 0 };
 /** Its weapons: a chin chain gun and two pods of unguided rockets, reloaded on the move. */
 const CHAIN_RATE = 10;
 const HELI_RANGE = 500;
@@ -791,6 +796,7 @@ function frame(now: number): void {
     car.showBody(true);
     rig.update(shown, dt);
   }
+  updateDoorGun(dt);
   footGun(dt, driveGun ? { ...input.foot, fire: input.drive.fire, aim: input.drive.aim, gunStep: 0, gunPick: -1 } : input.foot, input.pad);
   heliWeapons(dt, input);
   // Your parachute, over you while it's open.
@@ -869,14 +875,14 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
-    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'CHAIN GUN' : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
+    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'DOOR GUN' : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
       ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: driveGun ? ammoLine() : undefined }
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: GUNNER SEAT' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -1357,6 +1363,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
  * on the bonnet, looking ahead. Y switches between them.
  */
 function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, v: CamCar, eye: Vector3 | null): void {
+  car.showInterior(false);
   const d = config.driving;
   // Right stick: look round (up to ~150° either way) and up/down; let go and it swings back.
   // Clicking the right stick in (B on the keyboard) looks straight behind while held,
@@ -1444,7 +1451,7 @@ function rideCar(): RemoteCar | null {
 }
 
 /** A car you can shoot out of: the one you're riding in, or your own while you aim or fire from the wheel. */
-type GunCar = Pick<RemoteCar, 'frame' | 'local' | 'height' | 'kind' | 'forwardSpeed' | 'colliderHandle' | 'showBody'>;
+type GunCar = Pick<RemoteCar, 'frame' | 'local' | 'height' | 'kind' | 'forwardSpeed' | 'colliderHandle' | 'showBody' | 'showInterior'>;
 /** At the wheel with the gun out (LB to aim, RB to fire), and how long since you last held either. */
 let driveGun = false;
 let driveGunIdle = 0;
@@ -1473,6 +1480,7 @@ function updateDriveGun(dt: number, d: ControlState['drive']): void {
   if (!on && driveGun) {
     rideYaw = null;
     car.showBody(true);
+    car.showInterior(false);
     walker.pilot.aiming = false;
     carCamReady = false;
   }
@@ -1524,11 +1532,11 @@ function switchPanel(): OsdInfo['switches'] {
   if (flying || gunner) {
     const low = heli.landed || heli.pos.y - strike.floorBelow(heli.pos) < 3;
     return {
-      now: gunner ? 'HELI GUNNER' : 'HELICOPTER',
+      now: gunner ? 'DOOR GUNNER' : 'HELICOPTER',
       rows: [
         { keys: F, label: low ? 'GET OUT' : 'BAIL OUT (PARACHUTE)', ok: true },
         ...(gunner
-          ? [{ keys: 'RT / L-CLICK', label: 'CHAIN GUN', ok: true }]
+          ? [{ keys: 'RT / L-CLICK', label: 'FIRE THE DOOR GUN', ok: true }]
           : [
               { keys: 'RT / ↑', label: heli.landed ? 'LIFT OFF' : 'CLIMB', ok: heli.spool > 0.95 },
               { keys: 'Y / C', label: heliArmed ? 'WEAPONS OFF' : 'WEAPONS ON', ok: true },
@@ -1728,6 +1736,8 @@ function rideCamera(ride: GunCar, index: number): void {
   const fwd = carAt.set(Math.sin(walker.yaw) * cp, Math.sin(walker.pitch), -Math.cos(walker.yaw) * cp);
   ride.frame(rideFrame);
   ride.showBody(carView === 'chase');
+  // In seat view you're inside it: the dash, the doors, the roof and pillars round you, the windows open to shoot through.
+  ride.showInterior(carView === 'bonnet', index);
   if (carView === 'bonnet') {
     p.eye(carFrom);
     // Never above the roof of a closed cab.
@@ -1750,6 +1760,7 @@ function rideCamera(ride: GunCar, index: number): void {
 function endRide(): void {
   if (!riding) return;
   rideCar()?.showBody(true);
+  rideCar()?.showInterior(false);
   riding = null;
 }
 
@@ -1885,12 +1896,12 @@ function enterGunner(): void {
   setWalking(false);
   driving = false;
   gunner = true;
-  gunYaw = 0;
-  gunPitch = -0.15;
+  gunYaw = 0.1;
+  gunPitch = -0.2;
   heliCamReady = false;
   heli.gunner = coop.me;
   coop.sendGame({ t: 'hx-g', on: 1 });
-  osd.flash(`GUNNER FOR P${heli.holder} · RT / L-CLICK: CHAIN GUN`, 2.5);
+  osd.flash(`DOOR GUNNER FOR P${heli.holder} · RT / L-CLICK: FIRE`, 2.5);
   sound.beep('arm');
 }
 
@@ -1898,6 +1909,7 @@ function enterGunner(): void {
 function leaveGunnerSeat(): void {
   if (!gunner) return;
   gunner = false;
+  heli.doorGun.showHands(false);
   if (heli.gunner === coop.me) heli.gunner = 0;
   coop.sendGame({ t: 'hx-g', on: 0 });
 }
@@ -1984,6 +1996,16 @@ function sendHeli(): void {
 
 /** Another player's helicopter update, or someone getting into or out of its gunner's seat. */
 function heliFromRoom(msg: Message, from: number): void {
+  if (msg.t === 'hx-a') {
+    // The gunner swinging the door gun round (and whether it's firing).
+    if (from === heli.gunner && !gunner) {
+      doorRemote.yaw = Number(msg.y) || 0;
+      doorRemote.pitch = Number(msg.p) || 0;
+      doorRemote.firing = msg.f === 1;
+      doorRemote.heard = 0;
+    }
+    return;
+  }
   if (msg.t === 'hx-g') {
     // Only whoever has it keeps the seat list (and sends it on with its updates).
     if (msg.on === 1 && heli.gunner === 0) heli.gunner = from;
@@ -2006,28 +2028,44 @@ function heliFromRoom(msg: Message, from: number): void {
   }
 }
 
-/** The gunner's view: behind and above the helicopter, swung round where they aim (right stick), looking along the chain gun. */
+/**
+ * The gunner's view: sat behind the door gun, looking down its top through the
+ * ring sight with your hands on the grips. The right stick swings it round
+ * (out of the right-hand side, from nearly the nose to nearly the tail) and
+ * tips it up and down; the view turns with the helicopter.
+ */
 function gunnerCamera(dt: number, lookX: number, lookY: number): void {
   const k = settings.input.lookSpeed;
-  gunYaw = Math.max(-2.2, Math.min(2.2, gunYaw + lookX * 1.8 * k * dt));
-  gunPitch = Math.max(-0.9, Math.min(0.35, gunPitch + lookY * 1.2 * k * dt));
-  const yaw = -heli.yaw + gunYaw;
-  const cp = Math.cos(gunPitch);
-  heliFwd.set(Math.sin(yaw) * cp, Math.sin(gunPitch), -Math.cos(yaw) * cp);
-  const centre = carCentre.copy(heli.pos);
-  centre.y += 2.4;
-  heliEye.copy(centre).addScaledVector(heliFwd, -15);
-  heliEye.y += 3.5;
-  heliEye.y = Math.max(heliEye.y, terrainHeight(heliEye.x, heliEye.z) + 1.5);
-  const back = camRay.copy(heliEye).sub(centre);
-  const reach = back.length();
-  const wall = collision.rayStatic(centre, back.divideScalar(reach), reach);
-  if (wall !== null) heliEye.copy(centre).addScaledVector(back, Math.max(2, wall - 0.5));
-  if (!heliCamReady) heliCam.copy(heliEye);
-  else heliCam.lerp(heliEye, Math.min(1, dt * 8));
-  heliCamReady = true;
-  heliAt.copy(centre).addScaledVector(heliFwd, 40);
-  rig.look(heliCam, heliAt, 70);
+  gunYaw = MathUtils.clamp(gunYaw - lookX * 1.6 * k * dt, -DOOR_YAW_LIMIT, DOOR_YAW_LIMIT);
+  gunPitch = MathUtils.clamp(gunPitch + lookY * 1.1 * k * dt, DOOR_PITCH_MIN, DOOR_PITCH_MAX);
+  heli.doorGun.setAim(gunYaw, gunPitch);
+  heli.doorGun.showHands(true);
+  heli.group.updateMatrixWorld(true);
+  heli.doorGun.eye(heliCam);
+  heli.doorGun.ahead(40, heliAt);
+  heliCamReady = false;
+  rig.look(heliCam, heliAt, 62);
+}
+
+/** The door gun every frame: aimed by you (gunner), by the gunner as they last said (co-op), or swung back to rest. */
+function updateDoorGun(dt: number): void {
+  const g = heli.doorGun;
+  if (gunner) {
+    g.update(dt, doorFiring);
+    if (coop.active && (doorSendFor -= dt) <= 0) {
+      doorSendFor = 0.1;
+      coop.sendGame({ t: 'hx-a', y: Math.round(gunYaw * 100) / 100, p: Math.round(gunPitch * 100) / 100, f: doorFiring ? 1 : 0 });
+    }
+    return;
+  }
+  doorRemote.heard += dt;
+  if (heli.gunner && heli.gunner !== coop.me && doorRemote.heard < 1.5) {
+    g.setAim(doorRemote.yaw, doorRemote.pitch);
+    g.update(dt, doorRemote.firing);
+  } else {
+    g.rest(dt);
+    g.update(dt, false);
+  }
 }
 
 /**
@@ -2044,12 +2082,14 @@ function heliWeapons(dt: number, input: ControlState): void {
   }
   chainFor -= dt;
   rocketFor -= dt;
+  doorFiring = false;
   if (!(flying || gunner) || menu.isOpen || heli.wrecked || (flying && !heliArmed)) return;
   const cam = rig.camera;
   cam.updateMatrixWorld();
   cam.getWorldDirection(aimDir);
   crosshair.update(dt, true, 6, false);
   const gunOn = gunner ? input.foot.fire : input.heli.gun;
+  doorFiring = gunner && gunOn && heli.spool > 0.5;
   if (gunOn && chainFor <= 0 && heli.spool > 0.5) {
     chainFor = 1 / CHAIN_RATE;
     chainRound(input.pad);
@@ -2075,7 +2115,9 @@ function chainRound(pad: Gamepad | null): void {
   const up = footDir.set(0, 1, 0).applyQuaternion(rig.camera.quaternion);
   shotDir.copy(aimDir).addScaledVector(gunRight, Math.cos(a) * spread).addScaledVector(up, Math.sin(a) * spread).normalize();
   let hit = heliAim(shotDir, HELI_RANGE);
-  heli.local(0, 0.82, -4.6, muzzleAt);
+  // From the door gun for the gunner, the chin gun for the pilot.
+  if (gunner) heli.doorGun.muzzle(muzzleAt);
+  else heli.local(0, 0.82, -4.6, muzzleAt);
   // The round really comes from the gun: anything between it and the aim point stops it.
   const d = muzzleAt.distanceTo(shotEnd);
   shotDir.copy(shotEnd).sub(muzzleAt).divideScalar(d || 1);
@@ -2092,7 +2134,7 @@ function chainRound(pad: Gamepad | null): void {
       const head = strike.headshot(person, hit.handle);
       lastHit = { dist, head, t: performance.now() };
       const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
-      if (result) punchLanded(result, true, head, ['CHAIN GUN', `${Math.round(dist)} M`]);
+      if (result) punchLanded(result, true, head, [gunner ? 'DOOR GUN' : 'CHAIN GUN', `${Math.round(dist)} M`]);
       else crosshair.hit(true);
     } else if (player) {
       const head = coop.headshot(player, hit.handle);

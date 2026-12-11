@@ -137,7 +137,7 @@ export class Osd {
   update(i: OsdInfo): void {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    this.set('tl', i.heli ? (i.heli.gunner ? 'HELICOPTER\nGUNNER' : 'HELICOPTER\nPILOT') : i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'}\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
+    this.set('tl', i.heli ? (i.heli.gunner ? 'HELICOPTER\nDOOR GUNNER' : 'HELICOPTER\nPILOT') : i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'}\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
     const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
@@ -146,7 +146,7 @@ export class Osd {
       this.set(
         'bl',
         i.heli.gunner
-          ? 'R STICK: AIM · RT / L-CLICK: CHAIN GUN\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
+          ? 'R STICK: SWING THE DOOR GUN · RT / L-CLICK: FIRE\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
           : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`,
       );
       this.set('br', `${i.heli.weapons}\n${i.heli.rotor < 0.99 ? `ROTOR ${Math.round(i.heli.rotor * 100)}%\n` : ''}${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);

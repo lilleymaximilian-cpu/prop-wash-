@@ -3,6 +3,7 @@ import { BoxGeometry, CylinderGeometry, Group, MathUtils, Matrix4, Mesh, MeshBas
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
+import { buildInterior } from '../world/structures/carInterior';
 import { KINDS, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { terrainHeight } from '../world/terrain';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
@@ -477,6 +478,21 @@ export class Car {
   /** Is the bodywork drawn (not in bonnet view)? */
   get bodyShown(): boolean {
     return this.model?.visible ?? true;
+  }
+
+  private interior: Group | null = null;
+  private interiorKind = '';
+  /** The inside of the car (dash, wheel, doors, seats, roof and pillars), for the seat view, without seat `seat` (yours). Built the first time it's wanted. */
+  showInterior(on: boolean, seat = -1): void {
+    if (on && this.interiorKind !== this.kind) {
+      if (this.interior) this.group.remove(this.interior);
+      this.interior = buildInterior(this.kind);
+      this.interiorKind = this.kind;
+      this.group.add(this.interior);
+    }
+    if (!this.interior) return;
+    this.interior.visible = on;
+    for (const c of this.interior.children) if (c.name.startsWith('seat-')) c.visible = c.name !== `seat-${seat}`;
   }
 
   /** Draw the bodywork or not (hidden from the driver's seat). */

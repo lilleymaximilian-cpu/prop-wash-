@@ -2,6 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Group, Quaternion, Vector3, type Mesh, type MeshLambertMaterial, type Scene } from 'three';
 import { GROUP, type CollisionWorld } from '../physics/collision';
 import { MAST_TOP, TAIL_ROTOR, helicopterBody, mainRotor, tailRotor } from '../world/structures/helicopter';
+import { DoorGun } from './doorGun';
 import { build } from './helicopter';
 
 /**
@@ -103,6 +104,8 @@ export class StolenHeli {
   occupied = false;
   /** Player in the front (gunner's) seat, 0 for nobody (co-op). */
   gunner = 0;
+  /** The gun on the right-hand side, which the gunner works. */
+  readonly doorGun = new DoorGun();
   /** Where the holder's copy is, carried on by its velocity between their updates (co-op). */
   private readonly target = new Vector3();
   private readonly targetVel = new Vector3();
@@ -136,7 +139,7 @@ export class StolenHeli {
     this.rotor.position.set(...MAST_TOP);
     this.tail = build(tailRotor);
     this.tail.position.set(...TAIL_ROTOR);
-    this.group.add(this.body, this.rotor, this.tail);
+    this.group.add(this.body, this.rotor, this.tail, this.doorGun.group);
     scene.add(this.group);
     const world = collision.world;
     this.rigid = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
@@ -191,6 +194,7 @@ export class StolenHeli {
     this.emptyFor = 0;
     this.pos.copy(this.home);
     this.tail.visible = true;
+    this.doorGun.group.visible = true;
     (this.body.material as MeshLambertMaterial).color.copy(WHITE);
     this.place();
   }
@@ -322,6 +326,7 @@ export class StolenHeli {
     this.wrecked = true;
     this.wreckFor = 0;
     this.tail.visible = false;
+    this.doorGun.group.visible = false;
     (this.body.material as MeshLambertMaterial).color.copy(CHARRED);
     this.local(0, 2.5, 0.5, this.fireAt);
     if (boom) this.fx.blast(this.fireAt.clone(), 7);
