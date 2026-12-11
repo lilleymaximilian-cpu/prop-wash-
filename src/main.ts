@@ -816,6 +816,7 @@ function frame(now: number): void {
     if (passed) sound.beep('lap');
   }
   // In a car (yours at the wheel, or riding), the others see you sat in it.
+  if (!(driving || riding || flying || gunner)) vehicleHp = vehicleMax();
   const seat = pursuit.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
   const hpNet = Math.max(0, Math.ceil(walkerHp));
   const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null, hp: hpNet } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat, hp: hpNet } : null;
@@ -2864,8 +2865,28 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean):
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 120);
-  if (walkerHp <= 0 && seated) {
-    dieInVehicle(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 2, by, head, false);
+  if (seated) {
+    // In a vehicle the rounds hit the vehicle, not you: you die only when it's destroyed.
+    walkerHp += damage;
+    vehicleHp -= damage;
+    if (vehicleHp > 0) {
+      sound.impact(0.25);
+      osd.flash(`VEHICLE HIT BY P${by}  ${Math.max(0, Math.round((vehicleHp / vehicleMax()) * 100))}%`, 1.2);
+      return;
+    }
+    vehicleHp = vehicleMax();
+    if (flying) {
+      heli.wreck(); // the crash takes the pilot (and the gunner) with it next frame
+      return;
+    }
+    if (gunner) {
+      heliCrashed();
+      return;
+    }
+    const at = driving ? car.pos.clone() : (rideCar()?.pos.clone() ?? from);
+    strike.wreckBlast(at.setY(at.y + 1), 2.2);
+    sound.explosion(2.2, 1);
+    dieInVehicle(`VEHICLE DESTROYED BY P${by}`, at, config.strike.throwSpeed, by, false, true);
     return;
   }
   if (walkerHp <= 0) {
@@ -2880,6 +2901,12 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean):
 function inVehicleHit(handle: number): number {
   if (handle === heli.handle && heli.holder && heli.holder !== coop.me) return heli.holder;
   return coop.occupantOfCar(handle);
+}
+
+/** What the vehicle you're in can take from other players' rounds before it's destroyed. */
+let vehicleHp = 0;
+function vehicleMax(): number {
+  return flying || gunner ? 1500 : 600;
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */
