@@ -26,6 +26,7 @@ import { Osd, type OsdInfo } from './ui/osd';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
+import { HitBox } from './strike/hitbox';
 import { loadoutKey, myLoadout, type Loadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, ScopeView } from './ui/crosshair';
@@ -472,6 +473,7 @@ function frame(now: number): void {
   // The first frame's timestamp can be slightly earlier than `last` (set with performance.now()), so never go negative.
   const dt = Math.max(0, Math.min(config.sim.maxFrameTime, (now - last) / 1000));
   last = now;
+  HitBox.viewer.copy(rig.camera.position);
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
   // Draw fewer pixels while the framerate is struggling (Graphics → Auto resolution).
   if (settings.graphics.autoRes && autoRes.update(dt)) {
@@ -587,7 +589,10 @@ function frame(now: number): void {
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
     } else {
       walker.ads = gun.ads;
-      walker.zoom = aimFov(walker.view === 'first') / FOV;
+      // A magnifying scope takes the view to your eye as it comes up, in either view.
+      walker.scoping = gun.scoped && gun.ads > 0.35 && gun.reloading === 0;
+      gun.crouched = walker.crouched;
+      walker.zoom = aimFov(walker.firstPerson) / FOV;
       walker.shooting = gun.sinceShot < 0.5;
       if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
@@ -653,7 +658,7 @@ function frame(now: number): void {
       footEye.copy(walker.cam);
       footAt.copy(walker.pos);
     }
-    rig.look(footEye, footAt, aimFov(walker.view === 'first'));
+    rig.look(footEye, footAt, aimFov(walker.firstPerson));
   } else {
     car.showBody(true);
     rig.update(shown, dt);
@@ -1263,11 +1268,12 @@ function switchPanel(): OsdInfo['switches'] {
   const F = 'D-PAD ↑ / F';
   const G = 'D-PAD → / G';
   const Y = 'Y / C';
+  const crouchRow = { keys: 'R-STICK CLICK / X', label: walker.crouched ? 'STAND UP' : 'CROUCH', ok: true };
   if (pursuit.active) {
     return { now: driving ? 'DRIVING' : 'DRONE', rows: [{ keys: Y, label: driving ? (carView === 'bonnet' ? 'CHASE VIEW' : 'BONNET VIEW') : rig.mode === 'fpv' ? 'CHASE CAM' : 'FPV CAM', ok: true }, { keys: '—', label: 'NO SWITCHING IN HOT PURSUIT', ok: false }] };
   }
   if (sniper.fighting) {
-    return { now: 'SNIPER', rows: [{ keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true }, { keys: 'R', label: 'BACK TO YOUR POD', ok: true }, { keys: '—', label: 'NO SWITCHING IN SNIPER BATTLE', ok: false }] };
+    return { now: 'SNIPER', rows: [{ keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true }, crouchRow, { keys: 'R', label: 'BACK TO YOUR POD', ok: true }, { keys: '—', label: 'NO SWITCHING IN SNIPER BATTLE', ok: false }] };
   }
   if (riding) {
     return {
@@ -1300,6 +1306,7 @@ function switchPanel(): OsdInfo['switches'] {
         { keys: G, label: 'BACK TO THE DRONE', ok: true },
         { keys: F, label: carLabel, ok: near || offroad || !!ride },
         { keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true },
+        crouchRow,
       ],
     };
   }
@@ -1739,7 +1746,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const ride = rideCar();
   const alive = (walking && walkerDeadFor === null && !tumble) || !!ride;
   const p = walker.pilot;
-  const first = ride ? carView === 'bonnet' : walker.view === 'first';
+  const first = ride ? carView === 'bonnet' : walker.firstPerson;
   if (!alive) {
     gun.view.group.visible = false;
     gun.body.group.visible = false;

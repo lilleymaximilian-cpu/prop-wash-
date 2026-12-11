@@ -8,6 +8,8 @@ import { Pilot } from './pilot';
 /** Walking and sprinting speeds (m/s). */
 const WALK = 2.4;
 const SPRINT = 6.8;
+/** Crouched, you move at this much of walking pace. */
+const CROUCH_PACE = 0.55;
 /** Take-off speed of a jump (m/s): about 0.8 m up. */
 const JUMP = 4.0;
 /** Highest kerb or step you walk straight up (m). */
@@ -57,6 +59,14 @@ export class Walker {
   zoom = 1;
   /** Fired in the last moment: the body squares up to where you're looking. */
   shooting = false;
+  /**
+   * Looking through a magnifying scope (set from the gun each frame): the
+   * view goes to your eye while it's up, even in third person, so you see
+   * the scope picture and its full zoom.
+   */
+  scoping = false;
+  /** Aim held this frame: it beats sprinting (you slow to a walk and bring the rifle up). */
+  private aimHeld = false;
   private readonly vel = new Vector3();
   private vy = 0;
   readonly cam = new Vector3();
@@ -81,7 +91,18 @@ export class Walker {
     this.vy = 0;
     this.stagger = 0;
     this.camReady = false;
+    this.pilot.crouched = false;
+    this.pilot.crouch = 0;
     this.pilot.solve();
+  }
+
+  /** The camera is at your eyes: first person, or looking through a scope. */
+  get firstPerson(): boolean {
+    return this.view === 'first' || this.scoping;
+  }
+
+  get crouched(): boolean {
+    return this.pilot.crouched;
   }
 
   /** Seconds left of being knocked about (no control). */
@@ -98,7 +119,7 @@ export class Walker {
   /** Current speed over the ground (m/s). */
   /** Running flat out (the rifle can't be fired or aimed). */
   get sprinting(): boolean {
-    return this.pilot.gait === 2;
+    return this.pilot.gait === 2 && !this.aimHeld;
   }
 
   get speed(): number {
@@ -112,7 +133,7 @@ export class Walker {
 
   /**
    * Turn the view by the right stick. Aimed, it turns slower the more the
-   * sight zooms in (so a 6× scope sweeps across the screen no faster than
+   * sight zooms in (so an 8× scope sweeps across the screen no faster than
    * the plain view does), scaled by the Scope look speed setting, and small
    * stick movements count for less, for fine corrections on a far target.
    */
@@ -136,16 +157,27 @@ export class Walker {
     wish.copy(right).multiplyScalar(f.moveX).addScaledVector(fwd, f.moveY);
     const amount = Math.min(1, wish.length());
     if (amount > 0.01) wish.normalize();
-    // Punching plants your feet: you can shuffle, not run, mid-punch.
+    // Crouch (a toggle): sprinting or jumping stands you back up.
+    this.aimHeld = f.aim;
+    const running = f.sprint && !f.aim && amount > 0.5;
+    if (f.crouch) p.crouched = !p.crouched;
+    if (running) p.crouched = false;
+    let jump = f.jump;
+    if (jump && p.crouched) {
+      p.crouched = false;
+      jump = false;
+    }
+    // Punching plants your feet: you can shuffle, not run, mid-punch. Aiming beats sprinting.
     const gunUp = this.ads > 0.3 || this.shooting;
-    const top = (f.sprint && !gunUp ? SPRINT : WALK * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
+    const pace = p.crouched ? CROUCH_PACE : 1;
+    const top = (running && !gunUp ? SPRINT : WALK * pace * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
     wish.multiplyScalar(amount * top);
     const grounded = this.vy === 0;
     // A knock (a car hitting you) carries you off your feet for a moment before you can steer again.
     this.stagger = Math.max(0, this.stagger - dt);
     if (this.stagger <= 0) this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
     // Jump (A): only from the ground, and not mid-punch.
-    if (f.jump && grounded && p.punch < 0 && this.stagger <= 0) this.vy = JUMP;
+    if (jump && grounded && p.punch < 0 && this.stagger <= 0) this.vy = JUMP;
 
     this.move(dt);
 
@@ -154,11 +186,11 @@ export class Walker {
     p.air = this.vy !== 0;
     if (f.punch && p.throwPunch()) p.heading = this.yaw;
     // Turn the body: in first person with your view, in third person towards where you're walking.
-    const square = this.view === 'first' || p.punch >= 0 || gunUp;
+    const square = this.firstPerson || p.punch >= 0 || gunUp;
     const face = square || speed < 0.25 ? this.yaw : Math.atan2(this.vel.x, -this.vel.z);
     if (square) p.heading = face;
     else if (speed >= 0.25) p.heading += wrap(face - p.heading) * Math.min(1, dt * 10);
-    p.look = this.view === 'first' ? this.pitch : this.pitch * 0.5;
+    p.look = this.firstPerson ? this.pitch : this.pitch * 0.5;
     p.armed = true;
     p.aiming = gunUp;
     p.aimPitch = this.pitch;
@@ -223,10 +255,10 @@ export class Walker {
   /** Where the camera should be and what it looks at. */
   camera(dt: number, eye: Vector3, target: Vector3): void {
     const p = this.pilot;
-    p.hideHead = this.view === 'first';
+    p.hideHead = this.firstPerson;
     const cp = Math.cos(this.pitch);
     fwd.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
-    if (this.view === 'first') {
+    if (this.firstPerson) {
       p.eye(eye);
       target.copy(eye).add(fwd);
       this.cam.copy(eye);
@@ -235,7 +267,7 @@ export class Walker {
     }
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
     pivot.copy(p.pos);
-    pivot.y += HEIGHT;
+    pivot.y += HEIGHT - p.drop;
     // Back along the view, out over the shoulder; pulled in if a wall is behind you.
     // Aiming in third person: in tight over the shoulder.
     pivot.y -= 0.12 * this.ads;

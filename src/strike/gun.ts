@@ -18,6 +18,8 @@ const ADS_SPREAD = 0.0025;
 const MOVE_SPREAD = 0.018;
 const BLOOM_PER_SHOT = 0.004;
 const MAX_BLOOM = 0.03;
+/** Crouched: a steadier stance, so a tighter cone. */
+const CROUCH_SPREAD = 0.7;
 /** View climb per round (rad), aimed and from the hip. */
 const KICK_ADS = 0.009;
 const KICK_HIP = 0.014;
@@ -126,6 +128,8 @@ export class Gun {
   private cues: Cue[] = [];
   private cool = 0;
   private bloom = 0;
+  /** Crouched down (set by the game each frame): steadier aim. */
+  crouched = false;
   private kick = 0;
   private wasFiring = false;
   private swayT = 0;
@@ -220,8 +224,10 @@ export class Gun {
   /** Half-angle of the cone a round leaves in (rad). */
   spread(moving: number): number {
     const w = this.weapon;
-    const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, this.ads) + MOVE_SPREAD * Math.min(1, moving / 4) * (1 - 0.6 * this.ads) + this.bloom;
-    return Math.max(w.cone, base * GRIPS[this.loadout.grip].spread);
+    // The sights line up well before the rifle is all the way up: most of the accuracy comes early.
+    const settled = 1 - (1 - this.ads) ** 3;
+    const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, settled) + MOVE_SPREAD * Math.min(1, moving / 4) * (1 - 0.6 * settled) + this.bloom;
+    return Math.max(w.cone, base * GRIPS[this.loadout.grip].spread * (this.crouched ? CROUCH_SPREAD : 1));
   }
 
   /**

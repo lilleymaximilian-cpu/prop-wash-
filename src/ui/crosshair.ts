@@ -77,7 +77,7 @@ const scopeCss = `
 `;
 
 /**
- * Looking through a magnifying scope (3× or 6×), fully aimed in first
+ * Looking through a magnifying scope (3× or 8×), fully aimed in first
  * person: the round eyepiece with black all round it and the scope's
  * reticle. (The holographic, red-dot and iron sights are seen on the rifle.)
  */

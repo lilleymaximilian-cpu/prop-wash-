@@ -711,6 +711,7 @@ export class Coop {
       r: Number.isInteger(msg.r) && (msg.r as number) > 0 && (msg.r as number) < 100 ? (msg.r as number) : undefined,
       st: num(msg.st),
       hs: num(msg.hs),
+      c: num(msg.c),
     });
   }
 
@@ -797,6 +798,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.aiming) msg.w = 1;
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;
+  if (p.crouched) msg.c = 1;
   if (seat) {
     msg.r = seat.car;
     msg.st = seat.index;

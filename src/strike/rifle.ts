@@ -20,7 +20,7 @@ import { FINISHES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishI
 /*
  * An AR-15-pattern carbine, built to look the business up close, set up as
  * chosen in the Armoury (strike/loadout.ts): one of five sights (holographic,
- * micro red dot, 3× prism scope, 6× long scope or iron sights), a muzzle
+ * micro red dot, 3× prism scope, 8× long scope or iron sights), a muzzle
  * brake, suppressor or flash hider, a 30 or 40-round magazine or a 60-round
  * drum, a vertical, angled or no foregrip, and the furniture in one of five
  * finishes. Always there: an anodised receiver set, a free-float octagonal
@@ -229,7 +229,7 @@ function redDot(g: Group, y: number): void {
   disc(g, reticleGlow, 0.0024, 0, y, -0.0572, true, 16);
 }
 
-/** A tube scope (3× prism or 6× long): rings or a block mount, bells, turrets. */
+/** A tube scope (3× prism or 8× long): rings or a block mount, bells, turrets. */
 function scope(g: Group, y: number, long: boolean): void {
   const len = long ? 0.3 : 0.15;
   const r = long ? 0.0135 : 0.016;

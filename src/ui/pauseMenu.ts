@@ -701,7 +701,7 @@ function controllerPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'slider',
         label: 'Scope look speed',
-        hint: 'How fast the right stick turns you while aiming down a sight or scope. Looking slows to match the zoom (slowest in the 6× sniper scope); lower this for steadier aim, raise it to turn faster.',
+        hint: 'How fast the right stick turns you while aiming down a sight or scope. Looking slows to match the zoom (slowest in the 8× sniper scope); lower this for steadier aim, raise it to turn faster.',
         min: 0.3,
         max: 2,
         step: 0.05,

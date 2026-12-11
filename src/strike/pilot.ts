@@ -1,6 +1,6 @@
 import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { face, type Extra, type Figure } from './figure';
-import { HIP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
+import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
 import type { PartRenderer } from './partRenderer';
 
 /**
@@ -103,6 +103,10 @@ const GUN_JOINTS = [P.armUL, P.armLL, P.armUR, P.armLR, P.rifle];
 const RIFLE_CARRY = new Matrix4().makeTranslation(0, -0.04, 0.06);
 const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
 const tmpAngles = newAngles();
+/** How far the hips come down crouch-walking (m); kneeling (still) they come down by KNEEL_DROP. */
+const SQUAT_DROP = 0.33;
+const LEG_JOINTS = [P.legUL, P.legLL, P.legUR, P.legLR];
+const lowered = new Vector3();
 
 const m = new Matrix4();
 const box = new Matrix4();
@@ -141,6 +145,12 @@ export class Pilot {
   aimPitch = 0;
   /** The Armoury set-up of the rifle carried (strike/loadout.ts loadoutKey), sent to other players. */
   rifleKey = '';
+  /** Crouching (wanted): the pose eases down into it (see `crouch`). */
+  crouched = false;
+  /** How far down into the crouch (0 standing .. 1 right down), eased. */
+  crouch = 0;
+  /** Crouched and still: down on one knee (1); crouched and moving: a low squat walk (0). Eased. */
+  private kneel = 1;
   readonly paint = pilotPaint();
   readonly figure = pilotFigure();
   readonly frames = PARTS.map(() => new Matrix4());
@@ -149,8 +159,10 @@ export class Pilot {
 
   /** Move the walk cycle on for `speed` (m/s) and the punch for `dt`. Returns true on the frame the fist lands. */
   advance(dt: number, speed: number): boolean {
-    // About one stride per 1.5 m walking, longer strides running.
-    this.phase += dt * speed * (this.gait === 2 ? 2.4 : 3.6);
+    // About one stride per 1.5 m walking, longer strides running (short quick ones crouched).
+    this.phase += dt * speed * (this.gait === 2 ? 2.4 : 3.6 + 2 * this.crouch);
+    this.crouch += ((this.crouched ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
+    this.kneel += ((this.gait === 0 ? 1 : 0) - this.kneel) * Math.min(1, dt * 8);
     if (this.punch < 0) return false;
     const before = this.punch;
     this.punch += dt;
@@ -207,11 +219,14 @@ export class Pilot {
       }
     }
     if (this.punch >= 0) this.punchPose(a, this.punch);
+    const c = this.air ? 0 : this.crouch;
+    if (c > 0.001) this.crouchPose(a, c, gun && this.aiming);
     // Look up and down with the head (and a little with the chest).
     const look = Math.max(-0.7, Math.min(0.7, this.look));
     a[P.head * 3] = (a[P.head * 3] ?? 0) - look * 0.7;
     if (!(gun && this.aiming)) a[P.torso * 3] = (a[P.torso * 3] ?? 0) - look * 0.25;
-    this.root.compose(this.pos, q.setFromAxisAngle(UP, -this.heading), ONE);
+    lowered.copy(this.pos).y -= this.drop;
+    this.root.compose(lowered, q.setFromAxisAngle(UP, -this.heading), ONE);
     solve(this.root, a, this.frames);
   }
 
@@ -238,6 +253,31 @@ export class Pilot {
     this.root.multiply(seatTurn.makeRotationY(-turn)).multiply(seatAt.makeTranslation(0, -HIP, 0));
     this.pos.setFromMatrixPosition(this.root);
     solve(this.root, a, this.frames);
+  }
+
+  /** How far the hips are down from standing now (m): the body is drawn that much lower. */
+  get drop(): number {
+    const c = this.air ? 0 : this.crouch;
+    return c * (SQUAT_DROP + (KNEEL_DROP - SQUAT_DROP) * this.kneel);
+  }
+
+  /**
+   * Blend the legs (and a forward lean) towards crouching by `c`: still, down
+   * on the right knee with the left foot planted; moving, a low squat walk
+   * with short steps. Aimed, the chest stays square so the rifle still points
+   * where you look.
+   */
+  private crouchPose(a: Angles, c: number, aimed: boolean): void {
+    const s = Math.sin(this.phase);
+    const k = this.kneel;
+    const mix = (squat: number, kneel: number) => squat + (kneel - squat) * k;
+    tmpAngles.fill(0);
+    set(tmpAngles, P.legUL, mix(1.05 + 0.35 * s, 1.45), 0, mix(0.05, 0.12));
+    set(tmpAngles, P.legUR, mix(1.05 - 0.35 * s, 0.2), 0, mix(-0.05, -0.08));
+    set(tmpAngles, P.legLL, mix(-1.75 + 0.3 * Math.max(0, s), -1.45));
+    set(tmpAngles, P.legLR, mix(-1.75 + 0.3 * Math.max(0, -s), -1.75));
+    for (const j of LEG_JOINTS) for (let i = 0; i < 3; i++) a[j * 3 + i] = (a[j * 3 + i] ?? 0) * (1 - c) + tmpAngles[j * 3 + i]! * c;
+    if (!aimed) a[P.torso * 3] = (a[P.torso * 3] ?? 0) + 0.3 * c;
   }
 
   /** Right cross: fist up to guard, twist the shoulders and drive the arm straight out, then back. */

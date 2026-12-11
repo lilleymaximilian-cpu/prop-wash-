@@ -33,7 +33,7 @@ export const OPTICS = {
   holo: { label: 'Holographic', hint: 'Big clear window with a red ring and dot. Quick to aim, 1.5× zoom.', fov: 48, y: 0.122, eye: 0.17, aimTime: 1, scope: false },
   reddot: { label: 'Micro red dot', hint: 'Tiny tube sight on a riser: an open view and the fastest to aim, 1.3× zoom.', fov: 56, y: 0.118, eye: 0.18, aimTime: 0.85, scope: false },
   acog: { label: '3× combat scope', hint: 'Prism scope with a glowing red chevron: 3× zoom for longer shots, slower to aim.', fov: 24, y: 0.118, eye: 0.21, aimTime: 1.25, scope: true },
-  sniper: { label: '6× long scope', hint: 'Long tube scope with a fine crosshair: 6× zoom for picking people off far away. Slowest to aim.', fov: 12, y: 0.13, eye: 0.23, aimTime: 1.5, scope: true },
+  sniper: { label: '8× long scope', hint: 'Long tube scope with a fine crosshair: 8× zoom for picking people off far away. Slowest to aim.', fov: 9, y: 0.13, eye: 0.23, aimTime: 1.5, scope: true },
   irons: { label: 'Iron sights', hint: 'No optic: flip-up front and rear sights. Barely any zoom, but nothing in the way.', fov: 62, y: 0.094, eye: 0.2, aimTime: 0.8, scope: false },
 } as const;
 

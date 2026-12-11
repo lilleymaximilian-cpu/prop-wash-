@@ -109,7 +109,7 @@ export class Briefing {
     const orders = room
       ? [
           'P1 (host) starts in the west pod, P2 in the east pod, 246 m apart.',
-          'Bolt-action rifle with a 6× scope. Hold LT / right-click to aim.',
+          'Bolt-action rifle with an 8× scope. Hold LT / right-click to aim.',
           'Fire through your pod’s slit, or take the side doors and use the cover.',
           'One body hit kills. A headshot drops them where they stand.',
           'Killed? Back in your pod in four seconds. R also takes you back.',
@@ -137,7 +137,7 @@ export class Briefing {
             <div class="ds-label">ORDERS</div>
             ${orders.map((o) => `<div class="ds-line">▸ ${o}</div>`).join('')}
             <div class="ds-row">
-              <div><div class="ds-label">WEAPON</div><div class="ds-val">BOLT RIFLE · 6×</div></div>
+              <div><div class="ds-label">WEAPON</div><div class="ds-val">BOLT RIFLE · 8×</div></div>
               <div><div class="ds-label">OPPOSITION</div><div class="ds-val ds-alive">${room ? 'P2 · EAST POD' : 'STEEL TARGETS'}</div></div>
             </div>
             <div class="ds-row">

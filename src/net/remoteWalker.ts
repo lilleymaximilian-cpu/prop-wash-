@@ -12,6 +12,7 @@ import { tag } from './remoteDrone';
 
 const turn = new Quaternion();
 const UP_AXIS = new Vector3(0, 1, 0);
+const low = new Vector3();
 const carFrame = new Matrix4();
 
 /** A car's world matrix (into `out`), kind and whether its bodywork is drawn here, for the player whose car it is; null if it isn't shown. */
@@ -57,6 +58,8 @@ export interface WalkerMsg {
   r?: number;
   /** In a car: which seat (0 is the driver's). */
   st?: number;
+  /** 1 while crouched. */
+  c?: number;
 }
 
 /**
@@ -170,6 +173,7 @@ export class RemoteWalker {
     this.pilot.aiming = msg.w === 1;
     this.setRifle(msg.l);
     this.pilot.aimPitch = Number(msg.e) || 0;
+    this.pilot.crouched = msg.c === 1;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();
   }
@@ -246,7 +250,9 @@ export class RemoteWalker {
     p.solve();
     this.group.position.copy(p.pos);
     p.placeRifle(this.rifle);
-    this.hitbox.place(p.pos, turn.setFromAxisAngle(UP_AXIS, -p.heading), p.frames[P.head]!);
+    // Crouched, the body capsule comes down with them (the head ball follows the head anyway).
+    low.copy(p.pos).y -= p.drop;
+    this.hitbox.place(low, turn.setFromAxisAngle(UP_AXIS, -p.heading), p.frames[P.head]!);
   }
 
   /** Middle of the chest (world). */

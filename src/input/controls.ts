@@ -71,7 +71,8 @@ export interface ControlState {
    * arrow keys, + = right / up), sprint (click the left stick, hold LB, or
    * Shift), punch (B / Space), jump (A / J), fire the rifle (right trigger /
    * left mouse / K, held), aim down the sights (left trigger / right mouse / V,
-   * held) and reload (X / Q); punch, jump and reload are true only on the frame
+   * held), reload (X / Q) and crouch (click the right stick / X key, a
+   * toggle); punch, jump, reload and crouch are true only on the frame
    * they're pressed.
    */
   foot: {
@@ -85,6 +86,7 @@ export interface ControlState {
     fire: boolean;
     aim: boolean;
     reload: boolean;
+    crouch: boolean;
   };
   /** Action button currently held. */
   held: Record<Action, boolean>;
@@ -138,6 +140,7 @@ export class Controls {
   private prevPunch = false;
   private prevJump = false;
   private prevReload = false;
+  private prevCrouch = false;
   /** Mouse buttons held (left = fire, right = aim on foot). */
   private readonly mouse = { left: false, right: false };
 
@@ -169,7 +172,7 @@ export class Controls {
     pitch: 0,
     roll: 0,
     drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
-    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false },
+    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false, crouch: false },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -242,6 +245,9 @@ export class Controls {
       const reload = pad.buttons[PadButton.X]?.pressed ?? false;
       f.reload = reload && !this.prevReload;
       this.prevReload = reload;
+      const crouch = pad.buttons[PadButton.RS]?.pressed ?? false;
+      f.crouch = crouch && !this.prevCrouch;
+      this.prevCrouch = crouch;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
@@ -272,6 +278,9 @@ export class Controls {
       const reload = key('KeyQ') > 0;
       f.reload = reload && !this.prevReload;
       this.prevReload = reload;
+      const crouch = key('KeyX') > 0;
+      f.crouch = crouch && !this.prevCrouch;
+      this.prevCrouch = crouch;
     }
 
     for (const a of ACTIONS) {
