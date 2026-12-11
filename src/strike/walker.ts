@@ -1,3 +1,4 @@
+import { settings } from '../settings';
 import { Vector3 } from 'three';
 import type { ControlState } from '../input/controls';
 import type { CollisionWorld } from '../physics/collision';
@@ -52,6 +53,8 @@ export class Walker {
   pitch = 0;
   /** How far the rifle is up on the sights, 0..1 (set from the gun each frame). */
   ads = 0;
+  /** The view's field of view now over the plain one (below 1 while zoomed in through a sight). */
+  zoom = 1;
   /** Fired in the last moment: the body squares up to where you're looking. */
   shooting = false;
   private readonly vel = new Vector3();
@@ -104,18 +107,29 @@ export class Walker {
 
   /** Just look round (riding in a car with the rifle): the view turns as it does on foot. */
   turnView(dt: number, lookX: number, lookY: number): void {
-    const fine = 1 - 0.55 * this.ads;
-    this.yaw += lookX * TURN * fine * dt;
-    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + lookY * PITCH * fine * dt));
+    this.look(dt, lookX, lookY);
+  }
+
+  /**
+   * Turn the view by the right stick. Aimed, it turns slower the more the
+   * sight zooms in (so a 6× scope sweeps across the screen no faster than
+   * the plain view does), scaled by the Scope look speed setting, and small
+   * stick movements count for less, for fine corrections on a far target.
+   */
+  private look(dt: number, lookX: number, lookY: number): void {
+    const ads = this.ads;
+    const fine = Math.min(1 - 0.55 * ads, this.zoom) * (1 + (settings.input.scopeSpeed - 1) * ads);
+    const k = 0.6 * ads;
+    const curve = (v: number) => v * (1 - k) + v * v * v * k;
+    this.yaw += curve(lookX) * TURN * fine * dt;
+    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + curve(lookY) * PITCH * fine * dt));
   }
 
   /** Walk, look and punch for one frame. Returns true on the frame a punch lands. */
   update(dt: number, f: ControlState['foot']): boolean {
     const p = this.pilot;
     // Slower, finer look while aimed down the sight.
-    const fine = 1 - 0.55 * this.ads;
-    this.yaw += f.lookX * TURN * fine * dt;
-    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + f.lookY * PITCH * fine * dt));
+    this.look(dt, f.lookX, f.lookY);
     fwd.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
 

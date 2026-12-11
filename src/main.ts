@@ -558,6 +558,7 @@ function frame(now: number): void {
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
     } else {
       walker.ads = gun.ads;
+      walker.zoom = aimFov(walker.view === 'first') / FOV;
       walker.shooting = gun.sinceShot < 0.5;
       if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
@@ -623,7 +624,7 @@ function frame(now: number): void {
       footEye.copy(walker.cam);
       footAt.copy(walker.pos);
     }
-    rig.look(footEye, footAt, MathUtils.lerp(FOV, walker.view === 'first' ? gun.adsFov : Math.max(40, gun.adsFov + 8), gun.ads));
+    rig.look(footEye, footAt, aimFov(walker.view === 'first'));
   } else {
     car.showBody(true);
     rig.update(shown, dt);
@@ -905,6 +906,11 @@ function sniperStatus(): string {
   if (sniper.active) return sniper.side === null ? 'Watching a round' : `Round on: you’re P${sniper.side + 1}`;
   if (coop.active && coop.players.length > 1) return coop.isGuest ? 'Host starts the round' : 'Ready for a 1v1';
   return 'Solo: practice range';
+}
+
+/** The view's field of view (deg) with the rifle up: the sight's zoom first person, less zoom over the shoulder. */
+function aimFov(first: boolean): number {
+  return MathUtils.lerp(FOV, first ? gun.adsFov : Math.max(40, gun.adsFov + 8), gun.ads);
 }
 
 /** Stop showing a crash or an aftermath. */
@@ -1308,6 +1314,7 @@ function rideAim(dt: number, ride: RemoteCar, f: ControlState['foot'] | null): v
   if (rideYaw !== null) walker.yaw += Math.atan2(Math.sin(yaw - rideYaw), Math.cos(yaw - rideYaw));
   rideYaw = yaw;
   walker.ads = gun.ads;
+  walker.zoom = aimFov(carView === 'bonnet') / FOV;
   if (f) walker.turnView(dt, f.lookX, f.lookY);
   const p = walker.pilot;
   p.heading = walker.yaw;
@@ -1343,7 +1350,7 @@ function rideCamera(ride: RemoteCar, index: number): void {
     carCam.y = Math.max(carCam.y, terrainHeight(carCam.x, carCam.z) + 1);
     carFrom.copy(carCentre);
   }
-  rig.look(carCam, carFrom.addScaledVector(fwd, 25), MathUtils.lerp(FOV, carView === 'bonnet' ? gun.adsFov : Math.max(40, gun.adsFov + 8), gun.ads));
+  rig.look(carCam, carFrom.addScaledVector(fwd, 25), aimFov(carView === 'bonnet'));
 }
 
 /** Leaving a car you were riding in: its bodywork back on show (seat view hides it). */

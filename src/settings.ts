@@ -34,6 +34,8 @@ export interface InputSettings {
   /** Invert flags per raw stick axis (LX, LY, RX, RY). */
   invert: { lx: boolean; ly: boolean; rx: boolean; ry: boolean };
   throttleSource: ThrottleSource;
+  /** Look speed through a sight or scope, times the automatic zoom-matched speed (1 = matched). */
+  scopeSpeed: number;
 }
 
 /**
@@ -127,6 +129,7 @@ function defaults(): Settings {
       deadzoneRight: config.input.deadzoneRight,
       invert: { lx: false, ly: false, rx: false, ry: false },
       throttleSource: config.input.throttleSource,
+      scopeSpeed: 1,
     },
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },

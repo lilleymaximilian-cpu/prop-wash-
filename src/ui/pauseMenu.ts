@@ -107,7 +107,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
       { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
-      { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
+      { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones, stick inversion and scope look speed.', page: () => controllerPage(hooks) },
       { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
@@ -698,6 +698,20 @@ function controllerPage(hooks: PauseMenuHooks): MenuPage {
       },
       deadzone('deadzoneLeft', 'Left deadzone'),
       deadzone('deadzoneRight', 'Right deadzone'),
+      {
+        kind: 'slider',
+        label: 'Scope look speed',
+        hint: 'How fast the right stick turns you while aiming down a sight or scope. Looking slows to match the zoom (slowest in the 6× sniper scope); lower this for steadier aim, raise it to turn faster.',
+        min: 0.3,
+        max: 2,
+        step: 0.05,
+        format: (v) => `${Math.round(v * 100)}%`,
+        get: () => inp.scopeSpeed,
+        set: (v) => {
+          inp.scopeSpeed = v;
+          saveSettings();
+        },
+      },
       invert('lx', 'Left stick X'),
       invert('ly', 'Left stick Y'),
       invert('rx', 'Right stick X'),
