@@ -48,6 +48,12 @@ export const TERRACES: (GateSpot & { houses: number; seed: number })[] = [
   { x: -53.8, z: -116.8, headingDeg: 260, houses: 5, seed: 23 },
   { x: -80.6, z: -130.4, headingDeg: 80, houses: 5, seed: 58 },
   { x: -85.1, z: -160.3, headingDeg: 82, houses: 4, seed: 91 },
+  // Further down the town road towards Banjo's, both sides, and the east side opposite the upper rows.
+  { x: -49.1, z: -72, headingDeg: 267.7, houses: 4, seed: 27 },
+  { x: -73.5, z: -72, headingDeg: 87.7, houses: 4, seed: 46 },
+  { x: -50.5, z: -94.5, headingDeg: 265, houses: 3, seed: 71 },
+  { x: -75, z: -97, headingDeg: 85, houses: 3, seed: 53 },
+  { x: -59.4, z: -151.8, headingDeg: 261.7, houses: 5, seed: 38 },
   // Along the west road, past the houses.
   { x: -214.5, z: -51.5, headingDeg: 74, houses: 4, seed: 33 },
   { x: -218.6, z: -84.6, headingDeg: 91, houses: 5, seed: 64 },

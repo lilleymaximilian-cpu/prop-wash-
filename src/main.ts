@@ -26,6 +26,7 @@ import { Osd, type OsdInfo } from './ui/osd';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
+import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment } from './strike/rifle';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -276,7 +277,10 @@ const footDir = new Vector3();
  * everything else.
  */
 scene.add(rig.camera);
-const gun = new Gun(rig.camera, sound, scene, myLoadout());
+/** The first-person rifle is drawn in its own pass, through a narrower lens. */
+const viewPass = new ViewModelPass(scene);
+let viewFov = VIEW_FOV;
+const gun = new Gun(viewPass.holder, sound, scene, myLoadout());
 const scopeView = new ScopeView();
 const gunFx = new GunFx(scene);
 const crosshair = new Crosshair();
@@ -719,7 +723,10 @@ function frame(now: number): void {
   if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
-  } else if (!frozen || !frozenDrawn) nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000);
+  } else if (!frozen || !frozenDrawn) {
+    viewPass.sync(rig.camera, viewFov);
+    nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => viewPass.render(renderer));
+  }
   frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
   if (inHangar || aftermath || menu.isOpen) pointer.hide();
@@ -1775,6 +1782,9 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   cam.updateMatrixWorld();
   cam.getWorldDirection(aimDir);
   const room = first ? (collision.rayStatic(cam.position, aimDir, 1.2) ?? 1.2) : 1.2;
+  // The rifle's own lens: narrower than the world's at the hip, about the sight's when aimed.
+  viewFov = MathUtils.lerp(VIEW_FOV, MathUtils.clamp(gun.adsFov, 40, 62), gun.ads);
+  viewPass.sync(cam, viewFov);
   gun.placeView(dt, first, gunSpeed(), f.lookX, room, walker.sprinting);
   p.hideArms = first;
   const body = gun.body.group;
@@ -1792,7 +1802,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   if (gun.laserOn && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
     const hit = collision.rayHit(cam.position, aimDir, RANGE, shotIgnore());
     laserEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
-    if (first) gun.view.laser.getWorldPosition(muzzleAt);
+    if (first) viewPass.toMain(gun.view.laser.getWorldPosition(muzzleAt), cam);
     else muzzleAt.copy(gun.body.laser).applyMatrix4(body.matrixWorld);
     gunFx.laser(muzzleAt, laserEnd);
   } else gunFx.laser(null, laserEnd);
@@ -1876,8 +1886,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 
   // Flash, tracer and brass from the rifle itself.
   if (first) {
-    gun.view.muzzle.getWorldPosition(muzzleAt);
-    gun.view.port.getWorldPosition(portAt);
+    viewPass.toMain(gun.view.muzzle.getWorldPosition(muzzleAt), cam);
+    viewPass.toMain(gun.view.port.getWorldPosition(portAt), cam);
     gunRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
   } else {
     muzzleAt.copy(gun.body.muzzle).applyMatrix4(gun.body.group.matrixWorld);

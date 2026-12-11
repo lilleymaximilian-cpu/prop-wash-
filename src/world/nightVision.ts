@@ -83,10 +83,11 @@ export class NightVision {
     this.scene.add(quad);
   }
 
-  /** Draw `scene` from `camera`, through the goggles if they're on. `night` sets the gain. */
-  render(renderer: WebGLRenderer, scene: Scene, camera: Camera, night: boolean, time: number): void {
+  /** Draw `scene` from `camera` (then `over`, drawn on top), through the goggles if they're on. `night` sets the gain. */
+  render(renderer: WebGLRenderer, scene: Scene, camera: Camera, night: boolean, time: number, over?: () => void): void {
     if (!this.on) {
       renderer.render(scene, camera);
+      over?.();
       return;
     }
     renderer.getDrawingBufferSize(this.size);
@@ -96,6 +97,7 @@ export class NightVision {
     }
     renderer.setRenderTarget(this.target);
     renderer.render(scene, camera);
+    over?.();
     renderer.setRenderTarget(null);
     const u = this.material.uniforms;
     u.image!.value = this.target.texture;

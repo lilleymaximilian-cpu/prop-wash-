@@ -145,9 +145,13 @@ const FRAMES: Record<WeaponId, Frame> = {
 
 /** Ejection port, model space. */
 export const PORT_AT = [0.03, 0.036, 0] as const;
-/** The laser emitter, at the front of the handguard. */
+/** How far out to the side the weapon light (right) and laser (left) sit. */
+function sideMount(l: Loadout): number {
+  return l.gun === 'shotgun' ? 0.052 : l.gun === 'lmg' ? 0.056 : 0.046;
+}
+/** The laser emitter, on the left of the handguard near its front (clear of the sight picture). */
 export function laserAt(l: Loadout): [number, number, number] {
-  return [0.009, 0.086, FRAMES[l.gun].guardFront + 0.039];
+  return [-sideMount(l) + 0.004, 0.038, FRAMES[l.gun].guardFront + 0.0395];
 }
 /** Where rounds leave the gun for each muzzle device. */
 export function muzzleAt(l: Loadout): [number, number, number] {
@@ -560,7 +564,7 @@ function chassisStock(g: Group, p: Paint): void {
 /** An octagonal M-LOK handguard from z0 back to z1 front, with slots, its top rail and an end ring. */
 function octaGuard(g: Group, p: Paint, z0: number, z1: number, r = 0.028): void {
   const hg = tube(g, p.guard, r, z0 - z1, 0, 0.03, (z0 + z1) / 2, 8);
-  hg.rotation.z = Math.PI / 8;
+  hg.rotation.y = Math.PI / 8; // flat on top: spin about its own axis
   rail(g, p.metal, 0.063, z1 + 0.005, z0 - 0.005);
   for (let z = z0 - 0.06; z > z1 + 0.04; z -= 0.06) {
     for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.032, s * (r - 0.0012), 0.03, z);
@@ -600,7 +604,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     carbineStock(g, p);
     octaGuard(g, p, -0.15, f.guardFront);
     box(g, rubber, 0.006, 0.014, 0.03, 0.03, 0.006, -0.3); // pressure pad
-    tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14, 0.0085); // barrel, a little taper
+    tube(g, black, 0.0105, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 16, 0.0095); // barrel, a little taper
     tube(g, black, 0.0125, 0.012, 0, 0.03, f.guardFront - 0.008, 14); // barrel shoulder out of the guard
   },
   smg(g, p, f) {
@@ -614,10 +618,10 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     rail(g, black, 0.067, -0.295, 0.08);
     receiverDetail(g, p, 0.023, -0.16, 0.09);
     const hg = tube(g, p.guard, 0.024, 0.14, 0, 0.03, -0.23, 10);
-    hg.rotation.z = Math.PI / 10;
+    hg.rotation.y = Math.PI / 10;
     for (const z of [-0.2, -0.26]) for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.03, s * 0.0235, 0.03, z);
     tube(g, black, 0.026, 0.01, 0, 0.03, f.guardFront + 0.004, 10);
-    tube(g, black, 0.008, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
+    tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14);
     wireStock(g, p);
   },
   shotgun(g, p, f) {
@@ -652,7 +656,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     rail(g, black, 0.067, -0.19, 0.1);
     receiverDetail(g, p, 0.027, -0.2, 0.11, 0.064);
     octaGuard(g, p, -0.2, f.guardFront, 0.031);
-    tube(g, black, 0.011, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
+    tube(g, black, 0.012, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 16, 0.011);
     tube(g, black, 0.016, 0.03, 0, 0.03, f.guardFront - 0.03, 12); // gas block
     fixedStock(g, p, 0.2);
   },
@@ -672,7 +676,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     span(g, black, 0.01, 0.016, -0.045, 0.045, -0.29, -0.2);
     span(g, black, 0.014, 0.03, -0.045, 0.045, -0.3, -0.29);
     const sh = tube(g, p.guard, 0.034, -0.2 - f.guardFront, 0, 0.03, (-0.2 + f.guardFront) / 2, 10);
-    sh.rotation.z = Math.PI / 10;
+    sh.rotation.y = Math.PI / 10;
     for (let z = -0.24; z > f.guardFront + 0.03; z -= 0.04) for (const s of [-1, 1]) disc(g, slot, 0.007, s * 0.0345, 0.035, z, true, 8).rotation.set(0, (s * Math.PI) / 2, 0);
     rail(g, black, 0.067, f.guardFront + 0.005, -0.21);
     box(g, black, 0.036, 0.016, 0.03, 0, 0.066, f.guardFront + 0.06); // front-rail riser
@@ -751,14 +755,17 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
   }
   const sight = point(g, 0, sightY, -0.035);
 
-  // Laser unit on the front of the rail; a weapon light on the right side.
+  // Laser unit on the left side rail; a weapon light on the right side.
   const lz = f.guardFront + 0.08;
-  box(g, p.furniture, 0.036, 0.03, 0.078, 0, 0.084, lz);
-  box(g, p.furnitureDark, 0.03, 0.004, 0.05, 0, 0.1, lz);
-  disc(g, l.laser === 'on' ? laserLens : slot, 0.004, 0.009, 0.086, lz - 0.0395, false, 10);
-  box(g, slot, 0.008, 0.008, 0.002, -0.009, 0.086, lz - 0.0395);
+  const side = sideMount(l);
+  const lx = -side;
+  box(g, black, 0.012, 0.02, 0.03, lx + 0.015, 0.03, lz - 0.01); // side-rail mount
+  box(g, p.furniture, 0.03, 0.036, 0.078, lx, 0.03, lz);
+  box(g, p.furnitureDark, 0.004, 0.026, 0.05, lx - 0.0155, 0.03, lz); // switch panel
+  box(g, p.furnitureDark, 0.032, 0.004, 0.06, lx, 0.0495, lz); // top cap
+  disc(g, l.laser === 'on' ? laserLens : slot, 0.004, ...laserAt(l).slice(0, 2) as [number, number], lz - 0.0395, false, 10);
+  box(g, slot, 0.008, 0.008, 0.002, lx - 0.004, 0.02, lz - 0.0395); // IR aperture
   const laser = point(g, ...laserAt(l));
-  const side = l.gun === 'shotgun' ? 0.052 : l.gun === 'lmg' ? 0.056 : 0.046;
   box(g, black, 0.012, 0.02, 0.03, side - 0.015, 0.03, lz - 0.01);
   tube(g, black, 0.012, 0.11, side, 0.03, lz - 0.01);
   tube(g, black, 0.016, 0.022, side, 0.03, lz - 0.075);

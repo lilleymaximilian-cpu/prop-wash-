@@ -1,4 +1,4 @@
-import { MathUtils, Vector3, type Camera, type Object3D } from 'three';
+import { MathUtils, Vector3, type Object3D } from 'three';
 import type { DroneSound } from '../audio/droneSound';
 import { GRIPS, MAGS, MUZZLES, OPTICS, WEAPONS, loadoutKey, magRounds, type Loadout } from './loadout';
 import { bakedRifle, disposeRifle, viewRifle, type RifleBody, type RifleParts } from './rifle';
@@ -25,7 +25,7 @@ const KICK_ADS = 0.009;
 const KICK_HIP = 0.014;
 
 /** Where the viewmodel sits in front of the camera at the hip. */
-const HIP = new Vector3(0.16, -0.19, -0.44);
+const HIP = new Vector3(0.19, -0.16, -0.46);
 /** Field of view (deg) when not aiming. */
 export const FOV = 75;
 
@@ -118,7 +118,7 @@ export class Gun {
   sinceShot = 10;
   /** Recoil to put into the view this frame (rad): the caller adds it to pitch / yaw. */
   readonly recoil = { pitch: 0, yaw: 0 };
-  /** First-person rifle with hands, a child of the camera. */
+  /** First-person rifle with hands, hung off the camera (drawn in its own pass). */
   view!: RifleParts;
   /** Third-person rifle, placed on the pilot's hands. */
   body!: RifleBody;
@@ -142,7 +142,8 @@ export class Gun {
   private readonly gripRest = new Vector3();
 
   constructor(
-    private readonly camera: Camera,
+    /** What the first-person rifle hangs off: follows the camera (see ViewModelPass). */
+    private readonly viewParent: Object3D,
     private readonly sound: DroneSound,
     private readonly bodyParent: Object3D,
     loadout: Loadout,
@@ -156,7 +157,7 @@ export class Gun {
     if (key === this.key) return;
     const wasVisible = this.view?.group.visible ?? false;
     if (this.view) {
-      this.camera.remove(this.view.group);
+      this.viewParent.remove(this.view.group);
       disposeRifle(this.view);
     }
     if (this.body) this.bodyParent.remove(this.body.group);
@@ -164,7 +165,7 @@ export class Gun {
     this.loadout = l;
     this.view = viewRifle(l);
     this.view.group.visible = wasVisible;
-    this.camera.add(this.view.group);
+    this.viewParent.add(this.view.group);
     this.body = bakedRifle(l);
     this.body.group.visible = false;
     this.bodyParent.add(this.body.group);
@@ -405,7 +406,7 @@ export class Gun {
     }
     g.rotation.set(
       this.kick * (0.05 - 0.03 * this.ads) - tooClose * 0.8 - sprintTilt * 0.35 + lift * 0.12,
-      sprintTilt * 0.6 + this.sway.x * 2 + 0.05 * (1 - this.ads) + lift * 0.1,
+      sprintTilt * 0.32 + this.sway.x * 2 + 0.22 * (1 - this.ads) + lift * 0.1,
       sprintTilt * 0.25 - roll * 0.55,
     );
   }
