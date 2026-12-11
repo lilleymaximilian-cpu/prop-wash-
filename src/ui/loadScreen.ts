@@ -1,5 +1,6 @@
 import './loadScreen.css';
 import { music } from '../audio/music';
+import { TRACKS } from '../audio/tracks';
 import { settings } from '../settings';
 
 /*
@@ -78,7 +79,7 @@ class LoadScreen {
     requestAnimationFrame(this.animate);
 
     // Queue the soundtrack now; it becomes audible on the first click or key press.
-    music.choose(settings.musicTrack < 0 ? null : settings.musicTrack);
+    music.choose(settings.musicTrack < 0 || settings.musicTrack >= TRACKS.length ? null : settings.musicTrack);
     if (settings.musicVolume > 0) {
       music.setVolume(settings.musicVolume);
       music.start();

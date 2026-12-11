@@ -788,7 +788,7 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
         label: 'Soundtrack',
         hint: () => `Now playing: ${music.nowPlaying}. "All tracks" plays them one after another.`,
         options: ['All tracks', ...TRACKS.map((t) => t.name)],
-        get: () => settings.musicTrack + 1,
+        get: () => (settings.musicTrack < TRACKS.length ? settings.musicTrack + 1 : 0),
         set: (i) => {
           settings.musicTrack = i - 1;
           saveSettings();

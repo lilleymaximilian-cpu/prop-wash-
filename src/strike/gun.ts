@@ -134,6 +134,8 @@ export class Gun {
   private wasFiring = false;
   private swayT = 0;
   private readonly sway = new Vector3();
+  /** How far into the sprint carry the viewmodel is (0..1), eased. */
+  private sprintK = 0;
   /** Climb still to come back down once you ease off the trigger (rad). */
   private settle = 0;
   private readonly adsAt = new Vector3();
@@ -355,7 +357,13 @@ export class Gun {
     const tooClose = MathUtils.clamp(0.95 - room, 0, 0.6);
     p.z += tooClose * 0.5;
     p.y -= tooClose * 0.15;
-    const sprintTilt = sprint ? 1 : 0;
+    // Sprinting: ease the rifle over into the run carry, and swing it in time with the stride.
+    this.sprintK += ((sprint ? 1 : 0) - this.sprintK) * Math.min(1, dt * 9);
+    const sprintTilt = this.sprintK;
+    const stride = Math.sin(this.swayT);
+    const footfall = Math.abs(Math.cos(this.swayT));
+    p.x += stride * 0.022 * sprintTilt;
+    p.y += (0.012 - footfall * 0.03) * sprintTilt;
 
     // Reload: the roll-over and the hand and magazine moves.
     let roll = 0;
@@ -405,9 +413,9 @@ export class Gun {
       p.y -= 0.02 * k;
     }
     g.rotation.set(
-      this.kick * (0.05 - 0.03 * this.ads) - tooClose * 0.8 - sprintTilt * 0.35 + lift * 0.12,
-      sprintTilt * 0.32 + this.sway.x * 2 + 0.22 * (1 - this.ads) + lift * 0.1,
-      sprintTilt * 0.25 - roll * 0.55,
+      this.kick * (0.05 - 0.03 * this.ads) - tooClose * 0.8 - sprintTilt * (0.35 - footfall * 0.06) + lift * 0.12,
+      sprintTilt * (0.32 + stride * 0.06) + this.sway.x * 2 + 0.22 * (1 - this.ads) + lift * 0.1,
+      sprintTilt * (0.25 + stride * 0.1) - roll * 0.55,
     );
   }
 }

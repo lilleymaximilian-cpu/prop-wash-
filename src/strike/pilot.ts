@@ -155,6 +155,10 @@ const lowered = new Vector3();
 /** Carrying (not aimed): the rifle at the low ready, muzzle down and across the body (rad). */
 const CARRY_PITCH = -0.42;
 const CARRY_YAW = 0.42;
+/** Sprinting: the rifle held up across the chest, muzzle high to the left (rad). */
+const SPRINT_PITCH = 0.55;
+const SPRINT_YAW = 0.95;
+const SPRINT_ROLL = 0.35;
 /** Arm lengths for reaching the rifle: shoulder to elbow, elbow to the middle of the fist (m). */
 const UPPER = 0.31;
 const FORE = 0.33;
@@ -291,21 +295,8 @@ export class Pilot {
   /** Pose the body for its gait and punch, and work out where every part is. */
   solve(): void {
     const a = this.angles;
-    const s = Math.sin(this.phase);
-    if (this.gait === 2) {
-      // Running: long strides, knees well up, forearms bent and pumping, leaning into it.
-      a.fill(0);
-      set(a, P.legUL, 0.85 * s);
-      set(a, P.legUR, -0.85 * s);
-      set(a, P.legLL, -0.25 - 1.2 * Math.max(0, -Math.cos(this.phase)));
-      set(a, P.legLR, -0.25 - 1.2 * Math.max(0, Math.cos(this.phase)));
-      set(a, P.armUL, -0.7 * s, 0, 0.12);
-      set(a, P.armUR, 0.7 * s, 0, -0.12);
-      set(a, P.armLL, 1.45);
-      set(a, P.armLR, 1.45);
-      set(a, P.torso, 0.22, 0.12 * s);
-      set(a, P.head, -0.12);
-    } else {
+    if (this.gait === 2) this.sprintPose(a);
+    else {
       pose(a, this.gait === 1 ? 'stroll' : 'idle', this.phase, 0);
     }
     const gun = this.armed && this.punch < 0;
@@ -340,17 +331,54 @@ export class Pilot {
       // The rifle points exactly where you aim (whatever the chest is doing), or sits at the low ready.
       const torsoX = (a[P.pelvis * 3] ?? 0) + (a[P.torso * 3] ?? 0);
       const torsoY = (a[P.pelvis * 3 + 1] ?? 0) + (a[P.torso * 3 + 1] ?? 0);
-      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : CARRY_PITCH) - torsoX;
-      a[P.rifle * 3 + 1] = (this.aiming ? 0 : CARRY_YAW) - torsoY;
-      a[P.rifle * 3 + 2] = 0;
+      // Sprinting: the rifle comes up across the chest, muzzle high, and swings with the stride.
+      const run = this.gait === 2 && !this.aiming && this.crouch < 0.5 ? 1 : 0;
+      const sw = Math.sin(this.phase);
+      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : CARRY_PITCH + run * (SPRINT_PITCH - CARRY_PITCH + 0.07 * sw)) - torsoX;
+      a[P.rifle * 3 + 1] = (this.aiming ? 0 : CARRY_YAW + run * (SPRINT_YAW - CARRY_YAW + 0.12 * sw)) - torsoY;
+      a[P.rifle * 3 + 2] = run * SPRINT_ROLL;
     }
     lowered.copy(this.pos).y -= this.drop;
+    // Running bounce: lowest as the legs pass under the body, highest in the stride's flight.
+    if (this.gait === 2 && !this.air) lowered.y += (1 - this.crouch) * (0.055 * Math.abs(Math.sin(this.phase)) - 0.035);
     this.root.compose(lowered, q.setFromAxisAngle(UP, -this.heading), ONE);
     solve(this.root, a, this.frames);
     if (gun) {
       this.holdRifle(a);
       solve(this.root, a, this.frames);
     }
+  }
+
+  /**
+   * A proper run: leaning into it, thighs driving up in front and pushing off
+   * behind, the trailing knee folding high under the hips before reaching
+   * out for the next stride, hips and shoulders twisting against each other,
+   * the head steady and arms pumping (the rifle's joints replace them when armed).
+   */
+  private sprintPose(a: Angles): void {
+    a.fill(0);
+    const ph = this.phase;
+    const s = Math.sin(ph);
+    const leg = (p: number) => {
+      const thigh = 0.2 + 0.8 * Math.sin(p);
+      const knee = -0.22 - 0.3 * Math.max(0, -Math.cos(p)) - 1.75 * Math.max(0, Math.cos(p + 0.25)) ** 1.3;
+      return [thigh, knee] as const;
+    };
+    const [tl, kl] = leg(ph);
+    const [tr, kr] = leg(ph + Math.PI);
+    set(a, P.pelvis, 0, 0.16 * s);
+    set(a, P.legUL, tl, 0, 0.04);
+    set(a, P.legUR, tr, 0, -0.04);
+    set(a, P.legLL, kl);
+    set(a, P.legLR, kr);
+    // Lean forward (−X), shoulders twisting the other way from the hips.
+    set(a, P.torso, -0.3 - 0.04 * Math.abs(s), -0.3 * s);
+    set(a, P.head, 0.24, 0.14 * s);
+    // Arms pump against the legs, elbows bent near a right angle.
+    set(a, P.armUL, -0.95 * s + 0.15, 0, 0.1);
+    set(a, P.armUR, 0.95 * s + 0.15, 0, -0.1);
+    set(a, P.armLL, 1.45 + 0.35 * Math.max(0, s));
+    set(a, P.armLR, 1.45 + 0.35 * Math.max(0, -s));
   }
 
   /** Both hands on the rifle: the right round the pistol grip, the left on the foregrip (or handguard). */
