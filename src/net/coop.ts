@@ -45,7 +45,8 @@ export interface CoopHooks {
   /** Another player on foot punched this player's pilot. */
   knockedOut(by: number, from: Vector3): void;
   /** Another player shot this player's pilot for `damage` (from `from`). */
-  shot(by: number, damage: number, from: Vector3, head: boolean): void;
+  /** `vehicle`: the round hit the vehicle they're in, not them. */
+  shot(by: number, damage: number, from: Vector3, head: boolean, vehicle: boolean): void;
   /** Another player shot this player's drone out of the sky. */
   droneShot(by: number): void;
   /** Another player's car hit yours at `at`: your car's velocity changes by `dv` and it spins by `spin` (rad/s). */
@@ -389,8 +390,8 @@ export class Coop {
   }
 
   /** You shot player `target` on foot for `damage`, from `from`: tell them. */
-  shootPlayer(target: number, damage: number, from: Vector3, head = false): void {
-    this.room?.send({ t: 'shotP', target, d: damage, f: vec(from), hd: head ? 1 : 0 });
+  shootPlayer(target: number, damage: number, from: Vector3, head = false, vehicle = false): void {
+    this.room?.send({ t: 'shotP', target, d: damage, f: vec(from), hd: head ? 1 : 0, v: vehicle ? 1 : 0 });
   }
 
   /**
@@ -616,7 +617,7 @@ export class Coop {
     } else if (msg.t === 'shotP') {
       const at = toVec(msg.f);
       if (!at) return;
-      if (msg.target === this.me) this.hooks.shot(from, clampDamage(msg.d), at, msg.hd === 1);
+      if (msg.target === this.me) this.hooks.shot(from, clampDamage(msg.d), at, msg.hd === 1, msg.v === 1);
       else room.send({ ...msg, from }, from);
     } else if (msg.t === 'shotD') {
       if (msg.target === this.me) this.hooks.droneShot(from);
@@ -688,7 +689,7 @@ export class Coop {
       }
       case 'shotP': {
         const at = toVec(msg.f);
-        if (at && msg.target === this.me && from !== this.me) this.hooks.shot(from, clampDamage(msg.d), at, msg.hd === 1);
+        if (at && msg.target === this.me && from !== this.me) this.hooks.shot(from, clampDamage(msg.d), at, msg.hd === 1, msg.v === 1);
         break;
       }
       case 'shotD':

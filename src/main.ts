@@ -151,7 +151,7 @@ const coop = new Coop({
     else if (hitAnything(result)) osd.flash(`P${player} RAN DOWN  ${strikeSummary(result)}`, 2.5);
   },
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
-  shot: (by, damage, from, head) => shotByPlayer(by, damage, from, head),
+  shot: (by, damage, from, head, vehicle) => shotByPlayer(by, damage, from, head, vehicle),
   droneShot: (by) => droneShotDown(by),
   bumped: (by, dv, spin, at, speed) => carBumped(by, dv, spin, at, speed),
   gunfire: (a, b, _player, suppressed, heavy) => {
@@ -2265,7 +2265,8 @@ function chainRound(pad: Gamepad | null): void {
   }
   if (hit) {
     const person = strike.personByHandle(hit.handle);
-    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) || inVehicleHit(hit.handle) : 0;
+    const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;
+    const player = struck?.player ?? 0;
     const dist = muzzleAt.distanceTo(shotEnd);
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
@@ -2274,8 +2275,8 @@ function chainRound(pad: Gamepad | null): void {
       if (result) punchLanded(result, true, head, [gunner ? 'DOOR GUN' : 'CHAIN GUN', `${Math.round(dist)} M`]);
       else crosshair.hit(true);
     } else if (player) {
-      const head = coop.headshot(player, hit.handle);
-      coop.shootPlayer(player, head ? HEAD_DAMAGE : CHAIN_PLAYER_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
+      const head = !!struck?.head;
+      coop.shootPlayer(player, head ? HEAD_DAMAGE : CHAIN_PLAYER_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
       crosshair.hit(head);
     } else {
       strike.bulletHit(shotEnd, hit.normal);
@@ -2816,7 +2817,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
   } else if (hit) {
     const person = strike.personByHandle(hit.handle);
-    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) || inVehicleHit(hit.handle) : 0;
+    const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;
+    const player = struck?.player ?? 0;
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
       lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
@@ -2824,8 +2826,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       if (result) punchLanded(result, true, head);
       else crosshair.hit(true);
     } else if (player) {
-      const head = coop.headshot(player, hit.handle);
-      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
+      const head = !!struck?.head;
+      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
@@ -2859,14 +2861,24 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 }
 
 /** Another player shot you on foot. */
-function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean): void {
+function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, vehicle = false): void {
   const seated = driving || !!riding || flying || gunner;
   if ((!walking && !seated) || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 120);
+  if (seated && !vehicle) {
+    // Shot through a window (or in an open vehicle): it's you that's hit.
+    if (walkerHp <= 0) {
+      dieInVehicle(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 2, by, head, false);
+      return;
+    }
+    sound.impact(0.35);
+    osd.flash(`HIT BY P${by}  −${damage}`, 1.2);
+    return;
+  }
   if (seated) {
-    // In a vehicle the rounds hit the vehicle, not you: you die only when it's destroyed.
+    // The round hit the vehicle, not you: you die only when it's destroyed.
     walkerHp += damage;
     vehicleHp -= damage;
     if (vehicleHp > 0) {
@@ -2901,6 +2913,28 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean):
 function inVehicleHit(handle: number): number {
   if (handle === heli.handle && heli.holder && heli.holder !== coop.me) return heli.holder;
   return coop.occupantOfCar(handle);
+}
+
+/** Who a round that hit collider `handle` at `at` (going along `dir`) hit: a player directly (through a window too), or the vehicle a player's in. */
+function playerStruck(handle: number, at: Vector3, dir: Vector3): { player: number; head: boolean; vehicle: boolean } {
+  const direct = coop.playerByHandle(handle);
+  if (direct) return { player: direct, head: coop.headshot(direct, handle), vehicle: false };
+  const occupant = inVehicleHit(handle);
+  if (!occupant) return { player: 0, head: false, vehicle: false };
+  const through = throughVehicle(at, dir, handle);
+  return through ? { ...through, vehicle: false } : { player: occupant, head: false, vehicle: true };
+}
+
+/**
+ * A round from `from` along `dir` hit vehicle collider `hit` with a player in
+ * it: carry on through the bodywork, and if a player sat in it is right
+ * behind (seen through a window, or in an open vehicle), it's them that's hit.
+ */
+function throughVehicle(at: Vector3, dir: Vector3, handle: number): { player: number; head: boolean } | null {
+  const start = rayFrom.copy(at).addScaledVector(dir, 0.02);
+  const behind = collision.rayHit(start, dir, 5, handle);
+  const player = behind ? coop.playerByHandle(behind.handle) : 0;
+  return player ? { player, head: coop.headshot(player, behind!.handle) } : null;
 }
 
 /** What the vehicle you're in can take from other players' rounds before it's destroyed. */
