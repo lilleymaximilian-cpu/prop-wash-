@@ -648,6 +648,23 @@ export class DroneSound {
     crack.stop(t + 0.15);
   }
 
+  /** A steel target ringing from a hit: a bright, inharmonic ping that rings out (quieter far off). */
+  ding(level: number): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    for (const [freq, amp, dur] of [[1240, 0.22, 0.9], [2930, 0.1, 0.5], [4410, 0.05, 0.3]] as const) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * (0.98 + Math.random() * 0.04);
+      const g = gain(this.ctx, 0, this.master, o);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(amp * level, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+  }
+
   /** Short flight-controller style beeps. */
   beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void {
     if (!this.started) return;

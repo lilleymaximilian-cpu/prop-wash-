@@ -45,6 +45,8 @@ export interface WalkerMsg {
   f?: number[];
   /** Who killed them. */
   b?: number;
+  /** 1: killed by a round through the head (the body crumples). */
+  hs?: number;
   /** 1 while the rifle is up at the shoulder. */
   w?: number;
   /** Where the rifle points up or down (rad). */
@@ -146,7 +148,7 @@ export class RemoteWalker {
       // Killed: the body drops where it stood, thrown from the blow or the blast.
       const from = msg.f && msg.f.length === 3 ? new Vector3(msg.f[0], msg.f[1], msg.f[2]) : this.pilot.pos.clone().setY(this.pilot.pos.y + 0.5);
       this.pilot.solve();
-      this.strike.bodyDown(this.pilot.frames, this.pilot.paint, this.pilot.figure, from, 7);
+      this.strike.bodyDown(this.pilot.frames, this.pilot.paint, this.pilot.figure, from, 7, msg.hs === 1);
       this.hide();
       return;
     }

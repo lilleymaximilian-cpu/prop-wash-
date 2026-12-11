@@ -1,6 +1,8 @@
 import { config } from '../config';
 import type { PursuitRole } from '../modes/pursuit';
 import { drawBaseMap, MAP_PX } from './dossier';
+import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
+import { COVER, POD_FRONT, SNIPER_ARENA } from '../world/structures/sniperArena';
 
 /** What the briefing needs to know. */
 export interface BriefingInfo {
@@ -98,8 +100,116 @@ export class Briefing {
     }
   }
 
+  /** Sniper Battle 1v1's card: the rules, and a plan of the platform. `mode` as in show(). */
+  showSniper(mode: string, room: boolean): void {
+    this.el.hidden = false;
+    const key = `sniper ${mode} ${room}`;
+    if (key === this.shownKey) return;
+    this.shownKey = key;
+    const orders = room
+      ? [
+          'P1 (host) starts in the west pod, P2 in the east pod, 246 m apart.',
+          'Bolt-action rifle with a 6× scope. Hold LT / right-click to aim.',
+          'Fire through your pod’s slit, or take the side doors and use the cover.',
+          'One body hit kills. A headshot drops them where they stand.',
+          'Killed? Back in your pod in four seconds. R also takes you back.',
+        ]
+      : [
+          'Practice range: seven steel targets stand down the deck.',
+          'They ring and swing when hit; the orange disc is the head.',
+          'The OSD counts hits, hit rate and headshots.',
+          'Host a room in Multiplayer to fight a friend 1v1.',
+        ];
+    this.el.innerHTML = `
+      <div class="ds-card">
+        <div class="ds-band">CLASSIFIED // OPERATION LONG SHOT // EYES ONLY</div>
+        <div class="ds-head">
+          <div class="ds-wanted">BRIEFING</div>
+          <div class="ds-ref">SNIPER BATTLE 1V1<br>${room ? mode : 'SOLO PRACTICE'}</div>
+        </div>
+        <div class="bf-objective">
+          <div class="ds-label">OBJECTIVE</div>
+          <div class="bf-goal">${room ? `OUTSHOOT YOUR OPPONENT. FIRST TO ${SNIPER_FIRST_TO} KILLS WINS.` : 'ZERO IN ON THE STEEL. EVERY RANGE, EVERY TARGET.'}</div>
+        </div>
+        <div class="ds-where">
+          <canvas class="ds-map" width="${MAP_PX}" height="${MAP_PX}"></canvas>
+          <div class="ds-loc">
+            <div class="ds-label">ORDERS</div>
+            ${orders.map((o) => `<div class="ds-line">▸ ${o}</div>`).join('')}
+            <div class="ds-row">
+              <div><div class="ds-label">WEAPON</div><div class="ds-val">BOLT RIFLE · 6×</div></div>
+              <div><div class="ds-label">OPPOSITION</div><div class="ds-val ds-alive">${room ? 'P2 · EAST POD' : 'STEEL TARGETS'}</div></div>
+            </div>
+            <div class="ds-row">
+              <div><div class="ds-label">RANGE</div><div class="ds-val">246 M</div></div>
+              <div><div class="ds-label">TO WIN</div><div class="ds-val ds-reward">${room ? `${SNIPER_FIRST_TO} KILLS` : '—'}</div></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
+    const g = canvas?.getContext('2d');
+    if (g) drawPlatform(g);
+  }
+
   hide(): void {
     this.el.hidden = true;
     this.shownKey = '';
   }
+}
+
+/**
+ * A plan of the sniper platform for the briefing: the deck runs top (west,
+ * P1) to bottom (east, P2), drawn four times as wide as it really is so the
+ * cover shows.
+ */
+function drawPlatform(g: CanvasRenderingContext2D): void {
+  const W = MAP_PX;
+  g.fillStyle = '#1e2419';
+  g.fillRect(0, 0, W, W);
+  g.strokeStyle = 'rgba(160, 200, 140, 0.12)';
+  for (let i = 1; i < 6; i++) {
+    const p = (i / 6) * W;
+    g.beginPath();
+    g.moveTo(p, 0);
+    g.lineTo(p, W);
+    g.moveTo(0, p);
+    g.lineTo(W, p);
+    g.stroke();
+  }
+  const scale = (W - 24) / SNIPER_ARENA.length;
+  const wide = 4;
+  // Deck x (along) → canvas y; deck z (across) → canvas x.
+  const at = (x: number, z: number): [number, number] => [W / 2 + z * scale * wide, W / 2 + x * scale];
+  const rect = (x: number, z: number, lx: number, lz: number, fill: string) => {
+    const [cx, cy] = at(x, z);
+    g.fillStyle = fill;
+    g.fillRect(cx - (lz * scale * wide) / 2, cy - (lx * scale) / 2, lz * scale * wide, lx * scale);
+  };
+  rect(0, 0, SNIPER_ARENA.length, SNIPER_ARENA.width, '#8a8f93');
+  rect(0, 0, SNIPER_ARENA.length, 4, '#2a2e32');
+  // Arches and the monolith.
+  for (const x of [-90, -30, 30, 90]) rect(x, 0, 0.8, SNIPER_ARENA.width, '#38e8ff');
+  rect(0, 0, 1.6, 3.6, '#111417');
+  // Cover, both halves.
+  for (const c of COVER) {
+    const big = c.kind === 'slab' || c.kind === 'cases' ? [2.6, 2.4] : c.kind === 'fin' ? [3.2, 0.9] : [1.4, 2.4];
+    for (const s of [-1, 1]) rect(s * c.x, s * c.z, big[0]!, big[1]!, '#3a3f44');
+  }
+  // The pods: blue P1 at the top, red P2 at the bottom.
+  const podLen = SNIPER_ARENA.length / 2 - POD_FRONT;
+  rect(-(POD_FRONT + podLen / 2), 0, podLen, SNIPER_ARENA.width - 1, '#2f8cff');
+  rect(POD_FRONT + podLen / 2, 0, podLen, SNIPER_ARENA.width - 1, '#ff3b3b');
+  g.fillStyle = '#ffffff';
+  g.font = 'bold 11px monospace';
+  g.textAlign = 'center';
+  const [p1x, p1y] = at(-(POD_FRONT + podLen / 2), 0);
+  const [p2x, p2y] = at(POD_FRONT + podLen / 2, 0);
+  g.fillText('P1', p1x, p1y + 4);
+  g.fillText('P2', p2x, p2y + 4);
+  g.textAlign = 'left';
+  g.fillStyle = '#ff3b30';
+  g.font = 'bold 10px monospace';
+  g.fillText('SNIPER PLATFORM', 8, W - 10);
+  g.fillText('W', 8, 14);
 }

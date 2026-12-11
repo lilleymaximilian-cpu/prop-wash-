@@ -35,7 +35,7 @@ export interface CoopHooks {
   localCar(out: Matrix4): { kind: string; body: boolean } | null;
   /** Something to tell the pilot, e.g. "P2 JOINED". */
   notice(text: string): void;
-  /** A game-mode message ("hp-…", Hot Pursuit) from player `from`. */
+  /** A game-mode message ("hp-…" Hot Pursuit, "sb-…" Sniper Battle) from player `from`. */
   game(msg: Message, from: number): void;
   /** Someone on foot punched or shot someone down (`mine`: it was this player's). */
   punched(result: StrikeResult, player: number, mine: boolean, shot: boolean): void;
@@ -44,7 +44,7 @@ export interface CoopHooks {
   /** Another player on foot punched this player's pilot. */
   knockedOut(by: number, from: Vector3): void;
   /** Another player shot this player's pilot for `damage` (from `from`). */
-  shot(by: number, damage: number, from: Vector3): void;
+  shot(by: number, damage: number, from: Vector3, head: boolean): void;
   /** Another player shot this player's drone out of the sky. */
   droneShot(by: number): void;
   /** Another player fired a round from `a` that landed at `b` (for the flash, tracer and sound). */
@@ -58,6 +58,8 @@ export interface LocalWalker {
   died: Vector3 | null;
   /** Who killed them (player number), 0 if nobody in particular. */
   by: number;
+  /** Killed by a round through the head: their body crumples where they stood. */
+  head?: boolean;
   /** Thrown out of a moving car and tumbling: the velocity they were thrown at (null when on their feet). */
   tumble: Vector3 | null;
   /** In a car: whose (player number; your own when driving) and which seat (0 the driver's); null on foot. */
@@ -246,13 +248,13 @@ export class Coop {
    * Single player and host: knock them down now and return what it got.
    * Guest: ask the host, and return null; punched() reports it when it's done.
    */
-  punch(i: number, from: Vector3, shot = false): StrikeResult | null {
-    const r = shot ? 1 : 0;
+  punch(i: number, from: Vector3, shot = false, head = false): StrikeResult | null {
+    const r = head ? 2 : shot ? 1 : 0;
     if (this.isGuest && this.room) {
       this.room.send({ t: 'melee', i, f: vec(from), r });
       return null;
     }
-    const result = this.hooks.strike.punch(i, from, true, shot ? SHOT_THROW : PUNCH_THROW);
+    const result = this.hooks.strike.punch(i, from, true, shot ? SHOT_THROW : PUNCH_THROW, head);
     if (this.isHost) this.room?.send({ t: 'punch', i, f: vec(from), by: 1, r });
     return result;
   }
@@ -285,8 +287,8 @@ export class Coop {
   }
 
   /** You shot player `target` on foot for `damage`, from `from`: tell them. */
-  shootPlayer(target: number, damage: number, from: Vector3): void {
-    this.room?.send({ t: 'shotP', target, d: damage, f: vec(from) });
+  shootPlayer(target: number, damage: number, from: Vector3, head = false): void {
+    this.room?.send({ t: 'shotP', target, d: damage, f: vec(from), hd: head ? 1 : 0 });
   }
 
   /**
@@ -414,7 +416,7 @@ export class Coop {
     if (!room || !this.active) return;
     // Your death goes at once, not on the next tick.
     if (walker?.died) {
-      room.send(walkerMsg(walker.pilot, 1, walker.died, walker.by));
+      room.send(walkerMsg(walker.pilot, 1, walker.died, walker.by, null, !!walker.head));
       walker.died = null;
     }
     this.droneTimer += dt;
@@ -465,12 +467,13 @@ export class Coop {
       const at = toVec(msg.f);
       const i = Number(msg.i);
       const w = this.walkers.get(from);
-      const shot = msg.r === 1;
-      // On foot, or (shooting) riding in a car.
-      if (!at || !Number.isInteger(i) || !(w?.shown || (shot && w?.riding)) || w.position.distanceTo(at) > (shot ? 400 : 4)) return;
-      const result = this.hooks.strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW);
+      const head = msg.r === 2;
+      const shot = msg.r === 1 || head;
+      // On foot, or (shooting) riding in a car; a rifle reaches a long way.
+      if (!at || !Number.isInteger(i) || !(w?.shown || (shot && w?.riding)) || w.position.distanceTo(at) > (shot ? 950 : 4)) return;
+      const result = this.hooks.strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW, head);
       if (!result) return;
-      room.send({ t: 'punch', i, f: vec(at), by: from, r: shot ? 1 : 0 });
+      room.send({ t: 'punch', i, f: vec(at), by: from, r: head ? 2 : shot ? 1 : 0 });
       this.hooks.punched(result, from, false, shot);
     } else if (msg.t === 'ram') {
       // A guest's car hit people: only those near where their car is here (it's a moment behind) go down.
@@ -494,7 +497,7 @@ export class Coop {
     } else if (msg.t === 'shotP') {
       const at = toVec(msg.f);
       if (!at) return;
-      if (msg.target === this.me) this.hooks.shot(from, clampDamage(msg.d), at);
+      if (msg.target === this.me) this.hooks.shot(from, clampDamage(msg.d), at, msg.hd === 1);
       else room.send({ ...msg, from }, from);
     } else if (msg.t === 'shotD') {
       if (msg.target === this.me) this.hooks.droneShot(from);
@@ -505,7 +508,7 @@ export class Coop {
       if (!a || !b) return;
       this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
       room.send({ ...msg, from }, from);
-    } else if (msg.t.startsWith('hp-')) {
+    } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
     }
@@ -552,14 +555,15 @@ export class Coop {
         const at = toVec(msg.f);
         const i = Number(msg.i);
         if (!at || !Number.isInteger(i)) return;
-        const shot = msg.r === 1;
-        const result = strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW);
+        const head = msg.r === 2;
+        const shot = msg.r === 1 || head;
+        const result = strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW, head);
         if (result) this.hooks.punched(result, Number(msg.by), msg.by === this.me, shot);
         break;
       }
       case 'shotP': {
         const at = toVec(msg.f);
-        if (at && msg.target === this.me && from !== this.me) this.hooks.shot(from, clampDamage(msg.d), at);
+        if (at && msg.target === this.me && from !== this.me) this.hooks.shot(from, clampDamage(msg.d), at, msg.hd === 1);
         break;
       }
       case 'shotD':
@@ -584,7 +588,7 @@ export class Coop {
         break;
       }
       default:
-        if (msg.t.startsWith('hp-') && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 
@@ -636,6 +640,7 @@ export class Coop {
       l: typeof msg.l === 'string' ? msg.l : undefined,
       r: Number.isInteger(msg.r) && (msg.r as number) > 0 && (msg.r as number) < 100 ? (msg.r as number) : undefined,
       st: num(msg.st),
+      hs: num(msg.hs),
     });
   }
 
@@ -704,7 +709,7 @@ function clampDamage(d: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
 }
 
-function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number, seat: { car: number; index: number } | null = null): Message {
+function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number, seat: { car: number; index: number } | null = null, head = false): Message {
   if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
   const msg: WalkerMsg & { t: string } = {
     t: 'walker',
@@ -718,6 +723,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   };
   if (from) msg.f = vec(from);
   if (by) msg.b = by;
+  if (head) msg.hs = 1;
   if (p.aiming) msg.w = 1;
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;

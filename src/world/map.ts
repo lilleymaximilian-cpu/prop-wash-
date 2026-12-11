@@ -17,6 +17,7 @@ import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildTunnel } from './structures/tunnel';
 import { buildWarehouse } from './structures/warehouse';
+import { buildSniperArena, sniperStart } from './structures/sniperArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
 
@@ -105,6 +106,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     const y = top + 0.06 + MAX_HALF_HEIGHT + 0.01;
     return { name: sp.name, x: sp.x, y, z: sp.z, headingDeg: sp.headingDeg };
   });
+
+  // The sniper platform, out in the south-east corner, with a pad at P1's end.
+  scene.add(...buildSniperArena(b));
+  const arena = sniperStart(0);
+  spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
 
   scene.add(b.build());
   scene.add(buildTrees(collision));

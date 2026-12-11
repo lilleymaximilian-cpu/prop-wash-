@@ -15,6 +15,14 @@ export interface Throw {
   gibChance?: number;
   /** Velocity every part starts with on top of the throw (jumping out of a moving car). */
   carry?: Vector3;
+  /**
+   * Shot through the head, the round going this way (unit vector): instead of
+   * being thrown, they drop where they stand. The head snaps along the
+   * round's path, the knees buckle forward, the hips drop and the body folds
+   * and topples the way the round was going, limp. `origin` and `speed` are
+   * then ignored.
+   */
+  collapse?: Vector3;
 }
 
 const pos = new Vector3();
@@ -26,6 +34,58 @@ const dir = new Vector3();
 const off = new Vector3();
 const extra = new Matrix4();
 const ONE = new Vector3(1, 1, 1);
+const UP = new Vector3(0, 1, 0);
+const right = new Vector3();
+const ahead = new Vector3();
+const level = new Vector3();
+const snap = new Vector3();
+const topple = new Vector3();
+
+/** Starting motion of each part for a headshot collapse (see Throw.collapse). */
+function collapseMotion(i: number, d: Vector3, lin: Vector3, ang: Vector3): void {
+  lin.set(0, -0.5, 0);
+  ang.set(0, 0, 0);
+  switch (i) {
+    case P.head:
+      lin.set(d.x * 2.4, -0.2, d.z * 2.4);
+      ang.copy(snap).multiplyScalar(7);
+      break;
+    case P.helmet:
+      // Knocked off by the round.
+      lin.set(d.x * 3.2, 1.6 + d.y, d.z * 3.2);
+      ang.copy(snap).multiplyScalar(9);
+      break;
+    case P.torso:
+      lin.set(level.x * 0.7, -0.9, level.z * 0.7);
+      ang.copy(topple).multiplyScalar(1.6);
+      break;
+    case P.pelvis:
+      // The hips drop and sit back a little over the heels.
+      lin.set(-ahead.x * 0.35, -1.5, -ahead.z * 0.35);
+      break;
+    case P.legUL:
+    case P.legUR:
+      // Thighs swing forward: the knees buckle.
+      lin.set(ahead.x * 0.3, -1.1, ahead.z * 0.3);
+      ang.copy(right).multiplyScalar(5.5);
+      break;
+    case P.legLL:
+    case P.legLR:
+      lin.set(ahead.x * 0.7, -0.4, ahead.z * 0.7);
+      ang.copy(right).multiplyScalar(-4);
+      break;
+    case P.armUL:
+    case P.armUR:
+    case P.armLL:
+    case P.armLR:
+      lin.set(level.x * 0.4, -0.7, level.z * 0.4);
+      break;
+    default:
+      lin.set((Math.random() - 0.5) * 0.6, -0.3, (Math.random() - 0.5) * 0.6);
+  }
+}
+const lin = new Vector3();
+const ang = new Vector3();
 
 /**
  * A dead person: one Rapier rigid body per body part, joined like a skeleton
@@ -47,6 +107,18 @@ export class Ragdoll {
     t: Throw,
   ) {
     const build = figure.build;
+    const fold = t.collapse;
+    if (fold) {
+      // The body's own right and forward (−Z) from the pelvis, and the round's way along the ground.
+      right.setFromMatrixColumn(frames[P.pelvis]!, 0).setY(0).normalize();
+      ahead.setFromMatrixColumn(frames[P.pelvis]!, 2).setY(0).normalize().negate();
+      level.set(fold.x, 0, fold.z);
+      if (level.lengthSq() < 1e-6) level.copy(ahead);
+      level.normalize();
+      // Spin that tips the top of the head (and the torso) over the way the round went.
+      snap.crossVectors(UP, level);
+      topple.copy(snap);
+    }
     PARTS.forEach((p, i) => {
       const bulk = figure.bulk[i]!;
       if (i === P.rifle && !armed) {
@@ -61,7 +133,7 @@ export class Ragdoll {
           .setTranslation(pos.x, pos.y, pos.z)
           .setRotation(rot)
           .setLinearDamping(0.05)
-          .setAngularDamping(1.2)
+          .setAngularDamping(fold ? 2.2 : 1.2)
           .setCcdEnabled(true),
       );
       world.createCollider(
@@ -72,6 +144,13 @@ export class Ragdoll {
           .setCollisionGroups(GROUP.debris),
         body,
       );
+      if (fold) {
+        collapseMotion(i, fold, lin, ang);
+        body.setLinvel({ x: lin.x, y: lin.y, z: lin.z }, true);
+        body.setAngvel({ x: ang.x, y: ang.y, z: ang.z }, true);
+        this.bodies.push(body);
+        return;
+      }
       // Thrown outward and up, harder the closer to the blast, with some spin.
       dir.copy(pos).sub(t.origin);
       const d = Math.max(0.3, dir.length());
@@ -86,7 +165,7 @@ export class Ragdoll {
 
     PARTS.forEach((p, i) => {
       if (p.joint === 'root' || p.joint === 'loose') return;
-      if (t.gib && p.limb && Math.random() < (t.gibChance ?? 0.5)) return;
+      if (t.gib && !fold && p.limb && Math.random() < (t.gibChance ?? 0.5)) return;
       const child = this.bodies[i];
       if (!child) return;
       const parent = PARTS[p.parent]!;

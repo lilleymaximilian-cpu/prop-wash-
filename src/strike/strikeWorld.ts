@@ -289,7 +289,7 @@ export class StrikeWorld {
    * away from the punch, and counted like any other kill (unless `scores` is
    * false). Someone already dead here (a co-op guest out of step) still counts.
    */
-  punch(i: number, from: Vector3, scores = true, speed = 7): StrikeResult | null {
+  punch(i: number, from: Vector3, scores = true, speed = 7, headshot = false): StrikeResult | null {
     const s = this.people[i];
     if (!s || this.vehicleOf(s)) return null;
     const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
@@ -303,7 +303,9 @@ export class StrikeWorld {
       // Thrown from just in front of the fist, a little low, so they go back and over.
       const at = probe.copy(from);
       at.y -= 0.3;
-      this.killPerson(s, at, speed, false, 0.35);
+      // Shot through the head: they crumple where they stand.
+      const collapse = headshot ? new Vector3().setFromMatrixPosition(s.frames[2]!).sub(from).normalize() : undefined;
+      this.killPerson(s, at, speed, false, 0.35, collapse);
       if (dog) this.killDog(dog, at, 0.3);
     }
     if (!scores) return result;
@@ -325,9 +327,11 @@ export class StrikeWorld {
   }
 
   /** A player's pilot killed: their body falls as a ragdoll, thrown from `from`, with blood. */
-  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number): void {
+  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, headshot = false): void {
     const gore = settings.graphics.gore;
-    const ragdoll = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: from, speed, gib: false, gibChance: 0 });
+    // Shot through the head: they crumple where they stand instead of being thrown.
+    const collapse = headshot ? new Vector3().setFromMatrixPosition(frames[2]!).sub(from).normalize() : undefined;
+    const ragdoll = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: from, speed, gib: false, gibChance: 0, collapse });
     this.ragdolls.push(ragdoll);
     if (gore === 'low') return;
     chest.setFromMatrixPosition(frames[1]!);
@@ -857,7 +861,7 @@ export class StrikeWorld {
    *           chunks and a red mist, splatter on the ground, a bigger pool,
    *           and the body keeps bleeding in pulses for a few seconds
    */
-  private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number): void {
+  private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number, collapse?: Vector3): void {
     const gore = settings.graphics.gore;
     const extra = gore === 'extra';
     if (gore === 'low') gib = false;
@@ -866,8 +870,9 @@ export class StrikeWorld {
     const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, {
       origin: from,
       speed: extra ? speed * 1.2 : speed,
-      gib,
+      gib: gib && !collapse,
       gibChance: extra ? 0.85 : 0.5,
+      collapse,
     });
     this.ragdolls.push(ragdoll);
     if (gore === 'low') return;

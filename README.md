@@ -29,7 +29,7 @@ Open in Chrome, plug in an Xbox controller and press any button on it. Click the
 
 ## OSD, menus and saving
 
-After loading, the title menu comes up over a slow fly-over of the map: **PLAY** (free flight) at the top, then **Hot Pursuit**, **Multiplayer**, **Flight tutorial**, **Target dossier**, **Hangar**, **Armoury** and **Settings**. The pause menu's **Main menu** goes back to it. In single player the game pauses while a menu is open and keeps one still picture behind it instead of redrawing the world every frame, so the soundtrack keeps playing smoothly and nothing in the world slows down or stutters.
+After loading, the title menu comes up over a slow fly-over of the map: **PLAY** (free flight) at the top, then **Hot Pursuit**, **Sniper Battle 1v1**, **Multiplayer**, **Flight tutorial**, **Target dossier**, **Hangar**, **Armoury** and **Settings**. The pause menu's **Main menu** goes back to it. In single player the game pauses while a menu is open and keeps one still picture behind it instead of redrawing the world every frame, so the soundtrack keeps playing smoothly and nothing in the world slows down or stutters.
 
 The OSD shows flight mode and camera (top left), the flight timer and FPS (top right), the lap clock with last and best lap, or the strike tally when a bomb is fitted (top centre), throttle (bottom left), speed and altitude (bottom right), and DISARMED in the middle. The flight timer counts time armed and resets with the drone.
 
@@ -54,7 +54,9 @@ If it's not smooth: Pause → Graphics → **Quality** Medium or Low is the bigg
 
 Rolling hills linked by roads, a forest, a house cluster (including Banjo's house, with its neon rooftop billboard, five supercars on the front forecourt and a smoking area out the back and, past it, a big furnished greenhouse with open roof panes to fly in through), an off-licence on the house street with a terrace of four council houses joined on to each side (brick, some with pebble-dashed upstairs, porch canopies, satellite dishes, chimney stacks, wheelie bins in the front gardens and washing lines out the back) and more terraces like them across the street, up both sides of the town road to downtown and along the west road, with their residents out walking past, chatting at the gates and in the back gardens, a woodland combat zone in a clearing in the east of the forest (see **On foot**), an abandoned warehouse, a bare concrete bando, a power line, a fortified military base, a road checkpoint, and a downtown of high-rises (an office tower with a rooftop helipad, apartments, a slim tower, a construction site with a crane, a multi-storey car park, shops and a plaza), and a 200 m road tunnel under a grassy embankment east of downtown, lit inside and wide enough to fly through flat out. Town roads have pavements, kerbs and street lights. The ground under every road is graded smooth along it and level across it, and the road surface has its own fine collider, so cars drive on exactly the road you see; its edges blend into the grass, so driving on or off a road at any angle is smooth, with no jump into the air or sudden stop at the edge. Civilian cars, vans, supercars and bikes and the military convoys drive the whole road network, keeping left: at every junction each one picks a way on (easing round the corner), and only turns round at a dead end; in co-op every player sees the same turns. and two Apache-style attack helicopters (tandem cockpits, chin gun, stub wings with rocket pods and missiles) patrol the sky on different circuits. The SHIFTER blimp drifts slowly round downtown.
 
-Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop, the office tower roof and the woodland combat zone. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
+Out in the far south-east, a 260 m sniper platform stands on tall concrete pylons above the hills: a modern concrete deck with a dark centre lane, glass railings edged with cyan LEDs, lit portal arches with neon SNIPER BATTLE signs, a dark monolith in the middle and mirrored cover down its length (barriers, slabs, planters, angled fins and stacked cases), with a glass-fronted firing pod at each end (blue P1, red P2). It's where **Sniper Battle 1v1** is played.
+
+Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop, the office tower roof, the woodland combat zone and the sniper platform. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
 ## Driving
 
@@ -145,6 +147,15 @@ A car on the run, drones hunting it. Title menu (or pause menu) → **Hot Pursui
 - **Multiplayer**: in a co-op room, the host starts the round for everyone. If the host's role is Runner the host drives and everyone else hunts; otherwise P2 drives. Hunters see the runner's car (in their Hangar paint) with the red arrow over it; the first hunter to hit it wins the round.
 
 Round lengths and the computer's speeds are in `pursuit` in `src/config.ts`.
+
+## Sniper Battle 1v1
+
+Two players, bolt rifles, one long platform. Title menu (or pause menu) → **Sniper Battle 1v1** → **Start round**.
+
+- **In a co-op room** the host starts the round: the host is **P1** in the west pod (blue), the next player **P2** in the east pod (red), 246 m apart. Both are put on foot in their pods with the 6× bolt-action rifle (your own Armoury set-up comes back after the round). **3, 2, 1, GO**, then every kill is a point; **first to 5 wins**. The OSD shows the score. Shoot out of your pod's firing slit, or leave by its side doors and work up the deck from cover to cover.
+- Die and you're back in your own pod four seconds later. **R** also takes you back to your pod. There's no switching to the drone or a car during a round. Anyone else in the room watches.
+- **Headshots** drop the victim on the spot: the head snaps back with the round, the helmet flies off, the knees buckle and the body folds down where it stood, instead of being thrown. Everyone in the room sees the same collapse. It works on the people around the map too.
+- **On your own** it's practice: seven steel targets (person-shaped plates with an orange head disc) stand down the deck. They ring and swing when hit, and the OSD counts your hits, hit rate and headshots.
 
 ## Night
 

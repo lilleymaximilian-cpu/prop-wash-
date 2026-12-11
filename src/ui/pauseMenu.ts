@@ -21,6 +21,7 @@ import {
 import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
+import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
 import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
 
 export interface PauseMenuHooks {
@@ -67,6 +68,13 @@ export interface PauseMenuHooks {
     start: () => void;
     end: () => void;
   };
+  /** Sniper Battle 1v1 (see modes/sniperBattle.ts). */
+  sniper: {
+    status: () => string;
+    canStart: () => boolean;
+    start: () => void;
+    end: () => void;
+  };
   /** The saved best lap (s), or null. */
   bestLap: () => number | null;
   resetBestLap: () => void;
@@ -91,6 +99,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       },
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'Sniper Battle 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
@@ -123,6 +132,7 @@ export function titleMenu(hooks: PauseMenuHooks): MenuPage {
     items: [
       { kind: 'action', label: 'PLAY', hint: 'Free flight: race the gates, strike targets, or take the car.', run: hooks.play },
       { kind: 'page', label: 'HOT PURSUIT', hint: 'Hunt a getaway car with your drone, or drive it and escape. Solo or with friends.', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'SNIPER BATTLE 1V1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
       { kind: 'page', label: 'MULTIPLAYER', hint: 'Host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'FLIGHT TUTORIAL', hint: 'Learn to fly step by step, from arming to flips.', page: () => tutorialPage(hooks) },
       { kind: 'page', label: 'TARGET DOSSIER', hint: 'Wanted files on the special targets.', page: () => dossierPage(hooks) },
@@ -196,6 +206,33 @@ function pursuitPage(hooks: PauseMenuHooks): MenuPage {
         run: hp.start,
       },
       { kind: 'action', label: 'End round', hint: 'Stop the round (for everyone, in a room).', run: hp.end },
+    ],
+  };
+}
+
+const SNIPER_HINT = 'Bolt rifles at either end of the long sky platform. First to 5 kills wins. Practice on your own.';
+
+/** Sniper Battle 1v1: start a round (for you and the next player, if you're hosting a room), or practice alone. */
+function sniperPage(hooks: PauseMenuHooks): MenuPage {
+  const sb = hooks.sniper;
+  const room = hooks.multiplayer.inRoom;
+  return {
+    title: 'SNIPER BATTLE 1V1',
+    layout: 'briefing',
+    items: [
+      { kind: 'info', label: 'Status', text: sb.status },
+      {
+        kind: 'action',
+        label: 'Start round',
+        hint: () =>
+          !sb.canStart()
+            ? 'In a room, the host starts the round.'
+            : room()
+              ? `You (P1, west pod) against the next player in your room (P2, east pod), bolt rifles only, 260 m apart. Every kill scores, first to ${SNIPER_FIRST_TO} wins; you're back in your pod a few seconds after dying.`
+              : 'On your own it’s practice: steel targets down the deck. Host a room in Multiplayer to fight a friend 1v1.',
+        run: sb.start,
+      },
+      { kind: 'action', label: 'End round', hint: 'Stop the round (for both players, in a room).', run: sb.end },
     ],
   };
 }

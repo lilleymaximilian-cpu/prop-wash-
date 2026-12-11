@@ -26,7 +26,7 @@ import { Osd, type OsdInfo } from './ui/osd';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
-import { loadoutKey, myLoadout } from './strike/loadout';
+import { loadoutKey, myLoadout, type Loadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, ScopeView } from './ui/crosshair';
 import { buildRifle } from './strike/rifle';
@@ -46,6 +46,7 @@ import { NightVision } from './world/nightVision';
 import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
+import { SniperBattle } from './modes/sniperBattle';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
@@ -112,7 +113,7 @@ const coop = new Coop({
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => pursuit.fromRoom(msg, from),
+  game: (msg, from) => (msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -124,7 +125,7 @@ const coop = new Coop({
     else if (hitAnything(result)) osd.flash(`P${player} RAN DOWN  ${strikeSummary(result)}`, 2.5);
   },
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
-  shot: (by, damage, from) => shotByPlayer(by, damage, from),
+  shot: (by, damage, from, head) => shotByPlayer(by, damage, from, head),
   droneShot: (by) => droneShotDown(by),
   gunfire: (a, b, _player, suppressed, heavy) => {
     gunFx.shot(a, b, suppressed ? 0.15 : 1, !suppressed);
@@ -216,6 +217,8 @@ window.addEventListener('resize', () => {
   frozenDrawn = false;
 });
 let walkerKiller = 0;
+/** Your last death was a round through the head (the others see you crumple). */
+let walkerHeadshot = false;
 /**
  * Health on foot (0–100). Bombs and punches kill outright; another player's
  * car knocks you flying and takes off more the faster it was going. It
@@ -290,6 +293,23 @@ const pursuit = new Pursuit({
   nearestDrone: (at) => coop.nearestDrone(at),
 });
 
+/** Sniper Battle 1v1: bolt rifles at either end of the sniper platform. */
+const sniper = new SniperBattle({
+  scene,
+  placeOnFoot: (x, y, z, headingDeg) => putOnFoot(x, y, z, headingDeg),
+  finished: () => {
+    gun.setLoadout(rifleLoadout());
+    respawn();
+  },
+  flash: (text, seconds) => osd.flash(text, seconds),
+  say: (text) => voice.say(text),
+  beep: (kind) => sound.beep(kind),
+  ding: (at) => sound.ding(1 / (1 + at.distanceTo(rig.camera.position) / 90)),
+  send: (msg) => coop.sendGame(msg),
+  me: () => coop.me || 1,
+  players: () => coop.players,
+});
+
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
 let model = new Group();
 applyLoadout();
@@ -302,6 +322,7 @@ const menuHooks: PauseMenuHooks = {
   },
   mainMenu: () => {
     if (pursuit.active) pursuit.endRound();
+    if (sniper.active) sniper.endRound();
     if (tutorial.active) tutorial.end();
     menu.open(titlePage);
   },
@@ -338,7 +359,7 @@ const menuHooks: PauseMenuHooks = {
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
   loadoutChanged: () => {
-    gun.setLoadout(myLoadout());
+    gun.setLoadout(rifleLoadout());
     applyLoadout();
     if (!driving) parkCar();
   },
@@ -353,12 +374,32 @@ const menuHooks: PauseMenuHooks = {
       }
       menu.close();
       if (tutorial.active) tutorial.end();
+      if (sniper.active) sniper.endRound();
       if (coop.active && coop.players.length > 1) pursuit.startRoom(coop.players);
       else pursuit.startSolo(settings.pursuitRole);
     },
     end: () => {
       menu.close();
       pursuit.endRound();
+    },
+  },
+  sniper: {
+    status: () => sniperStatus(),
+    canStart: () => !coop.isGuest,
+    start: () => {
+      if (coop.isGuest) {
+        osd.flash('THE HOST STARTS THE ROUND');
+        return;
+      }
+      menu.close();
+      if (tutorial.active) tutorial.end();
+      if (pursuit.active) pursuit.endRound();
+      if (coop.active && coop.players.length > 1) sniper.startRoom(coop.players);
+      else sniper.startSolo();
+    },
+    end: () => {
+      menu.close();
+      sniper.endRound();
     },
   },
   bestLap: () => map.race.bestLap,
@@ -479,6 +520,7 @@ function frame(now: number): void {
   const carDt = menu.isOpen && !coop.active ? 0 : dt;
   const carHit = car.update(carDt, driving && !menu.isOpen && !pursuit.carHeld ? input.drive : null);
   pursuit.update(carDt, drone.state.pos);
+  sniper.update(carDt);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
@@ -595,7 +637,7 @@ function frame(now: number): void {
   // In a car (yours at the wheel, or riding), the others see you sat in it.
   const seat = pursuit.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
   const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat } : null;
-  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, tumble: null, seat: null } : onFoot;
+  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, head: walkerHeadshot, tumble: null, seat: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
   const carNet = (driving || walking || riding) && !pursuit.active
@@ -609,7 +651,10 @@ function frame(now: number): void {
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
   else dossier.hide();
-  if (menu.page?.layout === 'briefing') {
+  if (menu.page?.layout === 'briefing' && menu.page.title === 'SNIPER BATTLE 1V1') {
+    const inRoom = coop.active && coop.players.length > 1;
+    briefing.showSniper(inRoom ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO PRACTICE', inRoom);
+  } else if (menu.page?.layout === 'briefing') {
     const inRoom = coop.active && coop.players.length > 1;
     briefing.show({
       role: settings.pursuitRole,
@@ -653,8 +698,8 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine() }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: driving || ride || pursuit.active || walkerDeadFor !== null || tumble ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
-    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos),
+    hint: driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
       bombId() === 'none' || tutorial.active
@@ -814,6 +859,12 @@ function respawn(): void {
     placeDrone(...back);
     return;
   }
+  // Fighting in Sniper Battle: back in your own pod.
+  const pod = sniper.respawnPoint();
+  if (pod) {
+    putOnFoot(...pod);
+    return;
+  }
   drone.reset(currentSpawn());
   parkCar();
   setWalking(false);
@@ -824,6 +875,36 @@ function respawn(): void {
   prev.copy(drone.state);
   accumulator = 0;
   rig.snap();
+}
+
+/** The rifle to carry: the bolt rifle in a Sniper Battle round, else your Armoury set-up. */
+function rifleLoadout(): Loadout {
+  if (!sniper.fighting) return myLoadout();
+  return { ...myLoadout(), gun: 'sniper', optic: 'sniper', mag: 'std', laser: 'off' };
+}
+
+/** On foot at (x, y, z) facing `headingDeg`, with the drone parked just behind you (Sniper Battle). */
+function putOnFoot(x: number, y: number, z: number, headingDeg: number): void {
+  clearFeed();
+  driving = false;
+  const heading = (headingDeg * Math.PI) / 180;
+  drone.reset({ x: x - Math.sin(heading) * 2.5, y: y + config.models[modelId()].half.y + 0.05, z: z + Math.cos(heading) * 2.5, headingDeg });
+  drone.disarm();
+  prev.copy(drone.state);
+  accumulator = 0;
+  flightTime = 0;
+  gun.setLoadout(rifleLoadout());
+  walker.place(footAt.set(x, y + 0.4, z), heading);
+  setWalking(true);
+  rig.snap();
+}
+
+/** One line for the Sniper Battle page: what's going on. */
+function sniperStatus(): string {
+  if (sniper.practice) return 'Practising';
+  if (sniper.active) return sniper.side === null ? 'Watching a round' : `Round on: you’re P${sniper.side + 1}`;
+  if (coop.active && coop.players.length > 1) return coop.isGuest ? 'Host starts the round' : 'Ready for a 1v1';
+  return 'Solo: practice range';
 }
 
 /** Stop showing a crash or an aftermath. */
@@ -898,6 +979,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   }
   if (riding && (pressed.vehicle || pressed.onFoot)) leaveRide();
   else if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
+  else if ((pressed.vehicle || pressed.onFoot) && sniper.fighting) osd.flash('NOT IN SNIPER BATTLE');
   else if (pressed.vehicle) {
     if (driving) getOutOfCar();
     else getInCar();
@@ -1055,6 +1137,9 @@ function switchPanel(): OsdInfo['switches'] {
   const Y = 'Y / C';
   if (pursuit.active) {
     return { now: driving ? 'DRIVING' : 'DRONE', rows: [{ keys: Y, label: driving ? (carView === 'bonnet' ? 'CHASE VIEW' : 'BONNET VIEW') : rig.mode === 'fpv' ? 'CHASE CAM' : 'FPV CAM', ok: true }, { keys: '—', label: 'NO SWITCHING IN HOT PURSUIT', ok: false }] };
+  }
+  if (sniper.fighting) {
+    return { now: 'SNIPER', rows: [{ keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true }, { keys: 'R', label: 'BACK TO YOUR POD', ok: true }, { keys: '—', label: 'NO SWITCHING IN SNIPER BATTLE', ok: false }] };
   }
   if (riding) {
     return {
@@ -1535,7 +1620,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     crosshair.update(dt, false, 0, false);
     return;
   }
-  const canShoot = !menu.isOpen && !walker.sprinting && p.punch < 0;
+  const canShoot = !menu.isOpen && !walker.sprinting && p.punch < 0 && !sniper.holdFire;
   const shots = gun.update(dt, menu.isOpen ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
   p.rifleKey = loadoutKey(gun.loadout);
@@ -1615,7 +1700,14 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   // Another player's drone in the way?
   const travelled = shotFrom.distanceTo(shotEnd);
   const drone = coop.active ? coop.droneAlong(shotFrom, shotDir, travelled) : null;
-  if (drone) {
+  // Sniper practice: the steel targets down the deck.
+  if (lead) sniper.fired();
+  const steel = sniper.practice ? sniper.steelAlong(shotFrom, shotDir, travelled) : null;
+  if (steel !== null) {
+    shotEnd.copy(shotFrom).addScaledVector(shotDir, steel);
+    crosshair.hit(false);
+    strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
+  } else if (drone) {
     shotEnd.copy(shotFrom).addScaledVector(shotDir, drone.dist);
     coop.shootDrone(drone.player);
     crosshair.hit(true);
@@ -1626,12 +1718,12 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
-      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true);
+      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
       if (result) punchLanded(result, true, head);
       else crosshair.hit(true);
     } else if (player) {
       const head = coop.headshot(player, hit.handle);
-      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6));
+      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT`, 1.5);
     } else strike.bulletHit(shotEnd, hit.normal);
@@ -1655,13 +1747,13 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 }
 
 /** Another player shot you on foot. */
-function shotByPlayer(by: number, damage: number, from: Vector3): void {
+function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean): void {
   if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 120);
   if (walkerHp <= 0) {
-    walkerKilled(damage >= HEAD_DAMAGE ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by);
+    walkerKilled(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by, head);
     return;
   }
   sound.impact(0.35);
@@ -1725,17 +1817,19 @@ function hurtByCars(dt: number, pad: Gamepad | null): void {
 }
 
 /** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */
-function walkerKilled(message: string, from: Vector3, speed: number, by = 0): void {
+function walkerKilled(message: string, from: Vector3, speed: number, by = 0, head = false): void {
   if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp = 0;
   walkerKiller = by;
+  walkerHeadshot = head;
   walker.pilot.solve();
-  strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed);
+  strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed, head);
   strike.figures.delete(walker.pilot);
   walkerDeadFor = 0;
   walkerDied = from.clone();
   osd.flash(message, WALKER_RESPAWN_SEC);
   sound.impact(0.8);
+  sniper.died(head);
 }
 
 /** Out of the car: the drone sits on its roof, disarmed, ready to launch. Only when (nearly) stopped. */
