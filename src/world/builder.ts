@@ -15,6 +15,9 @@ import {
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
+import { terrainHeight } from './terrain';
+
+const corner = new Vector3();
 
 export interface PartOptions {
   /** Add a matching collider (default true). */
@@ -118,10 +121,33 @@ export class StaticBuilder {
     opts: PartOptions = {},
   ): this {
     const { center, rot } = this.place(cx, cy, cz, opts);
+    if (!opts.pitchDeg && !opts.rollDeg && Math.max(sx, sz) >= 1.2) sy = this.reachGround(center, rot, sx, sy, sz);
     const geo = new BoxGeometry(sx, sy, sz).applyMatrix4(new Matrix4().compose(center, rot, ONE));
     this.add(geo, color, opts.jitter);
     if (opts.collide !== false) this.collision?.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
     return this;
+  }
+
+  /**
+   * A wall, block, lawn or plinth standing on the ground: on a slope one end
+   * of it would hang in the air, so stretch it down (moving `center`) to just
+   * below the lowest ground under it. Returns the new height. Boxes that
+   * aren't standing on the ground (upper floors, roofs) are left alone.
+   */
+  private reachGround(center: Vector3, rot: Quaternion, sx: number, sy: number, sz: number): number {
+    const bottom = center.y - sy / 2;
+    const here = terrainHeight(center.x, center.z);
+    if (bottom - here > 0.8 || bottom - here < -0.6) return sy;
+    let low = here;
+    for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1], [-1, 0], [1, 0]] as const) {
+      corner.set((a * sx) / 2, 0, (b * sz) / 2).applyQuaternion(rot);
+      low = Math.min(low, terrainHeight(center.x + corner.x, center.z + corner.z));
+    }
+    const want = Math.max(low - 0.15, bottom - 8);
+    if (want >= bottom - 0.02) return sy;
+    const top = bottom + sy;
+    center.y = (top + want) / 2;
+    return top - want;
   }
 
   /** Upright cylinder by base centre. */
