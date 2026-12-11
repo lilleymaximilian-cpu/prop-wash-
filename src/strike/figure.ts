@@ -108,6 +108,76 @@ export function withFace(style: FaceStyle): Figure {
   return { ...STANDARD, extras: face(style) };
 }
 
+/**
+ * What an ordinary civilian is wearing and carrying on top of their clothes'
+ * colours (chosen in person.ts): something on their head, longer hair, a bag,
+ * a scarf, hi-vis stripes or a shirt collar and tie, and their build.
+ */
+export interface Outfit {
+  hat: 'none' | 'cap' | 'beanie' | 'bobble';
+  hatColour: number;
+  hair: 'short' | 'long' | 'ponytail';
+  hairColour: number;
+  bag: 'none' | 'backpack' | 'shoulder' | 'carrier';
+  bagColour: number;
+  scarf: number | null;
+  hiVis: boolean;
+  tie: number | null;
+  /** Whole-body width and height relative to standard. */
+  wide: number;
+  tall: number;
+}
+
+/** An ordinary civilian: the standard figure with a face, their build and whatever they've got on. */
+export function civilianFigure(style: FaceStyle, o: Outfit): Figure {
+  const extras: Extra[] = [];
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number | Color) =>
+    extras.push({ part, at, size, colour: colour instanceof Color ? colour : new Color(colour) });
+  const hair = new Color(o.hairColour);
+  if (o.hair === 'long' && o.hat !== 'beanie' && o.hat !== 'bobble') {
+    add(P.head, [0, 0.12, 0.112], [0.25, 0.3, 0.06], hair); // down the back
+    for (const sx of [-1, 1]) add(P.head, [sx * 0.113, 0.17, 0.035], [0.035, 0.2, 0.15], hair); // over the ears
+  } else if (o.hair === 'ponytail') {
+    add(P.head, [0, 0.21, 0.165], [0.07, 0.07, 0.07], hair);
+    add(P.head, [0, 0.11, 0.18], [0.055, 0.17, 0.05], hair);
+  }
+  if (o.hat === 'cap') {
+    add(P.head, [0, 0.3, 0.01], [0.29, 0.08, 0.31], o.hatColour);
+    add(P.head, [0, 0.268, -0.19], [0.24, 0.02, 0.13], o.hatColour);
+    add(P.head, [0, 0.345, 0.01], [0.04, 0.015, 0.04], new Color(o.hatColour).multiplyScalar(0.7)); // button
+  } else if (o.hat === 'beanie' || o.hat === 'bobble') {
+    add(P.head, [0, 0.31, 0.01], [0.29, 0.13, 0.31], o.hatColour);
+    add(P.head, [0, 0.245, 0.01], [0.3, 0.045, 0.32], new Color(o.hatColour).multiplyScalar(0.8)); // turned-up edge
+    if (o.hat === 'bobble') add(P.head, [0, 0.4, 0.01], [0.08, 0.08, 0.08], 0xeeeeea);
+  }
+  if (o.scarf !== null) {
+    add(P.torso, [0, 0.54, 0], [0.33, 0.08, 0.3], o.scarf);
+    add(P.torso, [0.08, 0.4, -0.145], [0.07, 0.22, 0.02], o.scarf); // loose end down the front
+  }
+  if (o.hiVis) {
+    const silver = 0xd8dde0;
+    for (const y of [0.13, 0.3]) for (const z of [-0.141, 0.141]) add(P.torso, [0, y, z], [0.43, 0.04, 0.012], silver);
+    for (const sx of [-1, 1]) add(P.torso, [sx * 0.12, 0.42, -0.141], [0.05, 0.2, 0.012], silver); // braces up to the shoulders
+  }
+  if (o.tie !== null) {
+    add(P.torso, [0, 0.5, -0.139], [0.13, 0.07, 0.012], 0xf2f2ee); // shirt collar
+    add(P.torso, [0, 0.36, -0.145], [0.045, 0.24, 0.012], o.tie);
+  }
+  const bag = new Color(o.bagColour);
+  const strap = bag.clone().multiplyScalar(0.7);
+  if (o.bag === 'backpack') {
+    add(P.torso, [0, 0.3, 0.22], [0.32, 0.38, 0.16], bag);
+    add(P.torso, [0, 0.2, 0.31], [0.22, 0.14, 0.04], strap);
+    for (const sx of [-1, 1]) add(P.torso, [sx * 0.12, 0.38, -0.142], [0.045, 0.28, 0.014], strap);
+  } else if (o.bag === 'shoulder') {
+    add(P.pelvis, [0.21, 0.02, 0], [0.07, 0.22, 0.26], bag);
+    for (const z of [-0.142, 0.142]) add(P.torso, [0.11, 0.28, z], [0.04, 0.52, 0.012], strap);
+  } else if (o.bag === 'carrier') {
+    add(P.armLR, [0, -0.46, 0], [0.2, 0.24, 0.09], bag); // shopping bag in the right hand
+  }
+  return { build: new Vector3(o.wide, o.tall, o.wide), bulk: PARTS.map(() => ONE), extras: [...face(style), ...extras] };
+}
+
 export const SPECIAL_COAT = 0x2a2a30;
 export const SPECIAL_SKIN = 0xd9a48c;
 const HAIR = new Color(0x0d0d0d);

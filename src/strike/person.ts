@@ -6,7 +6,7 @@ import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
-  hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure,
+  civilianFigure, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
@@ -68,6 +68,118 @@ interface Look {
   bands: number[][];
   face: FaceStyle | null;
   kit?: number;
+  /** An ordinary civilian's extras and build (see civilianFigure). */
+  outfit?: Outfit;
+}
+
+const TOPS = [...SHIRTS, 0x8a1c2b, 0x1d4e5c, 0xe0d9b8, 0x5a7a3a, 0xb05a8a, 0x4f5f7a, 0xd06a3a, 0x8fb0c8, 0x2a2a2e, 0xe8e4dc];
+const JACKETS = [0x23262b, 0x3a4250, 0x5a4632, 0x2f3f2a, 0x6a1f24, 0x1f2f4a, 0x7a7266, 0x9a8a6a];
+const SHOES = [0xf0f0ec, 0x1a1a1c, 0x5a3a24, 0x2c4a7a, 0x8a2a2a, 0x9a9a9a];
+const HATS = [0x1a1a1c, 0x2f4a7a, 0x8a1c1c, 0x3a5a2a, 0xc98b2b, 0x7a7a7a, 0xe8e4dc, 0x5a2a6a];
+const BAGS = [0x1a1a1c, 0x2a3a5a, 0x6a4a2a, 0x8a2a3a, 0x3a5a3a, 0xc8c2b0];
+const HI_VIS = [0xf2e125, 0xff7a1a];
+const chance = (p: number) => Math.random() < p;
+
+/**
+ * An ordinary civilian's clothes: one of several styles (T-shirt and jeans,
+ * hoodie and joggers, a striped top, a dress, shorts, a suit, a long coat or
+ * work gear in hi-vis), with shoes, and an Outfit of extras and build.
+ */
+function civilianLook(skin: number): Look {
+  const hairColour = pick(HAIR);
+  const bald = chance(0.08);
+  const face = randomFace('civilian', skin, hairColour);
+  const shoe = pick(SHOES);
+  let top = pick(TOPS);
+  let sleeves = top;
+  let lower = pick(TROUSERS);
+  let shins: number[] = [shoe, lower, lower, lower];
+  let pelvis = lower;
+  let torso = [top];
+  let forearm = chance(0.4) ? [skin] : [top];
+  let hiVis = false;
+  let tie: number | null = null;
+  const style = pick(['tee', 'tee', 'hoodie', 'stripes', 'dress', 'shorts', 'suit', 'coat', 'work'] as const);
+  switch (style) {
+    case 'hoodie':
+      lower = chance(0.5) ? 0x2a2a2e : 0x6a6a6e;
+      pelvis = lower;
+      shins = [shoe, lower, lower, lower];
+      forearm = [skin, top, top, top];
+      break;
+    case 'stripes': {
+      const b = chance(0.5) ? 0xf0eee6 : pick(TOPS);
+      torso = [top, b, top, b, top, b];
+      sleeves = top;
+      break;
+    }
+    case 'dress':
+      pelvis = top;
+      shins = [shoe, skin, skin, skin];
+      lower = top; // the skirt comes down over the thighs
+      break;
+    case 'shorts':
+      shins = [shoe, chance(0.6) ? 0xf0f0ec : skin, skin, skin];
+      forearm = [skin];
+      break;
+    case 'suit': {
+      const suit = pick([0x1f2328, 0x2b3445, 0x3a3a3e, 0x4a4036]);
+      top = sleeves = lower = pelvis = suit;
+      torso = [suit];
+      forearm = [skin, suit, suit, suit];
+      shins = [0x141414, suit, suit, suit];
+      tie = pick([0x8a1c2b, 0x1d4e5c, 0x2f3f6a, 0x6a5a2a]);
+      break;
+    }
+    case 'coat': {
+      const coat = pick(JACKETS);
+      top = sleeves = coat;
+      torso = [coat];
+      forearm = [skin, coat, coat, coat];
+      pelvis = coat;
+      break;
+    }
+    case 'work': {
+      const vis = pick(HI_VIS);
+      torso = [vis];
+      sleeves = chance(0.5) ? vis : 0x2a2a2e;
+      forearm = [sleeves];
+      lower = pick([0x2b3445, 0x3a3a3e, 0x4a3d2e]);
+      pelvis = lower;
+      shins = [0x2a2018, lower, lower, lower];
+      hiVis = true;
+      break;
+    }
+  }
+  const upper = style === 'coat' ? [lower, lower, top] : [lower];
+  const bands = PARTS.map((_, i) => {
+    switch (i) {
+      case P.head: return [skin];
+      case P.helmet: return [bald ? new Color(skin).multiplyScalar(0.95).getHex() : hairColour];
+      case P.torso: return torso;
+      case P.armUL: case P.armUR: return [sleeves];
+      case P.armLL: case P.armLR: return forearm;
+      case P.pelvis: return [pelvis];
+      case P.legUL: case P.legUR: return upper;
+      case P.legLL: case P.legLR: return shins;
+      default: return [lower];
+    }
+  });
+  const hat = style === 'work' ? (chance(0.5) ? 'beanie' : 'cap') : chance(0.3) ? pick(['cap', 'beanie', 'bobble'] as const) : 'none';
+  const outfit: Outfit = {
+    hat,
+    hatColour: style === 'work' && hat === 'beanie' ? 0xff7a1a : pick(HATS),
+    hair: bald ? 'short' : style === 'dress' || chance(0.25) ? pick(['long', 'long', 'ponytail'] as const) : 'short',
+    hairColour,
+    bag: style === 'suit' ? (chance(0.5) ? 'shoulder' : 'none') : chance(0.45) ? pick(['backpack', 'shoulder', 'carrier'] as const) : 'none',
+    bagColour: pick(BAGS),
+    scarf: style === 'coat' || chance(0.1) ? pick(HATS) : null,
+    hiVis,
+    tie,
+    wide: 0.9 + Math.random() * 0.25,
+    tall: 0.93 + Math.random() * 0.14,
+  };
+  return { bands, face, outfit };
 }
 
 /** A random face for this skin and hair. Soldiers get more stubble and beards, never lipstick. */
@@ -162,6 +274,7 @@ function dress(side: Side): Look {
     });
     return { bands, face: randomFace(side, skin, pick(HAIR.slice(0, 4))), kit: Math.floor(Math.random() * 6) };
   }
+  if (side === 'civilian') return civilianLook(skin);
   const shirt = pick(SHIRTS);
   const trousers = pick(TROUSERS);
   const hair = side === 'vip' ? pick(DYED_HAIR) : pick(HAIR);
@@ -217,6 +330,20 @@ export interface Order {
 
 /** Running speed of a soldier dashing between cover (m/s). */
 const RUN_SPEED = 3.8;
+/** A bystander running from a killing: quick, but well short of a sprinting pilot (6.8). */
+const FLEE_SPEED = 3.6;
+/** How long they keep running (s), give or take a bit each time. */
+const FLEE_TIME = 7;
+/**
+ * Asks whether something solid stands in the way `dist` m ahead of `from`
+ * along `dir` (set by StrikeWorld), so bystanders run round buildings, not through them.
+ */
+let blockedAhead: (from: Vector3, dir: Vector3, dist: number) => boolean = () => false;
+export function setBlockedAhead(fn: typeof blockedAhead): void {
+  blockedAhead = fn;
+}
+const fleeDir = new Vector3();
+const eye = new Vector3();
 
 /** A soldier, civilian or VIP: posed with forward kinematics while alive (see humanoid.ts). */
 export class Person {
@@ -243,6 +370,8 @@ export class Person {
   private phase = Math.random() * 6;
   private target = 1;
   private readonly lookSeed = Math.random() * 10;
+  /** Some civilians walk along with their eyes on their phone. */
+  private readonly onPhone = Math.random() < 0.15;
   private kind: PoseKind = 'stand';
   /** Something to shoot at (the drone), or null. Set by Gunfire. */
   private aimAt: Vector3 | null = null;
@@ -254,6 +383,12 @@ export class Person {
   reserve = false;
   /** Orders from fighters.ts (combat zone soldiers only), or null to keep to his post. */
   order: Order | null = null;
+  /** Seconds left running away from a killing they saw (bystanders only), 0 when calm. */
+  private fleeFor = 0;
+  /** Which way they're running (world heading, degrees). */
+  private fleeHeading = 0;
+  /** Seconds until the next look ahead for walls. */
+  private fleeLook = 0;
   /** How far down he is (0 standing, 1 kneeling), eased. */
   private down = 0;
   /** What bullets hit (body capsule and head ball), or null for crew. */
@@ -269,6 +404,7 @@ export class Person {
     this.figure = !look.face
       ? specialFigure()
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)
+      : look.outfit ? civilianFigure(look.face, look.outfit)
       : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : withFace(look.face);
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
@@ -284,6 +420,7 @@ export class Person {
     this.alive = true;
     this.reserve = false;
     this.order = null;
+    this.fleeFor = 0;
     this.down = 0;
     this.deadFor = 0;
     this.paint.forEach((bands, i) => bands.forEach((c, j) => c.copy(this.basePaint[i]![j]!)));
@@ -305,7 +442,7 @@ export class Person {
 
   /** Co-op: follow the host's copy of this walker if it has drifted more than a step or turned round. */
   followSync(x: number, z: number, toB: number): void {
-    if (this.post.kind !== 'patrol' || !this.alive) return;
+    if (this.post.kind !== 'patrol' || !this.alive || this.fleeFor > 0) return;
     if (toB !== this.target || Math.hypot(x - this.pos.x, z - this.pos.z) > 1.5) {
       this.pos.x = x;
       this.pos.z = z;
@@ -325,6 +462,26 @@ export class Person {
     p.heading = heading;
     this.revive();
     this.order = { x: tx, z: tz, face: heading, stance: 'run' };
+  }
+
+  /** Ordinary bystanders (civilians and VIPs) on the ground run from a killing they see. Soldiers and the special targets don't. */
+  get skittish(): boolean {
+    const p = this.post;
+    return this.alive && (this.side === 'civilian' || this.side === 'vip') && p.kind !== 'crew' && p.y === undefined;
+  }
+
+  /** Saw someone killed at (x, z): run the other way for a few seconds, then walk back. */
+  flee(x: number, z: number): void {
+    if (!this.skittish) return;
+    const away = Math.atan2(this.pos.x - x, -(this.pos.z - z)) / DEG;
+    this.fleeHeading = away + (Math.random() - 0.5) * 40;
+    this.fleeFor = FLEE_TIME * (0.8 + Math.random() * 0.5);
+    this.fleeLook = 0;
+    this.order = null;
+  }
+
+  get fleeing(): boolean {
+    return this.fleeFor > 0;
   }
 
   /** Back in the vehicle (or not yet out): gone from the world without a body. */
@@ -356,7 +513,35 @@ export class Person {
     if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
     const o = this.order;
     let crouch = 0;
-    if (o && (o.stance === 'run' || o.stance === 'walk' || Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 0.25)) {
+    if (this.fleeFor > 0) {
+      // Running away: check now and then for a wall ahead and veer round it.
+      this.fleeFor -= dt;
+      fleeDir.set(Math.sin(this.fleeHeading * DEG), 0, -Math.cos(this.fleeHeading * DEG));
+      if ((this.fleeLook -= dt) <= 0) {
+        this.fleeLook = 0.4;
+        eye.copy(this.pos).setY(this.pos.y + 1);
+        if (blockedAhead(eye, fleeDir, 4)) {
+          const turn = Math.random() < 0.5 ? 1 : -1;
+          for (const t of [60, 120, 180]) {
+            fleeDir.set(Math.sin((this.fleeHeading + turn * t) * DEG), 0, -Math.cos((this.fleeHeading + turn * t) * DEG));
+            if (!blockedAhead(eye, fleeDir, 4)) {
+              this.fleeHeading += turn * t;
+              break;
+            }
+          }
+        }
+      }
+      // Slow to a jog as they run out of breath.
+      const speed = FLEE_SPEED * Math.min(1, 0.55 + this.fleeFor / 3);
+      this.pos.addScaledVector(fleeDir, speed * dt);
+      const diff = ((this.fleeHeading - this.heading + 540) % 360) - 180;
+      this.heading += Math.sign(diff) * Math.min(Math.abs(diff), 400 * dt);
+      this.phase += speed * dt * 2.3;
+      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+      kind = 'flee';
+      look = 0.6 * Math.sin(time * 2.1 + this.lookSeed); // glancing back over their shoulder
+      if (this.fleeFor <= 0 && p.kind === 'guard') this.order = { x: p.x, z: p.z, face: p.heading, stance: 'walk' };
+    } else if (o && (o.stance === 'run' || o.stance === 'walk' || Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 0.25)) {
       // On the move to a new position (or back to his post).
       tmp.set(o.x - this.pos.x, 0, o.z - this.pos.z);
       const dist = tmp.length();
@@ -366,7 +551,11 @@ export class Person {
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
         this.phase += step * (run ? 2.4 : 3.2);
-        kind = run ? 'run' : 'walk';
+        kind = run ? 'run' : this.armed ? 'walk' : 'stroll';
+      } else if (!this.armed && p.kind === 'guard') {
+        // A bystander back at their spot after running off: settle down as before.
+        this.order = null;
+        this.heading = p.heading;
       }
       look = 0;
       this.pos.y = terrainHeight(this.pos.x, this.pos.z);
@@ -397,7 +586,7 @@ export class Person {
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
         this.phase += step * 3.2;
-        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : 'stroll';
+        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' || (this.side === 'civilian' && this.onPhone) ? 'phone' : 'stroll';
         look *= 0.3;
       }
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);

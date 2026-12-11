@@ -439,12 +439,19 @@ export class DroneSound {
     voice.stop(t + len + 0.05);
   }
 
+  /** When the last enemy gunshot is due to be heard (context time), to thin out overlapping pops. */
+  private lastPop = -1;
+
   /** A distant rifle shot: a short, bright pop that arrives late and quiet the further away it is. */
   gunshot(distance: number): void {
     if (!this.started) return;
+    // Far-off soldiers aren't heard at all, and shots landing on top of each other count as one.
+    if (distance > 170) return;
     const ctx = this.ctx;
     const t = ctx.currentTime + distance / 343;
-    const level = 0.35 / (1 + distance / 25);
+    if (Math.abs(t - this.lastPop) < 0.05) return;
+    this.lastPop = t;
+    const level = 0.26 / (1 + distance / 18);
     const src = this.noiseSource();
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';

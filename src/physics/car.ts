@@ -12,7 +12,16 @@ export type CarId = keyof typeof config.cars;
 export const CAR_IDS = Object.keys(config.cars) as CarId[];
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
+/** A car every player must use for now (Hot Pursuit's supercar), whatever the Hangar says; null for the Hangar's. */
+let forced: CarId | null = null;
+export function forceCar(id: CarId | null): boolean {
+  const changed = forced !== id;
+  forced = id;
+  return changed;
+}
+
 export function carId(): CarId {
+  if (forced) return forced;
   return (CAR_IDS as string[]).includes(settings.car.model) ? (settings.car.model as CarId) : CAR_IDS[0]!;
 }
 

@@ -13,7 +13,7 @@ import { Helicopter, PATROLS } from './helicopter';
 import { PartRenderer } from './partRenderer';
 import { P } from './humanoid';
 import type { Figure } from './figure';
-import { Person } from './person';
+import { Person, setBlockedAhead } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll } from './ragdoll';
 import { Vehicle, vehicleMass, type Obstacle } from './vehicle';
@@ -130,6 +130,10 @@ export interface StrikeSounds {
 }
 
 const cfg = config.strike;
+/** Bystanders this close to a killing always see it (m)... */
+const WITNESS_NEAR = 18;
+/** ...and up to this far, if they've a clear view of it. */
+const WITNESS_FAR = 55;
 const DOWN = new Vector3(0, -1, 0);
 const tmp = new Vector3();
 const DEG = Math.PI / 180;
@@ -227,6 +231,7 @@ export class StrikeWorld {
     this.blimp = withSeed(0x5717, () => this.populate(scene, collision.world));
     this.targets.add(this.blimp.handle);
     this.fighters = new Fighters(this.people, collision);
+    setBlockedAhead((from, d, dist) => collision.rayStatic(from, d, dist) !== null);
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at), (damage, from) => this.onPlayerShot(damage, from));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
     for (const s of this.people) if (s.hitbox) this.targets.add(s.hitbox.handle).add(s.hitbox.headHandle);
@@ -1206,6 +1211,29 @@ export class StrikeWorld {
   }
 
   /**
+   * Bystanders who see `victim` killed run away: anyone within WITNESS_NEAR m,
+   * or within WITNESS_FAR m with nothing solid in between.
+   */
+  private panic(victim: Person): void {
+    victim.chest(chest);
+    for (const p of this.people) {
+      if (p === victim || !p.skittish || p.fleeing) continue;
+      const d = Math.hypot(p.at.x - chest.x, p.at.z - chest.z);
+      if (d > WITNESS_FAR) continue;
+      if (d > WITNESS_NEAR) {
+        probe.copy(p.at).setY(p.at.y + 1.6);
+        dir.copy(chest).sub(probe);
+        const len = dir.length();
+        if (this.collision.rayStatic(probe, dir.normalize(), len - 0.6) !== null) continue;
+      }
+      // A moment to take it in before they bolt; further off, a little longer.
+      const x = chest.x;
+      const z = chest.z;
+      this.timers.push({ t: 0.15 + d / 60 + Math.random() * 0.3, run: () => p.flee(x, z) });
+    }
+  }
+
+  /**
    * Kill someone: they become a ragdoll thrown from the blast. How much blood
    * and damage depends on the Gore setting (Graphics menu):
    *   low     bodies stay whole and clean
@@ -1220,6 +1248,7 @@ export class StrikeWorld {
     if (gore === 'low') gib = false;
     else if (extra) gib ||= falloff > 0.45;
     s.kill(gore === 'low' ? 0 : extra ? Math.max(0.7, falloff) : gib ? 0.9 : falloff * 0.8);
+    this.panic(s);
     const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, {
       origin: from,
       speed: extra ? speed * 1.2 : speed,

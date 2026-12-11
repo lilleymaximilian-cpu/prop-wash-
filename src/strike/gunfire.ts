@@ -28,6 +28,13 @@ const FAR = 80;
 const DAMAGE = [6, 11] as const;
 /** Within this far (m) of a launch pad you're safe: you can get your bearings when you step out. */
 const SAFE = 28;
+/**
+ * They only bother shooting at a drone, a car or a helicopter (which they
+ * can't hurt) this close (m), with longer pauses between bursts, so there's
+ * not a constant patter of distant shots wherever you fly.
+ */
+const VEHICLE_RANGE = 70;
+const VEHICLE_PAUSE = 1.8;
 const tmp = new Vector3();
 const dir = new Vector3();
 const muzzle = new Vector3();
@@ -117,7 +124,7 @@ export class Gunfire {
         s.look = 0.5;
         p.chest(tmp);
         const d = tmp.distanceTo(drone);
-        s.sees = d < cfg.range && d > 2 && this.clear(tmp, drone, d);
+        s.sees = d < (onFoot ? cfg.range : VEHICLE_RANGE) && d > 2 && this.clear(tmp, drone, d);
       }
       p.engage(s.sees ? drone : null);
       if (!s.sees || !p.onTarget) continue;
@@ -125,7 +132,7 @@ export class Gunfire {
       if (s.burst <= 0) s.burst = cfg.burstMin + Math.floor(Math.random() * (cfg.burstMax - cfg.burstMin + 1));
       this.fire(p, drone, onFoot);
       s.burst--;
-      s.wait = s.burst > 0 ? cfg.shotGap * (0.8 + Math.random() * 0.4) : cfg.pauseMin + Math.random() * (cfg.pauseMax - cfg.pauseMin);
+      s.wait = s.burst > 0 ? cfg.shotGap * (0.8 + Math.random() * 0.4) : (cfg.pauseMin + Math.random() * (cfg.pauseMax - cfg.pauseMin)) * (onFoot ? 1 : VEHICLE_PAUSE);
     }
     this.animate(dt);
   }

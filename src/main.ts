@@ -10,7 +10,7 @@ import { graphicsPreset, loadBestCatch, loadBestLap, saveBestLap, saveSettings, 
 import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
-import { Car, carId, type CarId } from './physics/car';
+import { Car, carId, forceCar, type CarId } from './physics/car';
 import { vehicleModel } from './strike/vehicle';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
@@ -415,6 +415,8 @@ const pursuit = new Pursuit({
   car,
   enterCar: (x, z, headingDeg) => {
     clearFeed();
+    // Hot Pursuit is always run in the supercar (your Hangar car comes back after).
+    if (forceCar('supercar')) car.setLook();
     car.park(x, z, headingDeg);
     drone.disarm();
     setWalking(false);

@@ -2,7 +2,7 @@ import { CanvasTexture, Sprite, SpriteMaterial, Vector3, type Scene } from 'thre
 import { config } from '../config';
 import type { Message } from '../net/room';
 import { RemoteCar } from '../net/remoteCar';
-import { Car, carId, type CarId } from '../physics/car';
+import { Car, carId, forceCar, type CarId } from '../physics/car';
 import type { CollisionWorld } from '../physics/collision';
 import { loadBestCatch, saveBestCatch, settings } from '../settings';
 import type { Fire } from '../strike/effects';
@@ -221,7 +221,7 @@ export class Pursuit {
     this.fire?.stop();
     this.fire = null;
     this.marker.visible = false;
-    if (this.ownCarBurnt) this.hooks.car.setLook();
+    if (forceCar(null) || this.ownCarBurnt) this.hooks.car.setLook();
     this.ownCarBurnt = false;
   }
 
