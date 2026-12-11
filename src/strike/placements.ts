@@ -82,6 +82,8 @@ const CIVILIANS: Post[] = [
   // The off-licence: the special target smoking and drinking out front, a customer coming and going.
   { kind: 'guard', side: 'special', ...rel(OFF_LICENCE, OFF_LICENCE_SPOT.x, OFF_LICENCE_SPOT.z), heading: OFF_LICENCE.headingDeg + 25, act: 'smokeDrink' },
   stroll('civilian', rel(OFF_LICENCE, 0.4, -4.4), rel(OFF_LICENCE, 6, -10.5)),
+  // A Charva lingering out front, pacing a few steps back and forth.
+  stroll('charva', rel(OFF_LICENCE, -5, -6), rel(OFF_LICENCE, -1.5, -6.5)),
   // The street in front of Banjo's.
   stroll('civilian', { x: -152, z: -24 }, { x: -110, z: -24 }),
   stroll('vip', { x: -112, z: -22.5 }, { x: -146, z: -22.5 }),

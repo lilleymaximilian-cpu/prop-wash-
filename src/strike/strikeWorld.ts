@@ -38,6 +38,8 @@ export interface StrikeResult {
   /** Enemy soldiers killed (on foot or in vehicles). */
   hostiles: number;
   vips: number;
+  /** Of the VIPs, how many were Charvas. */
+  charvas?: number;
   /** Kill-screen names of special targets killed (see config.strike.specialNames). */
   specials: string[];
   /** A dog died in the blast. */
@@ -1372,7 +1374,10 @@ export function specialName(side: SpecialSide): string {
 /** Count a death in a strike result. */
 function tally(r: StrikeResult, s: Person): void {
   if (s.side === 'enemy') r.hostiles++;
-  else if (s.side === 'vip' || s.side === 'charva') r.vips++;
+  else if (s.side === 'vip' || s.side === 'charva') {
+    r.vips++;
+    if (s.side === 'charva') r.charvas = (r.charvas ?? 0) + 1;
+  }
   else if (isSpecial(s)) r.specials.push(specialName(s.side as SpecialSide));
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];

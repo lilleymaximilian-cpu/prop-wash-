@@ -1126,7 +1126,7 @@ function roadkill(r: StrikeResult): void {
     osd.flash(`${r.specials[0]} RUN DOWN`, 2.5);
     return;
   }
-  osd.flash(r.vips ? 'VIP RUN DOWN' : r.hostiles ? 'ROADKILL' : r.vehicles.length ? 'CYCLIST DOWN' : 'CIVILIAN HIT');
+  osd.flash(r.charvas ? 'CHARVA ELIMINATED' : r.vips ? 'VIP RUN DOWN' : r.hostiles ? 'ROADKILL' : r.vehicles.length ? 'CYCLIST DOWN' : 'CIVILIAN HIT');
 }
 
 function strikeSummary(r: StrikeResult): string {
@@ -2530,7 +2530,7 @@ function punchLanded(r: StrikeResult, shot = false, head = false, card?: [weapon
       if (!aftermath) aftermathUi.hide();
     }, 4000);
     voice.say(`${r.specials[0].toLowerCase()} eliminated.`);
-  } else if (shot) osd.flash(`${r.vips ? 'VIP DOWN' : r.hostiles ? 'HOSTILE DOWN' : r.civilians ? 'CIVILIAN DOWN' : 'KILL'}${head ? '  HEADSHOT' : ''}${range ? `\n${range}` : ''}`, range.includes('LONG') ? 3 : 1.8);
+  } else if (shot) osd.flash(`${r.charvas ? 'CHARVA ELIMINATED' : r.vips ? 'VIP DOWN' : r.hostiles ? 'HOSTILE DOWN' : r.civilians ? 'CIVILIAN DOWN' : 'KILL'}${head ? '  HEADSHOT' : ''}${range ? `\n${range}` : ''}`, range.includes('LONG') ? 3 : 1.8);
   else osd.flash(r.vips ? 'VIP KNOCKED OUT' : r.hostiles ? 'KNOCKOUT' : 'CIVILIAN DOWN', 2);
 }
 

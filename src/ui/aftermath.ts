@@ -30,7 +30,9 @@ export class AftermathOverlay {
     const punch = onFoot !== '';
     const lines: string[] = [];
     if (r.hostiles) lines.push(`${r.hostiles} × HOSTILE KIA`);
-    if (r.vips) lines.push(`<span class="am-vip">${r.vips} × VIP ELIMINATED</span>`);
+    const charvas = r.charvas ?? 0;
+    if (charvas) lines.push(`<span class="am-vip">${charvas} × CHARVA ELIMINATED</span>`);
+    if (r.vips - charvas) lines.push(`<span class="am-vip">${r.vips - charvas} × VIP ELIMINATED</span>`);
     for (const name of r.specials) lines.push(`<span class="am-vip">${name} ELIMINATED</span>`);
     if (r.dogs) lines.push(`<span class="am-civ">${r.dogs > 1 ? `${r.dogs} × ` : ''}DOG KIA</span>`);
     const counts = new Map<string, number>();
