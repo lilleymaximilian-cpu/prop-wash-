@@ -56,6 +56,27 @@ export interface StrikeResult {
  * the same vehicles burn. Indices are into the world's lists, which are built
  * in the same order with the same random seed on every machine.
  */
+/** A military vehicle and its crew, each with his self on foot for when they get out to fight. */
+interface Squad {
+  v: Vehicle;
+  men: { crew: Person; foot: Person }[];
+  out: boolean;
+  /** Seconds with no one near since they got out. */
+  quiet: number;
+}
+/** A pilot on foot this close (m) makes a military vehicle stop and its crew get out. */
+const DISMOUNT_RANGE = 32;
+/** They get back in after REMOUNT_SEC with no one within REMOUNT_RANGE. */
+const REMOUNT_RANGE = 70;
+const REMOUNT_SEC = 12;
+
+/** A round hitting a vehicle (m 'v') or helicopter ('h') number `i`, taking `d` hit points off. */
+export interface ShotHit {
+  m: 'v' | 'h';
+  i: number;
+  d: number;
+}
+
 export interface StrikePlan {
   /** People killed: [index, falloff (1 at the blast, 0 at the edge), limbs off (1/0)]. */
   k: [number, number, number][];
@@ -73,7 +94,7 @@ export interface StrikePlan {
  * have drifted (see applySync).
  */
 export interface WorldSync {
-  /** Everyone alive ('1') or dead ('0'), in list order. */
+  /** Everyone alive ('1'), dead ('0') or out of their vehicle fighting ('2'), in list order. */
   a: string;
   /** Walkers: [index, x, z, heading for end b (1) or a (0)]. */
   m: [number, number, number, number][];
@@ -89,6 +110,10 @@ export interface WorldSync {
   b: [BlimpState, number];
   /** Team totals. */
   s: StrikeWorld['totals'];
+  /** Crew out of their vehicles fighting on foot: [index, x, z] of each one standing. */
+  d?: [number, number, number][];
+  /** Vehicles players have taken (off the road for now). */
+  t?: number[];
 }
 
 export interface StrikeSounds {
@@ -151,7 +176,7 @@ export class StrikeWorld {
   private readonly eliminations = new Map<Person, number>();
   /** Dogs carried in someone's arms, by owner. */
   private readonly dogs = new Map<Person, Dog>();
-  private readonly parts = new PartRenderer(6000);
+  private readonly parts = new PartRenderer(18000);
   private readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
@@ -163,6 +188,11 @@ export class StrikeWorld {
   readonly blimp: Blimp;
   private blimpSmoke: { at: Vector3; fire: { stop(): void } } | null = null;
   private readonly gunfire: Gunfire;
+  /** Military vehicles whose crew can get out and fight, each crewman with his on-foot self. */
+  private readonly squads: Squad[] = [];
+  /** The on-foot selves of the crews (they don't come back on their own when killed: the crew does). */
+  private readonly footmen = new Set<Person>();
+  private squadCheck = 0;
   /** The combat zone's soldiers fighting from cover. */
   private readonly fighters: Fighters;
   /** Pilots on foot the combat zone's soldiers fight (set each frame by the caller). */
@@ -206,11 +236,21 @@ export class StrikeWorld {
     for (const c of CONVOYS) {
       const v = new Vehicle(c.kind, scene, world, { x: 0, z: 0, heading: 0 }, c.route);
       const sides = c.crew ?? v.kind.seats.map(() => 'enemy' as const);
+      const squad: Squad = { v, men: [], out: false, quiet: 0 };
       for (const side of sides.slice(0, v.kind.seats.length)) {
         const s = new Person(world, { kind: 'crew', side });
         v.crew.push(s);
         this.people.push(s);
+        if (side === 'enemy' && !v.kind.civilian && v.kindId !== 'bike') {
+          // His self on foot, put away until the crew gets out.
+          const foot = new Person(world, { kind: 'guard', side: 'enemy', x: 0, z: 0, heading: 0 });
+          foot.stow();
+          this.people.push(foot);
+          this.footmen.add(foot);
+          squad.men.push({ crew: s, foot });
+        }
       }
+      if (squad.men.length) this.squads.push(squad);
       this.vehicles.push(v);
     }
     for (const patrol of PATROLS) {
@@ -262,7 +302,85 @@ export class StrikeWorld {
 
   /** The road vehicle (index) whose collider is `handle`, or −1. */
   vehicleByHandle(handle: number): number {
-    return this.vehicles.findIndex((v) => v.handle === handle && !v.destroyed);
+    return this.vehicles.findIndex((v) => v.handle === handle && !v.destroyed && !v.taken);
+  }
+
+  /** The helicopter (index) whose collider is `handle`, or −1. */
+  heliByHandle(handle: number): number {
+    return this.helicopters.findIndex((h) => h.handle === handle && !h.destroyed);
+  }
+
+  /**
+   * A round from a gun hitting collider `handle`: which vehicle or helicopter
+   * it is and how much it takes off (armour shrugs most of it off), or null
+   * when it isn't one.
+   */
+  shotAt(handle: number, power: number): ShotHit | null {
+    const v = this.vehicleByHandle(handle);
+    if (v >= 0) {
+      const kind = this.vehicles[v]!.kind;
+      // Thin-skinned vehicles take the full hit; armour (an MRAP and up) only a little of it.
+      return { m: 'v', i: v, d: round(cfg.roundDamage * power * (kind.hp >= 0.9 || kind.cookOff ? cfg.armourResist : 1), 4) };
+    }
+    const h = this.heliByHandle(handle);
+    return h >= 0 ? { m: 'h', i: h, d: round(cfg.roundDamage * power * cfg.heliResist, 4) } : null;
+  }
+
+  /** What a round (see shotAt) does, as a strike plan. */
+  shotPlan(hit: ShotHit): StrikePlan {
+    const plan: StrikePlan = { k: [], v: [], h: [], b: '' };
+    const target = hit.m === 'v' ? this.vehicles[hit.i] : this.helicopters[hit.i];
+    if (!target || target.destroyed || !(hit.d > 0)) return plan;
+    (hit.m === 'v' ? plan.v : plan.h).push([hit.i, round(target.hp - Math.min(hit.d, 1), 4)]);
+    return plan;
+  }
+
+  /** Where a locked-on missile should fly: vehicle or helicopter `i`'s middle (into `out`), or null once it's gone. */
+  machineCentre(m: 'v' | 'h', i: number, out: Vector3): Vector3 | null {
+    if (m === 'v') {
+      const v = this.vehicles[i];
+      return v && !v.destroyed ? v.toWorld([0, v.kind.half[1], 0], out) : null;
+    }
+    const h = this.helicopters[i];
+    return h && !h.destroyed ? h.toWorld([0, 2, 0], out) : null;
+  }
+
+  /** Everything a launcher can lock on to (enemy and civilian vehicles, helicopters), alive. */
+  lockables(out: { m: 'v' | 'h'; i: number }[]): { m: 'v' | 'h'; i: number }[] {
+    out.length = 0;
+    this.vehicles.forEach((v, i) => {
+      if (!v.destroyed && !v.taken && v.kindId !== 'bike') out.push({ m: 'v', i });
+    });
+    this.helicopters.forEach((h, i) => {
+      if (!h.destroyed) out.push({ m: 'h', i });
+    });
+    return out;
+  }
+
+  /**
+   * The nearest vehicle a player at `at` could get into (one of the kinds a
+   * player can drive, on the road or parked, not wrecked), within `reach` m
+   * of its side, or null: its index, kind, where it is and which way it faces (deg).
+   */
+  takeable(at: Vector3, reach: number, kinds: readonly string[]): { i: number; kind: string; x: number; z: number; heading: number; gap: number } | null {
+    let best: { i: number; kind: string; x: number; z: number; heading: number; gap: number } | null = null;
+    this.vehicles.forEach((v, i) => {
+      if (v.destroyed || v.taken || !kinds.includes(v.kindId)) return;
+      const p = v.group.position;
+      const gap = Math.max(0, Math.hypot(at.x - p.x, at.z - p.z) - v.kind.half[0] - 0.4) + Math.abs(at.y - p.y) * 0.3;
+      if (gap > reach || (best && gap >= best.gap)) return;
+      const [x, z, h] = v.pose;
+      best = { i, kind: v.kindId, x, z, heading: h, gap };
+    });
+    return best;
+  }
+
+  /** A player has got into vehicle `i`: it leaves the road (anyone in it gone too) and comes back later. */
+  takeVehicle(i: number): void {
+    const v = this.vehicles[i];
+    if (!v || v.destroyed || v.taken) return;
+    v.take();
+    for (const c of v.crew) if (c.alive) c.reserve = true;
   }
 
   /** Rough mass (kg) of vehicle `i`. */
@@ -306,7 +424,7 @@ export class StrikeWorld {
     let best = -1;
     let bestD = reach;
     this.people.forEach((s, i) => {
-      if (!s.alive || this.vehicleOf(s)) return;
+      if (!s.alive || s.reserve || this.vehicleOf(s)) return;
       s.chest(chest);
       chest.y -= 0.15;
       tmp.copy(chest).sub(fist);
@@ -427,7 +545,7 @@ export class StrikeWorld {
     const R = bomb.radius;
     if (R <= 0) return plan;
     this.people.forEach((s, i) => {
-      if (!s.alive) return;
+      if (!s.alive || s.reserve) return;
       const vehicle = this.vehicleOf(s);
       // Crew inside an armoured vehicle are only hurt if the vehicle goes.
       if (vehicle && !vehicle.seatExposed(s)) return;
@@ -440,7 +558,7 @@ export class StrikeWorld {
       plan.k.push([i, round(falloff, 3), d < R * cfg.gibFraction * bomb.personnel ? 1 : 0]);
     });
     this.vehicles.forEach((v, i) => {
-      if (v.destroyed) return;
+      if (v.destroyed || v.taken) return;
       const d = v.distanceTo(at);
       if (d < R) plan.v.push([i, round(v.hp - bomb.armour * (1 - d / R) * cfg.vehicleDamageScale, 3)]);
     });
@@ -461,7 +579,7 @@ export class StrikeWorld {
    */
   apply(at: Vector3, bomb: BombSpec, plan: StrikePlan, blastShown = false): StrikeResult {
     const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
-    if (!blastShown) this.blast(at, bomb);
+    if (!blastShown && bomb.fireball > 0) this.blast(at, bomb);
     const R = bomb.radius;
 
     for (const [i, falloff, gib] of plan.k) {
@@ -557,7 +675,7 @@ export class StrikeWorld {
     });
     if (speed >= 2.5) {
       this.people.forEach((s, i) => {
-        if (!s.alive) return;
+        if (!s.alive || s.reserve) return;
         s.chest(chest);
         tmp.copy(chest).y -= 0.55;
         if (car.contains(tmp, 0.35) || car.contains(chest, 0.2)) people.push(i);
@@ -638,8 +756,10 @@ export class StrikeWorld {
       else if (walk) m.push([i, round(walk[0], 2), round(walk[1], 2), walk[2]]);
     });
     return {
-      a: this.people.map((s) => (s.alive ? '1' : '0')).join(''),
+      a: this.people.map((s) => (s.reserve ? '2' : s.alive ? '1' : '0')).join(''),
       m,
+      d: [...this.footmen].filter((s) => s.alive).map((s) => [this.people.indexOf(s), round(s.at.x, 2), round(s.at.z, 2)]),
+      t: this.vehicles.flatMap((v, i) => (v.taken ? [i] : [])),
       v: this.vehicles.map((v) => {
         const [u, d, turning, road, legs] = v.driveState();
         const row: WorldSync['v'][number] = [round(u, 5), d, round(turning, 2), round(v.hp, 3), v.destroyed ? 1 : 0, road, legs];
@@ -663,9 +783,15 @@ export class StrikeWorld {
    * showed those).
    */
   applySync(w: WorldSync): void {
+    const taken = new Set(w.t ?? []);
     this.vehicles.forEach((v, i) => {
       const row = w.v[i];
       if (!row) return;
+      if (taken.has(i) !== v.taken) {
+        if (v.taken) v.restore();
+        else this.takeVehicle(i);
+      }
+      if (v.taken) return;
       const [u, d, turning, hp, wrecked, road, legs, px, pz, ph] = row;
       if (wrecked && !v.destroyed) {
         v.wreck(v.toWorld([0, 0, 0], tmp));
@@ -696,10 +822,26 @@ export class StrikeWorld {
     });
     this.syncBlimp(w.b[0], w.b[1]);
     this.people.forEach((s, i) => {
-      const alive = w.a[i] === '1';
+      if (this.footmen.has(s)) return;
+      const alive = w.a[i] === '1' || w.a[i] === '2';
       if (alive && !s.alive) s.revive();
       else if (!alive && s.alive) s.kill(0);
+      s.reserve = w.a[i] === '2';
     });
+    // Crew fighting on foot: out where the host has them, running there if it's more than a step.
+    const out = new Set<Person>();
+    for (const [i, x, z] of w.d ?? []) {
+      const s = this.people[i];
+      if (!s || !this.footmen.has(s)) continue;
+      out.add(s);
+      if (!s.alive) s.deploy(x, z, 0, x, z);
+      else if (Math.hypot(x - s.at.x, z - s.at.z) > 0.6) s.order = { x, z, face: s.order?.face ?? 0, stance: 'run' };
+    }
+    for (const s of this.footmen) if (s.alive && !out.has(s)) s.stow();
+    for (const q of this.squads) {
+      q.out = q.men.some((m) => m.crew.reserve);
+      q.v.halted = q.out && !q.v.destroyed;
+    }
     const fighting = new Set<number>();
     for (const [i, x, z, toB] of w.m) {
       const s = this.people[i];
@@ -751,9 +893,15 @@ export class StrikeWorld {
       }
     }
     if (this.authority && dt > 0) this.fighters.update(dt, this.threats);
+    if (this.authority && dt > 0) this.dismounts(dt);
+    for (const s of this.footmen) {
+      // Arrived where he was running to: stand and fight.
+      const o = s.order;
+      if (s.alive && o?.stance === 'run' && Math.hypot(o.x - s.at.x, o.z - s.at.z) < 0.3) o.stance = 'peek';
+    }
     for (const s of this.people) {
       if (s.alive) s.update(dt, time);
-      else if (this.authority && !this.vehicleOf(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
+      else if (this.authority && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
     for (const [owner, dog] of this.dogs) {
       if (owner.alive && dog.dead) dog.revive();
@@ -766,7 +914,7 @@ export class StrikeWorld {
       obstacles.length = 0;
       this.vehicles.forEach((v, i) => {
         const o = (this.obstaclePool[i] ??= { x: 0, z: 0, r: 0, player: false });
-        if (v.destroyed) o.x = o.z = 1e9;
+        if (v.destroyed || v.taken) o.x = o.z = 1e9;
         else v.obstacle(o);
         obstacles.push(o);
       });
@@ -776,10 +924,17 @@ export class StrikeWorld {
     }
     for (const v of this.vehicles) {
       v.update(dt);
+      // A taken vehicle comes back (a new one, on its route) after a while.
+      if (this.authority && v.taken && (v.deadFor += dt) >= cfg.respawnSec) {
+        v.restore();
+        this.squadHome(v);
+        continue;
+      }
       if (this.authority && v.destroyed && (v.deadFor += dt) >= cfg.respawnSec) {
         this.fires.get(v)?.stop();
         this.fires.delete(v);
         v.restore();
+        this.squadHome(v);
       }
     }
     for (const heli of this.helicopters) {
@@ -816,7 +971,7 @@ export class StrikeWorld {
     this.fx.update(dt);
 
     this.parts.begin();
-    for (const s of this.people) if (s.alive) s.draw(this.parts);
+    for (const s of this.people) if (s.alive && !s.reserve) s.draw(this.parts);
     for (const r of this.ragdolls) r.draw(this.parts);
     for (const r of this.tumbles) r.draw(this.parts);
     for (const f of this.figures) f.draw(this.parts);
@@ -886,6 +1041,64 @@ export class StrikeWorld {
         this.blimpSmoke = null;
         b.restore();
       }
+    }
+  }
+
+  /**
+   * Crews getting out to fight (host only). A military vehicle with a pilot
+   * on foot within DISMOUNT_RANGE stops, and its crew jump out either side,
+   * run a few metres clear and fight on foot like any other soldier. Once no
+   * one has come near for REMOUNT_SEC, the ones still standing get back in
+   * and it drives on; one who was killed comes back in the vehicle later, as
+   * crew always do.
+   */
+  private dismounts(dt: number): void {
+    if ((this.squadCheck -= dt) > 0) return;
+    const step = 0.25;
+    this.squadCheck = step;
+    for (const q of this.squads) {
+      const v = q.v;
+      if ((v.destroyed || v.taken) && !q.out) continue;
+      const near = this.threats.some((t) => t.distanceTo(v.group.position) < (q.out ? REMOUNT_RANGE : DISMOUNT_RANGE));
+      if (!q.out) {
+        if (!near || v.destroyed || v.taken || !q.men.some((m) => m.crew.alive)) continue;
+        q.out = true;
+        q.quiet = 0;
+        v.halted = true;
+        const threat = this.threats.reduce((a, b) => (a.distanceTo(v.group.position) < b.distanceTo(v.group.position) ? a : b));
+        q.men.forEach((m, n) => {
+          if (!m.crew.alive) return;
+          m.crew.reserve = true;
+          const side = n % 2 ? 1 : -1;
+          const along = v.kind.half[2] * (0.35 - 0.3 * Math.floor(n / 2));
+          const door = v.toWorld([side * (v.kind.half[0] + 0.7), 0, along], tmp);
+          const dx = door.x;
+          const dz = door.z;
+          const out = v.toWorld([side * (v.kind.half[0] + 3.5 + Math.random() * 3), 0, along + (Math.random() - 0.5) * 6], tmp);
+          const face = (Math.atan2(threat.x - out.x, -(threat.z - out.z)) * 180) / Math.PI;
+          m.foot.deploy(dx, dz, face, out.x, out.z);
+        });
+        continue;
+      }
+      // Out and fighting: back in once it's been quiet for a while (or everyone out is dead).
+      const standing = q.men.filter((m) => m.foot.alive);
+      q.quiet = near ? 0 : q.quiet + step;
+      if (standing.length && q.quiet < REMOUNT_SEC) continue;
+      this.squadHome(v);
+    }
+  }
+
+  /** Everyone left standing gets back in vehicle `v`, which drives on. */
+  private squadHome(v: Vehicle): void {
+    const q = this.squads.find((x) => x.v === v);
+    if (!q) return;
+    q.out = false;
+    v.halted = false;
+    for (const m of q.men) {
+      // Killed out there: he's dead in the vehicle too, and comes back with the usual timer.
+      if (!m.foot.alive && m.crew.reserve) m.crew.kill(0);
+      m.crew.reserve = false;
+      m.foot.stow();
     }
   }
 
@@ -964,7 +1177,7 @@ export class StrikeWorld {
   private destroyVehicle(v: Vehicle, from: Vector3): Person[] {
     v.wreck(from);
     const centre = v.toWorld([0, v.kind.half[1], 0], new Vector3());
-    const killed = v.crew.filter((c) => c.alive);
+    const killed = v.crew.filter((c) => c.alive && !c.reserve);
     for (const c of killed) this.killPerson(c, centre, cfg.throwSpeed * 0.7, false, 0.8);
     this.fires.get(v)?.stop();
     const big = v.kind.secondary > 5;

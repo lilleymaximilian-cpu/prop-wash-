@@ -119,3 +119,62 @@ export class ScopeView {
           </svg>`;
   }
 }
+
+const lockCss = `
+.lockbox { position: fixed; left: 0; top: 0; pointer-events: none; z-index: 6; display: none; border: 2px solid rgba(255,200,60,0.9); box-shadow: 0 0 3px rgba(0,0,0,0.8); transform: translate(-50%, -50%); }
+.lockbox span { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 4px; font: 700 11px/1 monospace; letter-spacing: 2px; color: rgba(255,200,60,0.95); text-shadow: 0 0 3px #000; white-space: nowrap; }
+.lockbox.locked { border-color: #ff3b30; border-width: 3px; }
+.lockbox.locked span { color: #ff3b30; }
+.lockring { position: fixed; left: 50%; top: 50%; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 1px dashed rgba(255,200,60,0.5); border-radius: 50%; pointer-events: none; z-index: 6; display: none; }
+`;
+
+/**
+ * The homing launcher's seeker: a ring showing how far off the middle it
+ * looks for targets, and a box over what it's tracking that shrinks onto it
+ * as the lock builds, then turns red once it's locked.
+ */
+export class LockBox {
+  private readonly box = document.createElement('div');
+  private readonly ring = document.createElement('div');
+  private readonly label = document.createElement('span');
+
+  constructor() {
+    const style = document.createElement('style');
+    style.textContent = lockCss;
+    document.head.appendChild(style);
+    this.box.className = 'lockbox';
+    this.box.appendChild(this.label);
+    this.ring.className = 'lockring';
+    document.body.append(this.box, this.ring);
+  }
+
+  /** Hide it all (`ring`: still show the search ring). */
+  hide(ring = false): void {
+    this.box.style.display = 'none';
+    this.ring.style.display = ring ? 'block' : 'none';
+  }
+
+  /** Tracking something at screen point (x, y) px; `k` 0..1 is how far the lock has built. */
+  show(x: number, y: number, k: number, ringPx: number): void {
+    const locked = k >= 1;
+    const size = locked ? 46 : 110 - 60 * k;
+    this.ring.style.display = 'block';
+    this.ring.style.width = this.ring.style.height = `${ringPx * 2}px`;
+    this.ring.style.margin = `${-ringPx}px 0 0 ${-ringPx}px`;
+    const b = this.box.style;
+    b.display = 'block';
+    b.left = `${x}px`;
+    b.top = `${y}px`;
+    b.width = b.height = `${size}px`;
+    this.box.classList.toggle('locked', locked);
+    this.label.textContent = locked ? 'LOCKED' : 'LOCKING';
+  }
+
+  /** Size the search ring with nothing in it. */
+  searching(ringPx: number): void {
+    this.box.style.display = 'none';
+    this.ring.style.display = 'block';
+    this.ring.style.width = this.ring.style.height = `${ringPx * 2}px`;
+    this.ring.style.margin = `${-ringPx}px 0 0 ${-ringPx}px`;
+  }
+}

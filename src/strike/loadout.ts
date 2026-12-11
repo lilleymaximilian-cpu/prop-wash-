@@ -26,6 +26,7 @@ export const WEAPONS = {
   shotgun: { label: 'Combat shotgun', short: 'SHOTGUN', hint: 'Magazine-fed semi-auto 12 gauge: nine pellets a shot, devastating up close, useless far away. One shot per trigger pull.', rate: 0.26, auto: false, pellets: 9, cone: 0.045, damage: 0.42, range: 70, hip: 1, ads: 1, kick: 2.6, mags: [8, 12, 20], big: 'drum', reload: 1.15, aim: 1, bolt: false, heavy: 1.55, optic: 'reddot' },
   battle: { label: 'Battle rifle', short: 'BATTLE RIFLE', hint: 'Full-size 7.62 mm rifle with a long barrel: hits much harder than the carbine, fires slower and kicks harder.', rate: 0.11, auto: true, pellets: 1, cone: 0, damage: 1.6, range: 450, hip: 1.25, ads: 0.8, kick: 1.7, mags: [20, 25, 50], big: 'drum', reload: 1.1, aim: 1.1, bolt: false, heavy: 1.3, optic: 'acog' },
   lmg: { label: 'Light machine gun', short: 'LMG', hint: 'Belt-fed support gun with a bipod and a box of 100 rounds: keeps firing for ages, but heavy, slow to aim and very slow to reload.', rate: 0.075, auto: true, pellets: 1, cone: 0, damage: 1.1, range: 450, hip: 1.45, ads: 1.3, kick: 0.95, mags: [100, 150, 200], big: 'box', reload: 2.1, aim: 1.45, bolt: false, heavy: 1.25, optic: 'holo' },
+  launcher: { label: 'Homing launcher', short: 'LAUNCHER', hint: 'Shoulder-fired guided missile. Aim at a vehicle or helicopter and hold on it until the tone goes solid and the box locks, then fire: the missile chases it down. Fired without a lock it flies straight. One missile, slow to reload.', rate: 0.6, auto: false, pellets: 1, cone: 0, damage: 0, range: 600, hip: 1.6, ads: 0.5, kick: 2.4, mags: [1, 1, 1], big: 'box', reload: 2.1, aim: 1.25, bolt: false, heavy: 2, optic: 'reddot' },
   sniper: { label: 'Bolt-action rifle', short: 'BOLT RIFLE', hint: 'Long-range .338 bolt-action on a chassis stock: one round per pull, worked by hand after every shot, kills with one body hit. Wild from the hip.', rate: 1.2, auto: false, pellets: 1, cone: 0, damage: 3, range: 900, hip: 2.6, ads: 0.12, kick: 3.4, mags: [5, 10, 15], big: 'box', reload: 1.25, aim: 1.3, bolt: true, heavy: 1.75, optic: 'sniper' },
 } as const;
 
@@ -131,6 +132,7 @@ export function magRounds(l: Loadout): number {
 export function magLabel(gun: WeaponId, mag: MagId): string {
   const w = WEAPONS[gun];
   const n = w.mags[MAGS[mag].slot];
+  if (gun === 'launcher') return 'Single missile';
   const noun = gun === 'lmg' ? 'box' : mag === 'drum' ? (w.big === 'drum' ? 'drum' : 'magazine') : 'magazine';
   return `${n}-round ${noun}`;
 }

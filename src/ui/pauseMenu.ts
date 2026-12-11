@@ -394,11 +394,12 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
   };
 }
 
-const ARMOURY_HINT = 'Choose your gun for on foot (carbine, SMG, shotgun, battle rifle, machine gun or bolt-action rifle) and set it up: sight, muzzle, magazine, grip, laser and finish.';
+const ARMOURY_HINT = 'Choose your gun for on foot (carbine, SMG, shotgun, battle rifle, machine gun, bolt-action rifle or homing launcher) and set it up: sight, muzzle, magazine, grip, laser and finish.';
 
 /** How a gun fires, for the Armoury's summary line. */
 function fireMode(id: WeaponId): string {
   const w = WEAPONS[id];
+  if (id === 'launcher') return 'locks on to vehicles and helicopters';
   if (w.bolt) return 'bolt action';
   if (!w.auto) return 'semi-auto';
   return `${Math.round(60 / w.rate)} rounds/min`;
@@ -477,7 +478,7 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
           const l = myLoadout();
           const w = WEAPONS[l.gun];
           const reload = MAGS[l.mag].reload * w.reload;
-          return `${fireMode(l.gun)} · ${magRounds(l)} rounds · reload ${reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}× zoom${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
+          return `${fireMode(l.gun)} · ${l.gun === 'launcher' ? '1 missile' : `${magRounds(l)} rounds`} · reload ${reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}× zoom${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
         },
       },
     ],

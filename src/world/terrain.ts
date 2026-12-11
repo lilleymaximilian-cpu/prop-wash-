@@ -187,27 +187,44 @@ export function terrainHeight(x: number, z: number): number {
   return wsum > 1 ? h + pull / wsum : h + pull;
 }
 
+const GRASS = new Color(0x58702f);
+const LUSH = new Color(0x4a6a26);
+const DRY = new Color(0x948a5c);
+const STRAW = new Color(0x8f8a4a);
+const DARK = new Color(0x3a4f26);
+const SOIL = new Color(0x6a5a3e);
+
+/**
+ * The ground's colour at (x, z), height y: green grass in big lush and
+ * yellowing patches, drier and strawier on high ground, darker under the
+ * forest, with the odd worn, earthy patch. (The grass tufts match it.)
+ */
+export function groundColour(x: number, z: number, y: number, out: Color): Color {
+  const patch = 0.5 + 0.5 * Math.sin(x / 17 + Math.cos(z / 13)) * Math.cos(z / 19 - x / 29);
+  const lush = 0.5 + 0.5 * Math.sin(x / 41 - z / 53) * Math.sin(z / 37 + x / 61);
+  const fine = 0.5 + 0.5 * Math.sin(x / 5.3 + Math.sin(z / 4.1)) * Math.cos(z / 6.7 - x / 7.9);
+  out.copy(GRASS).lerp(LUSH, lush * 0.7);
+  out.lerp(STRAW, Math.max(0, patch - 0.55) * 0.9 + fine * 0.08);
+  out.lerp(DRY, Math.min(1, Math.max(0, y / 40)) * 0.7);
+  const worn = Math.max(0, Math.sin(x / 23 + 1.3) * Math.sin(z / 29 - 0.7) - 0.82) * 4;
+  out.lerp(SOIL, Math.min(0.6, worn));
+  const inForest = 1 - smoothstep(FOREST.radius * 0.6, FOREST.radius * 1.2, Math.hypot(x - FOREST.x, z - FOREST.z));
+  return out.lerp(DARK, inForest * 0.7);
+}
+
 /** Builds the ground mesh and its matching triangle-mesh collider. */
 export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld): Mesh {
   const geo = new PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position') as BufferAttribute;
   const colors = new Float32Array(pos.count * 3);
-  // Muted, dry olive tones for a military-training-ground look.
-  const grass = new Color(0x5f7038);
-  const dry = new Color(0x948a5c);
-  const dark = new Color(0x3d5129);
   const c = new Color();
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
     const y = terrainHeight(x, z);
     pos.setY(i, y);
-    // Patchy colour: drier on high ground, darker under the forest.
-    const patch = 0.5 + 0.5 * Math.sin(x / 17 + Math.cos(z / 13)) * Math.cos(z / 19 - x / 29);
-    c.copy(grass).lerp(dry, Math.min(1, Math.max(0, y / 40)) * 0.8 + patch * 0.2);
-    const inForest = 1 - smoothstep(FOREST.radius * 0.6, FOREST.radius * 1.2, Math.hypot(x - FOREST.x, z - FOREST.z));
-    c.lerp(dark, inForest * 0.7);
+    groundColour(x, z, y, c);
     colors.set([c.r, c.g, c.b], i * 3);
   }
   geo.setAttribute('color', new BufferAttribute(colors, 3));
@@ -215,7 +232,7 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
 
   const tex = new CanvasTexture(grassCanvas());
   tex.wrapS = tex.wrapT = RepeatWrapping;
-  tex.repeat.set(SIZE / 6, SIZE / 6);
+  tex.repeat.set(SIZE / 5, SIZE / 5);
   tex.minFilter = LinearMipmapLinearFilter;
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
@@ -228,19 +245,69 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   return mesh;
 }
 
-/** Light speckled texture tile; the vertex colours supply the actual green. */
+/**
+ * The ground texture tile: a mat of short grass blades (light strokes in a
+ * few tints over a mid ground, with darker gaps and the odd clover leaf and
+ * dry stalk), near white overall so the vertex colours supply the green.
+ */
 function grassCanvas(): HTMLCanvasElement {
-  const size = 256;
+  const size = 512;
   const cv = document.createElement('canvas');
   cv.width = cv.height = size;
   const g = cv.getContext('2d');
   if (!g) throw new Error('2D canvas unavailable');
-  g.fillStyle = '#d8d8d8';
+  g.fillStyle = '#bfc2b4';
   g.fillRect(0, 0, size, size);
-  for (let i = 0; i < 2500; i++) {
-    const v = 150 + Math.floor(Math.random() * 105);
-    g.fillStyle = `rgb(${v},${v},${v})`;
-    g.fillRect(Math.random() * size, Math.random() * size, 2, 3);
+  // Darker soil showing between the blades.
+  for (let i = 0; i < 900; i++) {
+    const v = 120 + Math.floor(Math.random() * 40);
+    g.fillStyle = `rgba(${v},${v - 4},${v - 14},0.5)`;
+    g.fillRect(Math.random() * size, Math.random() * size, 2 + Math.random() * 3, 2 + Math.random() * 3);
+  }
+  // Blades: short strokes leaning every which way, tips lighter, wrapped at the edges so it tiles.
+  g.lineCap = 'round';
+  for (let i = 0; i < 9000; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const len = 4 + Math.random() * 9;
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.4;
+    const v = 175 + Math.floor(Math.random() * 80);
+    const tint = Math.random();
+    // Mostly neutral, some a touch yellow, some a touch blue-green.
+    const r = tint < 0.2 ? v + 8 : tint > 0.85 ? v - 14 : v;
+    const b = tint < 0.2 ? v - 22 : tint > 0.85 ? v - 2 : v - 8;
+    g.strokeStyle = `rgb(${Math.min(255, r)},${Math.min(255, v + 4)},${Math.max(0, b)})`;
+    g.lineWidth = 0.8 + Math.random() * 1.1;
+    for (const ox of [0, -size, size]) {
+      for (const oy of [0, -size, size]) {
+        if ((ox && x > 16 && x < size - 16) || (oy && y > 16 && y < size - 16)) continue;
+        g.beginPath();
+        g.moveTo(x + ox, y + oy);
+        g.lineTo(x + ox + Math.cos(a) * len, y + oy + Math.sin(a) * len);
+        g.stroke();
+      }
+    }
+  }
+  // Clover and dry stalks.
+  for (let i = 0; i < 140; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    g.fillStyle = 'rgba(150,175,140,0.8)';
+    for (let k = 0; k < 3; k++) {
+      g.beginPath();
+      g.arc(x + Math.cos(k * 2.1) * 2.2, y + Math.sin(k * 2.1) * 2.2, 2, 0, Math.PI * 2);
+      g.fill();
+    }
+  }
+  for (let i = 0; i < 260; i++) {
+    g.strokeStyle = 'rgba(245,232,190,0.7)';
+    g.lineWidth = 1;
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + (Math.random() - 0.5) * 10, y + (Math.random() - 0.5) * 10);
+    g.stroke();
   }
   return cv;
 }

@@ -13,7 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { pavementWidth, ROADS, type Road } from './layout';
+import { BASE, CHECKPOINT, GATES, pavementWidth, ROADS, TUNNEL, type Road } from './layout';
 import { roadCurve } from './roadCurve';
 import { terrainHeight } from './terrain';
 
@@ -219,6 +219,18 @@ function disc(j: Junction): BufferGeometry {
   return geo;
 }
 
+/** No street lamps inside the tunnel (it has its own lights), the base, the checkpoint or by a race gate. */
+function noLamp(x: number, z: number): boolean {
+  if (Math.hypot(x - BASE.x, z - BASE.z) < 52 || Math.hypot(x - CHECKPOINT.x, z - CHECKPOINT.z) < 16) return true;
+  if (GATES.some((g) => Math.hypot(x - g.x, z - g.z) < 12)) return true;
+  const [ax, az] = TUNNEL.a;
+  const [bx, bz] = TUNNEL.b;
+  const dx = bx - ax;
+  const dz = bz - az;
+  const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+  return t > -0.03 && t < 1.03 && Math.abs(((x - ax) * dz - (z - az) * dx) / Math.hypot(dx, dz)) < TUNNEL.halfWidth + 3;
+}
+
 /** Street light spots along every road with pavements: on the pavement, facing the road, alternating sides, clear of junctions. */
 export function streetLights(): { x: number; z: number; headingDeg: number }[] {
   const out: { x: number; z: number; headingDeg: number }[] = [];
@@ -235,7 +247,7 @@ export function streetLights(): { x: number; z: number; headingDeg: number }[] {
       const off = (road.width / 2 + pw - 0.5) * flip;
       const x = sec.p.x + sec.side.x * off;
       const z = sec.p.z + sec.side.z * off;
-      if (nearJunction(x, z, 3)) continue;
+      if (nearJunction(x, z, 3) || noLamp(x, z)) continue;
       // Face the road: local −Z points back across to the centreline.
       out.push({ x, z, headingDeg: (Math.atan2(-sec.side.x * flip, sec.side.z * flip) * 180) / Math.PI });
     }

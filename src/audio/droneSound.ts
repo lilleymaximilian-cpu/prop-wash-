@@ -41,11 +41,18 @@ export class DroneSound {
   private readonly engine: {
     out: GainNode;
     filter: BiquadFilterNode;
+    boom: BiquadFilterNode;
+    rasp: BiquadFilterNode;
     tone: OscillatorNode;
+    tone2: OscillatorNode;
     crank: OscillatorNode;
     pulse: OscillatorNode;
+    whine: OscillatorNode;
+    whineGain: GainNode;
     exhaust: GainNode;
     exhaustFilter: BiquadFilterNode;
+    intake: GainNode;
+    intakeFilter: BiquadFilterNode;
     tyres: GainNode;
     tyreFilter: BiquadFilterNode;
     screech: GainNode;
@@ -54,6 +61,8 @@ export class DroneSound {
   private readonly heliFilter: BiquadFilterNode;
   private readonly heliChop: GainNode;
   private started = false;
+  /** The launcher's lock tone, made on first use. */
+  private lock: { g: GainNode; next: number } | null = null;
   /** How loud the car engine is right now (0 when not driving), for the mix. */
   private engineMix = 0;
   /** Smoothed motor speeds, and when they were last updated (ms). */
@@ -192,63 +201,126 @@ export class DroneSound {
       e.out.gain.setTargetAtTime(0, t, 0.08);
       e.tyres.gain.setTargetAtTime(0, t, 0.08);
       e.screech.gain.setTargetAtTime(0, t, 0.05);
+      e.whineGain.gain.setTargetAtTime(0, t, 0.08);
+      this.lastLoad = 0;
       return;
     }
     // Tyre squeal while sliding: a narrow band of noise that rises in pitch as the slide gets worse.
     e.screech.gain.setTargetAtTime(0.16 * skid, t, 0.04);
     e.screechFilter.frequency.setTargetAtTime(1300 + 900 * skid, t, 0.05);
-    // A six-cylinder fires three times per crank turn: 900 rpm idle → 45 Hz,
-    // 7200 rpm redline → 360 Hz.
-    const rpm = 900 + revs * 6300;
-    const fire = (rpm / 60) * 3;
-    e.tone.frequency.setTargetAtTime(fire, t, 0.04);
-    e.crank.frequency.setTargetAtTime(fire / 3, t, 0.04);
-    e.pulse.frequency.setTargetAtTime(fire, t, 0.04);
-    // Muffled at idle and off the throttle, opening up as it's pushed.
-    e.filter.frequency.setTargetAtTime(180 + revs * 900 + load * 700, t, 0.06);
-    e.out.gain.setTargetAtTime(0.1 + 0.06 * revs + 0.08 * load, t, 0.06);
-    e.exhaust.gain.setTargetAtTime(0.02 + 0.1 * load * (0.4 + revs), t, 0.06);
-    e.exhaustFilter.frequency.setTargetAtTime(fire * 2, t, 0.04);
-    // Tyre roar: low rumble that grows with road speed.
+    // A V8: 800 rpm idle to a 7000 rpm redline. The voice's fundamental is one whole
+    // firing cycle (two turns of the crank), so the uneven bangs come round at rpm / 120;
+    // the eight firings a cycle are the main note. A little wander keeps it alive.
+    const rpm = 800 + revs * 6200;
+    const cycle = (rpm / 120) * (1 + (Math.random() - 0.5) * 0.006);
+    const fire = cycle * 8;
+    e.tone.frequency.setTargetAtTime(cycle, t, 0.035);
+    e.tone2.frequency.setTargetAtTime(cycle * 1.0035, t, 0.035);
+    e.crank.frequency.setTargetAtTime(cycle * 2, t, 0.035);
+    e.pulse.frequency.setTargetAtTime(fire, t, 0.035);
+    // Muffled at idle and coasting, opening up (and getting raspier) on the throttle.
+    e.filter.frequency.setTargetAtTime(260 + revs * 1500 + load * 1300, t, 0.05);
+    e.boom.frequency.setTargetAtTime(90 + revs * 60, t, 0.1);
+    e.rasp.frequency.setTargetAtTime(Math.min(1800, fire * 2.2), t, 0.05);
+    e.rasp.gain.setTargetAtTime(2 + 6 * load * revs, t, 0.06);
+    e.out.gain.setTargetAtTime(0.13 + 0.06 * revs + 0.1 * load, t, 0.05);
+    e.exhaust.gain.setTargetAtTime(0.03 + 0.12 * load * (0.3 + revs), t, 0.05);
+    e.exhaustFilter.frequency.setTargetAtTime(fire * 1.5, t, 0.04);
+    // Induction roar: a breathy band that rises with revs, only really there on the throttle.
+    e.intake.gain.setTargetAtTime(0.012 + 0.06 * load * revs, t, 0.06);
+    e.intakeFilter.frequency.setTargetAtTime(500 + revs * 1600, t, 0.06);
+    // Gearbox whine with road speed, faint.
     const v = Math.min(1, Math.abs(speed) / 60);
+    e.whine.frequency.setTargetAtTime(180 + Math.abs(speed) * 22, t, 0.1);
+    e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
+    // Tyre roar: low rumble that grows with road speed.
     e.tyres.gain.setTargetAtTime(0.12 * v * v, t, 0.1);
     e.tyreFilter.frequency.setTargetAtTime(250 + 500 * v, t, 0.1);
+    // Lifting off hard at high revs: a few pops and crackles from the exhaust.
+    if (this.lastLoad > 0.55 && load < 0.15 && revs > 0.45) this.overrun(revs);
+    this.lastLoad = load;
+  }
+
+  /** How hard the throttle was last frame (for the overrun pops). */
+  private lastLoad = 0;
+
+  /** Pops and crackles on the overrun: short bursts of noise with a thump, scattered over half a second. */
+  private overrun(revs: number): void {
+    const ctx = this.ctx;
+    const n = 3 + Math.floor(Math.random() * 4 + revs * 3);
+    for (let i = 0; i < n; i++) {
+      const t = ctx.currentTime + 0.05 + Math.random() * (0.25 + 0.4 * revs);
+      const src = this.noiseSource();
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 500 + Math.random() * 900;
+      bp.Q.value = 1.2;
+      src.connect(bp);
+      const g = gain(ctx, 0, this.engine.out, bp);
+      const level = (0.6 + Math.random() * 0.8) * (i === 0 ? 1.4 : 1);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(level, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03 + Math.random() * 0.04);
+      src.start(t, Math.random() * 1.5);
+      src.stop(t + 0.1);
+    }
   }
 
   /**
-   * The engine voice. A real engine's note is its firing rate plus a few
-   * harmonics that fall away quickly, a deeper "burble" at crank speed, and a
-   * breathy exhaust whose noise is chopped by each firing pulse. All of it is
-   * low-passed, which is most of what stops it sounding like a buzzer.
+   * The engine voice. Its core is one whole firing cycle of a cross-plane V8
+   * as a single waveform: eight sharp pressure pulses, unevenly spaced and
+   * unequal in strength (the two banks breathe differently), which is what
+   * gives a V8 its burble rather than a buzz. Two copies a hair apart in pitch
+   * beat slowly against each other. Then a deeper crank rumble, exhaust noise
+   * throbbing with every firing, an induction roar, and two resonances (the
+   * boom of the exhaust and a rasp higher up) before the low-pass.
    */
   private buildEngine(): DroneSound['engine'] {
     const ctx = this.ctx;
     const out = gain(ctx, 0, this.motorBus);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 0.7;
+    filter.Q.value = 0.8;
     filter.connect(out);
-    // Body of the note: harmonics 1–8, falling off steeply, odd ones a touch stronger.
-    const real = new Float32Array(9);
-    const imag = new Float32Array(9);
-    for (let n = 1; n < 9; n++) imag[n] = (n % 2 ? 1 : 0.6) / n ** 1.6;
+    const rasp = ctx.createBiquadFilter();
+    rasp.type = 'peaking';
+    rasp.Q.value = 1.4;
+    rasp.connect(filter);
+    const boom = ctx.createBiquadFilter();
+    boom.type = 'peaking';
+    boom.Q.value = 1.1;
+    boom.gain.value = 7;
+    boom.connect(rasp);
+    const wave = v8Wave(ctx);
     const tone = ctx.createOscillator();
-    tone.setPeriodicWave(ctx.createPeriodicWave(real, imag));
-    gain(ctx, 0.55, filter, tone);
+    tone.setPeriodicWave(wave);
+    gain(ctx, 0.6, boom, tone);
+    const tone2 = ctx.createOscillator();
+    tone2.setPeriodicWave(wave);
+    gain(ctx, 0.3, boom, tone2);
     const crank = ctx.createOscillator();
     crank.type = 'sine';
-    gain(ctx, 0.35, filter, crank);
+    gain(ctx, 0.25, boom, crank);
     // Exhaust: band-passed noise, its level throbbing with the firing pulse.
     const exhaustFilter = ctx.createBiquadFilter();
     exhaustFilter.type = 'bandpass';
-    exhaustFilter.Q.value = 1.2;
-    const exhaust = gain(ctx, 0, filter);
+    exhaustFilter.Q.value = 1.0;
+    const exhaust = gain(ctx, 0, boom);
     const chop = gain(ctx, 0.5, exhaust, exhaustFilter);
     const pulse = ctx.createOscillator();
     pulse.type = 'sine';
     const depth = ctx.createGain();
     depth.gain.value = 0.5;
     pulse.connect(depth).connect(chop.gain);
+    // Induction: a breathy band of noise.
+    const intakeFilter = ctx.createBiquadFilter();
+    intakeFilter.type = 'bandpass';
+    intakeFilter.Q.value = 0.9;
+    const intake = gain(ctx, 0, filter, intakeFilter);
+    // Gearbox whine.
+    const whine = ctx.createOscillator();
+    whine.type = 'sine';
+    const whineGain = gain(ctx, 0, this.motorBus, whine);
     const tyreFilter = ctx.createBiquadFilter();
     tyreFilter.type = 'lowpass';
     const tyres = gain(ctx, 0, this.motorBus, tyreFilter);
@@ -256,7 +328,7 @@ export class DroneSound {
     screechFilter.type = 'bandpass';
     screechFilter.Q.value = 9;
     const screech = gain(ctx, 0, this.motorBus, screechFilter);
-    return { out, filter, tone, crank, pulse, exhaust, exhaustFilter, tyres, tyreFilter, screech, screechFilter };
+    return { out, filter, boom, rasp, tone, tone2, crank, pulse, whine, whineGain, exhaust, exhaustFilter, intake, intakeFilter, tyres, tyreFilter, screech, screechFilter };
   }
 
   /**
@@ -713,6 +785,89 @@ export class DroneSound {
     }
   }
 
+  /**
+   * The launcher's seeker tone, per frame: 'seek' a slow beep while it's
+   * tracking something, 'lock' a steady high tone once locked, 'off' quiet.
+   */
+  lockTone(state: 'off' | 'seek' | 'lock'): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    if (!this.lock) {
+      const o = ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = 1480;
+      const g = gain(ctx, 0, this.master, o);
+      o.start();
+      this.lock = { g, next: 0 };
+    }
+    this.lock.g.gain.setTargetAtTime(state === 'lock' ? 0.07 : 0, t, 0.015);
+    if (state !== 'seek') {
+      this.lock.next = 0;
+      return;
+    }
+    if (t < this.lock.next) return;
+    this.lock.next = t + 0.24;
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = 980;
+    const g = gain(ctx, 0, this.master, o);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.08, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
+    o.start(t);
+    o.stop(t + 0.1);
+  }
+
+  /**
+   * A missile leaving the tube (`distance` m away): a hard thump and the
+   * backblast's roar, then the motor's hiss tailing off as it flies away.
+   */
+  missileLaunch(distance = 0): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + distance / 343;
+    const near = 1 / (1 + distance / 60);
+    // Thump: a falling low sine.
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(38, t + 0.25);
+    const og = gain(ctx, 0, this.master, o);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime(0.9 * near, t + 0.006);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+    o.start(t);
+    o.stop(t + 0.4);
+    // Backblast: a burst of broad noise.
+    const blast = this.noiseSource();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(5000, t);
+    lp.frequency.exponentialRampToValueAtTime(400, t + 0.6);
+    blast.connect(lp);
+    const bg = gain(ctx, 0, this.master, lp);
+    bg.gain.setValueAtTime(0.0001, t);
+    bg.gain.exponentialRampToValueAtTime(0.7 * near, t + 0.01);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    blast.start(t, Math.random());
+    blast.stop(t + 0.85);
+    // The motor: a bright hiss that roars up and then fades as it goes.
+    const motor = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(1800, t + 0.18);
+    bp.frequency.exponentialRampToValueAtTime(900, t + 2.6);
+    motor.connect(bp);
+    const mg = gain(ctx, 0, this.master, bp);
+    mg.gain.setValueAtTime(0.0001, t + 0.16);
+    mg.gain.exponentialRampToValueAtTime(0.32 * near, t + 0.24);
+    mg.gain.exponentialRampToValueAtTime(0.0001, t + 2.8);
+    motor.start(t + 0.16, Math.random());
+    motor.stop(t + 2.9);
+  }
+
   /** Short flight-controller style beeps. */
   beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void {
     if (!this.started) return;
@@ -750,10 +905,13 @@ export class DroneSound {
       v.hum.start();
     }
     const e = this.engine;
-    for (const o of [e.tone, e.crank, e.pulse]) o.start();
+    for (const o of [e.tone, e.tone2, e.crank, e.pulse, e.whine]) o.start();
     const exhaustNoise = this.noiseSource();
     exhaustNoise.connect(e.exhaustFilter);
     exhaustNoise.start(this.ctx.currentTime, 0.3);
+    const intakeNoise = this.noiseSource();
+    intakeNoise.connect(e.intakeFilter);
+    intakeNoise.start(this.ctx.currentTime, 1.1);
     const road = this.noiseSource();
     road.connect(e.tyreFilter);
     road.start(this.ctx.currentTime, 1.7);
@@ -786,6 +944,47 @@ export class DroneSound {
     src.loop = true;
     return src;
   }
+}
+
+/**
+ * One firing cycle of a cross-plane V8 (two crank turns) as a periodic wave:
+ * eight decaying pressure pulses, slightly unevenly spaced and of unequal
+ * strength, turned into harmonics by a discrete Fourier transform.
+ */
+function v8Wave(ctx: AudioContext): PeriodicWave {
+  const N = 1024;
+  const sig = new Float32Array(N);
+  // Firing strength by cylinder, in firing order: the banks alternate unevenly.
+  const amp = [1, 0.72, 0.9, 0.66, 0.97, 0.78, 0.86, 0.7];
+  const shift = [0, 0.012, -0.006, 0.01, 0.003, -0.01, 0.007, -0.004];
+  for (let k = 0; k < 8; k++) {
+    const start = ((k / 8 + shift[k]!) * N + N) % N;
+    for (let i = 0; i < N / 3; i++) {
+      const t = i / N;
+      const v = amp[k]! * Math.exp(-t * 34) * Math.sin(2 * Math.PI * t * 13) + amp[k]! * 0.5 * Math.exp(-t * 90);
+      const j = Math.floor(start + i) % N;
+      sig[j] = (sig[j] ?? 0) + v;
+    }
+  }
+  let mean = 0;
+  for (const v of sig) mean += v / N;
+  const H = 64;
+  const real = new Float32Array(H + 1);
+  const imag = new Float32Array(H + 1);
+  for (let h = 1; h <= H; h++) {
+    let re = 0;
+    let im = 0;
+    for (let i = 0; i < N; i++) {
+      const a = (2 * Math.PI * h * i) / N;
+      re += (sig[i]! - mean) * Math.cos(a);
+      im += (sig[i]! - mean) * Math.sin(a);
+    }
+    // Roll the very top off so it isn't fizzy.
+    const roll = 1 / (1 + (h / 40) ** 2);
+    real[h] = (re / N) * roll;
+    imag[h] = (im / N) * roll;
+  }
+  return ctx.createPeriodicWave(real, imag);
 }
 
 /** Create a gain node at `value` feeding `to`, optionally with `from` feeding it. */

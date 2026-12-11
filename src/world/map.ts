@@ -20,6 +20,7 @@ import { buildWarehouse } from './structures/warehouse';
 import { buildSniperArena, sniperStart } from './structures/sniperArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
+import { Grass } from './grass';
 
 export interface SpawnPoint {
   name: string;
@@ -130,6 +131,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const race = new Race(gates);
   const sky = new Sky(scene);
 
+  // Blades of grass round the camera (built lazily, once everything that stands on the ground is in).
+  const grass = new Grass(scene, collision);
   return {
     spawns,
     race,
@@ -139,6 +142,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       lamps.setNight(on);
     },
     update(time, dt, cameraPos, dronePos) {
+      grass.update(time, cameraPos);
       sky.update(cameraPos, dronePos);
       lamps.update(cameraPos);
       race.updateLooks(time);

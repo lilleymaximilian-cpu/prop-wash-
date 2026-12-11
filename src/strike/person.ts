@@ -5,8 +5,8 @@ import { config } from '../config';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
-  COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
-  hoodieFigure, scranginiFigure, specialFigure, withFace, type FaceStyle, type Figure,
+  CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
+  hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure,
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
@@ -63,10 +63,11 @@ const BLOOD = new Color(0x5a0808);
 
 const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)] ?? list[0]!;
 
-/** A person's look: colour bands per part, and their face. */
+/** A person's look: colour bands per part, and their face (and a soldier's kit, see soldierFigure). */
 interface Look {
   bands: number[][];
   face: FaceStyle | null;
+  kit?: number;
 }
 
 /** A random face for this skin and hair. Soldiers get more stubble and beards, never lipstick. */
@@ -148,10 +149,18 @@ function dress(side: Side): Look {
     return { bands, face: { skin: GREMLIN_SKIN, hair: GREMLIN_HAIR, brow: 0xb89a50, eyes: 0x3f6a8a, beard: 'none', glasses: false } };
   }
   if (side === 'enemy') {
-    // Small per-soldier shade variation so a squad doesn't look cloned.
+    // Camouflage in blotches (stripes of the pattern's colours, a different run on each part), with a
+    // small per-soldier shade so a squad doesn't look cloned; the helmet in a cover of the same.
     const shade = 0.9 + Math.random() * 0.2;
-    const bands = PARTS.map((p) => [p.colour === 'skin' ? skin : new Color(UNIFORM[p.colour]).multiplyScalar(shade).getHex()]);
-    return { bands, face: randomFace(side, skin, pick(HAIR.slice(0, 4))) };
+    const camo = (n: number) => Array.from({ length: n }, () => new Color(pick(CAMO)).multiplyScalar(shade).getHex());
+    const bands = PARTS.map((p, i) => {
+      if (p.colour === 'skin') return [skin];
+      if (p.colour === 'rifle') return [UNIFORM.rifle];
+      if (i === P.helmet) return camo(2);
+      if (i === P.legLL || i === P.legLR) return [0x9a8560, ...camo(3)];
+      return camo(i === P.torso ? 5 : 3);
+    });
+    return { bands, face: randomFace(side, skin, pick(HAIR.slice(0, 4))), kit: Math.floor(Math.random() * 6) };
   }
   const shirt = pick(SHIRTS);
   const trousers = pick(TROUSERS);
@@ -238,6 +247,11 @@ export class Person {
   /** Something to shoot at (the drone), or null. Set by Gunfire. */
   private aimAt: Vector3 | null = null;
   private elevation = 0;
+  /**
+   * Crew who have got out to fight on foot (see StrikeWorld's dismounts):
+   * still alive, but not in their seat, drawn or hittable until they get back in.
+   */
+  reserve = false;
   /** Orders from fighters.ts (combat zone soldiers only), or null to keep to his post. */
   order: Order | null = null;
   /** How far down he is (0 standing, 1 kneeling), eased. */
@@ -254,6 +268,7 @@ export class Person {
     const look = dress(post.side);
     this.figure = !look.face
       ? specialFigure()
+      : look.kit !== undefined ? soldierFigure(look.face, look.kit)
       : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : withFace(look.face);
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
@@ -267,6 +282,7 @@ export class Person {
   /** Back to the post, alive and unhurt. */
   revive(): void {
     this.alive = true;
+    this.reserve = false;
     this.order = null;
     this.down = 0;
     this.deadFor = 0;
@@ -295,6 +311,28 @@ export class Person {
       this.pos.z = z;
       this.target = toB;
     }
+  }
+
+  /**
+   * A soldier who's just got out of a vehicle: standing at (x, z) facing
+   * `heading` (deg), alive, then running to (tx, tz) to fight from.
+   */
+  deploy(x: number, z: number, heading: number, tx: number, tz: number): void {
+    const p = this.post;
+    if (p.kind !== 'guard') return;
+    p.x = x;
+    p.z = z;
+    p.heading = heading;
+    this.revive();
+    this.order = { x: tx, z: tz, face: heading, stance: 'run' };
+  }
+
+  /** Back in the vehicle (or not yet out): gone from the world without a body. */
+  stow(): void {
+    this.alive = false;
+    this.aimAt = null;
+    this.order = null;
+    this.hitbox?.setEnabled(false);
   }
 
   /** Dead: stop being hittable, and stain the parts nearest the blast. */

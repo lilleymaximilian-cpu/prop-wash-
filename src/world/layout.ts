@@ -113,13 +113,13 @@ export interface Road {
 
 export const ROADS: Road[] = [
   // Main road: base → past the bando → start area → checkpoint → house street.
-  { width: 7, points: [[230, 150], [198, 150], [170, 128], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
+  { width: 7, pavement: 1.8, points: [[230, 150], [198, 150], [170, 128], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
   // House street, in front of Banjo's house.
   { width: 6, pavement: 1.8, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
   // Warehouse road: from the main road north to the warehouse yard and west door.
-  { width: 7, points: [[20, 44], [22, 0], [26, -50], [28, -95], [20, -110]] },
+  { width: 7, pavement: 1.8, points: [[20, 44], [22, 0], [26, -50], [28, -95], [20, -110]] },
   // East road: warehouse → under the power line → up to the base.
-  { width: 7, points: [[90, -112], [130, -125], [175, -115], [230, -60], [262, 20], [262, 105]] },
+  { width: 7, pavement: 1.8, points: [[90, -112], [130, -125], [175, -115], [230, -60], [262, 20], [262, 105]] },
   // Dirt track into the forest clearing.
   { width: 4, dirt: true, points: [[-60, 22], [-72, 60], [-92, 95], [-100, 115]] },
   // 5: Downtown ring: avenues and the two outer cross streets, one loop.
@@ -129,16 +129,17 @@ export const ROADS: Road[] = [
   // 7: Town road: end of the house street north to downtown.
   { width: 7, pavement: 1.8, points: [[-60, -40], [-62, -90], [-70, -140], [-78, -195]] },
   // 8: Downtown east to the warehouse road.
-  { width: 7, points: [[20, -230], [36, -205], [40, -165], [30, -128], [28, -95]] },
+  { width: 7, pavement: 1.8, points: [[20, -230], [36, -205], [40, -165], [30, -128], [28, -95]] },
   // 9: South ring road: main road → south past the meadow → round the forest → west of the houses.
-  { width: 7, points: [[170, 128], [165, 185], [110, 215], [30, 228], [-55, 228], [-130, 205], [-200, 150], [-222, 70], [-212, 0], [-190, -18]] },
+  { width: 7, pavement: 1.8, points: [[170, 128], [165, 185], [110, 215], [30, 228], [-55, 228], [-130, 205], [-200, 150], [-222, 70], [-212, 0], [-190, -18]] },
   // 10: Lane from the start area south to the ring road.
-  { width: 6, points: [[0, 42], [4, 90], [-6, 150], [-10, 226]] },
+  { width: 6, pavement: 1.8, points: [[0, 42], [4, 90], [-6, 150], [-10, 226]] },
   // 11: Dirt track from downtown up to the hilltop lookout.
   { width: 4, dirt: true, points: [[-110, -265], [-150, -300], [-215, -320], [-270, -340], [-298, -350]] },
   // 12: Tunnel road: downtown's north-east corner, straight through the tunnel, round and down to the east road.
   {
     width: 7,
+    pavement: 1.8,
     points: [[20, -265], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
   },
   // 13: West road: the far end of the house street north past the houses to downtown's west side.
@@ -146,7 +147,7 @@ export const ROADS: Road[] = [
   // 14: Dirt track on from the forest clearing south to the ring road.
   { width: 4, dirt: true, points: [[-100, 115], [-108, 150], [-118, 180], [-130, 205]] },
   // 15: Bando lane: from the main road by the bando east to the east road, short of the base.
-  { width: 6, points: [[140, 92], [175, 72], [215, 63], [262, 60]] },
+  { width: 6, pavement: 1.8, points: [[140, 92], [175, 72], [215, 63], [262, 60]] },
   // 16: Dirt track from the lane into the woodland combat zone.
   { width: 4, dirt: true, points: [[-6, 150], [-20, 151], [-34, 152]] },
 ];

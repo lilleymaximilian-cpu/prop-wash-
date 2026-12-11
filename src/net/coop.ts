@@ -1,8 +1,8 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, type Matrix4, type Quaternion, type Scene } from 'three';
 import { config } from '../config';
-import { BOMB_IDS, type BombId, type BombSpec } from '../loadout';
-import type { StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
+import { ALL_BOMB_IDS, type BombId, type BombSpec } from '../loadout';
+import type { ShotHit, StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
 import { RemoteDrone, type NetLook } from './remoteDrone';
 import { RemoteWalker, type SeatFrame, type WalkerMsg } from './remoteWalker';
 import { carSeats } from '../physics/carSeats';
@@ -231,19 +231,25 @@ export class Coop {
    * it out now, and return what it did. Guest: show the fireball, ask the
    * host, and return null; strikeLanded() reports the result with number `n`.
    */
-  detonate(at: Vector3, bombId: BombId): { result: StrikeResult | null; n: number } {
+  detonate(at: Vector3, bombId: BombId, hit?: ShotHit): { result: StrikeResult | null; n: number } {
     const strike = this.hooks.strike;
     const bomb = config.bombs[bombId];
     const n = ++this.bombs;
     if (this.isGuest && this.room) {
-      strike.blast(at, bomb);
-      this.room.send({ t: 'bomb', at: vec(at), b: bombId, n });
+      if (bomb.fireball > 0) strike.blast(at, bomb);
+      this.room.send({ t: 'bomb', at: vec(at), b: bombId, n, x: hit });
       return { result: null, n };
     }
-    const plan = strike.plan(at, bomb);
+    const plan = hit ? strike.shotPlan(hit) : strike.plan(at, bomb);
     const result = strike.apply(at, bomb, plan);
     if (this.isHost) this.room?.send({ t: 'strike', at: vec(at), b: bombId, plan, by: 1, n });
     return { result, n };
+  }
+
+  /** You got into road vehicle `i` (see StrikeWorld.takeVehicle): it leaves the road for everyone. */
+  takeVehicle(i: number): void {
+    this.hooks.strike.takeVehicle(i);
+    if (this.isGuest && this.room) this.room.send({ t: 'take', v: i });
   }
 
   /**
@@ -510,10 +516,16 @@ export class Coop {
       const bombId = toBombId(msg.b);
       if (!at || !bombId) return;
       const bomb = config.bombs[bombId];
-      const plan = this.hooks.strike.plan(at, bomb);
+      // Rounds from a gun say what they hit (see StrikeWorld.shotAt); everything else is planned here.
+      const hit = toShotHit(msg.x);
+      if (bombId === 'rounds' && !hit) return;
+      const plan = hit ? this.hooks.strike.shotPlan(hit) : this.hooks.strike.plan(at, bomb);
       const result = this.hooks.strike.apply(at, bomb, plan);
       room.send({ t: 'strike', at: vec(at), b: bombId, plan, by: from, n: msg.n });
       this.hooks.strikeLanded(result, at, bomb, from, false, 0);
+    } else if (msg.t === 'take') {
+      const v = Number(msg.v);
+      if (Number.isInteger(v) && v >= 0) this.hooks.strike.takeVehicle(v);
     } else if (msg.t === 'walker') {
       this.walkerUpdate(from, msg);
       room.send({ ...msg, from }, from);
@@ -759,7 +771,7 @@ function toVec(a: unknown): Vector3 | null {
 }
 
 function toBombId(b: unknown): BombId | null {
-  return typeof b === 'string' && (BOMB_IDS as string[]).includes(b) ? (b as BombId) : null;
+  return typeof b === 'string' && (ALL_BOMB_IDS as string[]).includes(b) ? (b as BombId) : null;
 }
 
 /** Your pilot on foot for the others: where, which way, what the legs and fists are doing; or that you've stopped walking. */
@@ -809,4 +821,14 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
 /** How heavy a gun another player fired (shot sound), kept to a sane range. */
 function heaviness(h: unknown): number {
   return typeof h === 'number' && Number.isFinite(h) ? Math.min(2, Math.max(0.5, h)) : 1;
+}
+
+/** A round's hit on a vehicle or helicopter, from a message (or null if it doesn't make sense). */
+function toShotHit(x: unknown): ShotHit | null {
+  if (!x || typeof x !== 'object') return null;
+  const h = x as Record<string, unknown>;
+  const i = Number(h.i);
+  const d = Number(h.d);
+  if ((h.m !== 'v' && h.m !== 'h') || !Number.isInteger(i) || i < 0 || !(d > 0 && d <= 1)) return null;
+  return { m: h.m, i, d };
 }

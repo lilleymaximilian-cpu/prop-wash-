@@ -12,22 +12,22 @@ import {
 } from 'three';
 import { config } from '../config';
 import type { CollisionWorld } from '../physics/collision';
-import { COMBAT_ZONE } from '../world/layout';
+import { SPAWNS } from '../world/layout';
 import type { Person } from './person';
 
 const cfg = config.strike.gunfire;
 /**
- * The combat zone's soldiers (posts marked `lethal`) can hit a pilot on foot:
- * this likely per shot up close, falling off to HIT_FAR at FAR metres (and
- * nothing beyond), for DAMAGE health a hit.
+ * Any soldier on foot can hit a pilot on foot: this likely per shot up
+ * close, falling off to HIT_FAR at FAR metres (and nothing beyond), for
+ * DAMAGE health a hit. (Drones and cars they always miss.)
  */
-const HIT_NEAR = 0.22;
-const HIT_FAR = 0.04;
+const HIT_NEAR = 0.12;
+const HIT_FAR = 0.025;
 const NEAR = 10;
 const FAR = 80;
-const DAMAGE = [7, 13] as const;
-/** Only while the pilot is in or near the zone (m from its middle), so its edge is a safe place to start from. */
-const REACH = COMBAT_ZONE.radius + 14;
+const DAMAGE = [6, 11] as const;
+/** Within this far (m) of a launch pad you're safe: you can get your bearings when you step out. */
+const SAFE = 28;
 const tmp = new Vector3();
 const dir = new Vector3();
 const muzzle = new Vector3();
@@ -56,7 +56,8 @@ interface Tracer {
 }
 
 /**
- * Soldiers shooting at the drone. It's all show: they can't hit it.
+ * Soldiers shooting at the drone (all show: they can't hit it) and at
+ * pilots on foot (they can, see HIT_NEAR).
  *
  * A soldier on foot who can see the drone (within range, nothing solid in
  * between) turns to face it, raises his rifle and fires short bursts with a
@@ -76,7 +77,7 @@ export class Gunfire {
     private readonly collision: CollisionWorld,
     people: Person[],
     private readonly onShot: (at: Vector3) => void,
-    /** A lethal soldier's bullet hit the pilot on foot. */
+    /** A soldier's bullet hit the pilot on foot. */
     private readonly onHit: (damage: number, from: Vector3) => void = () => {},
   ) {
     this.shooters = people
@@ -138,8 +139,8 @@ export class Gunfire {
   private fire(p: Person, drone: Vector3, onFoot: boolean): void {
     p.muzzle(muzzle);
     let hit = false;
-    const inZone = Math.hypot(drone.x - COMBAT_ZONE.x, drone.z - COMBAT_ZONE.z) < REACH;
-    if (onFoot && inZone && p.post.kind !== 'crew' && p.post.lethal) {
+    const safe = SPAWNS.some((sp) => Math.hypot(drone.x - sp.x, drone.z - sp.z) < SAFE);
+    if (onFoot && !safe && p.post.kind !== 'crew') {
       const d = muzzle.distanceTo(drone);
       const k = Math.min(1, Math.max(0, (d - NEAR) / (FAR - NEAR)));
       hit = d < FAR && Math.random() < HIT_NEAR + (HIT_FAR - HIT_NEAR) * k;

@@ -303,7 +303,8 @@ export class Gun {
       this.recoil.pitch += climb;
       this.settle += climb * 0.7;
       this.recoil.yaw += (Math.random() - 0.45) * MathUtils.lerp(0.012, 0.005, this.ads) * kickScale;
-      this.sound.rifleShot(0, this.suppressed, w.heavy);
+      // (The launcher's own sound is played with its missile.)
+      if (l.gun !== 'launcher') this.sound.rifleShot(0, this.suppressed, w.heavy);
       if (w.bolt) this.boltT = 0;
     }
     if (this.mag === 0) this.startReload();

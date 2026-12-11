@@ -8,10 +8,13 @@ export type ModelSpec = (typeof config.models)[ModelId];
 export type BombSpec = (typeof config.bombs)[BombId];
 
 export const MODEL_IDS = Object.keys(config.models) as ModelId[];
-export const BOMB_IDS = Object.keys(config.bombs) as BombId[];
+/** Every payload id, including the on-foot weapons' (for co-op messages). */
+export const ALL_BOMB_IDS = Object.keys(config.bombs) as BombId[];
+/** What a drone can carry: the Hangar's list. */
+export const BOMB_IDS: BombId[] = ALL_BOMB_IDS.filter((id) => id !== 'rounds' && id !== 'missile');
 
 const isModel = (id: string): id is ModelId => id in config.models;
-const isBomb = (id: string): id is BombId => id in config.bombs;
+const isBomb = (id: string): id is BombId => (BOMB_IDS as string[]).includes(id);
 
 export function modelId(): ModelId {
   return isModel(settings.drone.model) ? settings.drone.model : 'freestyle5';

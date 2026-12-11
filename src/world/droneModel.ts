@@ -79,7 +79,7 @@ export function createDroneModel(look: DroneLook): Group {
  *   thermobaric  fat rounded canister with a hazard band
  */
 function bombModel(id: BombId): { group: Group; radius: number } | null {
-  if (id === 'none') return null;
+  if (id === 'none' || id === 'rounds' || id === 'missile') return null;
   const g = new Group();
   const strap = new MeshLambertMaterial({ color: 0x1a1a1a });
   const spec = {

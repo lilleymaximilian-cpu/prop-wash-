@@ -246,6 +246,10 @@ export class Vehicle {
   hp: number;
   destroyed = false;
   deadFor = 0;
+  /** Stopped where it is (its crew have got out to fight). */
+  halted = false;
+  /** Taken by a player (who now drives their own copy of it): gone from the road until it's restored. */
+  taken = false;
 
   private readonly hull: Mesh;
   private readonly turret: Mesh | null = null;
@@ -350,6 +354,8 @@ export class Vehicle {
   restore(): void {
     this.hp = this.kind.hp;
     this.destroyed = false;
+    this.taken = false;
+    this.group.visible = true;
     this.deadFor = 0;
     this.wreckAge = Infinity;
     this.hull.visible = true;
@@ -384,6 +390,7 @@ export class Vehicle {
     this.heading = this.home.heading;
     if (this.curve) this.followRoad(0);
     else this.placeAt(this.home.x, this.home.z, this.heading);
+    this.halted = false;
     for (const c of this.crew) c.revive();
   }
 
@@ -478,7 +485,18 @@ export class Vehicle {
     this.debris.push({ mesh, body });
   }
 
+  /** A player has taken it: off the road (hidden, its collider out of the way) until restore(). */
+  take(): void {
+    this.taken = true;
+    this.deadFor = 0;
+    this.skid = null;
+    this.group.visible = false;
+    const p = this.group.position;
+    this.body.setNextKinematicTranslation({ x: p.x, y: p.y - 400, z: p.z });
+  }
+
   update(dt: number): void {
+    if (this.taken) return;
     if (this.turretBody && this.turret) {
       const t = this.turretBody.translation();
       const r = this.turretBody.rotation();
@@ -493,10 +511,10 @@ export class Vehicle {
     }
     if (this.wreckAge < JOLT_SEC) this.animateJolt(dt);
     else if (!this.destroyed && this.skid) this.slide(dt);
-    else if (!this.destroyed && this.curve) this.followRoad(dt);
+    else if (!this.destroyed && this.curve && !this.halted) this.followRoad(dt);
     this.kind.seats.forEach((seat, i) => {
       const c = this.crew[i];
-      if (c?.alive) c.seat(this.group.matrixWorld, seat.hip, seat.pose ?? (c.armed ? 'sit' : 'drive'), this.phase);
+      if (c?.alive && !c.reserve) c.seat(this.group.matrixWorld, seat.hip, seat.pose ?? (c.armed ? 'sit' : 'drive'), this.phase);
     });
   }
 
@@ -531,7 +549,7 @@ export class Vehicle {
   velocity(out: Vector3): Vector3 {
     if (this.destroyed) return out.set(0, 0, 0);
     if (this.skid) return out.set(this.skid.vx, 0, this.skid.vz);
-    if (!this.curve || this.turning > 0) return out.set(0, 0, 0);
+    if (!this.curve || this.turning > 0 || this.halted) return out.set(0, 0, 0);
     const h = this.heading * DEG;
     const v = this.kind.speed * this.pace;
     return out.set(Math.sin(h) * v, 0, -Math.cos(h) * v);

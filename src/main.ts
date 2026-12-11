@@ -9,7 +9,7 @@ import { graphicsPreset, loadBestCatch, loadBestLap, saveBestLap, saveSettings, 
 import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
-import { Car, carId } from './physics/car';
+import { Car, carId, type CarId } from './physics/car';
 import { vehicleModel } from './strike/vehicle';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
@@ -32,7 +32,8 @@ import { setGunEnvironment } from './strike/rifle';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadoutKey, myLoadout, type Loadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
-import { Crosshair, ScopeView } from './ui/crosshair';
+import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
+import { Missiles, type MissileTarget } from './strike/missile';
 import { buildRifle } from './strike/rifle';
 import type { Ragdoll } from './strike/ragdoll';
 import { carSeats, seatLabel } from './physics/carSeats';
@@ -113,7 +114,9 @@ const coop = new Coop({
   strike,
   scene,
   strikeLanded: (result, at, bomb, player, mine, n) => {
-    if (mine) ownStrikeLanded(result, n);
+    const weapon = bomb === config.bombs.rounds || bomb === config.bombs.missile;
+    if (mine && weapon) weaponStrike(result, bomb === config.bombs.missile);
+    else if (mine) ownStrikeLanded(result, n);
     else otherStrike(result, at, bomb, player);
   },
   blimpDown: () => blimpDown(),
@@ -284,6 +287,20 @@ const gun = new Gun(viewPass.holder, sound, scene, myLoadout());
 const scopeView = new ScopeView();
 const gunFx = new GunFx(scene);
 const crosshair = new Crosshair();
+const lockBox = new LockBox();
+/**
+ * The homing launcher's missiles. Each goes off where it hits (see
+ * Coop.detonate, so co-op players see and share the blast); your own can
+ * kill you if you're too close.
+ */
+const missiles = new Missiles(scene, collision, (t, out) => strike.machineCentre(t.m, t.i, out), (at) => {
+  sound.explosion(config.bombs.missile.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 40));
+  const { result } = coop.detonate(at, 'missile');
+  if (result) weaponStrike(result, true);
+  if (walking && walkerDeadFor === null && !tumble && strike.blastKills(at, config.bombs.missile, walker.pilot.chest(footFist))) {
+    walkerKilled('KILLED BY YOUR OWN MISSILE', at, config.strike.throwSpeed);
+  }
+});
 const NO_TRIGGER = { fire: false, aim: false, reload: false };
 /** How far a round carries (m). */
 const RANGE = 400;
@@ -635,6 +652,7 @@ function frame(now: number): void {
   if (strike.targetOnFoot) strike.threats.push(walker.pos);
   coop.walkerPositions(strike.threats);
   strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
+  missiles.update(coop.active ? dt : menu.isOpen ? 0 : dt * strikeTimeScale());
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
@@ -864,9 +882,20 @@ function ownStrikeLanded(result: StrikeResult, n: number): void {
   if (crashedFor !== null) showAftermath(result, pending.at, pending.approach, Math.min(crashedFor, sc.feedLossSec));
 }
 
+/** Your rounds or missile wrecked something (or someone): say what. */
+function weaponStrike(r: StrikeResult, missile: boolean): void {
+  if (r.specials[0]) {
+    punchLanded(r, false, false, [missile ? 'Homing launcher' : gun.weapon.label, 'KILL CONFIRMED']);
+    return;
+  }
+  if (r.blimp === 'destroyed') blimpDown();
+  else if (r.vehicles.length) osd.flash(`${r.vehicles.join(' + ')} DESTROYED  +${r.points}`, 2.5);
+  else if (hitAnything(r)) osd.flash(strikeSummary(r), 2);
+}
+
 /** Another pilot's bomb went off: hear it (quieter far away) and see what it got on the OSD. */
 function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: number): void {
-  sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 60));
+  if (bomb.fireball > 0) sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 60));
   // Out on foot, you're as easy a kill as anyone else in the street.
   if (walking && walkerDeadFor === null && !tumble && strike.blastKills(at, bomb, walker.pilot.chest(footFist))) {
     walkerKilled(`KILLED BY P${player}`, at, config.strike.throwSpeed, player);
@@ -1314,13 +1343,15 @@ function switchPanel(): OsdInfo['switches'] {
   const near = nearCar();
   const offroad = offroaderGap() < config.driving.enterDistance;
   const ride = rideNear();
-  const carLabel = near ? 'GET IN THE CAR' : offroad ? 'TAKE THE OFF-ROADER' : ride ? `RIDE WITH P${ride}` : walking ? 'CAR (WALK UP TO IT)' : 'CAR (FLY UP TO IT)';
+  const take = near || offroad || ride ? null : takeableNear();
+  const takeLabel = take ? `TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
+  const carLabel = near ? 'GET IN THE CAR' : offroad ? 'TAKE THE OFF-ROADER' : ride ? `RIDE WITH P${ride}` : take ? takeLabel : walking ? 'CAR (WALK UP TO IT)' : 'CAR (FLY UP TO IT)';
   if (walking) {
     return {
       now: 'ON FOOT',
       rows: [
         { keys: G, label: 'BACK TO THE DRONE', ok: true },
-        { keys: F, label: carLabel, ok: near || offroad || !!ride },
+        { keys: F, label: carLabel, ok: near || offroad || !!ride || !!take },
         { keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true },
         crouchRow,
       ],
@@ -1329,7 +1360,7 @@ function switchPanel(): OsdInfo['switches'] {
   return {
     now: 'DRONE',
     rows: [
-      { keys: F, label: carLabel, ok: near || offroad || !!ride },
+      { keys: F, label: carLabel, ok: near || offroad || !!ride || !!take },
       { keys: G, label: near ? 'ON FOOT' : 'ON FOOT (BY THE CAR)', ok: near },
       { keys: Y, label: rig.mode === 'fpv' ? 'CHASE CAM' : 'FPV CAM', ok: true },
     ],
@@ -1338,7 +1369,9 @@ function switchPanel(): OsdInfo['switches'] {
 
 function rideHint(): string {
   const player = rideNear();
-  return player ? `D-PAD ↑ / F: RIDE WITH P${player}` : '';
+  if (player) return `D-PAD ↑ / F: RIDE WITH P${player}`;
+  const take = takeableNear();
+  return take ? `D-PAD ↑ / F: TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
 }
 
 /** Into another player's car as a passenger, in the first free seat. */
@@ -1547,6 +1580,38 @@ function nearCar(): boolean {
   return crashedFor === null && aftermath === null && me.distanceTo(car.local(0, car.height / 2, carAim)) < config.driving.enterDistance;
 }
 
+/** Road vehicles you can get into, and the car each becomes when you do. */
+const TAKE_AS: Record<string, CarId> = { car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap' };
+const TAKE_KINDS = Object.keys(TAKE_AS);
+
+/** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */
+function takeableNear(): ReturnType<StrikeWorld['takeable']> {
+  if (driving || riding || pursuit.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return null;
+  const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
+  return strike.takeable(me, config.driving.enterDistance - 3, TAKE_KINDS);
+}
+
+/**
+ * Get into road vehicle `h`: it leaves the road (for everyone, in co-op) and
+ * your car becomes one of that kind, just where it was, with you at the wheel.
+ */
+function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void {
+  const id = TAKE_AS[h.kind];
+  if (!id) return;
+  settings.car.model = id;
+  saveSettings();
+  coop.takeVehicle(h.i);
+  showOffroader();
+  car.setLook(id);
+  car.park(h.x, h.z, h.heading);
+  drone.disarm();
+  setWalking(false);
+  driving = true;
+  carCamReady = false;
+  osd.flash(`${config.cars[id].label.toUpperCase()} TAKEN`, 2);
+  sound.beep('arm');
+}
+
 /** How far you are from the parked off-roader (Infinity when it isn't there). */
 function offroaderGap(): number {
   if (!offroaderParked || pursuit.active || crashedFor !== null || aftermath !== null) return Infinity;
@@ -1584,6 +1649,12 @@ function getInCar(): void {
   const off = offroaderGap();
   if (off < config.driving.enterDistance && off < gap) {
     takeOffroader();
+    return;
+  }
+  // A vehicle on the road (or parked) nearer than your own car: take it.
+  const road = takeableNear();
+  if (road && (gap >= config.driving.enterDistance || road.gap + 1.5 < gap)) {
+    takeVehicle(road);
     return;
   }
   if (gap >= config.driving.enterDistance) {
@@ -1796,7 +1867,12 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   } else gun.view.group.updateMatrixWorld(true);
   scopeView.update(first && gun.scoped && !menu.isOpen ? gun.loadout.optic : null, gun.ads);
 
-  for (let i = 0; i < shots; i++) for (let k = 0; k < gun.pellets; k++) fireRound(first, pad, k === 0);
+  const launcher = gun.loadout.gun === 'launcher';
+  // (Firing starts the reload, which stops the seeker: take the lock first.)
+  const lock = seeking && seeking.k >= LOCK_SEC ? { ...seeking.t } : null;
+  seek(dt, launcher && canShoot && (gun.reloading === 0 || shots > 0) && gun.ads > 0.5 && !menu.isOpen);
+  if (launcher) for (let i = 0; i < shots; i++) fireMissile(first, pad, lock);
+  else for (let i = 0; i < shots; i++) for (let k = 0; k < gun.pellets; k++) fireRound(first, pad, k === 0);
 
   // The laser, zeroed on whatever's in the middle of the screen.
   if (gun.laserOn && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
@@ -1812,6 +1888,87 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const gap = (Math.tan(gun.spread(gunSpeed())) / half) * (window.innerHeight / 2);
   const show = !menu.isOpen && !walker.sprinting && !(first && gun.ads > 0.6);
   crosshair.update(dt, show, gap, !first && gun.ads > 0.6);
+}
+
+/** What the launcher's seeker is tracking, and how far its lock has built (s). */
+let seeking: { t: MissileTarget; k: number } | null = null;
+const lockables: MissileTarget[] = [];
+const seekAt = new Vector3();
+/** Half-angle of the seeker's view (rad). It only looks while you're aiming. */
+const SEEK_CONE = 0.075;
+const SEEK_RANGE = 550;
+/** Seconds on target to lock. */
+const LOCK_SEC = 1.1;
+
+/**
+ * The homing launcher's seeker, every frame while it's out: the vehicle or
+ * helicopter nearest the middle of the view (within its cone and range, in
+ * plain sight) is tracked, and held on for LOCK_SEC it's locked. Looking
+ * away, or losing sight of it, starts over. Draws the box and plays the tone.
+ */
+function seek(dt: number, active: boolean): void {
+  if (!active) {
+    seeking = null;
+    lockBox.hide();
+    sound.lockTone('off');
+    return;
+  }
+  const cam = rig.camera;
+  const cone = SEEK_CONE;
+  let best: MissileTarget | null = null;
+  let bestAngle = cone;
+  for (const t of strike.lockables(lockables)) {
+    const at = strike.machineCentre(t.m, t.i, seekAt);
+    if (!at) continue;
+    const d = at.distanceTo(cam.position);
+    if (d > SEEK_RANGE || d < 8) continue;
+    const angle = aimDir.angleTo(footAt.copy(at).sub(cam.position));
+    if (angle >= bestAngle) continue;
+    best = t;
+    bestAngle = angle;
+  }
+  // Nothing solid (the terrain, a building) in the way of the one it's after.
+  if (best) {
+    const at = strike.machineCentre(best.m, best.i, seekAt)!;
+    const d = at.distanceTo(cam.position);
+    footAt.copy(at).sub(cam.position).divideScalar(d);
+    if (collision.rayStatic(cam.position, footAt, d - 4) !== null) best = null;
+  }
+  const half = Math.tan(MathUtils.degToRad(cam.fov / 2));
+  const ringPx = (Math.tan(cone) / half) * (window.innerHeight / 2);
+  if (!best) {
+    seeking = null;
+    lockBox.searching(ringPx);
+    sound.lockTone('off');
+    return;
+  }
+  if (seeking && seeking.t.m === best.m && seeking.t.i === best.i) seeking.k += dt;
+  else seeking = { t: best, k: 0 };
+  const k = Math.min(1, seeking.k / LOCK_SEC);
+  const p = strike.machineCentre(best.m, best.i, seekAt)!.project(cam);
+  lockBox.show(((p.x + 1) / 2) * window.innerWidth, ((1 - p.y) / 2) * window.innerHeight, k, ringPx);
+  sound.lockTone(k >= 1 ? 'lock' : 'seek');
+}
+
+/** Fire the launcher: a missile from the tube, homing on the target if it's locked, otherwise straight where you're aiming. */
+function fireMissile(first: boolean, pad: Gamepad | null, locked: MissileTarget | null): void {
+  const cam = rig.camera;
+  if (first) viewPass.toMain(gun.view.muzzle.getWorldPosition(muzzleAt), cam);
+  else muzzleAt.copy(gun.body.muzzle).applyMatrix4(gun.body.group.matrixWorld);
+  // Aim at what's in the middle of the screen, from the front of the tube (clear of the pilot).
+  const hit = collision.rayHit(cam.position, aimDir, RANGE, shotIgnore());
+  shotEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
+  shotDir.copy(shotEnd).sub(muzzleAt).normalize();
+  if (shotDir.dot(aimDir) < 0.5) shotDir.copy(aimDir);
+  const from = footFist.copy(muzzleAt).addScaledVector(shotDir, 0.4);
+  missiles.launch(from, shotDir, locked, shotIgnore());
+  sound.missileLaunch(0);
+  seeking = null;
+  // The backblast out of the back of the tube.
+  gunFx.shot(muzzleAt, from, first ? 0.9 : 1.4, false);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, gun.weapon.heavy);
+  osd.flash(locked ? 'MISSILE AWAY  LOCKED' : 'MISSILE AWAY', 1.5);
+  rumble(pad, 1, 1, 160);
 }
 
 /**
@@ -1881,7 +2038,16 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT`, 1.5);
-    } else strike.bulletHit(shotEnd, hit.normal);
+    } else {
+      strike.bulletHit(shotEnd, hit.normal);
+      // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
+      const machine = strike.shotAt(hit.handle, gun.weapon.damage);
+      if (machine) {
+        crosshair.hit(false);
+        const { result } = coop.detonate(shotEnd, 'rounds', machine);
+        if (result) weaponStrike(result, false);
+      }
+    }
   }
 
   // Flash, tracer and brass from the rifle itself.

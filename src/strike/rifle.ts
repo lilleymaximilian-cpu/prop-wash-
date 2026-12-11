@@ -141,13 +141,17 @@ const FRAMES: Record<WeaponId, Frame> = {
   battle: { barrelEnd: -0.81, guardFront: -0.58, hand: -0.38, magRest: [0, -0.03, -0.065] },
   lmg: { barrelEnd: -0.85, guardFront: -0.5, hand: -0.36, magRest: [0, -0.035, -0.08] },
   sniper: { barrelEnd: -0.92, guardFront: -0.56, hand: -0.38, magRest: [0, -0.03, -0.05] },
+  launcher: { barrelEnd: -0.78, guardFront: -0.5, hand: -0.34, magRest: [0, -0.07, -0.12] },
 };
+/** The launcher's tube: its axis height and radius (model space). */
+const TUBE_Y = 0.004;
+const TUBE_R = 0.056;
 
 /** Ejection port, model space. */
 export const PORT_AT = [0.03, 0.036, 0] as const;
 /** How far out to the side the weapon light (right) and laser (left) sit. */
 function sideMount(l: Loadout): number {
-  return l.gun === 'shotgun' ? 0.052 : l.gun === 'lmg' ? 0.056 : 0.046;
+  return l.gun === 'launcher' ? 0.072 : l.gun === 'shotgun' ? 0.052 : l.gun === 'lmg' ? 0.056 : 0.046;
 }
 /** The laser emitter, on the left of the handguard near its front (clear of the sight picture). */
 export function laserAt(l: Loadout): [number, number, number] {
@@ -156,6 +160,7 @@ export function laserAt(l: Loadout): [number, number, number] {
 /** Where rounds leave the gun for each muzzle device. */
 export function muzzleAt(l: Loadout): [number, number, number] {
   const e = FRAMES[l.gun].barrelEnd;
+  if (l.gun === 'launcher') return [0, TUBE_Y, e - 0.02];
   return [0, 0.03, e + (l.muzzle === 'suppressor' ? -0.18 : l.muzzle === 'flash' ? -0.05 : -0.06)];
 }
 
@@ -424,6 +429,13 @@ function magazine(l: Loadout, p: Paint): Group {
       if (l.mag === 'drum') drumMag(mag, p, 0.075);
       else boxMag(mag, p, 0.03, 0.075, 0.14 * (slotN ? 1.2 : 1), 0.12);
       break;
+    case 'launcher':
+      // The battery and coolant unit clipped under the tube: swapped with each reload.
+      box(mag, p.metal, 0.05, 0.05, 0.1, 0, -0.02, 0);
+      box(mag, p.furnitureDark, 0.052, 0.012, 0.09, 0, 0.0, 0);
+      tube(mag, p.metal, 0.012, 0.03, 0, -0.02, -0.065, 10);
+      box(mag, gold, 0.03, 0.006, 0.002, 0, -0.02, 0.0505); // contacts
+      break;
     case 'sniper':
       boxMag(mag, p, 0.032, 0.085, 0.06 * grow * (slotN === 2 ? 1.3 : 1), 0.05);
       break;
@@ -686,6 +698,50 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     bipod(g, p, f.guardFront);
     fixedStock(g, p, 0.19);
   },
+  launcher(g, p, f) {
+    const black = p.metal;
+    const y = TUBE_Y;
+    const r = TUBE_R;
+    const back = 0.42;
+    // The launch tube, olive with a dark band at each end, flared at the front and back.
+    const len = back - f.barrelEnd;
+    tube(g, p.guard, r, len, 0, y, (back + f.barrelEnd) / 2, 24);
+    tube(g, black, r + 0.012, 0.07, 0, y, f.barrelEnd + 0.035, 24, r + 0.006);
+    tube(g, black, r + 0.01, 0.06, 0, y, back - 0.03, 24, r + 0.014);
+    tube(g, slot, r - 0.004, 0.004, 0, y, f.barrelEnd - 0.0005, 24, r - 0.004, true);
+    disc(g, slot, r - 0.004, 0, y, back + 0.0005, false, 24);
+    // Front cover with the missile's seeker dome showing through.
+    disc(g, black, r - 0.004, 0, y, f.barrelEnd + 0.006, false, 24);
+    const dome = new Mesh(new CylinderGeometry(0.018, 0.03, 0.02, 16), scopeLens);
+    dome.rotation.x = Math.PI / 2;
+    dome.position.set(0, y, f.barrelEnd - 0.004);
+    g.add(dome);
+    // Stencil bands, carry handles and the sling.
+    for (const z of [f.barrelEnd + 0.12, back - 0.12]) tube(g, gold, r + 0.0015, 0.016, 0, y, z, 24);
+    for (let z = -0.42; z < 0.3; z += 0.09) tube(g, p.furniture, r + 0.002, 0.006, 0, y, z, 24);
+    // The command launch unit: a slim sight and seeker housing low on the left, with its lock lamp.
+    const cx = -r - 0.02;
+    box(g, p.furniture, 0.038, 0.06, 0.16, cx, y - 0.005, -0.16);
+    box(g, p.furnitureDark, 0.042, 0.01, 0.15, cx, y + 0.028, -0.16);
+    tube(g, opticInner, 0.014, 0.03, cx, y - 0.005, -0.255, 16);
+    disc(g, scopeLens, 0.013, cx, y - 0.005, -0.271, false, 16);
+    box(g, laserLens, 0.006, 0.006, 0.004, cx - 0.02, y + 0.012, -0.09); // lock lamp
+    for (let i = 0; i < 3; i++) box(g, black, 0.005, 0.01, 0.012, cx - 0.02, y - 0.004 - i * 0.016, -0.12 - i * 0.022); // buttons
+    // Rail on top for the sight, on a mount over the tube.
+    box(g, black, 0.03, 0.02, 0.22, 0, y + r + 0.003, -0.04);
+    rail(g, black, 0.067, -0.15, 0.07);
+    // Shoulder rest and cheek pad at the back.
+    box(g, rubber, 0.05, 0.03, 0.16, 0, y - r - 0.01, 0.3);
+    box(g, rubber, 0.03, 0.03, 0.12, -r + 0.004, y + 0.032, 0.25);
+    // Grip housing under the tube, the trigger group bolted to it.
+    box(g, black, 0.04, 0.05, 0.16, 0, -0.035, 0.03);
+    for (const s of [-1, 1]) box(g, slot, 0.002, 0.03, 0.13, s * 0.0205, -0.035, 0.03);
+    // Sling swivels and a strap.
+    for (const z of [-0.6, 0.33]) tube(g, black, 0.006, 0.014, -r - 0.004, y - 0.02, z, 8);
+    span(g, p.furnitureDark, 0.004, 0.024, -r - 0.008, y - 0.03, -0.6, 0.33);
+    // Backblast warning plate at the rear.
+    box(g, gold, 0.002, 0.03, 0.06, r + 0.0015, y, 0.33);
+  },
   sniper(g, p, f) {
     const black = p.metal;
     // A round action on a chassis, with a rail base on top and the bolt handle on the right.
@@ -711,7 +767,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
 /** Where the left hand holds on (model space): round the foregrip, or the handguard with no grip. */
 export function leftGrip(l: Loadout, out = new Vector3()): Vector3 {
   const hz = FRAMES[l.gun].hand;
-  const under = l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
+  const under = l.gun === 'launcher' ? -0.04 : l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
   if (l.grip === 'vertical') return out.set(-0.004, -0.045 + under, hz);
   if (l.grip === 'angled') return out.set(-0.004, -0.03 + under, hz + 0.04);
   return out.set(-0.01, -0.012 + under, hz - 0.02);
@@ -733,7 +789,7 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
 
   BODIES[l.gun](g, p, f);
   fireControls(g, p);
-  muzzleDevice(g, l, p, f.barrelEnd);
+  if (l.gun !== 'launcher') muzzleDevice(g, l, p, f.barrelEnd);
   const muzzle = point(g, ...muzzleAt(l));
 
   const mag = magazine(l, p);
@@ -773,7 +829,7 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
 
   // Foregrip.
   const hz = f.hand;
-  const under = l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
+  const under = l.gun === 'launcher' ? -0.04 : l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
   const handRest = leftGrip(l);
   if (l.grip === 'vertical') {
     box(g, p.furniture, 0.028, 0.075, 0.032, 0, -0.03 + under, hz);

@@ -290,3 +290,140 @@ export function scranginiFigure(style: FaceStyle): Figure {
   const bulk = PARTS.map((_, i) => (i === P.helmet ? new Vector3(0.78, 0.6, 0.86) : ONE));
   return { ...STANDARD, bulk, extras: [...face(style), ...extras] };
 }
+
+/** Soldiers' camouflage: a mid base with darker and lighter blotches (as stripes on each part). */
+export const CAMO = [0x6a6748, 0x4c5034, 0x857a56, 0x3b3a2b, 0x5d6a40] as const;
+const COYOTE = 0x7a6a4c;
+const COYOTE_DARK = 0x5f5139;
+const RANGER = 0x4d5538;
+
+/**
+ * An enemy soldier kitted out properly, one of a few looks (`kit`, 0–5, picked
+ * per soldier): a plate carrier over the camouflage with a row of magazine
+ * pouches, an admin pouch, a radio with its whip antenna and an assault pack
+ * on the back; a belt with pouches, a holster strapped to the right thigh,
+ * knee pads, gloves and tan boots. On the head, by kit: a helmet with night
+ * vision flipped up, a headset and a strobe; the same with goggles; a
+ * balaclava under the helmet; a wrap round the face; or a soft cap and
+ * shooting glasses. Coyote or ranger green kit, with dark or tan accents.
+ */
+export function soldierFigure(style: FaceStyle, kit: number): Figure {
+  const kitColour = new Color(kit % 2 ? RANGER : COYOTE);
+  const kitDark = kitColour.clone().multiplyScalar(0.75);
+  const pouch = new Color(kit % 2 ? 0x434a30 : COYOTE_DARK);
+  const black = new Color(0x17181a);
+  const metal = new Color(0x2a2c2e);
+  const tan = new Color(0x9a8560);
+  const glow = new Color(0x7aff7a);
+  const red = new Color(0x8c1f1f);
+  const F = FACE_Z;
+  const extras: Extra[] = [];
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: Color) => extras.push({ part, at, size, colour });
+
+  // Plate carrier: front and back plates, cummerbund down each side, shoulder straps.
+  add(P.torso, [0, 0.3, -0.152], [0.35, 0.34, 0.04], kitColour);
+  add(P.torso, [0, 0.31, 0.152], [0.35, 0.36, 0.04], kitColour);
+  for (const s of [-1, 1]) {
+    add(P.torso, [s * 0.205, 0.2, 0], [0.03, 0.17, 0.27], kitDark);
+    add(P.torso, [s * 0.12, 0.5, 0], [0.08, 0.035, 0.32], kitColour);
+  }
+  // Magazine pouches across the front, each with a flap and the magazine's base showing.
+  for (const x of [-0.11, 0, 0.11]) {
+    add(P.torso, [x, 0.2, -0.19], [0.085, 0.13, 0.05], pouch);
+    add(P.torso, [x, 0.27, -0.195], [0.09, 0.025, 0.058], kitDark);
+    add(P.torso, [x, 0.27, -0.226], [0.03, 0.02, 0.006], black); // pull tab
+  }
+  add(P.torso, [0, 0.38, -0.18], [0.17, 0.08, 0.03], pouch); // admin pouch
+  add(P.torso, [0.04, 0.38, -0.196], [0.06, 0.035, 0.004], kit % 3 === 0 ? red : black); // patch on it
+  add(P.torso, [-0.12, 0.42, -0.178], [0.05, 0.1, 0.03], black); // tourniquet
+  // Radio high on the left of the back, its whip antenna up past the head; an assault pack below.
+  add(P.torso, [-0.12, 0.42, 0.19], [0.07, 0.15, 0.05], black);
+  add(P.torso, [-0.12, 0.67, 0.19], [0.012, 0.36, 0.012], black);
+  add(P.torso, [0.03, 0.24, 0.2], [0.27, 0.3, 0.09], pouch);
+  add(P.torso, [0.03, 0.4, 0.2], [0.28, 0.04, 0.095], kitDark); // its top flap
+  add(P.torso, [0.12, 0.22, 0.25], [0.04, 0.16, 0.012], black); // compression strap
+  // A strap from the radio to the headset.
+  add(P.torso, [-0.08, 0.53, 0.06], [0.015, 0.05, 0.2], black);
+
+  // Belt and its pouches; a holster on a drop-leg platform on the right thigh.
+  add(P.pelvis, [0, 0.09, 0], [0.37, 0.045, 0.24], kitDark);
+  add(P.pelvis, [0, 0.09, -0.123], [0.06, 0.04, 0.01], metal); // buckle
+  for (const s of [-1, 1]) add(P.pelvis, [s * 0.15, 0.04, -0.07], [0.06, 0.09, 0.07], pouch);
+  add(P.pelvis, [-0.04, 0.04, 0.13], [0.12, 0.08, 0.06], pouch); // dump pouch
+  add(P.legUR, [0.095, -0.12, 0.0], [0.04, 0.17, 0.11], black);
+  add(P.legUR, [0, -0.15, 0], [0.17, 0.025, 0.18], black); // thigh strap
+  add(P.legUL, [-0.085, -0.24, 0], [0.03, 0.13, 0.11], kitDark); // cargo pocket
+
+  // Knee pads (on the lower legs, at the knee), tan boots with a dark sole.
+  for (const part of [P.legLL, P.legLR]) {
+    add(part, [0, -0.04, -0.08], [0.14, 0.11, 0.035], black);
+    add(part, [0, -0.375, -0.005], [0.145, 0.17, 0.165], tan);
+    add(part, [0, -0.435, -0.085], [0.135, 0.07, 0.1], tan);
+    add(part, [0, -0.465, -0.03], [0.15, 0.022, 0.24], black);
+  }
+  // Gloves, and a unit patch on each upper arm.
+  for (const part of [P.armLL, P.armLR]) add(part, [0, -0.315, 0], [0.1, 0.09, 0.105], black);
+  add(P.armUL, [-0.058, -0.08, 0], [0.008, 0.06, 0.07], kit % 3 === 0 ? red : kitDark);
+  add(P.armUR, [0.058, -0.08, 0], [0.008, 0.06, 0.07], black);
+
+  // Head: a headset under any helmet, then the kit's look.
+  const helmet = kit !== 5;
+  if (helmet) {
+    for (const s of [-1, 1]) {
+      add(P.head, [s * 0.112, 0.14, 0.0], [0.045, 0.095, 0.085], black);
+      add(P.helmet, [s * 0.142, 0.24, 0.0], [0.018, 0.03, 0.2], metal); // side rails
+    }
+    add(P.helmet, [0, 0.33, 0.07], [0.04, 0.03, 0.05], black); // strobe
+    add(P.helmet, [0, 0.34, 0.07], [0.016, 0.01, 0.016], glow);
+    add(P.helmet, [0, 0.25, 0.165], [0.13, 0.07, 0.04], pouch); // counterweight pouch
+    add(P.helmet, [0, 0.265, -0.155], [0.06, 0.05, 0.03], metal); // night-vision mount
+  }
+  if (kit === 0 || kit === 3) {
+    // Four-tube night vision flipped up on the mount.
+    add(P.helmet, [0, 0.3, -0.175], [0.13, 0.035, 0.05], black);
+    for (const x of [-0.05, -0.017, 0.017, 0.05]) add(P.helmet, [x, 0.33, -0.18], [0.03, 0.06, 0.03], black);
+  } else if (kit === 1) {
+    // Goggles pushed up on the helmet's brow.
+    add(P.helmet, [0, 0.215, -0.152], [0.22, 0.055, 0.03], black);
+    add(P.helmet, [0, 0.215, -0.168], [0.17, 0.035, 0.006], new Color(0xd88a2a));
+  }
+  if (kit === 2 || kit === 3) {
+    // Balaclava: only the eyes show.
+    add(P.head, [0, 0.07, F - 0.015], [0.2, 0.13, 0.02], black);
+    add(P.head, [0, 0.215, F - 0.012], [0.2, 0.05, 0.016], black);
+    for (const s of [-1, 1]) add(P.head, [s * 0.1, 0.12, -0.03], [0.012, 0.24, 0.2], black);
+  } else if (kit === 4) {
+    // A wrap over the mouth and nose, and ballistic glasses.
+    add(P.head, [0, 0.085, F - 0.02], [0.215, 0.11, 0.03], new Color(0x8a7d62));
+    add(P.head, [0, 0.06, -0.02], [0.23, 0.07, 0.22], new Color(0x7a6d52));
+    add(P.head, [0, 0.152, F - 0.018], [0.18, 0.035, 0.008], black);
+  }
+  if (kit === 5) {
+    // Soft cap with its peak, headset over it, and shooting glasses.
+    add(P.head, [0, 0.2, -0.155], [0.2, 0.012, 0.09], kitDark);
+    for (const s of [-1, 1]) add(P.head, [s * 0.112, 0.14, 0], [0.045, 0.095, 0.085], black);
+    add(P.head, [0, 0.27, 0], [0.04, 0.012, 0.28], black); // headset band
+    add(P.head, [0, 0.152, F - 0.018], [0.18, 0.035, 0.008], new Color(0x3a2a18));
+  }
+  // The rifle: a slimmer receiver with a stock, pistol grip, curved magazine, handguard, barrel and an optic.
+  const gun = new Color(0x1c1d1f);
+  const gunDark = new Color(0x101112);
+  add(P.rifle, [0, -0.005, 0.2], [0.045, 0.09, 0.17], kit % 2 ? gun : new Color(0x6e6048)); // stock
+  add(P.rifle, [0, 0.0, 0.11], [0.022, 0.022, 0.06], gunDark); // buffer tube
+  add(P.rifle, [0, -0.07, 0.04], [0.032, 0.08, 0.04], gunDark); // pistol grip
+  add(P.rifle, [0, -0.085, -0.08], [0.032, 0.1, 0.055], gunDark); // magazine
+  add(P.rifle, [0, -0.13, -0.095], [0.032, 0.05, 0.05], gunDark);
+  add(P.rifle, [0, 0.01, -0.33], [0.055, 0.055, 0.2], kit % 2 ? new Color(0x3d4230) : gun); // handguard
+  add(P.rifle, [0, 0.015, -0.5], [0.02, 0.02, 0.16], gunDark); // barrel
+  add(P.rifle, [0, 0.02, -0.585], [0.03, 0.03, 0.04], gunDark); // muzzle device
+  add(P.rifle, [0, 0.075, -0.06], [0.04, 0.045, 0.1], gunDark); // optic
+  add(P.rifle, [0, 0.075, -0.112], [0.03, 0.03, 0.004], new Color(0x6a3a2a)); // its lens
+  add(P.rifle, [-0.035, 0.01, -0.36], [0.02, 0.03, 0.06], black); // light
+  const bulk = PARTS.map((_, i) => {
+    if (i === P.rifle) return new Vector3(0.75, 0.65, 0.55);
+    if (i === P.torso) return new Vector3(1.04, 1, 1.05);
+    if (i === P.helmet && kit === 5) return new Vector3(0.82, 0.55, 0.85); // a cap, not a helmet
+    return ONE;
+  });
+  return { ...STANDARD, bulk, extras: [...face(style), ...extras] };
+}

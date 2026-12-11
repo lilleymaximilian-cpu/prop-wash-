@@ -211,6 +211,9 @@ export const config = {
     frag: { label: 'Fragmentation', massKg: 0.25, radius: 9, personnel: 1, armour: 0.35, cover: 0.25, fireball: 2.5 },
     antiArmour: { label: 'Anti-armour', massKg: 0.4, radius: 5, personnel: 0.7, armour: 1, cover: 0.2, fireball: 2 },
     thermobaric: { label: 'Thermobaric', massKg: 0.55, radius: 14, personnel: 1, armour: 0.6, cover: 0.7, fireball: 6 },
+    // Not drone payloads (left out of the Hangar's list): rounds from a gun on foot, and the launcher's missile.
+    rounds: { label: 'Rounds', massKg: 0, radius: 0, personnel: 0, armour: 0, cover: 0, fireball: 0 },
+    missile: { label: 'Missile', massKg: 0, radius: 7, personnel: 1, armour: 1.2, cover: 0.3, fireball: 3.2 },
   },
 
   /** Paint choices for the frame and the accent parts (front arms, camera). */
@@ -237,6 +240,14 @@ export const config = {
     killThreshold: 0.3,
     /** Vehicle damage = armour × (1 − distance / radius) × this, against hit points of 0.4 (jeep) to 1.4 (tank). */
     vehicleDamageScale: 2.2,
+    /**
+     * Rounds from a gun on foot: hit points a round of `damage` 1 (the
+     * carbine's) takes off a vehicle (×armourResist for an MRAP, APC,
+     * launcher or tank) or a helicopter (×heliResist). A jeep takes about 20.
+     */
+    roundDamage: 0.02,
+    armourResist: 0.2,
+    heliResist: 0.55,
     /** Speed bodies are thrown at by a blast right next to them (m/s). */
     throwSpeed: 16,
     /** Closer than this fraction of the kill radius, limbs can come off. */
@@ -321,9 +332,10 @@ export const config = {
      *   shadowMapSize  shadow texture resolution: bigger = sharper shadows, more GPU work
      */
     quality: {
-      low: { label: 'Low', pixelRatio: 1, shadows: false, shadowMapSize: 1024 },
-      medium: { label: 'Medium', pixelRatio: 1.25, shadows: true, shadowMapSize: 1024 },
-      high: { label: 'High', pixelRatio: 1.5, shadows: true, shadowMapSize: 2048 },
+      // `grass`: how far out (m) blades of grass are drawn round the camera (0 = none).
+      low: { label: 'Low', pixelRatio: 1, shadows: false, shadowMapSize: 1024, grass: 0 },
+      medium: { label: 'Medium', pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, grass: 34 },
+      high: { label: 'High', pixelRatio: 1.5, shadows: true, shadowMapSize: 2048, grass: 52 },
     },
     defaultQuality: 'high' as 'low' | 'medium' | 'high',
     /**
