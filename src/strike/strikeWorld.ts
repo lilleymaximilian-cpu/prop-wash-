@@ -123,6 +123,8 @@ export interface StrikeSounds {
   shot(at: Vector3): void;
   /** A man's whimper and a dog's yelp at `at`. */
   whimper(at: Vector3): void;
+  /** A terrified scream at `at`; `voice` 0..1 is how high. */
+  scream(at: Vector3, voice: number): void;
   /** A shouted "Oi!" at `at`. */
   oi(at: Vector3): void;
   /** The holed blimp has come down (not during a strike): say so. */
@@ -1229,7 +1231,15 @@ export class StrikeWorld {
       // A moment to take it in before they bolt; further off, a little longer.
       const x = chest.x;
       const z = chest.z;
-      this.timers.push({ t: 0.15 + d / 60 + Math.random() * 0.3, run: () => p.flee(x, z) });
+      this.timers.push({
+        t: 0.15 + d / 60 + Math.random() * 0.3,
+        run: () => {
+          if (!p.skittish) return;
+          p.flee(x, z);
+          // Most of them scream as they run.
+          if (Math.random() < 0.75) this.sounds.scream(p.at, p.voice);
+        },
+      });
     }
   }
 
