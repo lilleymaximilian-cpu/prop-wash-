@@ -747,7 +747,9 @@ function frame(now: number): void {
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
   // The one you can fly: as loud as its rotor is fast (right on top of you when you're in it).
   if (heli.spool > 0.02) heliDistance = Math.min(heliDistance, (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool);
-  sound.setHelicopter(menu.isOpen || heliDistance === Infinity ? null : heliDistance);
+  // Your own helicopter's rotor speed when it's the one you hear; the patrols' always spin at full speed.
+  const ownHeli = heli.spool > 0.02 && heliDistance === (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool;
+  sound.setHelicopter(menu.isOpen || heliDistance === Infinity ? null : heliDistance, ownHeli ? heli.spool : 1, flying || gunner);
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
@@ -2108,7 +2110,8 @@ function chainRound(pad: Gamepad | null): void {
     }
   }
   gunFx.shot(muzzleAt, shotEnd, 1.3, true);
-  sound.rifleShot(0, false, 2);
+  // Ten rounds a second overlap: each one quieter, so together they don't overload the speakers.
+  sound.rifleShot(0, false, 1.7, 0.42);
   if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, 2);
   rumble(pad, 0.35, 0.5, 40);
 }

@@ -60,6 +60,13 @@ export class DroneSound {
   };
   private readonly heliFilter: BiquadFilterNode;
   private readonly heliChop: GainNode;
+  /** Takes the edge off the rotor: duller still from inside the cabin. */
+  private readonly heliTone: BiquadFilterNode;
+  /** The blade-slap beat (Hz), from the rotor speed. */
+  private heliBeat: OscillatorNode | null = null;
+  /** A low thrum under the slap, at the blade rate. */
+  private readonly heliThrum: GainNode;
+  private heliThrumOsc: OscillatorNode | null = null;
   private started = false;
   /** The launcher's lock tone, made on first use. */
   private lock: { g: GainNode; next: number } | null = null;
@@ -110,7 +117,13 @@ export class DroneSound {
     this.windFilter.connect(this.windGain);
 
     this.heliGain = gain(ctx, 0, this.master);
-    this.heliChop = gain(ctx, 0.55, this.heliGain);
+    this.heliTone = ctx.createBiquadFilter();
+    this.heliTone.type = 'lowpass';
+    this.heliTone.frequency.value = 2200;
+    this.heliTone.Q.value = 0.5;
+    this.heliTone.connect(this.heliGain);
+    this.heliChop = gain(ctx, 0.5, this.heliTone);
+    this.heliThrum = gain(ctx, 0, this.heliGain);
     this.heliFilter = ctx.createBiquadFilter();
     this.heliFilter.type = 'bandpass';
     this.heliFilter.frequency.value = 180;
@@ -175,17 +188,30 @@ export class DroneSound {
    * Helicopter rotor loudness from its distance (m), or null when there is
    * none flying (it gets quieter, and duller, with distance).
    */
-  setHelicopter(distance: number | null): void {
+  /**
+   * The nearest helicopter's rotor, `distance` m away (null: none about).
+   * `rotor`: how fast its blades turn (0–1; the one you can fly spins up and
+   * down), and `inside`: you're in it, so it's muffled by the cabin and not
+   * as loud as standing right under it.
+   */
+  setHelicopter(distance: number | null, rotor = 1, inside = false): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
     const near = distance === null || !Number.isFinite(distance) ? 0 : 1 / (1 + (distance / 70) ** 2);
     // While driving, the rotor sits back a little and higher up, above the
     // engine's note, so the two don't blur into one drone.
     const e = this.engineMix;
-    this.heliGain.gain.setTargetAtTime(0.9 * near * (1 - 0.35 * e), t, 0.15);
+    const level = (inside ? 0.42 : 0.7) * near * (1 - 0.35 * e);
+    this.heliGain.gain.setTargetAtTime(level, t, 0.15);
     const pitch = distance === null ? 180 : 140 + 200 / (1 + distance / 60);
-    this.heliFilter.frequency.setTargetAtTime(pitch * (1 + 0.6 * e), t, 0.2);
-    mixer.duck(e, near);
+    this.heliFilter.frequency.setTargetAtTime(pitch * (1 + 0.6 * e) * (0.6 + 0.4 * rotor), t, 0.2);
+    this.heliTone.frequency.setTargetAtTime(inside ? 900 : 1600 + 1400 * (1 - near), t, 0.2);
+    // Four blades at full rotor speed: about 17 slaps a second, slower as it spins up or down.
+    const beat = 4 + 13 * Math.max(0, Math.min(1, rotor));
+    this.heliBeat?.frequency.setTargetAtTime(beat, t, 0.1);
+    this.heliThrumOsc?.frequency.setTargetAtTime(beat * 4, t, 0.1);
+    this.heliThrum.gain.setTargetAtTime((inside ? 0.1 : 0.07) * Math.min(1, rotor), t, 0.2);
+    mixer.duck(e, near * (inside ? 0.7 : 1));
   }
 
   /**
@@ -437,11 +463,12 @@ export class DroneSound {
    * Your own rifle (or another player's, `distance` m away): a sharp supersonic
    * crack, a punchy low thump from the muzzle, a mid-range body and a slapback
    * echo off the buildings. Close up it's loud and chesty; far off it thins to
-   * a pop with the echo trailing after. `heavy`: the calibre, from a snappy
+   * a pop with the echo trailing after. `level` scales the whole shot (a
+   * rapid-fire gun's rounds overlap, so each is quieter). `heavy`: the calibre, from a snappy
    * SMG (0.7) through the carbine (1) to the deep boom of a shotgun or a
    * long-range rifle (1.5 and up): lower, longer and heard further off.
    */
-  rifleShot(distance = 0, suppressed = false, heavy = 1): void {
+  rifleShot(distance = 0, suppressed = false, heavy = 1, level = 1): void {
     if (!this.started) return;
     if (suppressed) {
       this.suppressedShot(distance, heavy);
@@ -459,7 +486,7 @@ export class DroneSound {
     crack.connect(hp);
     const cg = gain(ctx, 0, this.master, hp);
     cg.gain.setValueAtTime(0, t);
-    cg.gain.linearRampToValueAtTime(Math.min(0.85, 0.75 * near * deep), t + 0.002);
+    cg.gain.linearRampToValueAtTime(Math.min(0.85, 0.75 * near * deep) * level, t + 0.002);
     cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05 * deep);
     crack.start(t, Math.random() * 1.5);
     crack.stop(t + 0.08);
@@ -472,7 +499,7 @@ export class DroneSound {
     body.connect(bp);
     const bg = gain(ctx, 0, this.master, bp);
     bg.gain.setValueAtTime(0, t);
-    bg.gain.linearRampToValueAtTime(0.6 * near + 0.08, t + 0.004);
+    bg.gain.linearRampToValueAtTime((0.6 * near + 0.08) * level, t + 0.004);
     bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.16 * heavy + distance / 1500);
     body.start(t, Math.random() * 1.5);
     body.stop(t + 0.3 * heavy + distance / 1500);
@@ -482,7 +509,7 @@ export class DroneSound {
     thump.frequency.exponentialRampToValueAtTime(42 / deep, t + 0.1 * deep);
     const tg = gain(ctx, 0, this.master, thump);
     tg.gain.setValueAtTime(0, t);
-    tg.gain.linearRampToValueAtTime(Math.min(1, 0.9 * near * near * deep), t + 0.004);
+    tg.gain.linearRampToValueAtTime(Math.min(1, 0.9 * near * near * deep) * level, t + 0.004);
     tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.14 * heavy);
     thump.start(t);
     thump.stop(t + 0.16 * heavy + 0.02);
@@ -495,7 +522,7 @@ export class DroneSound {
     const eg = gain(ctx, 0, this.master, lp);
     const te = t + 0.09 + Math.random() * 0.05;
     eg.gain.setValueAtTime(0, te);
-    eg.gain.linearRampToValueAtTime((0.12 + 0.05 * near) * deep, te + 0.01);
+    eg.gain.linearRampToValueAtTime((0.12 + 0.05 * near) * deep * level, te + 0.01);
     eg.gain.exponentialRampToValueAtTime(0.0001, te + 0.45 * heavy);
     echo.start(te, Math.random() * 1.5);
     echo.stop(te + 0.5 * heavy + 0.02);
@@ -988,15 +1015,34 @@ export class DroneSound {
     const rotor = this.noiseSource();
     rotor.connect(this.heliFilter);
     rotor.start(this.ctx.currentTime, 1.3);
-    // Blade slap: about 17 Hz (four blades at ~260 rpm), as a square wave so it chops hard.
+    // Blade slap: about 17 Hz (four blades at ~260 rpm). A rounded pulse, not a
+    // square wave: a square switches the level instantly, and those jumps click
+    // and crackle like a broken speaker right under the rotor.
     const lfo = this.ctx.createOscillator();
-    lfo.type = 'square';
+    const n = 7;
+    const re = new Float32Array(n);
+    const im = new Float32Array(n);
+    // A soft pulse: harmonics falling away smoothly (a raised-cosine bump each beat).
+    for (let k = 1; k < n; k++) re[k] = Math.exp(-0.35 * k * k) * 0.9;
+    lfo.setPeriodicWave(this.ctx.createPeriodicWave(re, im, { disableNormalization: false }));
     lfo.frequency.value = 17;
     const depth = this.ctx.createGain();
-    depth.gain.value = 0.45;
+    depth.gain.value = 0.4;
     lfo.connect(depth);
     depth.connect(this.heliChop.gain);
     lfo.start();
+    this.heliBeat = lfo;
+    // The thrum: a low sine at four times the blade rate (deeper would only make laptop speakers buzz), felt more than heard.
+    const thrum = this.ctx.createOscillator();
+    thrum.type = 'sine';
+    thrum.frequency.value = 68;
+    const thrumLow = this.ctx.createBiquadFilter();
+    thrumLow.type = 'lowpass';
+    thrumLow.frequency.value = 160;
+    thrum.connect(thrumLow);
+    thrumLow.connect(this.heliThrum);
+    thrum.start();
+    this.heliThrumOsc = thrum;
   }
 
   private noiseSource(): AudioBufferSourceNode {
