@@ -213,6 +213,8 @@ export class StrikeWorld {
   targetOnFoot = false;
   /** A soldier shot the pilot on foot. */
   onPlayerShot: (damage: number, from: Vector3) => void = () => {};
+  /** A Charva has stabbed your pilot; `from` is where they stood. */
+  onStabbed: (from: Vector3) => void = () => {};
   /**
    * Does this machine decide what happens? True in single player and for the
    * co-op host. A co-op guest (false) doesn't bring the dead back or score
@@ -242,7 +244,14 @@ export class StrikeWorld {
   private populate(scene: Scene, world: CollisionWorld['world']): Blimp {
     scene.add(this.parts.mesh, this.parts.farMesh);
 
-    for (const post of PEOPLE) this.people.push(new Person(world, post));
+    for (const post of PEOPLE) {
+      const p = new Person(world, post);
+      if (post.side === 'charva') {
+        p.onOi = () => this.sounds.oi(p.at);
+        p.onStab = () => this.onStabbed(p.at);
+      }
+      this.people.push(p);
+    }
     for (const p of PARKED) this.vehicles.push(new Vehicle(p.kind, scene, world, p, null));
     for (const c of CONVOYS) {
       const v = new Vehicle(c.kind, scene, world, { x: 0, z: 0, heading: 0 }, c.route);
@@ -380,7 +389,7 @@ export class StrikeWorld {
       if (p.armed) add(p.at.x, p.at.z, 0);
       // Special targets wherever they are (the mini map pins them to its rim), VIPs when near.
       else if (isSpecial(p)) out.push(p.at.x, p.at.z, 3);
-      else if (p.side === 'vip') add(p.at.x, p.at.z, 4);
+      else if (p.side === 'vip' || p.side === 'charva') add(p.at.x, p.at.z, 4);
     }
     for (const v of this.vehicles) {
       if (!v.destroyed && !v.taken && !v.kind.civilian) add(v.group.position.x, v.group.position.z, 1);
@@ -943,6 +952,7 @@ export class StrikeWorld {
       if (s.alive && o?.stance === 'run' && Math.hypot(o.x - s.at.x, o.z - s.at.z) < 0.3) o.stance = 'peek';
     }
     for (const s of this.people) {
+      if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot ? this.target : null;
       if (s.alive) s.update(dt, time);
       else if (this.authority && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
@@ -1362,7 +1372,7 @@ export function specialName(side: SpecialSide): string {
 /** Count a death in a strike result. */
 function tally(r: StrikeResult, s: Person): void {
   if (s.side === 'enemy') r.hostiles++;
-  else if (s.side === 'vip') r.vips++;
+  else if (s.side === 'vip' || s.side === 'charva') r.vips++;
   else if (isSpecial(s)) r.specials.push(specialName(s.side as SpecialSide));
   else r.civilians++;
   r.points += cfg.points[s.side === 'enemy' ? 'hostile' : s.side];

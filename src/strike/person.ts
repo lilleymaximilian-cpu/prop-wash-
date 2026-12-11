@@ -6,7 +6,7 @@ import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
-  civilianFigure, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
+  charvaFigure, CHARVA_BLACK, civilianFigure, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
@@ -25,7 +25,7 @@ import type { PartRenderer } from './partRenderer';
  *             hoodie with a car on it, cargo trousers and wellies; hangs
  *             about by the supercars outside Banjo's house
  */
-export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini';
+export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini' | 'charva';
 
 /**
  * Where a person is. `y` is an absolute floor height (a watchtower platform,
@@ -232,6 +232,18 @@ function dress(side: Side): Look {
     });
     return { bands, face: { skin: HOODIE_SKIN, hair: 0x2a1d14, eyes: 0x4a2f1c, beard: 'stubble', glasses: false } };
   }
+  if (side === 'charva') {
+    // Black hoodie, black gloves, full black tracksuit, white trainers.
+    const bands = PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [skin];
+        case P.armLL: case P.armLR: return [CHARVA_BLACK];
+        case P.legLL: case P.legLR: return [0xf2f2ee, CHARVA_BLACK, CHARVA_BLACK, CHARVA_BLACK];
+        default: return [CHARVA_BLACK];
+      }
+    });
+    return { bands, face: { skin, hair: 0x1a120c, eyes: 0x3a2a1c, beard: Math.random() < 0.5 ? 'stubble' : 'none', glasses: false } };
+  }
   if (side === 'scrangini') {
     // Black hoodie, charcoal cargos, green wellies; the shaved head is a shade darker than the skin.
     const bands = PARTS.map((_, i) => {
@@ -316,6 +328,16 @@ const PHONE = { size: [0.075, 0.15, 0.012] as const, colour: new Color(0x111114)
 const SCREEN = { size: [0.064, 0.13, 0.004] as const, colour: new Color(0xbfe4ff) };
 const EMBER = { size: [0.014, 0.014, 0.014] as const, colour: new Color(0xff6a1a) };
 /** Scrangini's sword, in his left hand: pommel, grip, a red crossguard and a long steel blade, as boxes on the forearm (y down the arm). */
+const KNIFE: { at: [number, number, number]; size: [number, number, number]; colour: Color }[] = [
+  { at: [0, -0.33, -0.04], size: [0.03, 0.03, 0.1], colour: new Color(0x111111) }, // handle
+  { at: [0, -0.33, -0.15], size: [0.008, 0.035, 0.13], colour: new Color(0xd8dce2) }, // blade
+];
+/** Charva: how close you have to be for them to come for you, how fast they run, and when they stab. */
+const CHARVA_SPOT = 12;
+const CHARVA_GIVE_UP = 22;
+const CHARVA_SPEED = 4.8;
+const CHARVA_REACH = 1.2;
+const CHARVA_REST = 6;
 const SWORD: { at: [number, number, number]; size: [number, number, number]; colour: Color }[] = [
   { at: [0, -0.255, -0.02], size: [0.045, 0.04, 0.045], colour: new Color(0xd81c1c) }, // pommel
   { at: [0, -0.34, -0.02], size: [0.032, 0.14, 0.032], colour: new Color(0x161618) }, // grip
@@ -400,6 +422,15 @@ export class Person {
   private fleeHeading = 0;
   /** Seconds until the next look ahead for walls. */
   private fleeLook = 0;
+  /** Charva only: who they're after (your pilot's feet), set each frame by StrikeWorld, or null. */
+  prey: Vector3 | null = null;
+  /** Charva only: has shouted at you and is coming for you. */
+  private chasing = false;
+  /** Charva only: seconds before they'll go for you again after a stab. */
+  private rest = 0;
+  /** Charva only: they shout "Oi" as they set off, and this is called when they stab. */
+  onOi: () => void = () => {};
+  onStab: () => void = () => {};
   /** How far down he is (0 standing, 1 kneeling), eased. */
   private down = 0;
   /** What bullets hit (body capsule and head ball), or null for crew. */
@@ -416,7 +447,7 @@ export class Person {
       ? specialFigure()
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)
       : look.outfit ? civilianFigure(look.face, look.outfit)
-      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : withFace(look.face);
+      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : withFace(look.face);
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
@@ -432,6 +463,8 @@ export class Person {
     this.reserve = false;
     this.order = null;
     this.fleeFor = 0;
+    this.chasing = false;
+    this.rest = 0;
     this.down = 0;
     this.deadFor = 0;
     this.paint.forEach((bands, i) => bands.forEach((c, j) => c.copy(this.basePaint[i]![j]!)));
@@ -453,7 +486,7 @@ export class Person {
 
   /** Co-op: follow the host's copy of this walker if it has drifted more than a step or turned round. */
   followSync(x: number, z: number, toB: number): void {
-    if (this.post.kind !== 'patrol' || !this.alive || this.fleeFor > 0) return;
+    if (this.post.kind !== 'patrol' || !this.alive || this.fleeFor > 0 || this.chasing) return;
     if (toB !== this.target || Math.hypot(x - this.pos.x, z - this.pos.z) > 1.5) {
       this.pos.x = x;
       this.pos.z = z;
@@ -524,7 +557,35 @@ export class Person {
     if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
     const o = this.order;
     let crouch = 0;
-    if (this.fleeFor > 0) {
+    if (this.side === 'charva') {
+      this.rest = Math.max(0, this.rest - dt);
+      const prey = this.rest > 0 ? null : this.prey;
+      const d = prey ? Math.hypot(prey.x - this.pos.x, prey.z - this.pos.z) : Infinity;
+      if (!this.chasing && d < CHARVA_SPOT) {
+        this.chasing = true;
+        this.onOi();
+      } else if (this.chasing && d > CHARVA_GIVE_UP) this.chasing = false;
+      if (!this.chasing && p.kind === 'guard' && !this.order && Math.hypot(p.x - this.pos.x, p.z - this.pos.z) > 0.5)
+        this.order = { x: p.x, z: p.z, face: p.heading, stance: 'walk' };
+    }
+    if (this.chasing && this.prey) {
+      // Running at you with the knife out.
+      const prey = this.prey;
+      tmp.set(prey.x - this.pos.x, 0, prey.z - this.pos.z);
+      const dist = tmp.length();
+      if (dist < CHARVA_REACH) {
+        this.chasing = false;
+        this.rest = CHARVA_REST;
+        this.onStab();
+      } else {
+        this.pos.addScaledVector(tmp.normalize(), CHARVA_SPEED * dt);
+        this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
+        this.phase += CHARVA_SPEED * dt * 2.3;
+      }
+      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+      kind = 'run';
+      look = 0;
+    } else if (this.fleeFor > 0) {
       // Running away: check now and then for a wall ahead and veer round it.
       this.fleeFor -= dt;
       fleeDir.set(Math.sin(this.fleeHeading * DEG), 0, -Math.cos(this.fleeHeading * DEG));
@@ -695,6 +756,10 @@ export class Person {
       for (const b of SWORD) r.push(prop.multiplyMatrices(left, m.makeTranslation(...b.at).scale(propScale.set(...b.size))), b.colour);
     }
     if (detail === 0) return;
+    if (this.side === 'charva') {
+      const right = this.frames[P.armLR]!;
+      for (const b of KNIFE) r.push(prop.multiplyMatrices(right, m.makeTranslation(...b.at).scale(propScale.set(...b.size))), b.colour);
+    }
     if (this.kind === 'smokeDrink') this.drawProps(r);
     if (this.side === 'scrangini') {
       const right = this.frames[P.armLR]!;

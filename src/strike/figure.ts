@@ -276,6 +276,36 @@ export function hoodieFigure(style: FaceStyle): Figure {
   return { ...STANDARD, extras: [...face(style), ...extras] };
 }
 
+export const CHARVA_BLACK = 0x111113;
+
+/**
+ * A Charva: black hoodie with the hood up, full black tracksuit with white
+ * stripes down the arms and legs, black gloves and white trainers.
+ */
+export function charvaFigure(style: FaceStyle): Figure {
+  const black = new Color(CHARVA_BLACK);
+  const white = new Color(0xf2f2ee);
+  const extras: Extra[] = [
+    // Hood up: round the back and sides of the head, with a rim over the forehead.
+    { part: P.head, at: [0, 0.13, 0.09], size: [0.27, 0.3, 0.1], colour: black },
+    { part: P.head, at: [-0.12, 0.14, -0.01], size: [0.04, 0.3, 0.25], colour: black },
+    { part: P.head, at: [0.12, 0.14, -0.01], size: [0.04, 0.3, 0.25], colour: black },
+    { part: P.head, at: [0, 0.255, -0.125], size: [0.27, 0.05, 0.04], colour: black },
+    // Drawstrings and a white logo patch on the chest; kangaroo pocket.
+    { part: P.torso, at: [-0.04, 0.42, -0.142], size: [0.01, 0.12, 0.01], colour: white },
+    { part: P.torso, at: [0.04, 0.42, -0.142], size: [0.01, 0.12, 0.01], colour: white },
+    { part: P.torso, at: [0.08, 0.36, -0.142], size: [0.05, 0.03, 0.008], colour: white },
+    { part: P.torso, at: [0, 0.12, -0.145], size: [0.22, 0.1, 0.012], colour: new Color(0x1c1c20) },
+  ];
+  // White tracksuit stripes down the outside of each sleeve and leg.
+  for (const [part, s, x, len] of [
+    [P.armUL, -1, 0.058, 0.28], [P.armUR, 1, 0.058, 0.28], [P.armLL, -1, 0.053, 0.2], [P.armLR, 1, 0.053, 0.2],
+    [P.legUL, -1, 0.078, 0.42], [P.legUR, 1, 0.078, 0.42], [P.legLL, -1, 0.068, 0.34], [P.legLR, 1, 0.068, 0.34],
+  ] as const)
+    extras.push({ part, at: [s * x, part === P.legLL || part === P.legLR ? -0.19 : -0.15 - (part === P.legUL || part === P.legUR ? 0.07 : 0), 0], size: [0.012, len, 0.035], colour: white });
+  return { ...STANDARD, extras: [...face(style), ...extras] };
+}
+
 export const SCRANGINI_SKIN = 0x8fc6e8;
 export const SCRANGINI_HOODIE = 0x161618;
 export const SCRANGINI_CARGO = 0x3b3f42;

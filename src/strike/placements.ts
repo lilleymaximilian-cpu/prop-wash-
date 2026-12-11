@@ -85,6 +85,8 @@ const CIVILIANS: Post[] = [
   // The street in front of Banjo's.
   stroll('civilian', { x: -152, z: -24 }, { x: -110, z: -24 }),
   stroll('vip', { x: -112, z: -22.5 }, { x: -146, z: -22.5 }),
+  // A Charva hanging about the same street.
+  stroll('charva', { x: -150, z: -22.5 }, { x: -118, z: -22.5 }),
 ];
 
 /**
@@ -125,6 +127,9 @@ const DOWNTOWN_PEOPLE: Post[] = [
   walk('civilian', pave(8, S), pave(-30, S)),
   walk('civilian', pave(-100, N), pave(-55, N)),
   walk('civilian', pave(-30, N), pave(12, N)),
+  // Two Charvas loitering downtown.
+  walk('charva', pave(-60, N), pave(-95, N)),
+  walk('charva', pave(-20, S), pave(-50, S)),
   walk('civilian', pave(DOWNTOWN.east + 5.2, -205), pave(DOWNTOWN.east + 5.2, -255)),
   walk('civilian', pave(DOWNTOWN.west - 5.2, -255), pave(DOWNTOWN.west - 5.2, -205)),
   walk('vip', pave(DOWNTOWN.mid - 5.2, -205), pave(DOWNTOWN.mid - 5.2, -255)),

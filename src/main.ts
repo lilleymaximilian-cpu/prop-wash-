@@ -120,6 +120,7 @@ const strike = new StrikeWorld(scene, collision, {
   },
 });
 strike.onPlayerShot = (damage, from) => shotBySoldier(damage, from);
+strike.onStabbed = (from) => stabbedByCharva(from);
 
 const coop = new Coop({
   strike,
@@ -2944,6 +2945,27 @@ function vehicleMax(): number {
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */
+/** A Charva's knife: you don't die, you go down in a heap for a moment and get back up. */
+function stabbedByCharva(from: Vector3): void {
+  if (!walking || driving || riding || flying || gunner || walkerDeadFor !== null || tumble) return;
+  const away = footDir.set(walker.pos.x - from.x, 0, walker.pos.z - from.z);
+  if (away.lengthSq() < 1e-4) away.set(Math.sin(walker.yaw), 0, -Math.cos(walker.yaw));
+  away.normalize();
+  tumbleVel.set(away.x * 2.2, 1.4, away.z * 2.2);
+  walker.pilot.gait = 0;
+  walker.pilot.air = true;
+  walker.pilot.hideHead = false;
+  walker.pilot.solve();
+  strike.figures.delete(walker.pilot);
+  tumble = strike.tumble(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, tumbleVel);
+  tumbleFor = 0;
+  tumbleCam.copy(rig.camera.position);
+  walkerSafeFor = 0;
+  sound.impact(0.6);
+  rumble(controls.state.pad, 1, 1, 300);
+  osd.flash('STABBED BY A CHARVA', 2);
+}
+
 function shotBySoldier(damage: number, from: Vector3): void {
   if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
