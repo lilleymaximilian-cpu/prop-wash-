@@ -13,6 +13,8 @@ export interface CarSeat {
   closed?: boolean;
   /** Eye height in seat view, where the seat's hip + 0.72 m would be above the roof. */
   eye?: number;
+  /** What to call it when you move into it (default: front or back seat). */
+  label?: string;
 }
 
 const DRIVE: PoseKind = 'drive';
@@ -43,19 +45,36 @@ const SEATS: Record<string, CarSeat[]> = {
     { hip: [-0.42, 1.22, 1.4], pose: SIT },
     { hip: [0.42, 1.22, 1.4], pose: SIT },
   ],
+  // Open: right-hand drive; the first passenger sits up on the rear deck
+  // behind the cage, the best place to shoot from; then the seat beside the
+  // driver and two on the bench behind.
+  offroader: [
+    { hip: [0.48, 1.64, 0.25], pose: DRIVE },
+    { hip: [0, 2.0, 1.98], pose: SIT, label: 'UP ON THE BACK' },
+    { hip: [-0.48, 1.64, 0.25], pose: SIT },
+    { hip: [-0.42, 1.64, 1.25], pose: SIT },
+    { hip: [0.42, 1.64, 1.25], pose: SIT },
+  ],
   technical: [
     { hip: [0.45, 0.85, -0.3], pose: DRIVE, closed: true },
     { hip: [-0.45, 0.85, -0.3], pose: SIT, closed: true },
-    { hip: [0, 2.12, 1.45], pose: STAND },
+    { hip: [0, 2.12, 1.45], pose: STAND, label: 'ON THE GUN IN THE BACK' },
   ],
   mrap: [
     { hip: [-0.55, 1.75, -1.1], pose: DRIVE, closed: true },
     { hip: [0.55, 1.75, -1.1], pose: SIT, closed: true },
-    { hip: [0, 3.55, 0.6], pose: STAND },
+    { hip: [0, 3.55, 0.6], pose: STAND, label: 'UP IN THE ROOF HATCH' },
   ],
 };
 
 /** The seats of a car of `kind` (strike/vehicle.ts kind id), driver first. */
 export function carSeats(kind: string): CarSeat[] {
   return SEATS[kind] ?? SEATS.car!;
+}
+
+/** What to call seat `index` of a car of `kind`. */
+export function seatLabel(kind: string, index: number): string {
+  const seat = carSeats(kind)[index];
+  if (!seat) return 'SEAT';
+  return seat.label ?? (index === 0 ? "DRIVER'S SEAT" : seat.hip[2] > 0.5 ? 'BACK SEAT' : 'FRONT SEAT');
 }

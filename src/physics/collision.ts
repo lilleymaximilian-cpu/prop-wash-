@@ -16,6 +16,8 @@ export interface SweepHit {
   normal: Vector3;
   /** Handle of the collider hit (see StrikeWorld.isTarget). */
   collider: number;
+  /** Where on the swept shape it touched, in the shape's own frame (sweepBox only). */
+  local: Vector3;
 }
 
 /**
@@ -47,7 +49,7 @@ export const GROUP = {
 export class CollisionWorld {
   readonly world = new RAPIER.World({ x: 0, y: -config.drone.gravity, z: 0 });
   private droneShape = new RAPIER.Cuboid(0.12, 0.075, 0.12);
-  private readonly hit: SweepHit = { toi: 0, normal: new Vector3(), collider: -1 };
+  private readonly hit: SweepHit = { toi: 0, normal: new Vector3(), collider: -1, local: new Vector3() };
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private dirty = true;
   /**
@@ -80,6 +82,14 @@ export class CollisionWorld {
    * Distance along a ray through static geometry only (terrain, buildings), or
    * null if nothing within `max`. `dir` must be normalised.
    */
+  /** Is collider `handle` part of the fixed world (not a vehicle or anything else that moves)? */
+  isFixed(handle: number): boolean {
+    const c = this.world.getCollider(handle);
+    if (!c) return false;
+    const body = c.parent();
+    return !body || body.isFixed();
+  }
+
   rayStatic(from: Vector3, dir: Vector3, max: number): number | null {
     this.updateQueries();
     this.ray.origin = from;
@@ -94,15 +104,19 @@ export class CollisionWorld {
    * normalised. Returns the distance, the surface normal and the collider's
    * handle, or null if nothing within `max`.
    */
-  rayHit(from: Vector3, dir: Vector3, max: number): { toi: number; normal: Vector3; handle: number } | null {
+  rayHit(from: Vector3, dir: Vector3, max: number, ignore = -1): { toi: number; normal: Vector3; handle: number } | null {
     this.updateQueries();
     this.ray.origin = from;
     this.ray.dir = dir;
+    // `ignore`: a collider the ray passes through (the car a passenger is shooting from).
+    const skip = ignore >= 0 ? this.world.getCollider(ignore) : undefined;
     const hit = this.world.castRayAndGetNormal(
       this.ray,
       max,
       true,
       RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      undefined,
+      skip,
     );
     if (!hit) return null;
     return { toi: hit.timeOfImpact, normal: new Vector3(hit.normal.x, hit.normal.y, hit.normal.z), handle: hit.collider.handle };
@@ -211,6 +225,7 @@ export class CollisionWorld {
     this.hit.toi = res.time_of_impact;
     this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);
     this.hit.collider = res.collider.handle;
+    this.hit.local.set(res.witness2.x, res.witness2.y, res.witness2.z);
     return this.hit;
   }
 

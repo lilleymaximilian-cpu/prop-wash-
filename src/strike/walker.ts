@@ -102,6 +102,13 @@ export class Walker {
     return Math.hypot(this.vel.x, this.vel.z);
   }
 
+  /** Just look round (riding in a car with the rifle): the view turns as it does on foot. */
+  turnView(dt: number, lookX: number, lookY: number): void {
+    const fine = 1 - 0.55 * this.ads;
+    this.yaw += lookX * TURN * fine * dt;
+    this.pitch = Math.max(-1.2, Math.min(1.1, this.pitch + lookY * PITCH * fine * dt));
+  }
+
   /** Walk, look and punch for one frame. Returns true on the frame a punch lands. */
   update(dt: number, f: ControlState['foot']): boolean {
     const p = this.pilot;

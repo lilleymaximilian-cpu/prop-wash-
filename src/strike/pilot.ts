@@ -108,6 +108,8 @@ const m = new Matrix4();
 const box = new Matrix4();
 const q = new Quaternion();
 const seatAt = new Matrix4();
+const seatTurn = new Matrix4();
+const seatFwd = new Vector3();
 const sz = new Vector3();
 const ONE = new Vector3(1, 1, 1);
 const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
@@ -218,11 +220,24 @@ export class Pilot {
    * `hip` the seat's hip point in its coordinates, `kind` the pose (at the
    * wheel, sitting with the rifle, or standing in the back).
    */
-  sit(vehicle: Matrix4, hip: readonly [number, number, number], kind: PoseKind): void {
-    pose(this.angles, kind, 0, 0);
-    this.root.multiplyMatrices(vehicle, seatAt.makeTranslation(hip[0], hip[1] - HIP, hip[2]));
+  sit(vehicle: Matrix4, hip: readonly [number, number, number], kind: PoseKind, aim: { heading: number; pitch: number } | null = null): void {
+    const a = this.angles;
+    pose(a, kind, 0, 0);
+    let turn = 0;
+    if (aim) {
+      // Aiming out of the car: swivel round in the seat to face `heading` (world, rad) and bring the
+      // rifle up to the shoulder, pointing `pitch` up or down; legs as they were.
+      pose(tmpAngles, 'aim', 0, 0, aim.pitch);
+      for (const j of GUN_JOINTS) for (let k = 0; k < 3; k++) a[j * 3 + k] = tmpAngles[j * 3 + k]!;
+      a[P.torso * 3] = tmpAngles[P.torso * 3]!;
+      a[P.head * 3] = tmpAngles[P.head * 3]!;
+      seatFwd.set(0, 0, -1).transformDirection(vehicle);
+      turn = aim.heading - Math.atan2(seatFwd.x, -seatFwd.z);
+    }
+    this.root.multiplyMatrices(vehicle, seatAt.makeTranslation(hip[0], hip[1], hip[2]));
+    this.root.multiply(seatTurn.makeRotationY(-turn)).multiply(seatAt.makeTranslation(0, -HIP, 0));
     this.pos.setFromMatrixPosition(this.root);
-    solve(this.root, this.angles, this.frames);
+    solve(this.root, a, this.frames);
   }
 
   /** Right cross: fist up to guard, twist the shoulders and drive the arm straight out, then back. */

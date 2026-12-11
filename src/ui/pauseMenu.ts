@@ -451,6 +451,7 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
 const CAR_HINTS: Partial<Record<string, string>> = {
   supercar: 'Fastest by far (about 250 km/h) and grips hard, but low: it scrapes over hills.',
   hatch: 'An everyday hatchback: easy to drive, about 180 km/h.',
+  offroader: 'Big black 4×4 on huge tyres, roll cage and LED light bar (lit at night): soaks up rough ground, about 160 km/h. A friend can sit up on the back to shoot. Always black. Also parked at Banjo\'s house: walk up and get in.',
   jeep: 'Light 4×4: nimble on rough ground, about 145 km/h.',
   technical: 'Pickup with a gun mount on the back: about 135 km/h.',
   mrap: 'Heavy armoured truck: slow to get going and to stop, about 110 km/h.',
@@ -580,6 +581,17 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
           settings.graphics.night = i === 1;
           saveSettings();
           hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Button prompts',
+        hint: 'The box on the left of the screen: which buttons switch between the drone, on foot and the car, and change the view.',
+        options: ['Off', 'On'],
+        get: () => (settings.graphics.prompts ? 1 : 0),
+        set: (i) => {
+          settings.graphics.prompts = i === 1;
+          saveSettings();
         },
       },
       {

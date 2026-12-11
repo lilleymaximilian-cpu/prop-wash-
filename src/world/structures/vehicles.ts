@@ -655,3 +655,130 @@ export const bicycle = (b: StaticBuilder, paint: number): void => {
   b.box(0, 0.9, -0.5, 0.55, 0.04, 0.04, 0x1a1a1a, nc); // handlebars
   b.box(0, 0.92, 0.2, 0.12, 0.05, 0.24, 0x1a1a1a, nc); // saddle
 };
+
+/** A straight tube of the roll cage between two points that share an x (side bars) or a z (hoops). */
+function tube(b: StaticBuilder, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, colour: number): void {
+  const len = Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  const at = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2] as const;
+  const t = 0.075;
+  if (Math.abs(y1 - y0) < 1e-6) {
+    // Level: along x or along z.
+    if (Math.abs(z1 - z0) < 1e-6) b.box(...at, len, t, t, colour, nc);
+    else b.box(...at, t, t, len, colour, nc);
+  } else if (Math.abs(x1 - x0) < 1e-6) {
+    b.box(...at, t, len, t, colour, { collide: false, pitchDeg: (Math.atan2(z1 - z0, y1 - y0) * 180) / Math.PI });
+  } else {
+    b.box(...at, t, len, t, colour, { collide: false, rollDeg: (Math.atan2(-(x1 - x0), y1 - y0) * 180) / Math.PI });
+  }
+}
+
+/**
+ * Black off-roader, ~5 m: a high open tub on big lugged tyres, a tubular roll
+ * cage over the top with an LED light bar across the front of it, a winch
+ * bumper, rock sliders and a snorkel. Two seats up front (right-hand drive),
+ * a bench in the back, and a raised seat on the rear deck behind the cage to
+ * sit up on and shoot from. Always black: it ignores the paint.
+ */
+export const offroader = (b: StaticBuilder): void => {
+  const BLACK = 0x17181b;
+  const MATTE = 0x0b0b0c;
+  const CAGE = 0x222326;
+  const SEAT = 0x26262a;
+  // Chassis, skid plate and the tub on top.
+  b.box(0, 0.8, 0, 1.3, 0.2, 4.5, GUNMETAL, nc);
+  b.box(0, 0.68, -1.85, 1.2, 0.06, 1.0, STEEL, nc); // skid plate
+  b.box(0, 1.02, 0.45, 1.3, 0.25, 2.2, MATTE, nc); // tub floor, between the wheels
+  b.box(0, 1.3, 0.45, 1.86, 0.5, 3.1, BLACK, { jitter: 0.03 }); // tub sides
+  b.box(0, 1.37, -1.68, 1.8, 0.5, 1.3, BLACK, { jitter: 0.03 }); // bonnet
+  b.box(0, 1.64, -1.6, 0.62, 0.06, 0.55, MATTE, nc); // bonnet vent
+  b.box(0, 1.33, -2.34, 1.56, 0.42, 0.05, MATTE, nc); // grille
+  for (let i = -3; i <= 3; i++) b.box(i * 0.17, 1.33, -2.37, 0.05, 0.36, 0.03, 0x3a3b3e, nc);
+  for (const s of [-1, 1]) {
+    b.rod(s * 0.6, 1.36, -2.38, 0.13, 0.05, LAMP, { pitchDeg: 90, collide: false }); // round headlights
+    b.rod(s * 0.6, 1.36, -2.36, 0.16, 0.04, MATTE, { pitchDeg: 90, collide: false });
+  }
+  // Winch bumper with the winch and a hook, tow points.
+  b.box(0, 0.92, -2.52, 2.06, 0.3, 0.26, MATTE, nc);
+  b.rod(0, 0.98, -2.62, 0.1, 0.7, GUNMETAL, { rollDeg: 90, collide: false });
+  b.box(0, 0.86, -2.7, 0.08, 0.12, 0.06, 0x8a1a1a, nc);
+  for (const s of [-1, 1]) b.box(s * 0.75, 0.86, -2.66, 0.08, 0.14, 0.08, 0x8a1a1a, nc);
+  // Fender flares over the big wheels, rock sliders, steps.
+  for (const s of [-1, 1]) {
+    for (const z of [-1.6, 1.55]) {
+      b.box(s * 1.0, 1.2, z, 0.3, 0.08, 1.35, MATTE, nc);
+      b.box(s * 1.08, 1.05, z - 0.65, 0.14, 0.3, 0.08, MATTE, { collide: false, pitchDeg: 25 });
+      b.box(s * 1.08, 1.05, z + 0.65, 0.14, 0.3, 0.08, MATTE, { collide: false, pitchDeg: -25 });
+    }
+    b.box(s * 0.98, 0.92, -0.05, 0.14, 0.12, 1.7, STEEL, nc); // rock slider
+    b.box(s * 0.96, 1.58, -1.0, 0.1, 0.08, 0.14, MATTE, nc); // mirror arm
+    b.box(s * 1.03, 1.68, -1.0, 0.06, 0.16, 0.22, MATTE, nc); // mirror
+    b.box(s * 0.94, 1.18, 2.02, 0.12, 0.14, 0.05, TAIL, nc); // tail lights
+  }
+  // Snorkel up the left side of the windscreen.
+  b.box(-1.0, 1.95, -1.05, 0.11, 1.0, 0.11, MATTE, nc);
+  b.box(-1.0, 2.48, -1.12, 0.14, 0.14, 0.22, MATTE, nc);
+  // Windscreen in its frame, dashboard and steering wheel (right-hand drive).
+  b.box(0, 1.86, -0.98, 1.7, 0.56, 0.04, GLASS, { collide: false, pitchDeg: -12 });
+  b.box(0, 2.15, -0.92, 1.78, 0.07, 0.08, BLACK, nc);
+  b.box(0, 1.6, -0.72, 1.7, 0.2, 0.32, MATTE, nc);
+  b.rod(0.48, 1.78, -0.55, 0.17, 0.04, MATTE, { pitchDeg: 65, collide: false });
+  // Seats: two up front, a bench behind, and the raised seat on the deck.
+  for (const x of [-0.48, 0.48]) {
+    b.box(x, 1.47, 0.2, 0.55, 0.14, 0.55, SEAT, nc);
+    b.box(x, 1.82, 0.48, 0.55, 0.65, 0.12, SEAT, nc);
+  }
+  b.box(0, 1.47, 1.2, 1.5, 0.14, 0.55, SEAT, nc);
+  b.box(0, 1.8, 1.47, 1.5, 0.55, 0.1, SEAT, nc);
+  b.box(0, 1.58, 2.0, 1.7, 0.1, 0.5, STEEL, nc); // rear deck
+  b.box(0, 1.84, 1.98, 0.7, 0.12, 0.5, SEAT, nc); // gunner's seat
+  b.box(0, 1.7, 1.98, 0.12, 0.22, 0.12, GUNMETAL, nc);
+  // Roll cage: a hoop behind the windscreen, one behind the front seats, one
+  // behind the bench, joined along the top, braced down to the back corners.
+  const top = 2.62;
+  for (const s of [-1, 1]) {
+    const x = s * 0.86;
+    tube(b, x, 1.55, -0.85, x, top, -0.85, CAGE);
+    tube(b, x, 1.55, 0.6, x, top, 0.6, CAGE);
+    tube(b, x, 1.55, 1.55, x, top, 1.55, CAGE);
+    tube(b, x, top, -0.85, x, top, 1.55, CAGE);
+    tube(b, x, top, 1.55, x, 1.62, 2.2, CAGE); // back stays
+    tube(b, x, 2.0, -0.85, x, 2.0, 1.55, CAGE); // door bar
+  }
+  for (const z of [-0.85, 0.6, 1.55]) tube(b, -0.86, top, z, 0.86, top, z, CAGE);
+  tube(b, -0.86, 1.62, 2.2, 0.86, 1.62, 2.2, CAGE);
+  tube(b, -0.8, 2.15, 0.6, 0.8, 2.15, 0.6, CAGE); // harness bar
+  // The gunner's grab bar: a hoop to hold on the top of the rear hoop.
+  tube(b, -0.4, top, 1.55, -0.4, top + 0.25, 1.55, CAGE);
+  tube(b, 0.4, top, 1.55, 0.4, top + 0.25, 1.55, CAGE);
+  tube(b, -0.4, top + 0.25, 1.55, 0.4, top + 0.25, 1.55, CAGE);
+  // LED light bar across the front of the cage (its glow is added by the car at night), and two pods on the windscreen corners.
+  b.box(0, top + 0.1, -0.88, 1.56, 0.16, 0.16, MATTE, nc);
+  b.box(0, top + 0.1, -0.965, 1.46, 0.08, 0.02, 0xf4f8ff, nc);
+  for (const s of [-1, 1]) {
+    b.box(s * 0.82, 2.24, -0.98, 0.16, 0.14, 0.12, MATTE, nc);
+    b.box(s * 0.82, 2.24, -1.045, 0.12, 0.09, 0.02, 0xf4f8ff, nc);
+  }
+  // Spare wheel on the tailgate, rear bumper, jerrycan, antenna.
+  b.rod(0, 1.15, 2.3, 0.46, 0.3, TYRE, { pitchDeg: 90, collide: false });
+  b.rod(0, 1.15, 2.46, 0.26, 0.04, MATTE, { pitchDeg: 90, collide: false });
+  b.box(0, 0.9, 2.24, 2.0, 0.26, 0.2, MATTE, nc);
+  b.box(0.7, 1.78, 2.0, 0.18, 0.36, 0.3, 0x1f2a1f, nc);
+  antenna(b, -0.86, top, 1.55, 1.4);
+  // Big lugged tyres on black beadlock rims.
+  for (const z of [-1.6, 1.55]) {
+    for (const s of [-1, 1]) {
+      placeWheel(b, s * 0.93, 0.55, z, (b, x, y, z) => {
+        const out = Math.sign(x);
+        b.rod(x, y, z, 0.53, 0.42, TYRE, { rollDeg: 90, collide: false });
+        for (let k = 0; k < 14; k++) {
+          const a = (k / 14) * Math.PI * 2;
+          const off = (k % 2 ? 0.09 : -0.09);
+          b.box(x + off, y + Math.cos(a) * 0.54, z + Math.sin(a) * 0.54, 0.22, 0.06, 0.14, TYRE, { collide: false, pitchDeg: (a * 180) / Math.PI });
+        }
+        b.rod(x + out * 0.13, y, z, 0.32, 0.18, MATTE, { rollDeg: 90, collide: false });
+        b.rod(x + out * 0.23, y, z, 0.33, 0.02, 0x2c2d30, { rollDeg: 90, collide: false }); // beadlock ring
+        b.rod(x + out * 0.24, y, z, 0.09, 0.04, 0x3a3b3e, { rollDeg: 90, collide: false });
+      });
+    }
+  }
+};

@@ -91,6 +91,12 @@ canvas { display: block; }
 .osd-br { bottom: 14px; right: 18px; text-align: right; }
 .osd-centre { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 22px; text-align: center; white-space: pre; }
 .osd-warn { color: #ffd24a; }
+.osd-switch { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); background: #000a; border: 1px solid #ffffff30; border-radius: 6px; padding: 7px 10px; font-size: 12.5px; line-height: 1.75; white-space: nowrap; }
+.osd-switch[hidden] { display: none; }
+.osd-switch-now { color: #7fe08a; font-weight: bold; letter-spacing: 0.06em; border-bottom: 1px solid #ffffff25; margin-bottom: 3px; }
+.osd-switch-row.off { opacity: 0.45; }
+.osd-key { display: inline-block; min-width: 96px; margin-right: 8px; padding: 0 5px; border: 1px solid #ffd24a; border-radius: 4px; color: #ffd24a; text-align: center; line-height: 1.4; }
+@media (max-height: 560px) { .osd-switch { font-size: 11px; line-height: 1.55; } }
 
 .menu { position: fixed; inset: 0; z-index: 8; background: #000a; display: flex; align-items: center; justify-content: center; }
 .menu[hidden] { display: none; }

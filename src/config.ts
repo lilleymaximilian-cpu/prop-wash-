@@ -132,6 +132,7 @@ export const config = {
   cars: {
     supercar: { label: 'Supercar', kind: 'supercar', topSpeed: 72, accel: 11, brake: 13, grip: 12, maxSteerDeg: 30 },
     hatch: { label: 'Hatchback', kind: 'car', topSpeed: 50, accel: 6.5, brake: 10, grip: 8.5, maxSteerDeg: 34 },
+    offroader: { label: 'Off-roader (black)', kind: 'offroader', topSpeed: 44, accel: 7.5, brake: 10, grip: 8.5, maxSteerDeg: 33 },
     jeep: { label: 'Jeep', kind: 'jeep', topSpeed: 40, accel: 7, brake: 10, grip: 8, maxSteerDeg: 34 },
     technical: { label: 'Technical (pickup)', kind: 'technical', topSpeed: 38, accel: 6, brake: 9, grip: 7.5, maxSteerDeg: 32 },
     mrap: { label: 'MRAP', kind: 'mrap', topSpeed: 30, accel: 4, brake: 8, grip: 6.5, maxSteerDeg: 30 },
@@ -246,7 +247,7 @@ export const config = {
     /** Score per kill. Civilians (and their cars, vans and bikes) score nothing; they're counted as civilian casualties. */
     points: {
       hostile: 100, vip: 500, special: 1000, gremlin: 750, hoodie: 750, scrangini: 750, civilian: 0,
-      jeep: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
+      jeep: 150, offroader: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
       car: 0, van: 0, supercar: 0, bike: 0,
       /** The blimp: a hit that holes it, and bringing it down (on the ground, or burst by a second hit). */
       blimpHit: 200, blimp: 1200,

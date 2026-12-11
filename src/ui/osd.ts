@@ -20,7 +20,7 @@ export interface OsdInfo {
   /** Carrying a bomb: strike tally instead of the race line. */
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
   /** Driving: speed and camera, in place of the drone's telemetry. */
-  car: { kmh: number; view: string; canGetOut: boolean; passenger?: number } | null;
+  car: { kmh: number; view: string; canGetOut: boolean; passenger?: number; ammo?: string } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
   foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
@@ -29,6 +29,12 @@ export interface OsdInfo {
   pursuit: string | null;
   /** In a co-op room: the room line (scores are then the team's). */
   coop: string | null;
+  /**
+   * The switching panel on the left: what you are now, and the buttons that
+   * take you to the drone, on foot or into a car, or change the view. `ok`
+   * false greys a row out (e.g. too far from the car). Null hides it.
+   */
+  switches: { now: string; rows: { keys: string; label: string; ok: boolean }[] } | null;
 }
 
 const FLASH_SEC = 1.5;
@@ -37,6 +43,8 @@ const FLASH_SEC = 1.5;
 export class Osd {
   private readonly el: HTMLDivElement;
   private readonly parts: Record<'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br' | 'centre', HTMLDivElement>;
+  private readonly panel: HTMLDivElement;
+  private lastPanel = '';
   private readonly last = { tl: '', tc: '', tr: '', bl: '', bc: '', br: '', centre: '' };
   private flashText = '';
   private flashUntil = 0;
@@ -59,6 +67,7 @@ export class Osd {
       br: make('osd-br'),
       centre: make('osd-centre osd-warn'),
     };
+    this.panel = make('osd-switch');
     parent.appendChild(this.el);
   }
 
@@ -82,9 +91,9 @@ export class Osd {
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
     if (i.car) {
-      if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR · R STICK: LOOK · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);
+      if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);
       else this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
-      this.set('br', `${pad(Math.round(i.car.kmh), 3)} KM/H`);
+      this.set('br', `${i.car.ammo ? `${i.car.ammo}\n` : ''}${pad(Math.round(i.car.kmh), 3)} KM/H`);
     } else if (i.foot) {
       this.set(
         'bl',
@@ -98,10 +107,34 @@ export class Osd {
       this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
     }
 
+    this.setPanel(i.switches);
+
     let centre = '';
     if (performance.now() / 1000 < this.flashUntil) centre = this.flashText;
     else if (!i.drone.armed && !i.car && !i.foot) centre = 'DISARMED';
     this.set('centre', centre);
+  }
+
+  private setPanel(sw: OsdInfo['switches']): void {
+    const key = sw ? `${sw.now}|${sw.rows.map((r) => `${r.keys}:${r.label}:${r.ok}`).join('|')}` : '';
+    if (key === this.lastPanel) return;
+    this.lastPanel = key;
+    this.panel.hidden = !sw;
+    this.panel.replaceChildren();
+    if (!sw) return;
+    const now = document.createElement('div');
+    now.className = 'osd-switch-now';
+    now.textContent = sw.now;
+    this.panel.appendChild(now);
+    for (const r of sw.rows) {
+      const row = document.createElement('div');
+      row.className = r.ok ? 'osd-switch-row' : 'osd-switch-row off';
+      const k = document.createElement('span');
+      k.className = 'osd-key';
+      k.textContent = r.keys;
+      row.append(k, r.label);
+      this.panel.appendChild(row);
+    }
   }
 
   private set(k: keyof Osd['last'], text: string): void {

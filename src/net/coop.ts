@@ -39,6 +39,8 @@ export interface CoopHooks {
   game(msg: Message, from: number): void;
   /** Someone on foot punched or shot someone down (`mine`: it was this player's). */
   punched(result: StrikeResult, player: number, mine: boolean, shot: boolean): void;
+  /** Someone's car ran people down (`mine`: it was this player's car). */
+  rammed(result: StrikeResult, player: number, mine: boolean): void;
   /** Another player on foot punched this player's pilot. */
   knockedOut(by: number, from: Vector3): void;
   /** Another player shot this player's pilot for `damage` (from `from`). */
@@ -255,6 +257,22 @@ export class Coop {
     return result;
   }
 
+  /**
+   * Your car hit these people and bikes (indices), facing `heading` at
+   * `speed`. Single player and host: they're knocked down now and you get
+   * what it got. A guest asks the host, which checks your car is there,
+   * knocks them down for everyone and tells you (hooks.rammed).
+   */
+  ram(people: number[], bikes: number[], heading: number, speed: number): StrikeResult | null {
+    if (this.isGuest && this.room) {
+      this.room.send({ t: 'ram', p: people, b: bikes, h: r3(heading), v: r3(speed) });
+      return null;
+    }
+    const result = this.hooks.strike.ram(people, bikes, heading, speed, true);
+    if (result && this.isHost) this.room?.send({ t: 'rammed', p: people, b: bikes, h: r3(heading), v: r3(speed), by: this.me });
+    return result;
+  }
+
   /** The other player on foot whose body is collider `handle`, or 0. */
   playerByHandle(handle: number): number {
     for (const w of this.walkers.values()) if (w.shown && w.hitbox.owns(handle)) return w.player;
@@ -448,11 +466,26 @@ export class Coop {
       const i = Number(msg.i);
       const w = this.walkers.get(from);
       const shot = msg.r === 1;
-      if (!at || !Number.isInteger(i) || !w?.shown || w.position.distanceTo(at) > (shot ? 400 : 4)) return;
+      // On foot, or (shooting) riding in a car.
+      if (!at || !Number.isInteger(i) || !(w?.shown || (shot && w?.riding)) || w.position.distanceTo(at) > (shot ? 400 : 4)) return;
       const result = this.hooks.strike.punch(i, at, true, shot ? SHOT_THROW : PUNCH_THROW);
       if (!result) return;
       room.send({ t: 'punch', i, f: vec(at), by: from, r: shot ? 1 : 0 });
       this.hooks.punched(result, from, false, shot);
+    } else if (msg.t === 'ram') {
+      // A guest's car hit people: only those near where their car is here (it's a moment behind) go down.
+      const c = this.cars.get(from);
+      const h = Number(msg.h);
+      const v = Number(msg.v);
+      if (!c?.hasData || !Number.isFinite(h) || !Number.isFinite(v) || Math.abs(v) > 80) return;
+      const strike = this.hooks.strike;
+      const near = (p: Vector3 | null) => !!p && p.distanceTo(c.pos) < 8;
+      const people = indices(msg.p).filter((i) => near(strike.personAt(i)));
+      const bikes = indices(msg.b).filter((i) => near(strike.vehicleAt(i)));
+      const result = strike.ram(people, bikes, h, v, true);
+      if (!result) return;
+      room.send({ t: 'rammed', p: people, b: bikes, h: r3(h), v: r3(v), by: from });
+      this.hooks.rammed(result, from, false);
     } else if (msg.t === 'punchP') {
       const at = toVec(msg.f);
       if (!at) return;
@@ -507,6 +540,14 @@ export class Coop {
       case 'car':
         if (from !== this.me) this.carUpdate(from, msg);
         break;
+      case 'rammed': {
+        const h = Number(msg.h);
+        const v = Number(msg.v);
+        if (!Number.isFinite(h) || !Number.isFinite(v)) return;
+        const result = strike.ram(indices(msg.p), indices(msg.b), h, v, true);
+        if (result) this.hooks.rammed(result, Number(msg.by), msg.by === this.me);
+        break;
+      }
       case 'punch': {
         const at = toVec(msg.f);
         const i = Number(msg.i);
@@ -653,6 +694,11 @@ const SHOT_THROW = 4.5;
 const DRONE_HIT_R = 0.45;
 
 /** A round's damage from another player, kept sane. */
+/** A list of indices from a message (at most 40, whole numbers only). */
+function indices(v: unknown): number[] {
+  return Array.isArray(v) ? v.slice(0, 40).map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n < 10000) : [];
+}
+
 function clampDamage(d: unknown): number {
   const n = Number(d);
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;

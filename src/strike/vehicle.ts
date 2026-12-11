@@ -17,7 +17,7 @@ import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
 import { roadNet, type Exit } from '../world/roadLinks';
 import {
-  apcHull, apcTurret, bicycle, car, collectWheels, jeep, mrap, samHull, samLauncher, supercar, tankHull, tankTurret, tanker, technical, truck, van,
+  apcHull, apcTurret, bicycle, car, collectWheels, jeep, mrap, offroader, samHull, samLauncher, supercar, tankHull, tankTurret, tanker, technical, truck, van,
 } from '../world/structures/vehicles';
 import { terrainHeight } from '../world/terrain';
 import type { PoseKind } from './humanoid';
@@ -60,6 +60,8 @@ export interface VehicleKind {
   secondary: number;
   /** A civilian vehicle: no points, its occupants count as civilians. */
   civilian?: boolean;
+  /** An LED light bar facing forward (its face's middle, width and height): it glows when the headlights are on. */
+  lightBar?: { at: Vec3; w: number; h: number };
 }
 
 const wheelsAt = (xs: number[], zs: number[], y: number): Vec3[] => zs.flatMap((z) => xs.map((x): Vec3 => [x, y, z]));
@@ -73,6 +75,12 @@ export const KINDS = {
     name: 'JEEP', hp: 0.4, half: [0.95, 0.65, 2.3], hull: jeep, speed: 13, fireAt: [0, 1.2, -1.4], secondary: 2.4,
     wheels: { at: wheelsAt([-0.95, 0.95], [-1.5, 1.5], 0.42), r: 0.42, w: 0.3 },
     seats: [{ hip: [-0.45, 1.22, 0.25], exposed: true }, { hip: [0.45, 1.22, 0.25], exposed: true }, { hip: [0, 1.22, 1.45], exposed: true }],
+  },
+  offroader: {
+    name: 'OFF-ROADER', hp: 0.45, half: [1.08, 0.85, 2.5], hull: offroader, speed: 13, fireAt: [0, 1.5, -1.6], secondary: 2.4,
+    wheels: { at: wheelsAt([-0.93, 0.93], [-1.6, 1.55], 0.55), r: 0.55, w: 0.42 },
+    seats: [{ hip: [0.48, 1.64, 0.25], exposed: true, pose: 'drive' }, { hip: [-0.48, 1.64, 0.25], exposed: true }, { hip: [0, 2.0, 1.98], exposed: true }],
+    lightBar: { at: [0, 2.72, -0.98], w: 1.46, h: 0.08 },
   },
   technical: {
     name: 'TECHNICAL', hp: 0.45, half: [0.95, 0.8, 2.6], hull: technical, speed: 12, fireAt: [0, 1.3, -1.6], secondary: 2.6,

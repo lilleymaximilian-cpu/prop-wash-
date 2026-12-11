@@ -104,6 +104,13 @@ export interface StrikeSounds {
 const cfg = config.strike;
 const DOWN = new Vector3(0, -1, 0);
 const tmp = new Vector3();
+
+/** A car that can run people down: is a point inside it, and which way and how fast it's going. */
+export interface RunOverCar {
+  contains(p: Vector3, margin: number): boolean;
+  heading: number;
+  speed: number;
+}
 const dir = new Vector3();
 const chest = new Vector3();
 const probe = new Vector3();
@@ -473,38 +480,77 @@ export class StrikeWorld {
    * The player's car running people down. Anyone whose hips or chest are
    * inside the car's body (plus a little) while it's moving faster than
    * walking pace is killed and thrown, ragdolling, the way the car was going,
-   * harder the faster it was. They count in the tally like any other kill
-   * (unless `scores` is false: the computer's getaway car).
-   * Returns what was hit, or null for nobody.
+   * harder the faster it was; a cyclist's bike goes to pieces. They count in
+   * the tally like any other kill (unless `scores` is false: the computer's
+   * getaway car). Returns what was hit, or null for nobody.
    */
-  runOver(car: { contains(p: Vector3, margin: number): boolean; heading: number; speed: number }, scores = true): StrikeResult | null {
+  runOver(car: RunOverCar, scores = true): StrikeResult | null {
+    const hits = this.runOverHits(car);
+    return hits ? this.ram(hits.people, hits.bikes, car.heading, car.speed, scores) : null;
+  }
+
+  /** Where person `i` is (their feet), or null if there's no such person. */
+  personAt(i: number): Vector3 | null {
+    return this.people[i]?.at.clone() ?? null;
+  }
+
+  /** Where vehicle `i` is, or null if there's no such vehicle. */
+  vehicleAt(i: number): Vector3 | null {
+    const v = this.vehicles[i];
+    return v ? v.toWorld([0, 0, 0], new Vector3()) : null;
+  }
+
+  /** Who the car is hitting right now (people's and bikes' indices), without hurting anyone; null for nobody. */
+  runOverHits(car: RunOverCar): { people: number[]; bikes: number[] } | null {
     const speed = Math.abs(car.speed);
     if (speed < 1) return null;
-    let result: StrikeResult | null = null;
-    dir.set(Math.sin(car.heading), 0, -Math.cos(car.heading)).multiplyScalar(Math.sign(car.speed));
-    // Cyclists: the bike goes to pieces and the rider is thrown off over the bonnet.
-    for (const v of this.vehicles) {
-      if (v.kindId !== 'bike' || v.destroyed) continue;
+    const bikes: number[] = [];
+    const people: number[] = [];
+    this.vehicles.forEach((v, i) => {
+      if (v.kindId !== 'bike' || v.destroyed) return;
       const centre = v.toWorld([0, 0.7, 0], chest);
-      if (!car.contains(centre, 0.25) && !car.contains(v.toWorld([0, 0.7, -0.8], tmp), 0.1) && !car.contains(v.toWorld([0, 0.7, 0.8], tmp), 0.1)) continue;
+      if (car.contains(centre, 0.25) || car.contains(v.toWorld([0, 0.7, -0.8], tmp), 0.1) || car.contains(v.toWorld([0, 0.7, 0.8], tmp), 0.1)) bikes.push(i);
+    });
+    if (speed >= 2.5) {
+      this.people.forEach((s, i) => {
+        if (!s.alive) return;
+        s.chest(chest);
+        tmp.copy(chest).y -= 0.55;
+        if (car.contains(tmp, 0.35) || car.contains(chest, 0.2)) people.push(i);
+      });
+    }
+    return bikes.length || people.length ? { people, bikes } : null;
+  }
+
+  /**
+   * People `people` and bikes `bikes` (indices) hit by a car facing `heading`
+   * going at `speed` (m/s, − reversing): killed and thrown the way it was
+   * going. Anyone already down is skipped. Returns what it got, or null.
+   */
+  ram(people: number[], bikes: number[], heading: number, speed: number, scores = true): StrikeResult | null {
+    const v = Math.abs(speed);
+    let result: StrikeResult | null = null;
+    dir.set(Math.sin(heading), 0, -Math.cos(heading)).multiplyScalar(Math.sign(speed) || 1);
+    const hit = Math.min(1, v / 25);
+    for (const i of bikes) {
+      const bike = this.vehicles[i];
+      if (!bike || bike.kindId !== 'bike' || bike.destroyed) continue;
       result ??= { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
-      result.vehicles.push(v.kind.name);
-      const from = centre.clone().addScaledVector(dir, -1.2);
+      result.vehicles.push(bike.kind.name);
+      // The rider's thrown off over the bonnet and the bike goes to pieces.
+      const from = bike.toWorld([0, 0.7, 0], chest).clone().addScaledVector(dir, -1.2);
       from.y -= 0.6;
-      const hit = Math.min(1, speed / 25);
-      for (const c of v.crew) {
+      for (const c of bike.crew) {
         if (!c.alive) continue;
         tally(result, c);
-        this.killPerson(c, from, speed * 0.8 + 3, false, 0.25 + 0.5 * hit);
+        this.killPerson(c, from, v * 0.8 + 3, false, 0.25 + 0.5 * hit);
       }
-      v.wreck(from);
+      bike.wreck(from);
     }
-    if (speed < 2.5) return result;
-    for (const s of this.people) {
-      if (!s.alive) continue;
+    for (const i of people) {
+      const s = this.people[i];
+      if (!s?.alive) continue;
       s.chest(chest);
-      tmp.copy(chest).y -= 0.55;
-      if (!car.contains(tmp, 0.35) && !car.contains(chest, 0.2)) continue;
       result ??= { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
       tally(result, s);
       if (scores && isSpecial(s)) this.eliminations.set(s, (this.eliminations.get(s) ?? 0) + 1);
@@ -512,8 +558,7 @@ export class StrikeWorld {
       // Thrown from a point behind and below the body, so it goes forward and up over the bonnet.
       const from = chest.clone().addScaledVector(dir, -1.2);
       from.y -= 0.9;
-      const hit = Math.min(1, speed / 25);
-      this.killPerson(s, from, speed * 0.9 + 2, false, 0.3 + 0.5 * hit);
+      this.killPerson(s, from, v * 0.9 + 2, false, 0.3 + 0.5 * hit);
       const dog = this.dogs.get(s);
       if (dog) {
         result.dogs++;

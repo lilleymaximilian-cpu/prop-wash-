@@ -72,6 +72,8 @@ export class RemoteWalker {
   private visible = false;
   /** Riding in a car (driving or a passenger): whose and which seat; null when not. */
   private seat: { car: number; index: number } | null = null;
+  /** Which way a passenger's aiming (rad, world), while `pilot.aiming`. */
+  private aimHeading = 0;
   /** Their body tumbling after bailing out of a moving car. */
   private tumbling: Ragdoll | null = null;
   /** What bullets hit: body capsule and head ball. */
@@ -133,6 +135,10 @@ export class RemoteWalker {
       }
       this.seat = { car: msg.r, index: Math.max(0, Math.min(3, Math.round(msg.st ?? 0))) };
       this.setRifle(msg.l);
+      // A passenger with the rifle up: which way they're aiming out of the car.
+      this.pilot.aiming = msg.w === 1 && this.seat.index > 0;
+      this.pilot.aimPitch = Math.max(-1.2, Math.min(1.1, Number(msg.e) || 0));
+      this.aimHeading = Number(msg.h) || 0;
       return;
     }
     this.unseat();
@@ -208,9 +214,9 @@ export class RemoteWalker {
         return;
       }
       this.strike.figures.add(this.pilot);
-      this.pilot.sit(carFrame, s.hip, s.pose);
-      this.pilot.aiming = false;
-      if (this.rifle.visible) this.pilot.placeRifle(this.rifle);
+      const p = this.pilot;
+      p.sit(carFrame, s.hip, s.pose, p.aiming ? { heading: this.aimHeading, pitch: p.aimPitch } : null);
+      if (this.rifle.visible) p.placeRifle(this.rifle);
       return;
     }
     this.group.visible = this.visible;

@@ -1,11 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, MathUtils, Matrix4, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
+import { BoxGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
-import { KINDS, vehicleWithWheels, type LooseWheel } from '../strike/vehicle';
+import { KINDS, vehicleWithWheels, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { terrainHeight } from '../world/terrain';
-import { GROUP, type CollisionWorld } from './collision';
+import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
 export type CarId = keyof typeof config.cars;
 export const CAR_IDS = Object.keys(config.cars) as CarId[];
@@ -34,9 +34,17 @@ const ROLLING = 0.25;
 const DRAG = 0.0006;
 /** Gap (m) between the bottom of the collision box and the road, so kerbs and bumps don't stop the car. */
 const CLEARANCE = 0.4;
+/** A hit this close to the bottom of the body's box (m) is the ground under it, not a wall. */
+const GROUND_BAND = 0.3;
+/** How far above a low hit to look for more of the obstacle (m): a step the wheels can climb is lower than this. */
+const STEP_PROBE = 0.4;
+const ahead = new Vector3();
 const GEARS = 5;
 /** Extra deceleration with the handbrake full on, as a fraction of the car's footbrake. */
 const HANDBRAKE_STOP = 1.15;
+/** The light bar's face, off and lit. */
+const BAR_OFF = 0x5a6068;
+const BAR_ON = 0xffffff;
 
 /**
  * Suspension for each kind of car: `freq`, how fast the body bobs on its
@@ -52,6 +60,7 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
   supercar: { freq: 1.8, damping: 0.5, bump: 0.14, aero: 0.006 },
   car: { freq: 1.4, damping: 0.42, bump: 0.17 },
   jeep: { freq: 1.15, damping: 0.38, bump: 0.25 },
+  offroader: { freq: 1.1, damping: 0.4, bump: 0.32 },
   technical: { freq: 1.2, damping: 0.38, bump: 0.23 },
   mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
 };
@@ -164,6 +173,9 @@ export class Car {
   private collider: RAPIER.Collider;
   /** One wide beam from the front of the car, on at night while you drive (at zero otherwise, so the light count never changes). */
   private readonly headlight: SpotLight;
+  /** The off-roader's LED light bar: lit with the headlights. */
+  private readonly barGlow = new MeshBasicMaterial({ color: BAR_OFF });
+  private lightsOn = false;
 
   constructor(
     scene: Scene,
@@ -183,7 +195,7 @@ export class Car {
   /** Rebuild for the Hangar's car and colour. */
   setLook(id: CarId = carId(), colour = settings.car.colour): void {
     this.spec = config.cars[id];
-    const kind = KINDS[this.spec.kind];
+    const kind: VehicleKind = KINDS[this.spec.kind];
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
@@ -211,6 +223,16 @@ export class Car {
     this.cgHeight = this.half.y * 0.7;
     this.headlight.position.set(0, this.half.y * 0.9, -this.half.z);
     this.headlight.target.position.set(0, -1, -this.half.z - 18);
+    if (kind.lightBar) {
+      // The bar's face, lit with the headlights; the beam comes from up there and spreads wider.
+      const { at, w, h } = kind.lightBar;
+      const bar = new Mesh(new BoxGeometry(w, h, 0.012), this.barGlow);
+      bar.position.set(at[0], at[1], at[2] - 0.008);
+      this.model.add(bar);
+      this.headlight.position.set(at[0], at[1], at[2]);
+      this.headlight.target.position.set(0, -1.5, at[2] - 18);
+    }
+    this.headlight.angle = kind.lightBar ? 0.85 : 0.6;
     this.boxHalf.set(this.half.x, (this.half.y * 2 - CLEARANCE) / 2, this.half.z);
     const enabled = this.collider.isEnabled();
     this.collision.world.removeCollider(this.collider, false);
@@ -356,6 +378,10 @@ export class Car {
 
   setHeadlights(on: boolean, night: boolean): void {
     this.headlight.intensity = on ? config.graphics.night.headlightIntensity : 0;
+    if (on !== this.lightsOn) {
+      this.lightsOn = on;
+      this.barGlow.color.setHex(on ? BAR_ON : BAR_OFF);
+    }
     // By day the light is left out altogether, so every surface isn't working
     // out a spotlight that adds nothing (it only changes with the time of day).
     this.headlight.visible = night;
@@ -620,8 +646,11 @@ export class Car {
       return 0;
     }
     n.copy(hit.normal);
-    // Something we're driving up onto (a ramp edge): carry on.
-    if (n.y > 0.6) {
+    // Something we're driving up onto (a ramp edge), or the ground catching the bottom edge of
+    // the body (a crest, a dip, a kerb: the wheels ride over it and the springs lift the body):
+    // carry on. Only what the body itself runs into stops it.
+    const low = hit.local.y + this.boxHalf.y;
+    if (n.y > 0.6 || ((low < GROUND_BAND || (n.y > 0.4 && low < GROUND_BAND + 0.25)) && this.stepOnly(hit, from, m))) {
       this.pos.add(m);
       return 0;
     }
@@ -637,6 +666,24 @@ export class Car {
     this.speed = vel.dot(fwd);
     this.side = vel.dot(right);
     return into;
+  }
+
+  /**
+   * A hit low on the body: is it just the ground (a kerb, a crest, the lip of
+   * a dip) that the wheels will ride over? Only on the fixed world (another
+   * vehicle is never ground), and only if there's nothing a little higher up
+   * just beyond it: a garden wall or a house is a wall, however low it hits.
+   */
+  private stepOnly(hit: SweepHit, from: Vector3, m: Vector3): boolean {
+    if (!this.collision.isFixed(hit.collider)) return false;
+    ahead.set(m.x, 0, m.z);
+    if (ahead.lengthSq() < 1e-8) return true;
+    ahead.normalize();
+    // The touching point, then a little above it and a little back.
+    probe.copy(hit.local).applyQuaternion(this.quat).add(from).addScaledVector(m, hit.toi);
+    probe.y += STEP_PROBE;
+    probe.addScaledVector(ahead, -0.25);
+    return this.collision.rayStatic(probe, ahead, 0.7) === null;
   }
 
   /** The body's turn, from its heading, pitch and roll. */
