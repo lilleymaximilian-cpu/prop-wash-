@@ -1,7 +1,9 @@
 import {
   BufferAttribute,
+  BufferGeometry,
   CanvasTexture,
   Color,
+  Group,
   LinearMipmapLinearFilter,
   Mesh,
   MeshLambertMaterial,
@@ -212,8 +214,11 @@ export function groundColour(x: number, z: number, y: number, out: Color): Color
   return out.lerp(DARK, inForest * 0.7);
 }
 
-/** Builds the ground mesh and its matching triangle-mesh collider. */
-export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld): Mesh {
+/** Ground tiles per side: each is drawn (or skipped when off screen) on its own. */
+const TILES = 7;
+
+/** Builds the ground (as TILES × TILES tiles) and its matching triangle-mesh collider. */
+export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld): Group {
   const geo = new PlaneGeometry(SIZE, SIZE, SEGMENTS, SEGMENTS);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.getAttribute('position') as BufferAttribute;
@@ -234,15 +239,63 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   tex.wrapS = tex.wrapT = RepeatWrapping;
   tex.repeat.set(SIZE / 5, SIZE / 5);
   tex.minFilter = LinearMipmapLinearFilter;
-  tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  // 8× is as sharp as 16× to the eye at these angles, for less texture work on the whole ground.
+  tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
-  const mesh = new Mesh(geo, new MeshLambertMaterial({ map: tex, vertexColors: true }));
-  mesh.receiveShadow = true;
+  const material = new MeshLambertMaterial({ map: tex, vertexColors: true });
+  const group = new Group();
+  for (let ty = 0; ty < TILES; ty++) {
+    for (let tx = 0; tx < TILES; tx++) {
+      const mesh = new Mesh(terrainTile(geo, tx, ty), material);
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+  }
+  group.matrixAutoUpdate = false;
 
   const index = geo.getIndex();
   if (!index) throw new Error('terrain geometry has no index');
   collision.addTrimesh(new Float32Array(pos.array), new Uint32Array(index.array));
-  return mesh;
+  return group;
+}
+
+/**
+ * One tile of the whole ground grid: its vertices copied out (positions,
+ * normals worked out across the whole ground so the tiles meet seamlessly,
+ * texture coordinates and colours), with triangles made the same way as the
+ * plane they came from.
+ */
+function terrainTile(full: BufferGeometry, tx: number, ty: number): BufferGeometry {
+  const per = SEGMENTS / TILES;
+  const row = SEGMENTS + 1;
+  const side = per + 1;
+  const geo = new BufferGeometry();
+  for (const name of ['position', 'normal', 'uv', 'color']) {
+    const src = full.getAttribute(name) as BufferAttribute;
+    const k = src.itemSize;
+    const out = new Float32Array(side * side * k);
+    for (let j = 0; j < side; j++) {
+      for (let i = 0; i < side; i++) {
+        const from = ((ty * per + j) * row + tx * per + i) * k;
+        out.set((src.array as Float32Array).subarray(from, from + k), (j * side + i) * k);
+      }
+    }
+    geo.setAttribute(name, new BufferAttribute(out, k));
+  }
+  const index: number[] = [];
+  for (let j = 0; j < per; j++) {
+    for (let i = 0; i < per; i++) {
+      const a = j * side + i;
+      const b = (j + 1) * side + i;
+      const c = (j + 1) * side + i + 1;
+      const d = j * side + i + 1;
+      index.push(a, b, d, b, c, d);
+    }
+  }
+  geo.setIndex(index);
+  geo.computeBoundingSphere();
+  return geo;
 }
 
 /**

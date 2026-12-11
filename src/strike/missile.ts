@@ -8,12 +8,12 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  PointLight,
   Sprite,
   SpriteMaterial,
   Vector3,
   type Scene,
 } from 'three';
+import { flashLight } from './flashLight';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
 
@@ -68,7 +68,7 @@ const dirV = new Vector3();
 export class Missiles {
   private readonly flights: Flight[] = [];
   private readonly puffs: Puff[] = [];
-  private readonly light = new PointLight(0xffa040, 0, 25, 2);
+  private readonly lightAt = new Vector3();
   private readonly bodyGeo = new CylinderGeometry(0.045, 0.045, 0.9, 12).rotateX(Math.PI / 2);
   private readonly noseGeo = new ConeGeometry(0.045, 0.16, 12).rotateX(-Math.PI / 2);
   private readonly finGeo = new BoxGeometry(0.006, 0.12, 0.14);
@@ -86,7 +86,7 @@ export class Missiles {
     /** It went off at `at`. */
     private readonly boom: (at: Vector3) => void,
   ) {
-    scene.add(this.light);
+    flashLight.addTo(scene);
     const smoke = puffTexture();
     for (let i = 0; i < 140; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: smoke, color: 0xb8b4ac, transparent: true, depthWrite: false, opacity: 0 }));
@@ -190,7 +190,7 @@ export class Missiles {
         flame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
       }
       if (lit) {
-        this.light.position.copy(f.pos);
+        this.lightAt.copy(f.pos);
         // A puff of smoke every few metres along the trail.
         f.puff += step;
         while (f.puff > 0.9) {
@@ -199,7 +199,7 @@ export class Missiles {
         }
       }
     }
-    this.light.intensity = glow ? 14 * (0.8 + Math.random() * 0.4) : 0;
+    if (glow) flashLight.offer(this.lightAt, 0xffa040, 14 * (0.8 + Math.random() * 0.4), 25);
     for (const p of this.puffs) {
       if (p.life <= 0) continue;
       p.life -= dt;

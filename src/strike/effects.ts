@@ -8,13 +8,13 @@ import {
   InstancedMesh,
   Matrix4,
   MeshLambertMaterial,
-  PointLight,
   Quaternion,
   Sprite,
   SpriteMaterial,
   Vector3,
   type Scene,
 } from 'three';
+import { flashLight } from './flashLight';
 import { puffTexture } from '../world/smoke';
 
 /** A flying bit: explosion debris (lands and rests) or a blood drop (lands as a flat splat). */
@@ -69,8 +69,8 @@ const UP = new Vector3(0, 1, 0);
 /**
  * Every short-lived visual in strike mode. Debris, blood and decals are pooled
  * in instanced meshes (one draw call each); fireballs and smoke are a handful
- * of meshes and sprites created per explosion and removed when done. One
- * point light, always in the scene so shaders never recompile, gives the flash.
+ * of meshes and sprites created per explosion and removed when done. The
+ * shared flash light (flashLight.ts) gives the flash.
  */
 export class Effects {
   private readonly particles: Particle[] = [];
@@ -81,7 +81,7 @@ export class Effects {
   private readonly decalMesh: InstancedMesh;
   private readonly blasts: Blast[] = [];
   private readonly fires: { update: (dt: number) => boolean }[] = [];
-  private readonly flash = new PointLight(0xffb066, 0, 0, 2);
+  private readonly flashAt = new Vector3();
   private flashLevel = 0;
 
   constructor(private readonly scene: Scene) {
@@ -108,7 +108,7 @@ export class Effects {
     this.decalMesh.count = 0;
     scene.add(this.decalMesh);
 
-    scene.add(this.flash);
+    flashLight.addTo(scene);
   }
 
   /**
@@ -144,7 +144,7 @@ export class Effects {
     }
     this.blasts.push({ flames, puffs, origin: at.clone(), floor, size, age: 0 });
 
-    this.flash.position.copy(at);
+    this.flashAt.copy(at);
     this.flashLevel = Math.max(this.flashLevel, 900 * size);
 
     const n = Math.round(20 + size * 10);
@@ -308,7 +308,7 @@ export class Effects {
     this.updateBlasts(dt);
     for (let i = this.fires.length - 1; i >= 0; i--) if (!this.fires[i]!.update(dt)) this.fires.splice(i, 1);
     this.flashLevel *= Math.exp(-dt / 0.09);
-    this.flash.intensity = this.flashLevel < 1 ? 0 : this.flashLevel;
+    if (this.flashLevel >= 1) flashLight.offer(this.flashAt, 0xffb066, this.flashLevel, 0);
     this.updateParticles(dt);
     this.updateDecals(dt);
   }

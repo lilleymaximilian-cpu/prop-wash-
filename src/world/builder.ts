@@ -5,6 +5,7 @@ import {
   Color,
   CylinderGeometry,
   Euler,
+  Group,
   Matrix4,
   Mesh,
   MeshLambertMaterial,
@@ -257,6 +258,40 @@ export class StaticBuilder {
       this.box((r.a0 + r.a1) / 2, topY - thickness / 2, (r.b0 + r.b1) / 2, r.a1 - r.a0, thickness, r.b1 - r.b0, color, opts);
     }
     return this;
+  }
+
+  /**
+   * Merge everything collected into shadow-casting meshes, one per `cell` m
+   * square of the map (each part goes in the square its middle is in). The
+   * renderer skips a mesh that's off screen, and the shadow pass skips one
+   * outside the shadow area round you, so splitting a big map up like this
+   * means far less is drawn each frame than one mesh of the whole lot.
+   */
+  buildChunks(cell: number): Group {
+    const group = new Group();
+    const cells = new Map<string, BufferGeometry[]>();
+    const box = new Vector3();
+    for (const part of this.parts) {
+      part.computeBoundingBox();
+      part.boundingBox!.getCenter(box);
+      const key = `${Math.floor(box.x / cell)},${Math.floor(box.z / cell)}`;
+      const list = cells.get(key);
+      if (list) list.push(part);
+      else cells.set(key, [part]);
+    }
+    const material = new MeshLambertMaterial({ vertexColors: true });
+    for (const parts of cells.values()) {
+      const merged = mergeGeometries(parts);
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const mesh = new Mesh(merged, material);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+    group.matrixAutoUpdate = false;
+    return group;
   }
 
   /** Merge everything collected into one shadow-casting mesh. */

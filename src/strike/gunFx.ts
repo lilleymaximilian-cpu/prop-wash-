@@ -5,13 +5,13 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
-  PointLight,
   Quaternion,
   Sprite,
   SpriteMaterial,
   Vector3,
   type Scene,
 } from 'three';
+import { flashLight } from './flashLight';
 import { flashTexture } from './gunfire';
 
 /*
@@ -51,13 +51,13 @@ export class GunFx {
   private readonly flashes: Flash[] = [];
   private readonly tracers: Tracer[] = [];
   private readonly casings: Casing[] = [];
-  private readonly light = new PointLight(0xffb860, 0, 16, 2);
+  private readonly lightAt = new Vector3();
   private lightLevel = 0;
   private readonly beam: Mesh;
   private readonly dot: Sprite;
 
   constructor(scene: Scene) {
-    scene.add(this.light);
+    flashLight.addTo(scene);
     const tex = flashTexture();
     const flashMat = () =>
       new SpriteMaterial({ map: tex, color: 0xffe0a0, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
@@ -124,7 +124,7 @@ export class GunFx {
     f.jet.scale.setScalar((0.22 + Math.random() * 0.18) * flashScale);
     f.jet.material.rotation = Math.random() * Math.PI;
     f.star.visible = f.jet.visible = true;
-    this.light.position.copy(muzzle).addScaledVector(dir, 0.3);
+    this.lightAt.copy(muzzle).addScaledVector(dir, 0.3);
     this.lightLevel = 9 * Math.min(1, flashScale);
   }
 
@@ -186,6 +186,6 @@ export class GunFx {
       if (c.life <= 0) c.mesh.visible = false;
     }
     this.lightLevel *= Math.exp(-dt / 0.025);
-    this.light.intensity = this.lightLevel < 0.05 ? 0 : this.lightLevel;
+    if (this.lightLevel >= 0.05) flashLight.offer(this.lightAt, 0xffb860, this.lightLevel, 16);
   }
 }

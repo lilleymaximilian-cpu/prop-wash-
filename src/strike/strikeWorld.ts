@@ -1,4 +1,4 @@
-import { Matrix4, Vector3, type Color, type Scene } from 'three';
+import { Frustum, Matrix4, Sphere, Vector3, type Camera, type Color, type PerspectiveCamera, type Scene } from 'three';
 import { config } from '../config';
 import { settings } from '../settings';
 import type { BombSpec } from '../loadout';
@@ -132,6 +132,10 @@ export interface StrikeSounds {
 const cfg = config.strike;
 const DOWN = new Vector3(0, -1, 0);
 const tmp = new Vector3();
+const DEG = Math.PI / 180;
+const viewProj = new Matrix4();
+/** Round a person and the shadow they throw, for the on-screen test. */
+const personSphere = new Sphere(new Vector3(), 3.5);
 
 /** A car that can run people down: is a point inside it, and which way and how fast it's going. */
 export interface RunOverCar {
@@ -176,7 +180,9 @@ export class StrikeWorld {
   private readonly eliminations = new Map<Person, number>();
   /** Dogs carried in someone's arms, by owner. */
   private readonly dogs = new Map<Person, Dog>();
-  private readonly parts = new PartRenderer(18000);
+  private readonly parts = new PartRenderer(14000, 14000);
+  /** What the camera can see, for leaving out people who are off screen or too far away to make out (see setView). */
+  private readonly view = { pos: new Vector3(), frustum: new Frustum(), zoom: 1, far: Infinity, set: false };
   private readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
@@ -229,7 +235,7 @@ export class StrikeWorld {
 
   /** Create the people, vehicles and helicopters, and return the blimp. */
   private populate(scene: Scene, world: CollisionWorld['world']): Blimp {
-    scene.add(this.parts.mesh);
+    scene.add(this.parts.mesh, this.parts.farMesh);
 
     for (const post of PEOPLE) this.people.push(new Person(world, post));
     for (const p of PARKED) this.vehicles.push(new Vehicle(p.kind, scene, world, p, null));
@@ -971,11 +977,53 @@ export class StrikeWorld {
     this.fx.update(dt);
 
     this.parts.begin();
-    for (const s of this.people) if (s.alive && !s.reserve) s.draw(this.parts);
+    for (const s of this.people) if (s.alive && !s.reserve) this.drawPerson(s);
+    this.parts.far = false;
     for (const r of this.ragdolls) r.draw(this.parts);
     for (const r of this.tumbles) r.draw(this.parts);
     for (const f of this.figures) f.draw(this.parts);
     this.parts.end();
+  }
+
+  /**
+   * Where the camera is and what it sees this frame (call before update), so
+   * people off screen, or beyond the fog, aren't drawn, and people far away
+   * are drawn with less of their kit. `fogFar` is where the fog hides
+   * everything. Until it's called everyone is drawn in full.
+   */
+  setView(camera: PerspectiveCamera | Camera, fogFar: number): void {
+    const v = this.view;
+    camera.updateMatrixWorld();
+    v.pos.setFromMatrixPosition(camera.matrixWorld);
+    viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    v.frustum.setFromProjectionMatrix(viewProj);
+    // How much bigger than normal things look through this lens (a scope zooms right in).
+    const fov = 'fov' in camera ? camera.fov : 70;
+    v.zoom = Math.tan(35 * DEG) / Math.tan((fov / 2) * DEG);
+    v.far = fogFar;
+    v.set = true;
+  }
+
+  /**
+   * Draw one person, unless they're off screen (with room round them for
+   * their shadow) or lost in the fog; far ones go in the batch that casts no
+   * shadow (they're outside the shadow area anyway) with less detail.
+   */
+  private drawPerson(s: Person): void {
+    const v = this.view;
+    if (!v.set) {
+      s.draw(this.parts);
+      return;
+    }
+    s.rootAt(personSphere.center);
+    const d = v.pos.distanceTo(personSphere.center);
+    if (d > v.far) return;
+    personSphere.center.y += 0.5;
+    if (!v.frustum.intersectsSphere(personSphere)) return;
+    this.parts.far = d > config.graphics.shadowRange + 15;
+    // Distance as it looks on screen: through a scope, far people are drawn as if close.
+    const seen = d / v.zoom;
+    s.draw(this.parts, seen < 30 ? 2 : seen < 90 ? 1 : 0);
   }
 
   /**

@@ -47,7 +47,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(buildTerrain(renderer, collision));
   scene.add(buildRoads(renderer, collision));
 
-  // All static structures go through one builder, so they merge into a single mesh.
+  // All static structures go through one builder, so they merge into a few big meshes (one per patch of map).
   const b = new StaticBuilder(collision, 7);
   const ground = (x: number, z: number) => terrainHeight(x, z);
 
@@ -123,7 +123,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
 
-  scene.add(b.build());
+  scene.add(b.buildChunks(90));
   scene.add(buildTrees(collision));
 
   const { gates, group } = buildGates(GATES, collision);

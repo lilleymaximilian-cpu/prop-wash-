@@ -1,5 +1,5 @@
 import './style.css';
-import { Color, Group, MathUtils, Matrix4, PMREMGenerator, Quaternion, Vector3 } from 'three';
+import { Color, Fog, Group, MathUtils, Matrix4, PMREMGenerator, Quaternion, Vector3 } from 'three';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
@@ -34,6 +34,7 @@ import { loadoutKey, myLoadout, type Loadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
+import { flashLight } from './strike/flashLight';
 import { buildRifle } from './strike/rifle';
 import type { Ragdoll } from './strike/ragdoll';
 import { carSeats, seatLabel } from './physics/carSeats';
@@ -651,6 +652,8 @@ function frame(now: number): void {
   strike.threats.length = 0;
   if (strike.targetOnFoot) strike.threats.push(walker.pos);
   coop.walkerPositions(strike.threats);
+  // People off screen or lost in the fog aren't drawn (last frame's camera is close enough).
+  strike.setView(rig.camera, scene.fog instanceof Fog ? scene.fog.far : Infinity);
   strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
   missiles.update(coop.active ? dt : menu.isOpen ? 0 : dt * strikeTimeScale());
   // The rotor sound follows the nearest helicopter still in the air.
@@ -729,6 +732,8 @@ function frame(now: number): void {
     });
   } else briefing.hide();
   const inHangar = menu.page?.layout === 'hangar';
+  // The brightest muzzle flash, explosion or missile motor this frame lights the scene.
+  flashLight.apply();
   // Paused (solo, menu open over the game): the world is frozen, so draw it
   // once and leave it on screen, rather than redrawing the same picture every
   // frame. That leaves the computer free for the menu and the music.

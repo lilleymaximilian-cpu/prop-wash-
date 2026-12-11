@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   Color,
   DoubleSide,
+  Group,
   InstancedMesh,
   Matrix4,
   MeshLambertMaterial,
@@ -21,10 +22,12 @@ import { groundColour, terrainHeight } from './terrain';
  * the ground under them, swaying in a gusting breeze (in the vertex shader).
  * They're laid out in TILE-metre tiles, each worked out once (none on roads
  * and pavements, or where a floor, a slab or a building stands over the
- * ground) and kept, and the tiles within the quality preset's `grass`
- * radius are drawn as one instanced mesh, rebuilt when the camera moves
- * into a new tile. Tufts thin out and shrink towards the edge of the radius,
- * so there's no hard line. Off on Low quality, and up high where it can't be seen.
+ * ground) and kept as its own small instanced mesh, so tiles off screen
+ * aren't drawn. Tiles come and go as the camera moves (a couple of new ones
+ * worked out per frame, nearest first, so moving fast doesn't stall a
+ * frame). Tufts thin out and shrink towards the edge of the quality preset's
+ * `grass` radius, worked out on the graphics card, so there's no hard line.
+ * Off on Low quality, and up high where it can't be seen.
  */
 
 const TILE = 12;
@@ -32,12 +35,15 @@ const TILE = 12;
 const PER_TILE = 400;
 /** Above this height over the ground, the camera can't make out blades. */
 const SHOW_BELOW = 45;
-const CAPACITY = 70000;
+/** Time (ms) a frame may spend working out new tiles (at least one is always done). */
+const NEW_BUDGET_MS = 1.5;
 
 interface Tile {
   /** x, y, z, yaw, scale, r, g, b per tuft. */
   data: Float32Array;
   n: number;
+  /** Its tufts, ready to draw (null when it has none). */
+  mesh: InstancedMesh | null;
 }
 
 const m = new Matrix4();
@@ -50,11 +56,18 @@ const probe = new Vector3();
 const DOWN = new Vector3(0, -1, 0);
 
 export class Grass {
-  private readonly mesh: InstancedMesh;
+  private readonly group = new Group();
+  private readonly geometry = tuftGeometry();
+  private readonly material: MeshLambertMaterial;
   private readonly tiles = new Map<string, Tile>();
+  /** Tiles in the group now. */
+  private readonly shown = new Set<Tile>();
   private centre = '';
   private radius = -1;
+  /** Still to be worked out round the current centre. */
+  private pending = false;
   private readonly time = { value: 0 };
+  private readonly reach = { value: 1 };
 
   constructor(
     scene: Scene,
@@ -63,86 +76,113 @@ export class Grass {
     const mat = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.time;
+      shader.uniforms.uRadius = this.reach;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;')
+        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uRadius;')
         .replace(
           '#include <begin_vertex>',
           `#include <begin_vertex>
-          {
-            // Sway: more at the tip (local y), in gusts rolling across the field; shrink away at the edge.
-            vec3 root = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-            float gust = 0.6 + 0.4 * sin(uTime * 0.7 + root.x * 0.05 + root.z * 0.03);
-            float bend = transformed.y * transformed.y * gust;
-            float phase = uTime * 2.1 + root.x * 0.37 + root.z * 0.23;
-            vec3 local = vec3(sin(phase) * 0.9 + 0.6, 0.0, cos(phase * 0.8) * 0.5 + 0.3) * bend * 0.35;
-            transformed += (inverse(mat3(instanceMatrix)) * local);
-          }`,
-        );
+          vec3 root = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
+          // Thin out towards the edge of the radius (each tuft has its own cut-off) and shrink a little.
+          float edge = length(root.xz - cameraPosition.xz) / uRadius;
+          float cut = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
+          if (edge > 1.0 || (edge > 0.6 && cut < (edge - 0.6) * 2.5)) transformed = vec3(0.0);
+          transformed *= 1.0 - 0.4 * max(0.0, edge - 0.5);
+          // Sway: more at the tip (local y), in gusts rolling across the field (added in world space below).
+          float gust = 0.6 + 0.4 * sin(uTime * 0.7 + root.x * 0.05 + root.z * 0.03);
+          float swayPhase = uTime * 2.1 + root.x * 0.37 + root.z * 0.23;
+          vec3 sway = vec3(sin(swayPhase) * 0.9 + 0.6, 0.0, cos(swayPhase * 0.8) * 0.5 + 0.3) * transformed.y * transformed.y * gust * 0.35;`,
+        )
+        .replace('mvPosition = instanceMatrix * mvPosition;', 'mvPosition = instanceMatrix * mvPosition;\n\tmvPosition.xyz += sway;');
     };
-    this.mesh = new InstancedMesh(tuftGeometry(), mat, CAPACITY);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    this.mesh.receiveShadow = true;
-    this.mesh.setColorAt(0, new Color());
-    scene.add(this.mesh);
+    this.material = mat;
+    this.group.matrixAutoUpdate = false;
+    scene.add(this.group);
   }
 
   update(time: number, camera: Vector3): void {
     this.time.value = time;
     const radius = graphicsPreset().grass;
     const high = camera.y - terrainHeight(camera.x, camera.z) > SHOW_BELOW;
-    this.mesh.visible = radius > 0 && !high;
-    if (!this.mesh.visible) return;
+    this.group.visible = radius > 0 && !high;
+    if (!this.group.visible) return;
+    this.reach.value = radius;
     const cx = Math.floor(camera.x / TILE);
     const cz = Math.floor(camera.z / TILE);
     const key = `${cx},${cz}`;
-    if (key === this.centre && radius === this.radius) return;
+    if (key === this.centre && radius === this.radius && !this.pending) return;
     this.centre = key;
     this.radius = radius;
-    this.rebuild(camera, radius);
+    this.refresh(camera, radius);
   }
 
-  private rebuild(camera: Vector3, radius: number): void {
+  /** Show the tiles within reach of the camera (working out a few new ones), hide the rest. */
+  private refresh(camera: Vector3, radius: number): void {
     const reach = Math.ceil(radius / TILE);
     const cx = Math.floor(camera.x / TILE);
     const cz = Math.floor(camera.z / TILE);
-    let n = 0;
+    const want: { ix: number; iz: number; d: number }[] = [];
     for (let ix = cx - reach; ix <= cx + reach; ix++) {
       for (let iz = cz - reach; iz <= cz + reach; iz++) {
-        // Tile centre within the radius (plus half a tile).
-        const tx = (ix + 0.5) * TILE;
-        const tz = (iz + 0.5) * TILE;
-        if (Math.hypot(tx - camera.x, tz - camera.z) > radius + TILE * 0.7) continue;
-        const tile = this.tile(ix, iz);
-        const d = tile.data;
-        for (let k = 0; k < tile.n && n < CAPACITY; k++) {
-          const o = k * 8;
-          const x = d[o]!;
-          const z = d[o + 2]!;
-          const dist = Math.hypot(x - camera.x, z - camera.z);
-          // Thin out towards the edge (each tuft has its own cut-off), and shrink a little.
-          const edge = dist / radius;
-          if (edge > 1 || (edge > 0.6 && (k * 0.618) % 1 < (edge - 0.6) * 2.5)) continue;
-          const s = d[o + 4]! * (1 - 0.4 * Math.max(0, edge - 0.5));
-          pos.set(x, d[o + 1]!, z);
-          q.setFromAxisAngle(UP, d[o + 3]!);
-          m.compose(pos, q, scl.set(s, s * (0.8 + ((k * 0.37) % 0.4)), s));
-          this.mesh.setMatrixAt(n, m);
-          this.mesh.setColorAt(n, col.setRGB(d[o + 5]!, d[o + 6]!, d[o + 7]!));
-          n++;
-        }
+        // Tile centre within the radius (plus most of a tile).
+        const d = Math.hypot((ix + 0.5) * TILE - camera.x, (iz + 0.5) * TILE - camera.z);
+        if (d <= radius + TILE * 0.7) want.push({ ix, iz, d });
       }
     }
-    this.mesh.count = n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
+    want.sort((a, b) => a.d - b.d);
+    const keep = new Set<Tile>();
+    const start = performance.now();
+    let made = 0;
+    this.pending = false;
+    for (const w of want) {
+      let tile = this.tiles.get(`${w.ix},${w.iz}`);
+      if (!tile) {
+        if (made > 0 && performance.now() - start > NEW_BUDGET_MS) {
+          this.pending = true;
+          continue;
+        }
+        tile = this.tile(w.ix, w.iz);
+        made++;
+      }
+      keep.add(tile);
+      if (tile.mesh && !this.shown.has(tile)) {
+        this.group.add(tile.mesh);
+        this.shown.add(tile);
+      }
+    }
+    for (const tile of this.shown) {
+      if (keep.has(tile) || !tile.mesh) continue;
+      this.group.remove(tile.mesh);
+      this.shown.delete(tile);
+    }
     // Forget tiles well out of reach.
     if (this.tiles.size > 900) {
-      for (const [k, _] of this.tiles) {
+      for (const [k, tile] of this.tiles) {
         const [x, z] = k.split(',').map(Number) as [number, number];
-        if (Math.abs(x - cx) > reach + 4 || Math.abs(z - cz) > reach + 4) this.tiles.delete(k);
+        if (Math.abs(x - cx) <= reach + 4 && Math.abs(z - cz) <= reach + 4) continue;
+        tile.mesh?.dispose();
+        this.tiles.delete(k);
       }
     }
+  }
+
+  /** A tile's tufts as an instanced mesh of its own, so it's skipped when off screen. */
+  private meshFor(data: Float32Array, n: number): InstancedMesh | null {
+    if (n === 0) return null;
+    const mesh = new InstancedMesh(this.geometry, this.material, n);
+    for (let k = 0; k < n; k++) {
+      const o = k * 8;
+      const s = data[o + 4]!;
+      pos.set(data[o]!, data[o + 1]!, data[o + 2]!);
+      q.setFromAxisAngle(UP, data[o + 3]!);
+      m.compose(pos, q, scl.set(s, s * (0.8 + ((k * 0.37) % 0.4)), s));
+      mesh.setMatrixAt(k, m);
+      mesh.setColorAt(k, col.setRGB(data[o + 5]!, data[o + 6]!, data[o + 7]!));
+    }
+    mesh.computeBoundingSphere();
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    return mesh;
   }
 
   /** The tufts in tile (ix, iz), worked out the first time it's needed. */
@@ -181,7 +221,7 @@ export class Grass {
       data.set([x, y - 0.02, z, yaw, size, col.r, col.g, col.b], o);
       n++;
     }
-    const tile = { data, n };
+    const tile = { data, n, mesh: this.meshFor(data, n) };
     this.tiles.set(key, tile);
     return tile;
   }

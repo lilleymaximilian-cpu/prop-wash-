@@ -4,12 +4,12 @@ import {
   CanvasTexture,
   Mesh,
   MeshBasicMaterial,
-  PointLight,
   Sprite,
   SpriteMaterial,
   Vector3,
   type Scene,
 } from 'three';
+import { flashLight } from './flashLight';
 import { config } from '../config';
 import type { CollisionWorld } from '../physics/collision';
 import { SPAWNS } from '../world/layout';
@@ -69,7 +69,7 @@ export class Gunfire {
   private readonly shooters: Shooter[];
   private readonly flashes: Flash[] = [];
   private readonly tracers: Tracer[] = [];
-  private readonly light = new PointLight(0xffc070, 0, 14, 2);
+  private readonly lightAt = new Vector3();
   private lightLevel = 0;
 
   constructor(
@@ -83,7 +83,7 @@ export class Gunfire {
     this.shooters = people
       .filter((p) => p.armed && p.post.kind !== 'crew')
       .map((person, i) => ({ person, look: (i % 10) * 0.05, sees: false, wait: 0, burst: 0 }));
-    scene.add(this.light);
+    flashLight.addTo(scene);
     const tex = flashTexture();
     for (let i = 0; i < 10; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: tex, color: 0xffd890, transparent: true, depthWrite: false, blending: AdditiveBlending, toneMapped: false }));
@@ -151,7 +151,7 @@ export class Gunfire {
     f.sprite.scale.setScalar(0.5 + Math.random() * 0.35);
     f.sprite.material.rotation = Math.random() * Math.PI;
     f.sprite.visible = true;
-    this.light.position.copy(muzzle);
+    this.lightAt.copy(muzzle);
     this.lightLevel = 6;
     if (Math.random() < cfg.tracerChance) {
       const t = this.tracers.find((x) => x.life <= 0) ?? this.tracers[0]!;
@@ -182,7 +182,7 @@ export class Gunfire {
       if (t.life <= 0) t.mesh.visible = false;
     }
     this.lightLevel *= Math.exp(-dt / 0.03);
-    this.light.intensity = this.lightLevel < 0.05 ? 0 : this.lightLevel;
+    if (this.lightLevel >= 0.05) flashLight.offer(this.lightAt, 0xffc070, this.lightLevel, 14);
   }
 }
 

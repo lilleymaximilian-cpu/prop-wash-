@@ -420,6 +420,11 @@ export class Person {
     return !!o && (o.stance === 'run' || o.stance === 'walk' || o.stance === 'hide' || Math.hypot(o.x - this.pos.x, o.z - this.pos.z) > 0.25);
   }
 
+  /** Where he is, seated in a vehicle or not (his root point, at the hips' height above his feet). */
+  rootAt(out: Vector3): Vector3 {
+    return out.setFromMatrixPosition(this.root);
+  }
+
   /** Where he is on the ground (for fighters.ts). */
   get at(): Vector3 {
     return this.pos;
@@ -461,14 +466,26 @@ export class Person {
     return out.setFromMatrixPosition(this.frames[P.torso]!).add(tmp.set(0, 0.25, 0).applyQuaternion(q.setFromRotationMatrix(this.frames[P.torso]!)));
   }
 
-  draw(r: PartRenderer): void {
+  /**
+   * Draw him into `r`. `detail` is how much of him is worth drawing at the
+   * size he is on screen: 2 everything; 1 (a way off) leaves out the little
+   * bits of kit you couldn't make out; 0 (far off) also the smaller pieces
+   * and the camo bands, each part in its main colour.
+   */
+  draw(r: PartRenderer, detail: 0 | 1 | 2 = 2): void {
     this.frames.forEach((f, i) => {
       if (i === P.rifle && !this.armed) return;
-      r.pushBands(partMatrix(i, f, m, this.figure.bulk[i]), this.paint[i]!);
+      const paint = this.paint[i]!;
+      partMatrix(i, f, m, this.figure.bulk[i]);
+      if (detail > 0 || paint.length === 1) r.pushBands(m, paint);
+      else r.push(m, paint[paint.length >> 1]!);
     });
+    const smallest = detail === 2 ? 0 : detail === 1 ? 0.09 : 0.2;
     for (const e of this.figure.extras) {
+      if (smallest > 0 && Math.max(e.size[0], e.size[1], e.size[2]) < smallest) continue;
       r.push(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
     }
+    if (detail === 0) return;
     if (this.kind === 'smokeDrink') this.drawProps(r);
     if (this.kind === 'phone') {
       // A phone in the right hand, its lit screen turned up towards his face.
