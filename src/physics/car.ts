@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { BoxGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, Object3D, Quaternion, SpotLight, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
@@ -45,6 +45,9 @@ const HANDBRAKE_STOP = 1.15;
 /** The light bar's face, off and lit. */
 const BAR_OFF = 0x5a6068;
 const BAR_ON = 0xffffff;
+const TAIL_OFF = 0x3a0c0c;
+const TAIL_LIT = 0xa01414;
+const TAIL_BRAKE = 0xff2a2a;
 
 /**
  * Suspension for each kind of car: `freq`, how fast the body bobs on its
@@ -175,7 +178,11 @@ export class Car {
   private readonly headlight: SpotLight;
   /** The off-roader's LED light bar: lit with the headlights. */
   private readonly barGlow = new MeshBasicMaterial({ color: BAR_OFF });
+  /** Its tail and brake lamps: dim with the headlights, bright when braking. */
+  private readonly tailGlow = new MeshBasicMaterial({ color: TAIL_OFF });
   private lightsOn = false;
+  private braking = false;
+  private tailShown = TAIL_OFF;
 
   constructor(
     scene: Scene,
@@ -231,6 +238,12 @@ export class Car {
       this.model.add(bar);
       this.headlight.position.set(at[0], at[1], at[2]);
       this.headlight.target.position.set(0, -1.5, at[2] - 18);
+    }
+    for (const l of kind.lamps ?? []) {
+      const geo = l.round ? new CylinderGeometry(l.w / 2, l.w / 2, 0.012, 16).rotateX(Math.PI / 2) : new BoxGeometry(l.w, l.h, 0.012);
+      const lamp = new Mesh(geo, l.red ? this.tailGlow : this.barGlow);
+      lamp.position.set(l.at[0], l.at[1], l.at[2] + (l.face ?? -1) * 0.008);
+      this.model.add(lamp);
     }
     this.headlight.angle = kind.lightBar ? 0.85 : 0.6;
     this.boxHalf.set(this.half.x, (this.half.y * 2 - CLEARANCE) / 2, this.half.z);
@@ -381,10 +394,19 @@ export class Car {
     if (on !== this.lightsOn) {
       this.lightsOn = on;
       this.barGlow.color.setHex(on ? BAR_ON : BAR_OFF);
+      this.showTail();
     }
     // By day the light is left out altogether, so every surface isn't working
     // out a spotlight that adds nothing (it only changes with the time of day).
     this.headlight.visible = night;
+  }
+
+  /** Tail lamps: bright under braking, dim with the lights on, dark otherwise. */
+  private showTail(): void {
+    const want = this.braking ? TAIL_BRAKE : this.lightsOn ? TAIL_LIT : TAIL_OFF;
+    if (want === this.tailShown) return;
+    this.tailShown = want;
+    this.tailGlow.color.setHex(want);
   }
 
   /** Is world point `p` inside the car's body, grown by `margin` metres all round? */
@@ -407,6 +429,8 @@ export class Car {
     const steps = Math.max(1, Math.ceil(dt / MAX_STEP));
     for (let i = 0; i < steps; i++) hardest = Math.max(hardest, this.step(dt / steps, input));
     this.place();
+    this.braking = !!input && input.brake > 0.2 && this.speed > 0.5;
+    this.showTail();
     return hardest;
   }
 

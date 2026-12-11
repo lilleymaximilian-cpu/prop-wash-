@@ -62,6 +62,12 @@ export interface VehicleKind {
   civilian?: boolean;
   /** An LED light bar facing forward (its face's middle, width and height): it glows when the headlights are on. */
   lightBar?: { at: Vec3; w: number; h: number };
+  /**
+   * Lamp faces that glow on the player's car: white ones with the headlights,
+   * red ones (tail and brake lights) dim with the headlights and bright under
+   * braking. `face` is the way the lamp looks along z (−1 forward, the default).
+   */
+  lamps?: { at: Vec3; w: number; h: number; round?: boolean; red?: boolean; face?: 1 | -1 }[];
 }
 
 const wheelsAt = (xs: number[], zs: number[], y: number): Vec3[] => zs.flatMap((z) => xs.map((x): Vec3 => [x, y, z]));
@@ -81,6 +87,15 @@ export const KINDS = {
     wheels: { at: wheelsAt([-0.93, 0.93], [-1.6, 1.55], 0.55), r: 0.55, w: 0.42 },
     seats: [{ hip: [0.48, 1.64, 0.25], exposed: true, pose: 'drive' }, { hip: [-0.48, 1.64, 0.25], exposed: true }, { hip: [0, 2.0, 1.98], exposed: true }],
     lightBar: { at: [0, 2.72, -0.98], w: 1.46, h: 0.08 },
+    lamps: [
+      ...[-1, 1].flatMap((s) => [
+        { at: [s * 0.62, 1.36, -2.4] as Vec3, w: 0.24, h: 0.24, round: true }, // headlights
+        { at: [s * 0.62, 0.92, -2.682] as Vec3, w: 0.12, h: 0.12, round: true }, // fog lights
+        { at: [s * 0.82, 2.24, -1.055] as Vec3, w: 0.12, h: 0.09 }, // ditch lights
+        { at: [s * 0.86, 1.35, 2.11] as Vec3, w: 0.12, h: 0.2, red: true, face: 1 as const }, // tail lights
+      ]),
+      { at: [0, 2.05, 2.2], w: 0.5, h: 0.04, red: true, face: 1 }, // third brake light
+    ],
   },
   technical: {
     name: 'TECHNICAL', hp: 0.45, half: [0.95, 0.8, 2.6], hull: technical, speed: 12, fireAt: [0, 1.3, -1.6], secondary: 2.6,
