@@ -370,8 +370,6 @@ export class Person {
   private phase = Math.random() * 6;
   private target = 1;
   private readonly lookSeed = Math.random() * 10;
-  /** How high their voice is (0 low .. 1 high), for screaming. */
-  readonly voice = Math.random();
   /** Some civilians walk along with their eyes on their phone. */
   private readonly onPhone = Math.random() < 0.15;
   private kind: PoseKind = 'stand';

@@ -113,7 +113,6 @@ const strike = new StrikeWorld(scene, collision, {
   shot: (at) => sound.gunshot(at.distanceTo(rig.camera.position)),
   whimper: (at) => sound.whimper(at.distanceTo(rig.camera.position)),
   oi: (at) => sound.oi(at.distanceTo(rig.camera.position)),
-  scream: (at, voice) => sound.scream(at.distanceTo(rig.camera.position), voice),
   // The holed blimp came down on its own: tell the pilot, wherever they are.
   blimpDown: () => {
     blimpDown();
