@@ -1,14 +1,20 @@
-import { Color, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
 import { face, type Extra, type Figure } from './figure';
 import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
 import type { PartRenderer } from './partRenderer';
+import { parseLoadoutKey } from './loadout';
+import { leftGrip, RIGHT_GRIP } from './rifle';
 
 /**
- * The player on foot: a fighter pilot in a sage flight suit and G-suit, with
- * a harness over the chest, a light grey flying helmet with its dark visor
- * down, the oxygen mask unclipped and hanging at the side, gloves and black
- * boots. Built from the same jointed boxes as everyone else (humanoid.ts),
- * so it walks, runs, punches and falls as a ragdoll the same way.
+ * The player on foot, kitted out as a special-operations soldier: a
+ * ranger-green combat shirt and trousers, a coyote plate carrier loaded with
+ * magazine pouches, an admin panel and a hydration pack, a radio antenna up
+ * the back, a high-cut helmet with rails, an IR strobe and a counterweight,
+ * dual-tube night vision flipped down over the eyes on its mount, comms ear
+ * cups with a boom mic, a neck gaiter, gloves, a belt with pouches, a thigh
+ * holster, knee pads and coyote boots. Built from the same jointed boxes as
+ * everyone else (humanoid.ts), so it walks, runs, punches and falls as a
+ * ragdoll the same way.
  *
  * Used for your own pilot and for other players' pilots in co-op.
  */
@@ -22,74 +28,113 @@ export const PUNCH_SEC = 0.42;
 export const PUNCH_HIT_SEC = 0.17;
 
 const UP = new Vector3(0, 1, 0);
-const SUIT = 0x6b7356;
-const GSUIT = 0x58613f;
-const BOOT = 0x1a1a1a;
-const GLOVE = 0x8a8170;
-const HELMET = 0xb9bcb8;
+const SHIRT = 0x56614a;
+const PANTS = 0x4b5440;
+const VEST = 0x857250;
+const POUCH = 0x74633f;
+const HELMET = 0x786a4e;
+const DARK = 0x232421;
+const BLACK = 0x161718;
+const BOOT = 0x6b5a40;
+const SOLE = 0x2a2622;
+const GLOVE = 0x7a6a52;
+const SKIN = 0xc99a7c;
 
 const col = (c: number) => new Color(c);
 
 /** Paint for each part, as bands from the bottom of the box to the top (see PartRenderer.pushBands). */
 function pilotPaint(): Color[][] {
-  const paint: Color[][] = PARTS.map(() => [col(SUIT)]);
-  paint[P.pelvis] = [col(GSUIT)];
-  paint[P.head] = [col(0xc99a7c)];
+  const paint: Color[][] = PARTS.map(() => [col(SHIRT)]);
+  paint[P.torso] = [col(VEST), col(VEST), col(VEST)];
+  paint[P.pelvis] = [col(PANTS)];
+  paint[P.head] = [col(SKIN)];
   paint[P.helmet] = [col(HELMET)];
-  paint[P.armLL] = [col(GLOVE), col(SUIT), col(SUIT)];
-  paint[P.armLR] = [col(GLOVE), col(SUIT), col(SUIT)];
-  paint[P.legUL] = [col(GSUIT)];
-  paint[P.legUR] = [col(GSUIT)];
-  paint[P.legLL] = [col(BOOT), col(GSUIT), col(GSUIT)];
-  paint[P.legLR] = [col(BOOT), col(GSUIT), col(GSUIT)];
+  paint[P.armLL] = [col(GLOVE), col(SHIRT), col(SHIRT)];
+  paint[P.armLR] = [col(GLOVE), col(SHIRT), col(SHIRT)];
+  paint[P.legUL] = [col(PANTS)];
+  paint[P.legUR] = [col(PANTS)];
+  paint[P.legLL] = [col(BOOT), col(PANTS), col(PANTS)];
+  paint[P.legLR] = [col(BOOT), col(PANTS), col(PANTS)];
   return paint;
 }
 
-/** Body shape and kit: a slightly bulky suit, the helmet, harness, G-suit pockets, gloves and boots. */
+/** Body shape and kit. */
 function pilotFigure(): Figure {
   const one = new Vector3(1, 1, 1);
   const bulk = PARTS.map(() => one);
-  bulk[P.torso] = new Vector3(1.04, 1, 1.08);
-  bulk[P.pelvis] = new Vector3(1.06, 1, 1.1);
-  for (const leg of [P.legUL, P.legUR]) bulk[leg] = new Vector3(1.12, 1, 1.12);
-  bulk[P.helmet] = new Vector3(1.04, 1.1, 1.04);
+  bulk[P.torso] = new Vector3(1.02, 1, 1.06);
+  bulk[P.pelvis] = new Vector3(1.04, 1, 1.08);
+  for (const leg of [P.legUL, P.legUR]) bulk[leg] = new Vector3(1.1, 1, 1.1);
+  for (const arm of [P.armUL, P.armUR]) bulk[arm] = new Vector3(1.12, 1, 1.12);
+  bulk[P.helmet] = new Vector3(1.06, 1.0, 1.06);
 
-  const extras: Extra[] = face({ skin: 0xc99a7c, hair: 0x3b2a1e, eyes: 0x4a6a8a, beard: 'stubble', glasses: false });
+  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'full', glasses: false });
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number) => extras.push({ part, at, size, colour: col(colour) });
 
-  // Helmet: the shell comes down round the back and sides of the head; the dark visor is down over the eyes.
-  add(P.head, [0, 0.17, 0.085], [0.28, 0.2, 0.13], HELMET);
-  for (const s of [-1, 1]) add(P.head, [s * 0.128, 0.17, -0.005], [0.03, 0.2, 0.24], HELMET);
-  add(P.head, [0, 0.183, -0.142], [0.25, 0.085, 0.03], 0x1d2430); // visor
-  add(P.head, [0, 0.235, -0.142], [0.26, 0.03, 0.04], 0x9a9d99); // visor housing
-  add(P.head, [0, 0.305, 0.02], [0.05, 0.03, 0.22], 0xa5a8a4); // ridge over the top
-  // Oxygen mask unclipped, hanging from the right side of the helmet, with its hose down the chest.
-  add(P.head, [0.13, 0.06, -0.09], [0.05, 0.085, 0.075], 0x5b5e63);
-  add(P.torso, [0.13, 0.44, -0.15], [0.035, 0.16, 0.035], 0x3a3c3f);
-
-  // Harness: two straps down the front and back, a chest strap and buckles; a zip, a leather name tape.
+  // ---- Head: helmet shell, comms, night vision, gaiter ----
+  add(P.head, [0, 0.2, 0.01], [0.27, 0.11, 0.27], HELMET); // shell down over the crown
   for (const s of [-1, 1]) {
-    add(P.torso, [s * 0.09, 0.28, -0.142], [0.045, 0.5, 0.014], 0x2a2c2e);
-    add(P.torso, [s * 0.09, 0.28, 0.142], [0.045, 0.5, 0.014], 0x2a2c2e);
-    add(P.torso, [s * 0.09, 0.36, -0.152], [0.055, 0.05, 0.012], 0x8f9399);
-    // Leg loops of the harness round the tops of the thighs.
-    add(s < 0 ? P.legUL : P.legUR, [0, -0.06, 0], [0.18, 0.04, 0.19], 0x2a2c2e);
-    // G-suit pockets on the outside of each thigh, and its lacing down the calf.
-    add(s < 0 ? P.legUL : P.legUR, [s * 0.087, -0.25, 0], [0.014, 0.15, 0.11], 0x4b5336);
-    add(s < 0 ? P.legLL : P.legLR, [s * 0.068, -0.2, 0], [0.01, 0.2, 0.03], 0x3d4430);
-    // Boot toes.
-    add(s < 0 ? P.legLL : P.legLR, [0, -0.43, -0.06], [0.135, 0.06, 0.12], BOOT);
-    // Fists, in gloves.
-    add(s < 0 ? P.armLL : P.armLR, [0, -0.33, 0], [0.09, 0.075, 0.095], GLOVE);
-    // A plain patch on each shoulder.
-    add(s < 0 ? P.armUL : P.armUR, [s * 0.058, -0.08, 0], [0.008, 0.07, 0.065], 0x2f3a28);
+    add(P.head, [s * 0.128, 0.205, 0.02], [0.03, 0.1, 0.2], HELMET); // high-cut sides
+    add(P.head, [s * 0.146, 0.235, 0.01], [0.012, 0.026, 0.17], DARK); // accessory rails
+    add(P.head, [s * 0.132, 0.13, 0.005], [0.045, 0.078, 0.08], DARK); // ear cups
+    add(P.head, [s * 0.155, 0.13, 0.005], [0.008, 0.05, 0.05], BLACK); // cup covers
   }
-  add(P.torso, [0, 0.36, -0.148], [0.17, 0.03, 0.012], 0x2a2c2e); // chest strap
-  add(P.torso, [0, 0.27, -0.138], [0.012, 0.5, 0.006], 0x3f4434); // zip
-  add(P.torso, [-0.16, 0.47, -0.141], [0.065, 0.032, 0.01], 0x5a3e2b); // name tape
-  add(P.torso, [0.16, 0.2, -0.141], [0.06, 0.09, 0.01], 0x5f6750); // sleeve-pen pocket
-  add(P.pelvis, [0, 0.06, 0], [0.37, 0.04, 0.24], 0x2a2c2e); // belt
-  add(P.pelvis, [-0.19, 0.0, -0.05], [0.03, 0.1, 0.03], 0x30332a); // G-suit hose at the hip
+  add(P.head, [-0.11, 0.09, -0.08], [0.012, 0.012, 0.09], BLACK); // boom mic arm
+  add(P.head, [-0.07, 0.075, -0.125], [0.02, 0.016, 0.02], BLACK); // mic
+  add(P.head, [0, 0.33, -0.01], [0.11, 0.008, 0.1], 0x6c5f46); // loop panel on top
+  add(P.head, [0, 0.335, 0.07], [0.03, 0.022, 0.04], BLACK); // IR strobe
+  add(P.head, [0, 0.235, 0.165], [0.11, 0.075, 0.04], 0x5f523a); // counterweight pouch
+  add(P.head, [0, 0.265, -0.148], [0.065, 0.05, 0.02], BLACK); // NVG shroud
+  add(P.head, [0, 0.222, -0.168], [0.03, 0.055, 0.03], BLACK); // mount arm
+  add(P.head, [0, 0.183, -0.183], [0.12, 0.035, 0.035], 0x1c1d1f); // bridge
+  for (const s of [-1, 1]) {
+    add(P.head, [s * 0.032, 0.16, -0.205], [0.042, 0.046, 0.055], BLACK); // tubes, down over the eyes
+    add(P.head, [s * 0.032, 0.16, -0.234], [0.032, 0.034, 0.006], 0x1f4a2e); // objective lenses
+  }
+  add(P.head, [0, 0.035, -0.012], [0.21, 0.075, 0.235], 0x4f5844); // neck gaiter over the chin
+
+  // ---- Plate carrier: plates, cummerbund, shoulder straps, pouches, admin panel, hydration pack ----
+  add(P.torso, [0, 0.31, -0.152], [0.35, 0.34, 0.05], VEST); // front plate bag
+  add(P.torso, [0, 0.31, 0.152], [0.35, 0.36, 0.05], VEST); // back plate bag
+  for (const s of [-1, 1]) {
+    add(P.torso, [s * 0.215, 0.2, 0], [0.03, 0.17, 0.3], VEST); // cummerbund
+    add(P.torso, [s * 0.11, 0.535, 0], [0.085, 0.03, 0.33], VEST); // shoulder straps
+    add(P.torso, [s * 0.235, 0.21, -0.02], [0.03, 0.1, 0.09], POUCH); // side pouches
+  }
+  for (let i = -1; i <= 1; i++) {
+    add(P.torso, [i * 0.1, 0.19, -0.19], [0.085, 0.115, 0.035], POUCH); // magazine pouches
+    add(P.torso, [i * 0.1, 0.25, -0.193], [0.09, 0.02, 0.04], 0x6a5a39); // their flaps
+  }
+  add(P.torso, [0, 0.37, -0.182], [0.2, 0.085, 0.016], POUCH); // admin panel
+  add(P.torso, [0.09, 0.42, -0.183], [0.06, 0.035, 0.006], 0x3d4433); // subdued patch
+  add(P.torso, [-0.12, 0.42, -0.183], [0.035, 0.05, 0.03], BLACK); // tourniquet
+  add(P.torso, [0, 0.29, 0.195], [0.22, 0.3, 0.04], 0x6e5e42); // hydration carrier
+  add(P.torso, [-0.12, 0.58, 0.18], [0.009, 0.26, 0.009], BLACK); // radio antenna
+  add(P.torso, [-0.12, 0.42, 0.19], [0.06, 0.09, 0.04], DARK); // radio pouch
+  add(P.torso, [0, 0.56, 0], [0.2, 0.04, 0.24], SHIRT); // collar
+
+  // ---- Arms, belt, legs, boots ----
+  for (const s of [-1, 1]) {
+    const upperArm = s < 0 ? P.armUL : P.armUR;
+    const lowerArm = s < 0 ? P.armLL : P.armLR;
+    add(upperArm, [s * 0.062, -0.08, 0], [0.008, 0.07, 0.065], 0x3d4433); // shoulder patch
+    add(upperArm, [0, -0.2, 0.01], [0.13, 0.07, 0.13], 0x4e5843); // sleeve pocket
+    add(lowerArm, [0, -0.33, 0], [0.09, 0.075, 0.095], GLOVE); // fist in a glove
+    add(lowerArm, [0, -0.285, -0.045], [0.07, 0.02, 0.012], DARK); // knuckle pad
+    add(lowerArm, [0, -0.25, 0], [0.11, 0.025, 0.11], DARK); // glove cuff
+    const thigh = s < 0 ? P.legUL : P.legUR;
+    const shin = s < 0 ? P.legLL : P.legLR;
+    add(thigh, [s * 0.085, -0.24, 0], [0.016, 0.13, 0.1], 0x434b39); // cargo pocket
+    add(shin, [0, -0.04, -0.077], [0.14, 0.1, 0.035], BLACK); // knee pad
+    add(shin, [0, -0.43, -0.065], [0.135, 0.06, 0.12], BOOT); // boot toe
+    add(shin, [0, -0.458, -0.03], [0.142, 0.022, 0.2], SOLE); // sole
+    add(shin, [0, -0.33, 0], [0.142, 0.03, 0.15], SOLE); // boot collar
+  }
+  add(P.legUR, [0.095, -0.13, -0.01], [0.04, 0.17, 0.085], BLACK); // thigh holster
+  add(P.legUR, [0.095, -0.03, 0.02], [0.03, 0.05, 0.04], DARK); // pistol grip in it
+  add(P.pelvis, [0, 0.07, 0], [0.38, 0.05, 0.25], DARK); // belt
+  for (const s of [-1, 1]) add(P.pelvis, [s * 0.15, 0.04, -0.12], [0.06, 0.07, 0.04], POUCH); // belt pouches
+  add(P.pelvis, [0, 0.04, 0.13], [0.12, 0.07, 0.04], POUCH); // dump pouch
   return { build: one, bulk, extras };
 }
 
@@ -100,13 +145,79 @@ const ARM_PARTS: ReadonlySet<number> = new Set([P.armUL, P.armLL, P.armUR, P.arm
 /** Arm and rifle joints copied over the gait pose when carrying or aiming the rifle. */
 const GUN_JOINTS = [P.armUL, P.armLL, P.armUR, P.armLR, P.rifle];
 /** The rifle model (trigger at its origin) in the humanoid's rifle-part frame: carried, and up at the shoulder. */
-const RIFLE_CARRY = new Matrix4().makeTranslation(0, -0.04, 0.06);
+const RIFLE_CARRY = new Matrix4().makeTranslation(-0.02, -0.17, 0.03);
 const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
 const tmpAngles = newAngles();
 /** How far the hips come down crouch-walking (m); kneeling (still) they come down by KNEEL_DROP. */
 const SQUAT_DROP = 0.33;
 const LEG_JOINTS = [P.legUL, P.legLL, P.legUR, P.legLR];
 const lowered = new Vector3();
+/** Carrying (not aimed): the rifle at the low ready, muzzle down and across the body (rad). */
+const CARRY_PITCH = -0.42;
+const CARRY_YAW = 0.42;
+/** Arm lengths for reaching the rifle: shoulder to elbow, elbow to the middle of the fist (m). */
+const UPPER = 0.31;
+const FORE = 0.33;
+/** Which way each elbow points (torso frame): down and out to the side. */
+const POLE_R = new Vector3(0.25, -1, 0.5).normalize();
+const POLE_L = new Vector3(-0.45, -1, 0.05).normalize();
+/** Aimed: the trigger elbow comes up and out to the side, the support elbow under the handguard. */
+const AIM_POLE_R = new Vector3(0.8, -0.55, 0.15).normalize();
+const AIM_POLE_L = new Vector3(-0.25, -1, 0).normalize();
+const SHOULDER_R = new Vector3(...PARTS[P.armUR]!.pivot);
+const SHOULDER_L = new Vector3(...PARTS[P.armUL]!.pivot);
+const ikRifle = new Matrix4();
+const ikInv = new Matrix4();
+const ikT = new Vector3();
+const ikH = new Vector3();
+const ikE = new Vector3();
+const ikP = new Vector3();
+const ikQ = new Quaternion();
+const ikS = new Quaternion();
+const ikEuler = new Euler();
+const gripL = new Vector3();
+const grips = new Map<string, Vector3>();
+
+/** Where the left hand holds the rifle set up as `key` (model space), cached. */
+function leftGripFor(key: string): Vector3 {
+  let g = grips.get(key);
+  if (!g) {
+    g = leftGrip(parseLoadoutKey(key));
+    grips.set(key, g);
+  }
+  return g;
+}
+
+/**
+ * Two-bone reach: set the shoulder (ball) and elbow (hinge) angles in `a`
+ * so the fist of arm `upper`/`lower` lands on `target` (torso frame), the
+ * elbow swung towards `pole`.
+ */
+function reach(a: Angles, upper: number, lower: number, shoulder: Vector3, target: Vector3, pole: Vector3): void {
+  ikT.copy(target).sub(shoulder);
+  const d = MathUtils.clamp(ikT.length(), 0.08, UPPER + FORE - 0.002);
+  const cosIn = MathUtils.clamp((UPPER * UPPER + FORE * FORE - d * d) / (2 * UPPER * FORE), -1, 1);
+  const bend = Math.PI - Math.acos(cosIn);
+  // The fist with the shoulder unturned: down the upper arm, then the forearm bent forward by `bend`.
+  ikH.set(0, -UPPER - FORE * Math.cos(bend), -FORE * Math.sin(bend)).normalize();
+  ikT.normalize();
+  ikQ.setFromUnitVectors(ikH, ikT);
+  // Swing round the shoulder-to-fist line so the elbow points towards the pole.
+  ikE.set(0, -1, 0).applyQuaternion(ikQ);
+  ikE.addScaledVector(ikT, -ikE.dot(ikT));
+  ikP.copy(pole).addScaledVector(ikT, -pole.dot(ikT));
+  if (ikE.lengthSq() > 1e-8 && ikP.lengthSq() > 1e-8) {
+    const ang = Math.atan2(ikH.crossVectors(ikE, ikP).dot(ikT), ikE.dot(ikP));
+    ikQ.premultiply(ikS.setFromAxisAngle(ikT, ang));
+  }
+  ikEuler.setFromQuaternion(ikQ, 'XYZ');
+  a[upper * 3] = ikEuler.x;
+  a[upper * 3 + 1] = ikEuler.y;
+  a[upper * 3 + 2] = ikEuler.z;
+  a[lower * 3] = bend;
+  a[lower * 3 + 1] = 0;
+  a[lower * 3 + 2] = 0;
+}
 
 const m = new Matrix4();
 const box = new Matrix4();
@@ -225,9 +336,31 @@ export class Pilot {
     const look = Math.max(-0.7, Math.min(0.7, this.look));
     a[P.head * 3] = (a[P.head * 3] ?? 0) - look * 0.7;
     if (!(gun && this.aiming)) a[P.torso * 3] = (a[P.torso * 3] ?? 0) - look * 0.25;
+    if (gun) {
+      // The rifle points exactly where you aim (whatever the chest is doing), or sits at the low ready.
+      const torsoX = (a[P.pelvis * 3] ?? 0) + (a[P.torso * 3] ?? 0);
+      const torsoY = (a[P.pelvis * 3 + 1] ?? 0) + (a[P.torso * 3 + 1] ?? 0);
+      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : CARRY_PITCH) - torsoX;
+      a[P.rifle * 3 + 1] = (this.aiming ? 0 : CARRY_YAW) - torsoY;
+      a[P.rifle * 3 + 2] = 0;
+    }
     lowered.copy(this.pos).y -= this.drop;
     this.root.compose(lowered, q.setFromAxisAngle(UP, -this.heading), ONE);
     solve(this.root, a, this.frames);
+    if (gun) {
+      this.holdRifle(a);
+      solve(this.root, a, this.frames);
+    }
+  }
+
+  /** Both hands on the rifle: the right round the pistol grip, the left on the foregrip (or handguard). */
+  private holdRifle(a: Angles): void {
+    ikRifle.multiplyMatrices(this.frames[P.rifle]!, this.aiming ? RIFLE_AIM : RIFLE_CARRY);
+    ikInv.copy(this.frames[P.torso]!).invert();
+    gripL.copy(RIGHT_GRIP).applyMatrix4(ikRifle).applyMatrix4(ikInv);
+    reach(a, P.armUR, P.armLR, SHOULDER_R, gripL, this.aiming ? AIM_POLE_R : POLE_R);
+    gripL.copy(leftGripFor(this.rifleKey)).applyMatrix4(ikRifle).applyMatrix4(ikInv);
+    reach(a, P.armUL, P.armLL, SHOULDER_L, gripL, this.aiming ? AIM_POLE_L : POLE_L);
   }
 
   /**

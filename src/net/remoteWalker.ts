@@ -182,6 +182,7 @@ export class RemoteWalker {
   private setRifle(key: string | undefined): void {
     if (typeof key !== 'string' || key === this.rifleKey || key.length >= 80) return;
     this.rifleKey = key;
+    this.pilot.rifleKey = key;
     const visible = this.rifle.visible;
     this.scene.remove(this.rifle);
     this.rifle = bakedRifle(parseLoadoutKey(key)).group;

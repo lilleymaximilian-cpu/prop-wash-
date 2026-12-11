@@ -1,5 +1,5 @@
 import './style.css';
-import { Color, Group, MathUtils, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Group, MathUtils, Matrix4, PMREMGenerator, Quaternion, Vector3 } from 'three';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
@@ -27,6 +27,8 @@ import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
 import { HitBox } from './strike/hitbox';
+import { setGunEnvironment } from './strike/rifle';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadoutKey, myLoadout, type Loadout } from './strike/loadout';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, ScopeView } from './ui/crosshair';
@@ -60,6 +62,12 @@ const { renderer, scene } = createRenderer(app);
 await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
 map.setNight(settings.graphics.night);
+const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+/** The guns' reflections, dimmed at night. */
+function gunLight(): void {
+  setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
+}
+gunLight();
 const nightVision = new NightVision();
 const autoRes = new AutoResolution();
 const rig = new CameraRig();
@@ -1117,6 +1125,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     settings.graphics.night = !settings.graphics.night;
     saveSettings();
     map.setNight(settings.graphics.night);
+    gunLight();
     osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
   }
   if (pressed.menu) menu.open(rootMenu);
@@ -2029,6 +2038,7 @@ function applyGraphics(): void {
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
   map.setNight(settings.graphics.night);
+  gunLight();
 }
 
 const DOWN = new Vector3(0, -1, 0);

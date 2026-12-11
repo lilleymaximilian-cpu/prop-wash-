@@ -99,7 +99,7 @@ export class Osd {
         'bl',
         i.foot.dead
           ? ''
-          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · B / SPACE: PUNCH\nA / J: JUMP · L3 / SHIFT: SPRINT · R3 / X: CROUCH · Y / C: VIEW · D-PAD → / G: BACK TO DRONE',
+          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nB / SPACE: PUNCH · A / J: JUMP · L3 / SHIFT: SPRINT\nR3 / X: CROUCH · Y / C: VIEW · D-PAD → / G: BACK TO DRONE',
       );
       this.set('br', `${i.foot.ammo}\n${pad(Math.round(i.foot.kmh), 3)} KM/H\nHP ${pad(i.foot.hp, 3)}`);
     } else {

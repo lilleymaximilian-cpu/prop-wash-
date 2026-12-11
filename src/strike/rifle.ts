@@ -13,6 +13,7 @@ import {
   Vector3,
   type BufferGeometry,
   type Material,
+  type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { FINISHES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishId, type Loadout, type WeaponId } from './loadout';
@@ -50,8 +51,31 @@ function paintFor(id: FinishId): Paint {
       furnitureDark: new MeshStandardMaterial({ color: f.dark, metalness: 0.02, roughness: 0.9 }),
     };
     paints.set(id, p);
+    for (const m of Object.values(p)) lit(m);
   }
   return p;
+}
+
+/**
+ * Reflections for the gun: metal with nothing to reflect looks flat black,
+ * so every gun material picks up a soft studio environment (set once from
+ * the game), turned down at night.
+ */
+let envMap: Texture | null = null;
+let envLevel = 1;
+const litMaterials = new Set<MeshStandardMaterial>();
+function lit(m: MeshStandardMaterial): void {
+  litMaterials.add(m);
+  m.envMap = envMap;
+  m.envMapIntensity = envLevel * (m.metalness > 0.3 ? 0.5 : 0.25);
+  m.needsUpdate = true;
+}
+
+/** Give the guns their reflections (`level` 1 by day, low at night). */
+export function setGunEnvironment(tex: Texture | null, level: number): void {
+  envMap = tex;
+  envLevel = level;
+  for (const m of litMaterials) lit(m);
 }
 
 const rubber = new MeshStandardMaterial({ color: 0x121212, metalness: 0, roughness: 0.95 });
@@ -71,9 +95,14 @@ const reticle = new MeshBasicMaterial({ color: 0xff2020, toneMapped: false });
 const reticleGlow = new MeshBasicMaterial({ color: 0xff3030, toneMapped: false, transparent: true, opacity: 0.28, depthWrite: false });
 const lens = new MeshBasicMaterial({ color: 0xfff3d0, toneMapped: false });
 const laserLens = new MeshBasicMaterial({ color: 0x55ff7a, toneMapped: false });
-const glove = new MeshStandardMaterial({ color: 0x8a8170, metalness: 0, roughness: 0.9 });
-const sleeve = new MeshStandardMaterial({ color: 0x6b7356, metalness: 0, roughness: 0.9 });
+/** First-person kit, matching the special-ops pilot (strike/pilot.ts): coyote gloves, ranger-green sleeves. */
+const glove = new MeshStandardMaterial({ color: 0x7a6a52, metalness: 0, roughness: 0.85 });
+const gloveDark = new MeshStandardMaterial({ color: 0x2a2724, metalness: 0, roughness: 0.8 });
+const sleeve = new MeshStandardMaterial({ color: 0x48503c, metalness: 0, roughness: 0.95 });
+const sleeveDark = new MeshStandardMaterial({ color: 0x353b2d, metalness: 0, roughness: 0.95 });
+const watch = new MeshStandardMaterial({ color: 0x15161a, metalness: 0.3, roughness: 0.5 });
 const whiteDot = new MeshBasicMaterial({ color: 0xd8ffd0, toneMapped: false });
+for (const m of [rubber, bronze, brass, gold, slot, can, optic, opticInner, opticGrey, glass, scopeLens, glove, gloveDark, sleeve, sleeveDark, watch]) lit(m);
 
 /** Points on the rifle the game needs, in model space. */
 export interface RifleParts {
@@ -156,6 +185,71 @@ function disc(g: Object3D, mat: Material, r: number, x: number, y: number, z: nu
   if (!back) m.rotation.y = Math.PI;
   g.add(m);
   return m;
+}
+
+const LIMB_UP = new Vector3(0, 1, 0);
+const limbDir = new Vector3();
+
+/** A round, tapering limb from `a` (radius `ra`) to `b` (radius `rb`). */
+function limb(g: Object3D, mat: Material, a: Vector3, b: Vector3, ra: number, rb: number, sides = 10): Mesh {
+  limbDir.subVectors(b, a);
+  const len = limbDir.length();
+  const m = new Mesh(new CylinderGeometry(ra, rb, len, sides), mat);
+  m.position.addVectors(a, b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(LIMB_UP, limbDir.divideScalar(len));
+  g.add(m);
+  return m;
+}
+
+/**
+ * The right hand round the pistol grip, in the grip's frame (its axis up Y,
+ * the front of the grip towards −Z): back of the hand on the right, three
+ * fingers wrapped round the front, the thumb over the left, the trigger
+ * finger laid along the guard, a hard knuckle pad and the glove's cuff.
+ */
+function rightHand(g: Group): void {
+  const h = new Group();
+  h.position.set(0.002, -0.078, 0.08);
+  h.rotation.x = -0.35;
+  g.add(h);
+  box(h, glove, 0.022, 0.085, 0.062, 0.026, 0.0, 0.004); // back of the hand
+  box(h, gloveDark, 0.006, 0.03, 0.05, 0.039, 0.012, 0.0); // knuckle pad
+  box(h, glove, 0.05, 0.06, 0.022, 0.008, 0.008, 0.034); // heel of the hand, behind the grip
+  for (let i = 0; i < 3; i++) {
+    const y = -0.006 - i * 0.019;
+    box(h, glove, 0.046, 0.016, 0.017, 0.004, y, -0.031); // round the front
+    box(h, glove, 0.013, 0.015, 0.03, -0.02, y, -0.018); // tips on the left side
+  }
+  box(h, glove, 0.015, 0.016, 0.05, -0.021, 0.046, 0.004, 0.25); // thumb over the top, left side
+  box(h, gloveDark, 0.054, 0.024, 0.054, 0.012, 0.062, 0.03); // cuff strap
+  // Trigger finger along the side of the guard, tip by the trigger.
+  box(g, glove, 0.013, 0.013, 0.045, 0.012, -0.036, 0.04);
+  box(g, glove, 0.012, 0.012, 0.018, 0.004, -0.04, 0.014);
+  // Forearm back to the camera, with a fold at the cuff.
+  limb(g, sleeve, new Vector3(0.026, -0.11, 0.13), new Vector3(0.12, -0.3, 0.52), 0.036, 0.047);
+  limb(g, sleeveDark, new Vector3(0.024, -0.107, 0.122), new Vector3(0.032, -0.122, 0.15), 0.039, 0.04);
+}
+
+/**
+ * The left hand, its own group with its origin at the palm (moved to change
+ * magazines): back of the hand on the left, fingers curled round the grip
+ * (or under the handguard), thumb up over the top, a watch on the wrist.
+ */
+function leftHandGroup(): Group {
+  const h = new Group();
+  box(h, glove, 0.022, 0.07, 0.066, -0.024, 0.0, 0.0); // back of the hand
+  box(h, gloveDark, 0.006, 0.028, 0.05, -0.037, 0.01, -0.004); // knuckle pad
+  for (let i = 0; i < 4; i++) {
+    const y = 0.024 - i * 0.017;
+    box(h, glove, 0.044, 0.014, 0.016, -0.004, y, -0.03);
+    box(h, glove, 0.012, 0.013, 0.026, 0.018, y, -0.015);
+  }
+  box(h, glove, 0.015, 0.016, 0.055, -0.014, 0.05, 0.006, -0.2); // thumb
+  box(h, gloveDark, 0.05, 0.022, 0.05, -0.03, -0.03, 0.045, 0.3); // cuff strap
+  limb(h, sleeve, new Vector3(-0.04, -0.045, 0.07), new Vector3(-0.2, -0.21, 0.44), 0.035, 0.046);
+  limb(h, sleeveDark, new Vector3(-0.038, -0.043, 0.062), new Vector3(-0.046, -0.053, 0.088), 0.038, 0.039);
+  box(h, watch, 0.03, 0.03, 0.022, -0.06, -0.035, 0.1, 0.4, 0, -0.5); // watch face on the wrist
+  return h;
 }
 
 function point(g: Object3D, x: number, y: number, z: number): Object3D {
@@ -390,6 +484,24 @@ function fireControls(g: Group, p: Paint): void {
   box(g, p.furniture, 0.032, 0.11, 0.046, 0, -0.08, 0.078, -0.35);
   for (let i = 0; i < 4; i++) box(g, p.furnitureDark, 0.034, 0.006, 0.03, 0, -0.06 - i * 0.022, 0.08 + i * 0.008, -0.35);
   box(g, p.furniture, 0.03, 0.01, 0.05, 0, -0.135, 0.098, -0.35); // base cap
+  box(g, p.furniture, 0.03, 0.014, 0.03, 0, -0.03, 0.098, 0.2); // beavertail over the web of the hand
+  for (let i = 0; i < 3; i++) box(g, p.furnitureDark, 0.033, 0.01, 0.008, 0, -0.064 - i * 0.022, 0.056 + i * 0.008, -0.35); // finger ridges
+}
+
+/**
+ * Detail on a two-part receiver `x` half-wide from z0 (front) to z1 (back):
+ * the seam where the upper meets the lower, takedown pins at each end and
+ * the edge chamfers along the top.
+ */
+function receiverDetail(g: Group, p: Paint, x: number, z0: number, z1: number, top = 0.061): void {
+  for (const s of [-1, 1]) {
+    span(g, slot, 0.0015, 0.0025, s * (x + 0.0004), 0.009, z0 + 0.01, z1 - 0.01); // seam
+    for (const z of [z0 + 0.02, z1 - 0.025]) {
+      const pin = tube(g, opticGrey, 0.0045, 0.003, s * (x + 0.001), 0.0, z, 10);
+      pin.rotation.set(0, 0, Math.PI / 2);
+    }
+    span(g, p.metal, 0.006, 0.006, s * (x - 0.003), top - 0.003, z0 + 0.005, z1 - 0.005, 0); // top edge
+  }
 }
 
 /** Ejection port on the right of the receiver, with brass of the bolt showing. */
@@ -402,9 +514,13 @@ function ejectionPort(g: Group, p: Paint, x: number): void {
 /** Buffer tube and the adjustable carbine stock with a cheek riser and rubber pad. */
 function carbineStock(g: Group, p: Paint): void {
   tube(g, p.metal, 0.016, 0.17, 0, 0.034, 0.185);
-  box(g, p.furniture, 0.046, 0.075, 0.14, 0, 0.022, 0.245);
+  tube(g, p.metal, 0.02, 0.012, 0, 0.034, 0.108, 8); // castle nut
+  box(g, p.metal, 0.03, 0.03, 0.01, 0, 0.026, 0.112); // end plate with the sling loop
+  box(g, p.furniture, 0.046, 0.06, 0.14, 0, 0.03, 0.245);
   box(g, p.furniture, 0.032, 0.022, 0.12, 0, 0.068, 0.24);
+  box(g, p.furniture, 0.04, 0.03, 0.12, 0, -0.005, 0.255, -0.22); // sloping underside
   box(g, p.furniture, 0.034, 0.06, 0.05, 0, -0.035, 0.29);
+  for (const s of [-1, 1]) box(g, p.furnitureDark, 0.003, 0.03, 0.08, s * 0.0235, 0.035, 0.25); // side panels
   box(g, rubber, 0.048, 0.13, 0.024, 0, 0.0, 0.322);
   box(g, p.metal, 0.01, 0.012, 0.03, 0, -0.022, 0.2); // adjustment lever
   tube(g, p.metal, 0.006, 0.012, -0.026, 0.022, 0.28, 8); // sling swivel
@@ -478,10 +594,14 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     box(g, black, 0.046, 0.048, 0.2, 0, -0.012, 0.0);
     box(g, black, 0.05, 0.065, 0.085, 0, -0.04, -0.06); // magwell
     box(g, black, 0.004, 0.02, 0.012, -0.025, 0.0, -0.03); // bolt catch
+    receiverDetail(g, p, 0.025, -0.14, 0.1);
+    box(g, black, 0.01, 0.016, 0.014, 0.029, 0.05, 0.045); // brass deflector behind the port
+    box(g, black, 0.05, 0.012, 0.03, 0, -0.072, -0.085, 0.3); // flared magwell lip
     carbineStock(g, p);
     octaGuard(g, p, -0.15, f.guardFront);
     box(g, rubber, 0.006, 0.014, 0.03, 0.03, 0.006, -0.3); // pressure pad
-    tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12); // barrel
+    tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14, 0.0085); // barrel, a little taper
+    tube(g, black, 0.0125, 0.012, 0, 0.03, f.guardFront - 0.008, 14); // barrel shoulder out of the guard
   },
   smg(g, p, f) {
     const black = p.metal;
@@ -492,6 +612,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     box(g, black, 0.01, 0.01, 0.03, -0.028, 0.05, -0.12); // charging handle, left
     span(g, black, 0.006, 0.01, -0.028, 0.05, -0.135, -0.06); // its slot
     rail(g, black, 0.067, -0.295, 0.08);
+    receiverDetail(g, p, 0.023, -0.16, 0.09);
     const hg = tube(g, p.guard, 0.024, 0.14, 0, 0.03, -0.23, 10);
     hg.rotation.z = Math.PI / 10;
     for (const z of [-0.2, -0.26]) for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.03, s * 0.0235, 0.03, z);
@@ -507,6 +628,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     ejectionPort(g, p, 0.0285);
     box(g, black, 0.012, 0.02, 0.02, 0.03, 0.02, -0.13); // charging handle
     rail(g, black, 0.067, -0.19, 0.09);
+    receiverDetail(g, p, 0.028, -0.19, 0.1, 0.065);
     // Chunky ribbed forend with its own rail on top.
     span(g, p.guard, 0.062, 0.07, 0, 0.03, -0.19, f.guardFront);
     for (let z = -0.23; z > f.guardFront + 0.02; z -= 0.03) for (const s of [-1, 1]) box(g, slot, 0.003, 0.05, 0.008, s * 0.031, 0.028, z);
@@ -528,6 +650,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     box(g, black, 0.008, 0.012, 0.03, -0.03, 0.045, -0.15); // side charging handle
     box(g, black, 0.004, 0.02, 0.012, -0.026, 0.0, -0.03); // bolt catch
     rail(g, black, 0.067, -0.19, 0.1);
+    receiverDetail(g, p, 0.027, -0.2, 0.11, 0.064);
     octaGuard(g, p, -0.2, f.guardFront, 0.031);
     tube(g, black, 0.011, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
     tube(g, black, 0.016, 0.03, 0, 0.03, f.guardFront - 0.03, 12); // gas block
@@ -581,6 +704,18 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
   },
 };
 
+/** Where the left hand holds on (model space): round the foregrip, or the handguard with no grip. */
+export function leftGrip(l: Loadout, out = new Vector3()): Vector3 {
+  const hz = FRAMES[l.gun].hand;
+  const under = l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
+  if (l.grip === 'vertical') return out.set(-0.004, -0.045 + under, hz);
+  if (l.grip === 'angled') return out.set(-0.004, -0.03 + under, hz + 0.04);
+  return out.set(-0.01, -0.012 + under, hz - 0.02);
+}
+
+/** Where the right hand holds the pistol grip (model space), finger by the trigger. */
+export const RIGHT_GRIP = new Vector3(0.002, -0.07, 0.078);
+
 /**
  * Build the gun as set up in `l`. `hands`: add gloved hands and sleeves for
  * the first-person view (the left hand as its own group, to move for reloads).
@@ -632,29 +767,21 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
   // Foregrip.
   const hz = f.hand;
   const under = l.gun === 'shotgun' ? -0.01 : l.gun === 'lmg' ? -0.008 : 0;
-  const handRest = new Vector3(-0.004, -0.045 + under, hz);
+  const handRest = leftGrip(l);
   if (l.grip === 'vertical') {
     box(g, p.furniture, 0.028, 0.075, 0.032, 0, -0.03 + under, hz);
     box(g, p.furnitureDark, 0.03, 0.008, 0.034, 0, -0.07 + under, hz);
   } else if (l.grip === 'angled') {
     box(g, p.furniture, 0.026, 0.03, 0.09, 0, -0.008 + under, hz + 0.03, -0.5);
     box(g, p.furnitureDark, 0.028, 0.006, 0.05, 0, -0.022 + under, hz + 0.05, -0.5);
-    handRest.set(-0.004, -0.03 + under, hz + 0.04);
-  } else handRest.set(-0.01, -0.012 + under, hz - 0.02);
+  }
 
   const port = point(g, ...PORT_AT);
 
   let leftHand: Group | null = null;
   if (hands) {
-    // Right hand round the grip, finger on the trigger; sleeve back to the camera.
-    box(g, glove, 0.05, 0.075, 0.065, 0.004, -0.075, 0.08, -0.35);
-    box(g, glove, 0.012, 0.012, 0.05, -0.012, -0.04, 0.035); // trigger finger
-    box(g, sleeve, 0.08, 0.085, 0.32, 0.05, -0.15, 0.27, 0.35, -0.12);
-    // Left hand, its own group with its origin at the palm.
-    leftHand = new Group();
-    box(leftHand, glove, 0.05, 0.06, 0.07, 0, 0, 0);
-    box(leftHand, glove, 0.02, 0.02, 0.07, -0.018, 0.065, 0.02); // thumb over the handguard
-    box(leftHand, sleeve, 0.08, 0.085, 0.36, -0.086, -0.075, 0.14, 0.25, 0.42);
+    rightHand(g);
+    leftHand = leftHandGroup();
     leftHand.position.copy(handRest);
     g.add(leftHand);
   }
