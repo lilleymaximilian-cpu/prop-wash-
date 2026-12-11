@@ -215,6 +215,15 @@ function shopRow(b: StaticBuilder, w: number, d: number, storeys: number, wall: 
   for (let s = 1; s < storeys; s++) {
     for (let x = -w / 2 + 2; x <= w / 2 - 2; x += 3) b.box(x, s * 3.4 + 1.7, -d / 2 - 0.02, 1.4, 1.6, 0.05, 0x3a4850, { collide: false });
   }
+  // Windows on the back and both ends too, so no side is a blank wall.
+  for (let s = 0; s < storeys; s++) {
+    const y = s * 3.4 + 1.9;
+    for (let x = -w / 2 + 2; x <= w / 2 - 2; x += 3) b.box(x, y, d / 2 + 0.02, 1.4, 1.5, 0.05, 0x3a4850, { collide: false });
+    for (const e of [-1, 1]) for (let z = -d / 2 + 2; z <= d / 2 - 2; z += 3) b.box(e * (w / 2 + 0.02), y, z, 0.05, 1.5, 1.4, 0x3a4850, { collide: false });
+  }
+  // A back door and a downpipe.
+  b.box(w / 3, 1.1, d / 2 + 0.03, 1.1, 2.2, 0.06, 0x4a3a2c, { collide: false });
+  b.box(-w / 2 + 0.5, h / 2, d / 2 + 0.1, 0.14, h, 0.14, 0x3a3d40, { collide: false });
   b.box(0, h + 0.4, 0, w + 0.3, 0.8, d + 0.3, wall, { jitter: 0.04 }); // parapet cap
   b.box(w / 4, h + 1.6, d / 6, 3, 1.6, 2, 0x7d7f80); // rooftop plant
 }
@@ -287,6 +296,7 @@ export function buildDowntown(b: StaticBuilder): void {
   put(48, -285, 180, (bb) => shopRow(bb, 20, 16, 6, 0xa49a8a, 0x6b4f8a));
   put(-15, -210, 180, (bb) => shopRow(bb, 18, 10, 2, 0xc2b8a3, 0x9c2f2f));
   put(62, -208, 270, carPark);
-  put(-150, -185, 90, (bb) => shopRow(bb, 20, 14, 5, 0x8a7a6a, 0x2f6b4a));
+  // Beside the west road (not on it), its shopfront facing the road.
+  put(-143.5, -172, 317, (bb) => shopRow(bb, 20, 14, 5, 0x8a7a6a, 0x2f6b4a));
   put(15, -298, 180, (bb) => shopRow(bb, 22, 14, 7, 0xb5ab98, 0x3d5a80));
 }

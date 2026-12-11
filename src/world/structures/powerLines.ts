@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../../physics/collision';
 import type { StaticBuilder } from '../builder';
 import { POWER_LINE } from '../layout';
+import { distanceToRoad } from '../roads';
 import { terrainHeight } from '../terrain';
 
 const POLE_H = 11;
@@ -24,7 +25,10 @@ const CABLE_HIT_RADIUS = 0.06;
  */
 export function buildPowerLines(b: StaticBuilder, collision: CollisionWorld): Mesh {
   const tops: Vector3[] = [];
-  for (let z = POWER_LINE.zStart; z <= POWER_LINE.zEnd; z += POWER_LINE.span) {
+  for (let z0 = POWER_LINE.zStart; z0 <= POWER_LINE.zEnd; z0 += POWER_LINE.span) {
+    // A pole that would stand in a road or on its pavement moves along the line until it's clear.
+    let z = z0;
+    for (let k = 1; k < 16 && distanceToRoad(POWER_LINE.x, z) < 1.5; k++) z = z0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.5;
     const y = terrainHeight(POWER_LINE.x, z);
     b.setFrame(POWER_LINE.x, y, z);
     b.cylinder(0, -0.5, 0, 0.16, POLE_H + 0.5, 0x6b4f35, { jitter: 0.15 });

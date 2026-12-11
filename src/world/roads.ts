@@ -87,6 +87,25 @@ export function junctions(): Junction[] {
   return found;
 }
 
+let carriageCache: { pts: Vector3[]; half: number }[] | null = null;
+/** True when (x, z) lies on the carriageway of a road other than `own` (within `margin` m of its edge). Dirt tracks don't count. */
+export function onOtherCarriageway(x: number, z: number, own: number, margin = 0.3): boolean {
+  carriageCache ??= ROADS.map((road) => (road.dirt ? { pts: [], half: 0 } : { pts: sections(road).map((s) => s.p), half: road.width / 2 }));
+  for (let j = 0; j < carriageCache.length; j++) {
+    if (j === own) continue;
+    const { pts, half } = carriageCache[j]!;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i]!;
+      const b = pts[i + 1]!;
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz)) < half + margin) return true;
+    }
+  }
+  return false;
+}
+
 const nearJunction = (x: number, z: number, margin: number) =>
   junctions().some((j) => Math.hypot(x - j.x, z - j.z) < j.radius + margin);
 
@@ -124,7 +143,13 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
         const outer = (road.width / 2 + pw) * s;
         const top = lift + PAVEMENT.kerb;
         // Pavement top, then the kerb face down to the road (both skip junctions).
-        const kept = secs.map((sec) => !nearJunction(sec.p.x + sec.side.x * inner, sec.p.z + sec.side.z * inner, 1.5));
+        // Also left out wherever it would run across another road (shallow junctions, roads that merge).
+        const at = (sec: Section, off: number) => [sec.p.x + sec.side.x * off, sec.p.z + sec.side.z * off] as const;
+        const kept = secs.map(
+          (sec) =>
+            !nearJunction(...at(sec, inner), 1.5) &&
+            ![inner, (inner + outer) / 2, outer].some((off) => onOtherCarriageway(...at(sec, off), i, 0.4)),
+        );
         const pave = new Mesh(strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, pw / TILE, kept), mats.pavement);
         const kerb = new Mesh(strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept), mats.pavement);
         pave.receiveShadow = kerb.receiveShadow = true;
@@ -247,7 +272,7 @@ export function streetLights(): { x: number; z: number; headingDeg: number }[] {
       const off = (road.width / 2 + pw - 0.5) * flip;
       const x = sec.p.x + sec.side.x * off;
       const z = sec.p.z + sec.side.z * off;
-      if (nearJunction(x, z, 3) || noLamp(x, z)) continue;
+      if (nearJunction(x, z, 3) || noLamp(x, z) || onOtherCarriageway(x, z, ROADS.indexOf(road), 1.5)) continue;
       // Face the road: local −Z points back across to the centreline.
       out.push({ x, z, headingDeg: (Math.atan2(-sec.side.x * flip, sec.side.z * flip) * 180) / Math.PI });
     }
