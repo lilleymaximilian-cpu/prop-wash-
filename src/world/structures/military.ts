@@ -1,4 +1,3 @@
-import type { Vector3 } from 'three';
 import { mulberry32, type Hole, type StaticBuilder } from '../builder';
 
 /*
@@ -302,8 +301,7 @@ const bunker: Draw = (b) => {
  * returns where each lamp head is (and the floor it lights), drawing the
  * masts into `b` and the glowing lamp glass into `glass`.
  */
-export function baseLights(b: StaticBuilder, glass: StaticBuilder, x: number, y: number, z: number): { head: Vector3; floor: number; pool: number }[] {
-  const out: { head: Vector3; floor: number; pool: number }[] = [];
+export function baseLights(x: number, y: number, z: number): { x: number; y: number; z: number; floor: number; pool: number }[] {
   const spots: [number, number][] = [
     [-30, -4],
     [0, -10],
@@ -311,18 +309,7 @@ export function baseLights(b: StaticBuilder, glass: StaticBuilder, x: number, y:
     [-20, 26],
     [8, 14],
   ];
-  for (const [lx, lz] of spots) {
-    b.setFrame(x + lx, y, z + lz);
-    glass.setFrame(x + lx, y, z + lz);
-    b.cylinder(0, 0, 0, 0.12, 9, STEEL);
-    b.box(0, 9.1, 0, 1.4, 0.12, 0.2, STEEL, { collide: false });
-    for (const s of [-0.5, 0.5]) {
-      b.box(s, 9.35, 0, 0.45, 0.4, 0.3, 0x2a2b2d, { collide: false });
-      glass.box(s, 9.3, -0.16, 0.38, 0.3, 0.04, 0xfff3d8, { collide: false });
-    }
-    out.push({ head: b.toWorld(0, 9.2, 0), floor: y, pool: 16 });
-  }
-  return out;
+  return spots.map(([lx, lz]) => ({ x: x + lx, y, z: z + lz, floor: y, pool: 16 }));
 }
 
 /**

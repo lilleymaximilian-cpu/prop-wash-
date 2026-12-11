@@ -36,6 +36,8 @@ export interface InputSettings {
   throttleSource: ThrottleSource;
   /** Look speed through a sight or scope, times the automatic zoom-matched speed (1 = matched). */
   scopeSpeed: number;
+  /** How fast the right stick turns your view with a gun (on foot, in a car, on the chain gun), 1 = default. */
+  lookSpeed: number;
 }
 
 /**
@@ -132,6 +134,7 @@ function defaults(): Settings {
       invert: { lx: false, ly: false, rx: false, ry: false },
       throttleSource: config.input.throttleSource,
       scopeSpeed: 1,
+      lookSpeed: 1,
     },
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },

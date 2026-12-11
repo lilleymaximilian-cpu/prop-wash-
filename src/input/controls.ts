@@ -63,9 +63,10 @@ export interface ControlState {
    */
   /**
    * Driving: throttle, brake/reverse and handbrake 0..1, steering -1..1 (+ =
-   * right), and where to look (right stick, -1..1, + = right / up).
+   * right), and where to look (right stick, -1..1, + = right / up). The
+   * driver's gun: aim (LB / right mouse / V) and fire (RB / left mouse / K).
    */
-  drive: { gas: number; brake: number; steer: number; handbrake: number; lookX: number; lookY: number; lookBack: boolean };
+  drive: { gas: number; brake: number; steer: number; handbrake: number; lookX: number; lookY: number; lookBack: boolean; aim: boolean; fire: boolean };
   /**
    * On foot: move (left stick / WASD, + = right / forward), look (right stick /
    * arrow keys, + = right / up), sprint (click the left stick, hold LB, or
@@ -193,7 +194,7 @@ export class Controls {
     yaw: 0,
     pitch: 0,
     roll: 0,
-    drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
+    drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false, aim: false, fire: false },
     heli: { gun: false, rockets: false, aim: 0 },
     foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false, crouch: false, gunStep: 0, gunPick: -1 },
     held: actionRecord(),
@@ -243,7 +244,9 @@ export class Controls {
       s.drive.gas = pad.buttons[PadButton.RT]?.value ?? 0;
       s.drive.brake = pad.buttons[PadButton.LT]?.value ?? 0;
       s.drive.steer = s.left.x;
-      s.drive.handbrake = Math.max(pad.buttons[PadButton.B]?.value ?? 0, pad.buttons[PadButton.RB]?.value ?? 0);
+      s.drive.handbrake = pad.buttons[PadButton.B]?.value ?? 0;
+      s.drive.aim = pad.buttons[PadButton.LB]?.pressed ?? false;
+      s.drive.fire = pad.buttons[PadButton.RB]?.pressed ?? false;
       s.drive.lookX = s.right.x;
       s.drive.lookY = s.right.y;
       s.drive.lookBack = pad.buttons[PadButton.RS]?.pressed ?? false;
@@ -290,6 +293,8 @@ export class Controls {
       s.drive.lookX = 0;
       s.drive.lookY = 0;
       s.drive.lookBack = key('KeyB') > 0;
+      s.drive.aim = this.mouse.right || key('KeyV') > 0;
+      s.drive.fire = this.mouse.left || key('KeyK') > 0;
       const f = s.foot;
       f.moveX = key('KeyD') - key('KeyA');
       f.moveY = key('KeyW') - key('KeyS');

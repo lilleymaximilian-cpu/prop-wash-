@@ -41,7 +41,7 @@ const STEP_PROBE = 0.4;
 const ahead = new Vector3();
 const GEARS = 5;
 /** Extra deceleration with the handbrake full on, as a fraction of the car's footbrake. */
-const HANDBRAKE_STOP = 1.15;
+const HANDBRAKE_STOP = 0.5;
 /** The light bar's face, off and lit. */
 const BAR_OFF = 0x5a6068;
 const BAR_ON = 0xffffff;
@@ -394,6 +394,11 @@ export class Car {
     return this.spec.kind;
   }
 
+  /** Speed along its facing (m/s), as a remote car reports it. */
+  get forwardSpeed(): number {
+    return this.speed;
+  }
+
   /** Its world matrix as drawn (seats are in these coordinates). */
   frame(out: Matrix4): Matrix4 {
     return out.compose(this.group.position, this.group.quaternion, ONE3);
@@ -568,8 +573,12 @@ export class Car {
       let w = ((this.speed * Math.tan(this.steer)) / this.wheelbase) * (1 + 0.8 * hb);
       const maxW = (s.grip / Math.max(1, Math.abs(this.speed))) * (1 + 1.6 * hb);
       w = Math.max(-maxW, Math.min(maxW, w));
-      this.heading += (w + this.spin) * dt;
-      this.yawRate = w;
+      // Gripping, it turns as the wheels say at once; sliding, the car's own swing
+      // carries it round and only eases into the new rate, so a handbrake turn
+      // keeps rotating smoothly instead of stopping dead once it's side-on.
+      const slip = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
+      this.yawRate += (w - this.yawRate) * Math.min(1, dt * 20 * (1 - 0.85 * slip));
+      this.heading += (this.yawRate + this.spin) * dt;
     } else {
       this.heading += this.spin * dt;
       this.yawRate = 0;
@@ -583,8 +592,11 @@ export class Car {
     this.speed = vel.dot(fwd);
     this.side = vel.dot(right);
     if (!this.airborne) {
-      // Locked rear wheels grip sideways much less, but the slide still costs speed.
-      const scrub = (s.grip * (1 - 0.6 * hb) + hb * s.brake * HANDBRAKE_STOP * 0.6) * dt;
+      // Locked rear wheels grip sideways much less, and tyres already sliding grip
+      // less than rolling ones: a big slide scrubs off steadily instead of the car
+      // snatching to a stop (or tripping over) the moment it goes sideways.
+      const sliding = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
+      const scrub = s.grip * (1 - Math.max(0.55 * hb, 0.3 * sliding)) * dt;
       this.side = Math.abs(this.side) <= scrub ? 0 : this.side - Math.sign(this.side) * scrub;
     }
 
@@ -595,7 +607,10 @@ export class Car {
     else if (move.lengthSq() > 1e-10) hit = this.sweep(move);
 
     // Up and down: the body on its four springs.
-    const landing = this.suspend(dt, (this.speed - before) / dt, this.speed * this.yawRate);
+    // Leaning out of a corner: never more than the tyres can hold, and less once they're sliding.
+    const slideNow = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
+    const lean = s.grip * (1 - 0.45 * slideNow);
+    const landing = this.suspend(dt, (this.speed - before) / dt, MathUtils.clamp(this.speed * this.yawRate, -lean, lean));
     return Math.max(hit, landing);
   }
 

@@ -71,13 +71,17 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Accelerate | Right trigger | W / ↑ |
 | Brake, then reverse | Left trigger | S / ↓ |
 | Steer | Left stick | A / D or ← / → |
-| Handbrake (skid, stop fast) | B or RB | Space |
+| Handbrake (skid, stop fast) | B | Space |
+| Aim the gun out of the window | LB (hold) | Right click / V |
+| Fire | RB | Left click / K |
 | Look around (springs back when you let go) | Right stick | |
 | Look behind (while held) | Click the right stick in | B |
 | Chase / bonnet camera | Y | C |
 | Reset car to spawn | A | R |
 
-The handbrake locks the rear wheels: the car stops much harder, and steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns.
+The handbrake locks the rear wheels: steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns. Once the tyres are sliding they grip less, so a big handbrake turn keeps swinging round and slides out smoothly instead of snatching to a stop or tipping the car up on two wheels.
+
+**Shooting from the wheel:** hold **LB** (right click) and your gun comes up out of the window: the camera swings round over your shoulder, the right stick aims (all the way round the car), and **RB** (left click) fires. You can keep driving with the left stick and triggers while you aim. Press **RB** without aiming to fire from the hip; the gun goes away a moment after you let go. It's the gun you set up in the Armoury, with its own magazine (reload with X / Q). Not in Hot Pursuit.
 
 Every vehicle has suspension and separate wheels. Each wheel feels the ground under it on its own (rolling up over a kerb rather than hitting it) and has its own spring and damper, so the body sits on the ground you drive over: it tilts with the slope under each wheel, squats back when you pull away, dives when you brake, leans out in corners, and goes light over crests. Drive off a drop and the wheels hang down in the air, then the springs take the landing (a hard one bangs). The front wheels turn with the steering and every wheel spins with your speed. Each kind is set up differently: the supercar is low, stiff and pressed down by its aero at speed; the hatchback is softer; the jeep, pickup and MRAP are soft and long-travel, so they roll and pitch the most. The ground just off the road edge is ramped down to the grass under the surface, so leaving the road at speed doesn't launch you. The bottom of the body catching the ground (the nose dipping over a crest or into a dip, a kerb, a road edge) no longer stops the car dead: the wheels ride over it and you keep going. Walls, garden walls, buildings and other vehicles still stop you, and crashes now behave like crashes: the car bounces back off what it hits (a nudge bounces, a big hit mostly stops it dead), a hit off to one side of the middle spins it round (clip a corner and you can end up facing the other way), and it scrapes along a wall it hits at an angle. Sparks fly off every hit and scrape; a hard one also throws glass and chips of your paint across the ground, with a metal crunch and a camera shake. The chase camera never ends up inside a wall after a spin.
 
@@ -97,9 +101,10 @@ Six cars to choose from in the Hangar: supercar, hatchback, black off-roader, je
 | Come down | LT | ↓ |
 | Tilt and fly forward, back, left, right | Left stick | W A S D |
 | Turn | Right stick (left / right) | ← → |
+| Weapons on / off (off to start with: no crosshair, the view stays level) | Y | C |
 | Aim up and down | Right stick (up / down) | Q / E |
 | Chain gun (from the chin) | RB | Left click / K |
-| Rockets (16, then a six-second reload) | LB | Right click / V |
+| Rockets (16, one every ¾ second, then a 15-second reload) | LB | Right click / V |
 | Get out (landed or hovering low), or bail out with a parachute (in the air) | D-pad up | F |
 
 It flies the way it leans: push forward and the nose dips and it picks up speed (up to about 200 km/h); let go of the sticks and it slows to a hover by itself, holding its height. Full down on the trigger brings it down gently enough to land anywhere flat (the ground, a road, a roof). The camera follows behind and above, and the OSD shows speed and height. Fly into a building, a vehicle or a hillside at speed and it blows up, killing you. A wreck burns for a few seconds and then a new helicopter is back on the pad; one you leave somewhere else comes back to the pad after a couple of minutes. In co-op it's one helicopter for everyone: the others see it take off, fly and land where you left it, and nobody else can climb in while someone's at the controls.
@@ -110,7 +115,7 @@ It flies the way it leans: push forward and the nose dips and it picks up speed 
 
 **Two seats:** in co-op a second player can climb in while someone else is flying: walk up to the side of the helicopter and press **D-pad up** (**F**) when it says GUNNER SEAT. The gunner rides along with a view that turns with the **right stick** and fires the chain gun with **RT** (left click / K). The pilot keeps the rockets. **D-pad up** gets the gunner out, by parachute if you're in the air. If the helicopter crashes, both of you go down with it.
 
-**The military base** now has a two-storey headquarters with roof aerials and a dish, two barracks huts, a gatehouse with a barrier arm at the west gate, a sandbagged bunker, a flagpole, a generator and fuel tank, stacks of drums and crates, watchtowers on all four corners and razor wire along the top of the walls. Five floodlight masts light it up at night, and there are more guards on the towers, the HQ door and roof, the gate and the bunker.
+**The military base** has a two-storey headquarters with roof aerials and a dish, two barracks huts, a gatehouse with a barrier arm at the west gate, a sandbagged bunker, a flagpole, a generator and fuel tank, stacks of drums and crates, watchtowers on all four corners and razor wire along the top of the walls. Five floodlight masts light it up at night (drive into one, or blow it up, and it goes over like a street lamp, dark until it's put back up), and there are more guards on the towers, the HQ door and roof, the gate and the bunker.
 
 The engine sound is a V8 made from real firing pulses: a lumpy, burbling idle, a deep exhaust boom with an intake roar over it as you rev, gearbox whine at speed, and pops and crackles on the overrun when you come off the throttle.
 
@@ -202,7 +207,7 @@ Round lengths and the computer's speeds are in `pursuit` in `src/config.ts`.
 Two players, bolt rifles, one long platform. Title menu (or pause menu) → **Sniper Battle 1v1** → **Start round**.
 
 - **In a co-op room** the host starts the round: the host is **P1** in the west pod (blue), the next player **P2** in the east pod (red), 246 m apart. Both are put on foot in their pods with the 8× bolt-action rifle (your own Armoury set-up comes back after the round). **3, 2, 1, GO**, then every kill is a point; **first to 5 wins**. The OSD shows the score. Shoot out of your pod's firing slit, or leave by its side doors and work up the deck from cover to cover.
-- Looking round through a scope slows down to match its zoom (the 8× scope turns about eight times slower than your plain view), and small stick movements are extra fine while aimed, for steady corrections on a far target. **Settings → Controller → Scope look speed** makes it slower or faster still.
+- Looking round through a scope slows down to match its zoom (the 8× scope turns about eight times slower than your plain view), and small stick movements are extra fine while aimed, for steady corrections on a far target. **Settings → Aim sensitivity** has two sliders: **Look speed** (how fast you turn with a gun out: on foot, shooting from a car and on the helicopter chain gun) and **Aim-down-sight speed** (extra on top while aimed), each from 30% to 250%.
 - Die and you're back in your own pod four seconds later. **R** also takes you back to your pod. There's no switching to the drone or a car during a round. Anyone else in the room watches.
 - **Headshots** drop the victim on the spot: the head snaps back with the round, the helmet flies off, the knees buckle and the body folds down where it stood, instead of being thrown. Everyone in the room sees the same collapse. It works on the people around the map too.
 - **On your own** it's practice: seven steel targets (person-shaped plates with an orange head disc) stand down the deck. They ring and swing when hit, and the OSD counts your hits, hit rate and headshots.

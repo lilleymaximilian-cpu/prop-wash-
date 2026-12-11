@@ -158,7 +158,7 @@ export class Walker {
    */
   private look(dt: number, lookX: number, lookY: number): void {
     const ads = this.ads;
-    const fine = Math.min(1 - 0.55 * ads, this.zoom) * (1 + (settings.input.scopeSpeed - 1) * ads);
+    const fine = Math.min(1 - 0.55 * ads, this.zoom) * (1 + (settings.input.scopeSpeed - 1) * ads) * settings.input.lookSpeed;
     const k = 0.6 * ads;
     const curve = (v: number) => v * (1 - k) + v * v * v * k;
     this.yaw += curve(lookX) * TURN * fine * dt;

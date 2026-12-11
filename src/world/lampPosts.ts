@@ -21,15 +21,71 @@ const RADIUS = 0.09;
 export const LAMP_HEAD: [number, number, number] = [0, 7.2, -1.8];
 const POLE_COLOUR = 0x4c5054;
 const GLASS_COLOUR = 0xfff2c0;
+/** The military base's floodlight masts: taller and thicker, with two lamps on a cross bar. */
+const FLOOD_HEIGHT = 9.5;
+const FLOOD_RADIUS = 0.13;
+export const FLOOD_HEAD: [number, number, number] = [0, 9.2, 0];
+const FLOOD_STEEL = 0x6a6e70;
+
+/** A kind of lamp post: its pole mesh, its glass, how tall and thick, and where its light is. */
+interface Kind {
+  height: number;
+  radius: number;
+  head: [number, number, number];
+  pole: BufferGeometry;
+  glass: BufferGeometry;
+}
+
+function kinds(): Record<LampKind, Kind> {
+  return {
+    street: {
+      height: HEIGHT,
+      radius: RADIUS,
+      head: LAMP_HEAD,
+      pole: coloured(
+        mergeGeometries([
+          new CylinderGeometry(RADIUS, RADIUS * 1.25, HEIGHT, 10).translate(0, HEIGHT / 2, 0),
+          new BoxGeometry(0.1, 0.1, 1.8).translate(0, 7.4, -0.9),
+          new BoxGeometry(0.35, 0.15, 0.6).translate(0, 7.3, -1.8),
+        ])!,
+        POLE_COLOUR,
+      ),
+      glass: coloured(new BoxGeometry(0.28, 0.05, 0.5).translate(LAMP_HEAD[0], LAMP_HEAD[1], LAMP_HEAD[2]), GLASS_COLOUR),
+    },
+    flood: {
+      height: FLOOD_HEIGHT,
+      radius: FLOOD_RADIUS,
+      head: FLOOD_HEAD,
+      pole: mergeGeometries([
+        coloured(new CylinderGeometry(FLOOD_RADIUS * 0.8, FLOOD_RADIUS * 1.2, 9, 10).translate(0, 4.5, 0), FLOOD_STEEL),
+        coloured(new BoxGeometry(1.4, 0.12, 0.2).translate(0, 9.1, 0), FLOOD_STEEL),
+        coloured(new BoxGeometry(0.45, 0.4, 0.3).translate(-0.5, 9.35, 0), 0x2a2b2d),
+        coloured(new BoxGeometry(0.45, 0.4, 0.3).translate(0.5, 9.35, 0), 0x2a2b2d),
+        // A cable box at the foot.
+        coloured(new BoxGeometry(0.3, 0.45, 0.2).translate(0, 1.2, 0.18), 0x3c4a3a),
+      ])!,
+      glass: mergeGeometries([
+        coloured(new BoxGeometry(0.38, 0.3, 0.04).translate(-0.5, 9.3, -0.16), 0xfff3d8),
+        coloured(new BoxGeometry(0.38, 0.3, 0.04).translate(0.5, 9.3, -0.16), 0xfff3d8),
+      ])!,
+    },
+  };
+}
+
+export type LampKind = 'street' | 'flood';
 /** A knocked-down lamp is put back up this long after (s), once nobody is close enough to see it pop up. */
 const RESPAWN_SEC = 90;
 const RESPAWN_CLEAR = 45;
 /** A pole pivoting about its foot falls with angular acceleration (3g / 2L) sin θ. */
-const FALL = (1.5 * 9.8) / HEIGHT;
+const FALL = (h: number) => (1.5 * 9.8) / h;
 /** Lying down: just short of flat, so it rests on its side rather than in the ground. */
 const FLAT = Math.PI / 2 - 0.03;
 
 interface Post {
+  kind: Kind;
+  /** Which instance of its kind's meshes, and which light of StreetLighting is its. */
+  slot: number;
+  light: number;
   base: Vector3;
   turn: Quaternion;
   handle: number;
@@ -53,8 +109,8 @@ interface Post {
  */
 export class LampPosts {
   readonly group = new Group();
-  private readonly poles: InstancedMesh;
-  private readonly glass: InstancedMesh;
+  private readonly poles = new Map<Kind, InstancedMesh>();
+  private readonly glass = new Map<Kind, InstancedMesh>();
   private readonly posts: Post[] = [];
   private readonly byHandle = new Map<number, number>();
   private readonly m = new Matrix4();
@@ -62,34 +118,41 @@ export class LampPosts {
   private readonly axis = new Vector3();
   private readonly p = new Vector3();
   private readonly zero = new Matrix4().makeScale(0, 0, 0);
-  /** A lamp went over (`i`) or came back up: its light goes out or back on. */
-  onOut: (i: number, out: boolean) => void = () => {};
+  /** A lamp went over or came back up: its light (index into StreetLighting) goes out or back on. */
+  onOut: (light: number, out: boolean) => void = () => {};
   /** A falling lamp hit the ground: where its head came down. */
   onLanded: (head: Vector3) => void = () => {};
 
   constructor(
-    spots: { x: number; y: number; z: number; headingDeg: number }[],
+    spots: { x: number; y: number; z: number; headingDeg: number; kind?: LampKind; light?: number }[],
     private readonly collision: CollisionWorld,
     glassMaterial: Material,
   ) {
-    const pole = coloured(
-      mergeGeometries([
-        new CylinderGeometry(RADIUS, RADIUS * 1.25, HEIGHT, 10).translate(0, HEIGHT / 2, 0),
-        new BoxGeometry(0.1, 0.1, 1.8).translate(0, 7.4, -0.9),
-        new BoxGeometry(0.35, 0.15, 0.6).translate(0, 7.3, -1.8),
-      ])!,
-      POLE_COLOUR,
-    );
-    this.poles = new InstancedMesh(pole, new MeshLambertMaterial({ vertexColors: true }), spots.length);
-    this.poles.castShadow = true;
-    this.poles.receiveShadow = true;
-    const glass = coloured(new BoxGeometry(0.28, 0.05, 0.5).translate(LAMP_HEAD[0], LAMP_HEAD[1], LAMP_HEAD[2]), GLASS_COLOUR);
-    this.glass = new InstancedMesh(glass, glassMaterial, spots.length);
+    const all = kinds();
+    const material = new MeshLambertMaterial({ vertexColors: true });
+    const counts = new Map<Kind, number>();
+    for (const sp of spots) counts.set(all[sp.kind ?? 'street'], (counts.get(all[sp.kind ?? 'street']) ?? 0) + 1);
+    for (const [kind, n] of counts) {
+      const poles = new InstancedMesh(kind.pole, material, n);
+      poles.castShadow = true;
+      poles.receiveShadow = true;
+      const glass = new InstancedMesh(kind.glass, glassMaterial, n);
+      this.poles.set(kind, poles);
+      this.glass.set(kind, glass);
+      this.group.add(poles, glass);
+    }
+    const used = new Map<Kind, number>();
     spots.forEach((s, i) => {
+      const kind = all[s.kind ?? 'street'];
+      const slot = used.get(kind) ?? 0;
+      used.set(kind, slot + 1);
       const base = new Vector3(s.x, s.y, s.z);
-      const handle = collision.addPost(base, HEIGHT, RADIUS);
+      const handle = collision.addPost(base, kind.height, kind.radius);
       this.byHandle.set(handle, i);
       this.posts.push({
+        kind,
+        slot,
+        light: s.light ?? i,
         base,
         turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (-s.headingDeg * Math.PI) / 180),
         handle,
@@ -104,9 +167,7 @@ export class LampPosts {
       });
       this.place(i);
     });
-    this.poles.computeBoundingSphere();
-    this.glass.computeBoundingSphere();
-    this.group.add(this.poles, this.glass);
+    for (const m of [...this.poles.values(), ...this.glass.values()]) m.computeBoundingSphere();
   }
 
   get count(): number {
@@ -116,7 +177,7 @@ export class LampPosts {
   /** World position of lamp `i`'s head (where its light hangs). */
   head(i: number, out = new Vector3()): Vector3 {
     const s = this.posts[i]!;
-    return out.set(...LAMP_HEAD).applyQuaternion(s.turn).add(s.base);
+    return out.set(...s.kind.head).applyQuaternion(s.turn).add(s.base);
   }
 
   /** Which lamp has the collider `handle`, or −1. */
@@ -147,9 +208,10 @@ export class LampPosts {
     s.landed = false;
     s.downFor = 0;
     this.collision.setColliderEnabled(s.handle, false);
-    this.glass.setMatrixAt(i, this.zero);
-    this.glass.instanceMatrix.needsUpdate = true;
-    this.onOut(i, true);
+    const glass = this.glass.get(s.kind)!;
+    glass.setMatrixAt(s.slot, this.zero);
+    glass.instanceMatrix.needsUpdate = true;
+    this.onOut(s.light, true);
     return true;
   }
 
@@ -173,7 +235,7 @@ export class LampPosts {
     this.posts.forEach((s, i) => {
       if (s.state === 'falling') {
         moved = true;
-        s.spin += FALL * Math.sin(s.angle) * dt;
+        s.spin += FALL(s.kind.height) * Math.sin(s.angle) * dt;
         s.angle += s.spin * dt;
         s.slide.addScaledVector(s.dir, s.slideSpeed * dt);
         s.slideSpeed *= Math.exp(-4 * dt);
@@ -199,15 +261,12 @@ export class LampPosts {
           s.slide.set(0, 0, 0);
           this.collision.setColliderEnabled(s.handle, true);
           this.place(i);
-          this.onOut(i, false);
+          this.onOut(s.light, false);
           moved = true;
         }
       }
     });
-    if (moved) {
-      this.poles.instanceMatrix.needsUpdate = true;
-      this.glass.instanceMatrix.needsUpdate = true;
-    }
+    if (moved) for (const m of [...this.poles.values(), ...this.glass.values()]) m.instanceMatrix.needsUpdate = true;
   }
 
   /** Pole (and glass, when standing) of lamp `i` where it is now. */
@@ -218,17 +277,17 @@ export class LampPosts {
       this.axis.set(s.dir.z, 0, -s.dir.x);
       this.q.setFromAxisAngle(this.axis, s.angle).multiply(s.turn);
       this.p.copy(s.base).add(s.slide);
-      this.p.y += RADIUS * 1.25 * Math.sin(s.angle);
+      this.p.y += s.kind.radius * 1.25 * Math.sin(s.angle);
       this.m.compose(this.p, this.q, ONE);
     } else this.m.compose(s.base, s.turn, ONE);
-    this.poles.setMatrixAt(i, this.m);
-    if (s.state === 'up') this.glass.setMatrixAt(i, this.m);
+    this.poles.get(s.kind)!.setMatrixAt(s.slot, this.m);
+    if (s.state === 'up') this.glass.get(s.kind)!.setMatrixAt(s.slot, this.m);
   }
 
   private fallenHead(s: Post, out: Vector3): Vector3 {
     this.axis.set(s.dir.z, 0, -s.dir.x);
     this.q.setFromAxisAngle(this.axis, s.angle).multiply(s.turn);
-    return out.set(...LAMP_HEAD).applyQuaternion(this.q).add(s.base).add(s.slide);
+    return out.set(...s.kind.head).applyQuaternion(this.q).add(s.base).add(s.slide);
   }
 }
 

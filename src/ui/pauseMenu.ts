@@ -107,7 +107,8 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
       { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
-      { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones, stick inversion and scope look speed.', page: () => controllerPage(hooks) },
+      { kind: 'page', label: 'Aim sensitivity', hint: 'How fast you turn and aim with a gun: looking around, and aiming down the sights or scope.', page: sensitivityPage },
+      { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
       { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
@@ -146,7 +147,7 @@ export function titleMenu(hooks: PauseMenuHooks): MenuPage {
 /** Everything that isn't a mode: for the title menu. */
 function settingsPage(hooks: PauseMenuHooks): MenuPage {
   const all = pauseMenu(hooks).items;
-  const keep = ['Spawn point', 'Rates', 'Camera', 'Physics', 'Controller', 'Graphics', 'Audio', 'Reset best lap'];
+  const keep = ['Spawn point', 'Rates', 'Camera', 'Physics', 'Aim sensitivity', 'Controller', 'Graphics', 'Audio', 'Reset best lap'];
   return { title: 'SETTINGS', items: all.filter((i) => keep.includes(i.label)) };
 }
 
@@ -678,6 +679,46 @@ function resetBestLapPage(hooks: PauseMenuHooks): MenuPage {
   };
 }
 
+/** Look and aim speed with a gun, on foot, from a car or on the helicopter's chain gun. */
+function sensitivityPage(): MenuPage {
+  const inp = settings.input;
+  const slider = (key: 'lookSpeed' | 'scopeSpeed', label: string, hint: string): MenuItem => ({
+    kind: 'slider',
+    label,
+    hint,
+    min: 0.3,
+    max: 2.5,
+    step: 0.05,
+    format: (v) => `${Math.round(v * 100)}%`,
+    get: () => inp[key],
+    set: (v) => {
+      inp[key] = v;
+      saveSettings();
+    },
+  });
+  return {
+    title: 'AIM SENSITIVITY',
+    items: [
+      slider('lookSpeed', 'Look speed', 'How fast the right stick turns you with a gun out: on foot, shooting from a car, and on the helicopter chain gun. Raise it to turn faster, lower it for finer control.'),
+      slider(
+        'scopeSpeed',
+        'Aim-down-sight speed',
+        'Extra speed while aiming down a sight or scope, on top of Look speed. Looking already slows to match the zoom (slowest in the 8× sniper scope); lower this for steadier aim, raise it to turn faster.',
+      ),
+      {
+        kind: 'action',
+        label: 'Reset to default',
+        hint: 'Both back to 100%.',
+        run: () => {
+          inp.lookSpeed = 1;
+          inp.scopeSpeed = 1;
+          saveSettings();
+        },
+      },
+    ],
+  };
+}
+
 function controllerPage(hooks: PauseMenuHooks): MenuPage {
   const inp = settings.input;
   const invert = (axis: keyof typeof inp.invert, label: string): MenuItem => ({
@@ -720,20 +761,6 @@ function controllerPage(hooks: PauseMenuHooks): MenuPage {
       },
       deadzone('deadzoneLeft', 'Left deadzone'),
       deadzone('deadzoneRight', 'Right deadzone'),
-      {
-        kind: 'slider',
-        label: 'Scope look speed',
-        hint: 'How fast the right stick turns you while aiming down a sight or scope. Looking slows to match the zoom (slowest in the 8× sniper scope); lower this for steadier aim, raise it to turn faster.',
-        min: 0.3,
-        max: 2,
-        step: 0.05,
-        format: (v) => `${Math.round(v * 100)}%`,
-        get: () => inp.scopeSpeed,
-        set: (v) => {
-          inp.scopeSpeed = v;
-          saveSettings();
-        },
-      },
       invert('lx', 'Left stick X'),
       invert('ly', 'Left stick Y'),
       invert('rx', 'Right stick X'),

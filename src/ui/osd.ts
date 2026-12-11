@@ -147,13 +147,13 @@ export class Osd {
         'bl',
         i.heli.gunner
           ? 'R STICK: AIM · RT / L-CLICK: CHAIN GUN\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
-          : 'L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\nRB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)',
+          : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`,
       );
       this.set('br', `${i.heli.weapons}\n${i.heli.rotor < 0.99 ? `ROTOR ${Math.round(i.heli.rotor * 100)}%\n` : ''}${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);
       this.setHealth(null, performance.now() / 1000);
     } else if (i.car) {
       if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);
-      else this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
+      else this.set('bl', `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\nLB / R-CLICK: AIM · RB / L-CLICK: FIRE${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
       this.set('br', `${i.car.ammo ? `${i.car.ammo}\n` : ''}${pad(Math.round(i.car.kmh), 3)} KM/H`);
       this.setHealth(i.car.hp ?? null, performance.now() / 1000);
     } else if (i.foot) {

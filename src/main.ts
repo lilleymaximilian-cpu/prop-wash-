@@ -179,8 +179,10 @@ const HELI_RANGE = 500;
 const CHAIN_PLAYER_DAMAGE = 60;
 const CHAIN_VEHICLE_POWER = 5;
 const ROCKETS = 16;
-const ROCKET_GAP = 0.3;
-const ROCKET_RELOAD = 6;
+const ROCKET_GAP = 0.75;
+const ROCKET_RELOAD = 15;
+/** The pilot's weapons are off (Y / C turns them on): no crosshair, the view stays level, RB and LB do nothing. */
+let heliArmed = false;
 let chainFor = 0;
 let rocketFor = 0;
 let rocketsLeft = ROCKETS;
@@ -755,10 +757,13 @@ function frame(now: number): void {
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
   model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking && !flying && !gunner && !ride;
+  updateDriveGun(dt, input.drive);
   if (ride) rideAim(dt, ride, menu.isOpen ? null : input.foot);
+  else if (driveGun) rideAim(dt, car, menu.isOpen ? null : { lookX: input.drive.lookX, lookY: input.drive.lookY });
   seatPilot();
-  if (flying) heliCamera(dt, menu.isOpen ? 0 : input.heli.aim);
+  if (flying) heliCamera(dt, menu.isOpen || !heliArmed ? 0 : input.heli.aim);
   else if (gunner) gunnerCamera(dt, menu.isOpen ? 0 : input.foot.lookX, menu.isOpen ? 0 : input.foot.lookY);
+  else if (driving && driveGun) rideCamera(car, 0);
   else if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack, car, null);
   else if (ride && riding) rideCamera(ride, riding.seat);
   else if (walking) {
@@ -784,7 +789,7 @@ function frame(now: number): void {
     car.showBody(true);
     rig.update(shown, dt);
   }
-  footGun(dt, input.foot, input.pad);
+  footGun(dt, driveGun ? { ...input.foot, fire: input.drive.fire, aim: input.drive.aim, gunStep: 0, gunPick: -1 } : input.foot, input.pad);
   heliWeapons(dt, input);
   // Your parachute, over you while it's open.
   canopyOpen = walking && walker.chute === 'open' ? Math.min(1, canopyOpen + dt * 2.5) : 0;
@@ -862,9 +867,9 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
-    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'CHAIN GUN' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
+    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'CHAIN GUN' : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
-      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active }
+      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: driveGun ? ammoLine() : undefined }
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
@@ -1307,6 +1312,11 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
   }
   if (pressed.menu) menu.open(rootMenu);
+  if (flying && pressed.camera) {
+    heliArmed = !heliArmed;
+    osd.flash(heliArmed ? 'WEAPONS ON' : 'WEAPONS OFF', 1.2);
+    sound.beep(heliArmed ? 'arm' : 'disarm');
+  }
   if (flying || gunner) return;
   if (driving || riding) {
     if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
@@ -1431,6 +1441,42 @@ function rideCar(): RemoteCar | null {
   return riding && coop.active ? coop.carOf(riding.car) : null;
 }
 
+/** A car you can shoot out of: the one you're riding in, or your own while you aim or fire from the wheel. */
+type GunCar = Pick<RemoteCar, 'frame' | 'local' | 'height' | 'kind' | 'forwardSpeed' | 'colliderHandle' | 'showBody'>;
+/** At the wheel with the gun out (LB to aim, RB to fire), and how long since you last held either. */
+let driveGun = false;
+let driveGunIdle = 0;
+function gunCar(): GunCar | null {
+  return rideCar() ?? (driving && driveGun ? car : null);
+}
+
+/**
+ * At the wheel: holding LB (right mouse) brings the gun up out of the window
+ * and the camera round over your shoulder; RB (left mouse) fires, from the
+ * hip if you aren't aiming. The gun goes away a moment after you let go.
+ */
+function updateDriveGun(dt: number, d: ControlState['drive']): void {
+  const can = driving && !menu.isOpen && !pursuit.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
+  const held = can && (d.aim || d.fire);
+  driveGunIdle = held ? 0 : driveGunIdle + dt;
+  const on = can && (held || (driveGun && (driveGunIdle < 0.8 || gun.ads > 0.05)));
+  if (on && !driveGun) {
+    // Out comes the gun, pointing where the car's going.
+    car.frame(rideFrame);
+    const ahead = footDir.set(0, 0, -1).transformDirection(rideFrame);
+    walker.yaw = Math.atan2(ahead.x, -ahead.z);
+    walker.pitch = 0.02;
+    rideYaw = null;
+  }
+  if (!on && driveGun) {
+    rideYaw = null;
+    car.showBody(true);
+    walker.pilot.aiming = false;
+    carCamReady = false;
+  }
+  driveGun = on;
+}
+
 /** On foot (or flying) beside another player's car: who it is, if you're close enough to get in. */
 function rideNear(): number {
   if (!coop.active || pursuit.active || crashedFor !== null || aftermath !== null || driving || riding) return 0;
@@ -1483,8 +1529,13 @@ function switchPanel(): OsdInfo['switches'] {
           ? [{ keys: 'RT / L-CLICK', label: 'CHAIN GUN', ok: true }]
           : [
               { keys: 'RT / ↑', label: heli.landed ? 'LIFT OFF' : 'CLIMB', ok: heli.spool > 0.95 },
-              { keys: 'RB / L-CLICK', label: 'CHAIN GUN', ok: heli.spool > 0.5 },
-              { keys: 'LB / R-CLICK', label: rocketReload > 0 ? 'ROCKETS (RELOADING)' : `ROCKETS (${rocketsLeft})`, ok: heli.spool > 0.5 && rocketReload <= 0 },
+              { keys: 'Y / C', label: heliArmed ? 'WEAPONS OFF' : 'WEAPONS ON', ok: true },
+              ...(heliArmed
+                ? [
+                    { keys: 'RB / L-CLICK', label: 'CHAIN GUN', ok: heli.spool > 0.5 },
+                    { keys: 'LB / R-CLICK', label: rocketReload > 0 ? `ROCKETS (RELOADING ${Math.ceil(rocketReload)})` : `ROCKETS (${rocketsLeft})`, ok: heli.spool > 0.5 && rocketReload <= 0 },
+                  ]
+                : []),
             ]),
       ],
     };
@@ -1496,6 +1547,8 @@ function switchPanel(): OsdInfo['switches'] {
         { keys: F, label: 'OUT TO THE DRONE', ok: true },
         { keys: G, label: 'OUT ON FOOT', ok: true },
         { keys: Y, label: carView === 'bonnet' ? 'CHASE VIEW' : 'BONNET VIEW', ok: true },
+        { keys: 'LB / R-CLICK', label: 'AIM OUT OF THE WINDOW', ok: !pursuit.active },
+        { keys: 'RB / L-CLICK', label: 'FIRE', ok: !pursuit.active },
       ],
     };
   }
@@ -1628,13 +1681,13 @@ function leaveRide(): void {
 
 /** How fast you're moving, for the rifle's spread: on foot, or a quarter of the speed of the car you're riding in. */
 function gunSpeed(): number {
-  const ride = rideCar();
+  const ride = gunCar();
   return ride ? Math.abs(ride.forwardSpeed) * 0.25 : walker.speed;
 }
 
 /** The collider your rounds pass through: the car you're shooting out of. */
 function shotIgnore(): number {
-  return rideCar()?.colliderHandle ?? -1;
+  return gunCar()?.colliderHandle ?? -1;
 }
 
 /** Which way the car you're riding in faces (rad), last frame: your aim turns with it. */
@@ -1645,7 +1698,7 @@ let rideYaw: number | null = null;
  * so you keep pointing the same way relative to it), with your pilot sat
  * facing that way and the rifle up while aiming or firing.
  */
-function rideAim(dt: number, ride: RemoteCar, f: ControlState['foot'] | null): void {
+function rideAim(dt: number, ride: GunCar, f: { lookX: number; lookY: number } | null): void {
   ride.frame(rideFrame);
   const ahead = footDir.set(0, 0, -1).transformDirection(rideFrame);
   const yaw = Math.atan2(ahead.x, -ahead.z);
@@ -1666,7 +1719,7 @@ function rideAim(dt: number, ride: RemoteCar, f: ControlState['foot'] | null): v
  * and above the car, looking the way you're aiming (round the car with the
  * right stick).
  */
-function rideCamera(ride: RemoteCar, index: number): void {
+function rideCamera(ride: GunCar, index: number): void {
   const seat = carSeats(ride.kind)[index];
   const p = walker.pilot;
   const cp = Math.cos(walker.pitch);
@@ -1717,7 +1770,7 @@ function seatPilot(): void {
   else ride!.frame(rideFrame);
   p.hideHead = false;
   p.hideArms = false;
-  p.sit(rideFrame, seat.hip, seat.pose, riding && p.aiming ? { heading: walker.yaw, pitch: walker.pitch } : null);
+  p.sit(rideFrame, seat.hip, seat.pose, (riding || driveGun) && p.aiming ? { heading: walker.yaw, pitch: walker.pitch } : null);
   // In a closed cab you're out of sight (see carSeats); in seat view the camera's in your head.
   const show = carView === 'chase' && !seat.closed;
   if (show) strike.figures.add(p);
@@ -1816,6 +1869,7 @@ function enterHeli(): void {
   setWalking(false);
   driving = false;
   flying = true;
+  heliArmed = false;
   heli.holder = coop.active ? coop.me : 0;
   heliCamReady = false;
   osd.flash(heli.landed ? 'HELICOPTER · ROTOR SPINNING UP' : 'IN THE HELICOPTER', 2.5);
@@ -1952,8 +2006,9 @@ function heliFromRoom(msg: Message, from: number): void {
 
 /** The gunner's view: behind and above the helicopter, swung round where they aim (right stick), looking along the chain gun. */
 function gunnerCamera(dt: number, lookX: number, lookY: number): void {
-  gunYaw = Math.max(-2.2, Math.min(2.2, gunYaw + lookX * 1.8 * dt));
-  gunPitch = Math.max(-0.9, Math.min(0.35, gunPitch + lookY * 1.2 * dt));
+  const k = settings.input.lookSpeed;
+  gunYaw = Math.max(-2.2, Math.min(2.2, gunYaw + lookX * 1.8 * k * dt));
+  gunPitch = Math.max(-0.9, Math.min(0.35, gunPitch + lookY * 1.2 * k * dt));
   const yaw = -heli.yaw + gunYaw;
   const cp = Math.cos(gunPitch);
   heliFwd.set(Math.sin(yaw) * cp, Math.sin(gunPitch), -Math.cos(yaw) * cp);
@@ -1987,7 +2042,7 @@ function heliWeapons(dt: number, input: ControlState): void {
   }
   chainFor -= dt;
   rocketFor -= dt;
-  if (!(flying || gunner) || menu.isOpen || heli.wrecked) return;
+  if (!(flying || gunner) || menu.isOpen || heli.wrecked || (flying && !heliArmed)) return;
   const cam = rig.camera;
   cam.updateMatrixWorld();
   cam.getWorldDirection(aimDir);
@@ -2378,7 +2433,7 @@ function switchGun(step: number, pick: number): void {
  */
 function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void {
   // On foot, or riding in someone's car with the rifle out of the window.
-  const ride = rideCar();
+  const ride = gunCar();
   const alive = (walking && walkerDeadFor === null && !tumble) || !!ride;
   const p = walker.pilot;
   const first = ride ? carView === 'bonnet' : walker.firstPerson;
@@ -2409,7 +2464,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   p.hideArms = first;
   const body = gun.body.group;
   // In a closed cab (see carSeats) your pilot isn't drawn, so neither is the rifle.
-  body.visible = !first && !(ride && riding && carSeats(ride.kind)[riding.seat]?.closed);
+  body.visible = !first && !(ride && carSeats(ride.kind)[riding ? riding.seat : 0]?.closed);
   if (!first) {
     p.placeRifle(body);
     body.updateMatrixWorld();

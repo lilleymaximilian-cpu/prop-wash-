@@ -1,4 +1,4 @@
-import type { Scene, Vector3, WebGLRenderer } from 'three';
+import { type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
@@ -12,7 +12,7 @@ import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
 import { buildDowntown } from './structures/downtown';
-import { LAMP_HEAD, LampPosts } from './lampPosts';
+import { FLOOD_HEAD, LAMP_HEAD, type LampKind, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
 import { baseLights, buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
@@ -105,15 +105,17 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     floors.push(l.floor);
     pools.push(l.pool);
   }
-  // And the floodlights round the military base.
-  for (const l of baseLights(b, glass, BASE.x, ground(BASE.x, BASE.z), BASE.z)) {
-    heads.push(l.head);
+  // And the floodlight masts round the military base, which go over like the street lamps.
+  const postSpots: { x: number; y: number; z: number; headingDeg: number; kind?: LampKind; light?: number }[] = [...spots];
+  for (const l of baseLights(BASE.x, ground(BASE.x, BASE.z), BASE.z)) {
+    postSpots.push({ x: l.x, y: l.y, z: l.z, headingDeg: 0, kind: 'flood', light: heads.length });
+    heads.push(new Vector3(l.x + FLOOD_HEAD[0], l.y + FLOOD_HEAD[1], l.z + FLOOD_HEAD[2]));
     floors.push(l.floor);
     pools.push(l.pool);
   }
   const lamps = new StreetLighting(heads, glass.build(), floors, pools);
   scene.add(lamps.group);
-  const posts = new LampPosts(spots, collision, lamps.glassMaterial);
+  const posts = new LampPosts(postSpots, collision, lamps.glassMaterial);
   posts.onOut = (i, out) => lamps.setOut(i, out);
   scene.add(posts.group);
 
