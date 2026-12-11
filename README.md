@@ -123,7 +123,7 @@ Each gun has its own model (receiver, stock, handguard, barrel and magazine), ha
 | Foregrip | Vertical grip (steadier), angled grip (quicker to aim), none |
 | Stock | The gun's own; folding wire stock (quick to aim, more kick); precision stock (steadier and less kick, slower to aim) |
 | Ammo | Standard; armour-piercing (twice the damage to vehicles and helicopters, a little less to players); hollow point (a quarter more damage to players, barely scratches vehicles); no tracers (standard rounds with no glowing streak, so it's harder to see where you're shooting from) |
-| Laser | Green, red or blue beam, or off |
+| Laser | Green, red or blue beam, or off. The beam only comes on while you aim down the sight |
 | Finish | Flat dark earth, all black, olive drab, wolf grey, desert tan, ranger green, coyote, arctic white, urban grey, crimson, navy, or gilded (gold metalwork) |
 
 The info line under the choices shows the gun's fire rate, rounds, reload time, range and zoom as you've built it. Barrel, stock and ammo don't change the homing launcher.

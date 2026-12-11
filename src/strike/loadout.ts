@@ -58,7 +58,7 @@ export const GRIPS = {
 } as const;
 
 export const LASERS = {
-  on: { label: 'Green laser', hint: 'Green aiming laser from the rail: shows where the middle of the screen is. Easy to see by day.', colour: 0x40ff70, dot: 0x50ff80 },
+  on: { label: 'Green laser', hint: 'Green aiming laser from the rail: switches on when you aim down the sight and shows where the middle of the screen is. Easy to see by day.', colour: 0x40ff70, dot: 0x50ff80 },
   red: { label: 'Red laser', hint: 'Red aiming laser: the same, in red.', colour: 0xff3030, dot: 0xff5050 },
   blue: { label: 'Blue laser', hint: 'Blue aiming laser: the same, in blue.', colour: 0x3a8cff, dot: 0x60a8ff },
   off: { label: 'Laser off', hint: 'No laser beam (the unit stays on the rail).', colour: 0, dot: 0 },

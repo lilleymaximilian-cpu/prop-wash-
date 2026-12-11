@@ -2039,7 +2039,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   else for (let i = 0; i < shots; i++) for (let k = 0; k < gun.pellets; k++) fireRound(first, pad, k === 0);
 
   // The laser, zeroed on whatever's in the middle of the screen.
-  if (gun.laserOn && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
+  if (gun.laserOn && gun.ads > 0.5 && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
     const hit = collision.rayHit(cam.position, aimDir, RANGE, shotIgnore());
     laserEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
     if (first) viewPass.toMain(gun.view.laser.getWorldPosition(muzzleAt), cam);
