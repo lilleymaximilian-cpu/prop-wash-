@@ -761,6 +761,7 @@ export class Coop {
       st: num(msg.st),
       hs: num(msg.hs),
       c: num(msg.c),
+      pc: num(msg.pc),
       hp: typeof msg.hp === 'number' && Number.isFinite(msg.hp) ? msg.hp : undefined,
     });
   }
@@ -849,6 +850,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;
   if (p.crouched) msg.c = 1;
+  if (p.chute) msg.pc = 1;
   if (hp !== undefined) msg.hp = Math.round(Math.max(0, Math.min(100, hp)));
   if (seat) {
     msg.r = seat.car;

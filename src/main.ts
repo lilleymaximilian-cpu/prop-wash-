@@ -51,6 +51,7 @@ import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
 import { BANJOS_HOUSE, BASE, HELI_PARK } from './world/layout';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
+import { Canopy } from './strike/parachute';
 import { terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
 import { AutoResolution } from './world/autoResolution';
@@ -167,6 +168,28 @@ const heli = new StolenHeli(scene, collision, new Vector3(HELI_PARK.x, terrainHe
 });
 /** Flying the helicopter. */
 let flying = false;
+/** Riding in the helicopter's front seat on the chain gun, while another player flies it (co-op). */
+let gunner = false;
+/** The gunner's aim, relative to the helicopter's nose (rad): round and up. */
+let gunYaw = 0;
+let gunPitch = -0.15;
+/** Its weapons: a chin chain gun and two pods of unguided rockets, reloaded on the move. */
+const CHAIN_RATE = 10;
+const HELI_RANGE = 500;
+const CHAIN_PLAYER_DAMAGE = 60;
+const CHAIN_VEHICLE_POWER = 5;
+const ROCKETS = 16;
+const ROCKET_GAP = 0.3;
+const ROCKET_RELOAD = 6;
+let chainFor = 0;
+let rocketFor = 0;
+let rocketsLeft = ROCKETS;
+let rocketReload = 0;
+let rocketSide = 1;
+/** Your parachute, when you've bailed out (strike/parachute.ts). */
+const canopy = new Canopy();
+scene.add(canopy.group);
+let canopyOpen = 0;
 /** How close (m) to its cockpit you have to be to climb in. */
 const HELI_REACH = 3;
 let heliSendFor = 0;
@@ -582,7 +605,7 @@ function frame(now: number): void {
       aftermath.t += dt;
       if (aftermath.t >= sc.feedLossSec + sc.aftermathSec) respawn();
     } else if (crashedFor === null) {
-      if (!driving && !walking && !riding && !flying) accumulator += dt;
+      if (!driving && !walking && !riding && !flying && !gunner) accumulator += dt;
     } else {
       // Crashed: the drone is frozen while the static plays, then respawns.
       crashedFor += dt;
@@ -691,7 +714,7 @@ function frame(now: number): void {
   }
   keepRide();
   const ride = rideCar();
-  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking || flying || !!ride;
+  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking || flying || gunner || !!ride;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
   if (ride) {
     // Riding: you hear the car you're in, from its speed.
@@ -705,7 +728,7 @@ function frame(now: number): void {
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
-  strike.target = flying ? heli.local(0, 2, 0, carAim) : driving ? car.local(0, 1.2, carAim) : ride ? ride.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
+  strike.target = flying || gunner ? heli.local(0, 2, 0, carAim) : driving ? car.local(0, 1.2, carAim) : ride ? ride.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
   strike.targetOnFoot = !driving && walking && walkerDeadFor === null && !tumble;
@@ -721,7 +744,7 @@ function frame(now: number): void {
   let heliDistance = Infinity;
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
   // The one you can fly: as loud as its rotor is fast (right on top of you when you're in it).
-  if (heli.spool > 0.02) heliDistance = Math.min(heliDistance, (flying ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool);
+  if (heli.spool > 0.02) heliDistance = Math.min(heliDistance, (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool);
   sound.setHelicopter(menu.isOpen || heliDistance === Infinity ? null : heliDistance);
 
   // Draw the drone part-way between the last two physics states, so motion is
@@ -731,10 +754,11 @@ function frame(now: number): void {
   shown.quat.slerpQuaternions(prev.quat, drone.state.quat, alpha);
   model.position.copy(shown.pos);
   model.quaternion.copy(shown.quat);
-  model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking && !flying && !ride;
+  model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking && !flying && !gunner && !ride;
   if (ride) rideAim(dt, ride, menu.isOpen ? null : input.foot);
   seatPilot();
-  if (flying) heliCamera(dt, menu.isOpen || input.device !== 'gamepad' ? 0 : input.foot.lookY);
+  if (flying) heliCamera(dt, menu.isOpen ? 0 : input.heli.aim);
+  else if (gunner) gunnerCamera(dt, menu.isOpen ? 0 : input.foot.lookX, menu.isOpen ? 0 : input.foot.lookY);
   else if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack, car, null);
   else if (ride && riding) rideCamera(ride, riding.seat);
   else if (walking) {
@@ -761,6 +785,14 @@ function frame(now: number): void {
     rig.update(shown, dt);
   }
   footGun(dt, input.foot, input.pad);
+  heliWeapons(dt, input);
+  // Your parachute, over you while it's open.
+  canopyOpen = walking && walker.chute === 'open' ? Math.min(1, canopyOpen + dt * 2.5) : 0;
+  canopy.open(canopyOpen);
+  if (canopyOpen > 0) {
+    canopy.group.position.copy(walker.pilot.pos);
+    canopy.group.rotation.y = -walker.pilot.heading;
+  }
   gunFx.update(dt);
   if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
@@ -773,13 +805,13 @@ function frame(now: number): void {
   const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, head: walkerHeadshot, tumble: null, seat: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
-  const carNet = (driving || walking || riding || flying) && !pursuit.active
+  const carNet = (driving || walking || riding || flying || gunner) && !pursuit.active
     ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed }
     : null;
-  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying, look: netLook() }, footNet, carNet);
+  coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
-  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : flying ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
+  map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : flying || gunner ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
 
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
@@ -818,7 +850,7 @@ function frame(now: number): void {
   frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
   if (inHangar || aftermath || menu.isOpen) pointer.hide();
-  else pointer.update(rig.camera, pursuit.pointAt(flying ? heli.pos : driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
+  else pointer.update(rig.camera, pursuit.pointAt(flying || gunner ? heli.pos : driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
   osd.update({
     drone,
     throttle: input.throttle,
@@ -830,14 +862,14 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
-    heli: flying ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool } : null,
+    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'CHAIN GUN' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
       ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active }
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: flying || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : heliGap() < HELI_REACH ? 'D-PAD ↑ / F: FLY THE HELICOPTER' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: GUNNER SEAT' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -848,7 +880,7 @@ function frame(now: number): void {
     switches: switchPanel(),
   });
   weaponBar.update(menu.isOpen || inHangar || !(walking || riding) || walkerDeadFor !== null);
-  updateMinimap(dt, menu.isOpen || inHangar || onTitle || aftermath !== null || crashedFor !== null, flying ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
+  updateMinimap(dt, menu.isOpen || inHangar || onTitle || aftermath !== null || crashedFor !== null, flying || gunner ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
   prompt.update(input.pad, !sound.running);
   tester.update(input);
   requestAnimationFrame(frame);
@@ -866,7 +898,7 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
     return;
   }
   // Further out the faster you go: on foot, in a car, in the air.
-  const range = walking ? 120 : driving || riding ? 200 : flying ? 340 : 260;
+  const range = walking ? 120 : driving || riding ? 200 : flying || gunner ? 340 : 260;
   blips.length = 0;
   strike.radar(at, range * 1.05, radarOut);
   for (let i = 0; i + 2 < radarOut.length; i += 3) {
@@ -880,7 +912,7 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   // Your car, where you left it.
   if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
   // The helicopter you can fly, wherever it's been left.
-  if (!flying && !heli.wrecked && !pursuit.active && !sniper.fighting) blips.push({ x: heli.pos.x, z: heli.pos.z, kind: 'car' });
+  if (!flying && !gunner && !heli.wrecked && !pursuit.active && !sniper.fighting) blips.push({ x: heli.pos.x, z: heli.pos.z, kind: 'car' });
   rig.camera.getWorldDirection(lookDir);
   minimap.show({ x: at.x, z: at.z, fx: lookDir.x, fz: lookDir.z, range, night: settings.graphics.night, blips }, dt);
 }
@@ -1051,6 +1083,7 @@ function respawn(): void {
   }
   drone.reset(currentSpawn());
   parkCar();
+  leaveGunnerSeat();
   flying = false;
   setWalking(false);
   driving = settings.car.startInCar && !tutorial.active;
@@ -1072,6 +1105,7 @@ function rifleLoadout(): Loadout {
 function putOnFoot(x: number, y: number, z: number, headingDeg: number): void {
   clearFeed();
   driving = false;
+  leaveGunnerSeat();
   flying = false;
   const heading = (headingDeg * Math.PI) / 180;
   drone.reset({ x: x - Math.sin(heading) * 2.5, y: y + config.models[modelId()].half.y + 0.05, z: z + Math.cos(heading) * 2.5, headingDeg });
@@ -1240,7 +1274,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     return;
   }
   if (riding && (pressed.vehicle || pressed.onFoot)) leaveRide();
-  else if (flying && (pressed.vehicle || pressed.onFoot)) exitHeli();
+  else if ((flying || gunner) && (pressed.vehicle || pressed.onFoot)) exitHeli();
   else if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
   else if ((pressed.vehicle || pressed.onFoot) && sniper.fighting) osd.flash('NOT IN SNIPER BATTLE');
   else if (pressed.vehicle) {
@@ -1273,7 +1307,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
   }
   if (pressed.menu) menu.open(rootMenu);
-  if (flying) return;
+  if (flying || gunner) return;
   if (driving || riding) {
     if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
     return;
@@ -1439,12 +1473,19 @@ function switchPanel(): OsdInfo['switches'] {
       ],
     };
   }
-  if (flying) {
+  if (flying || gunner) {
+    const low = heli.landed || heli.pos.y - strike.floorBelow(heli.pos) < 3;
     return {
-      now: 'HELICOPTER',
+      now: gunner ? 'HELI GUNNER' : 'HELICOPTER',
       rows: [
-        { keys: F, label: 'GET OUT (LAND FIRST)', ok: heli.landed || heli.pos.y - strike.floorBelow(heli.pos) < 3 },
-        { keys: 'RT / ↑', label: heli.landed ? 'LIFT OFF' : 'CLIMB', ok: heli.spool > 0.95 },
+        { keys: F, label: low ? 'GET OUT' : 'BAIL OUT (PARACHUTE)', ok: true },
+        ...(gunner
+          ? [{ keys: 'RT / L-CLICK', label: 'CHAIN GUN', ok: true }]
+          : [
+              { keys: 'RT / ↑', label: heli.landed ? 'LIFT OFF' : 'CLIMB', ok: heli.spool > 0.95 },
+              { keys: 'RB / L-CLICK', label: 'CHAIN GUN', ok: heli.spool > 0.5 },
+              { keys: 'LB / R-CLICK', label: rocketReload > 0 ? 'ROCKETS (RELOADING)' : `ROCKETS (${rocketsLeft})`, ok: heli.spool > 0.5 && rocketReload <= 0 },
+            ]),
       ],
     };
   }
@@ -1464,7 +1505,7 @@ function switchPanel(): OsdInfo['switches'] {
   const take = near || offroad || ride ? null : takeableNear();
   const takeLabel = take ? `TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
   const heliNear = heliGap() < HELI_REACH;
-  const carLabel = heliNear ? 'FLY THE HELICOPTER' : near ? 'GET IN THE CAR' : offroad ? 'TAKE THE OFF-ROADER' : ride ? `RIDE WITH P${ride}` : take ? takeLabel : walking ? 'CAR (WALK UP TO IT)' : 'CAR (FLY UP TO IT)';
+  const carLabel = heliNear ? (heliSeat() === 'gunner' ? 'HELICOPTER GUNNER SEAT' : 'FLY THE HELICOPTER') : near ? 'GET IN THE CAR' : offroad ? 'TAKE THE OFF-ROADER' : ride ? `RIDE WITH P${ride}` : take ? takeLabel : walking ? 'CAR (WALK UP TO IT)' : 'CAR (FLY UP TO IT)';
   if (walking) {
     return {
       now: 'ON FOOT',
@@ -1755,11 +1796,17 @@ function takeOffroader(): void {
   sound.beep('arm');
 }
 
+/** Which seat in the helicopter you'd get: the pilot's, or (co-op) the gunner's while someone else flies it; null if neither is free. */
+function heliSeat(): 'pilot' | 'gunner' | null {
+  const other = coop.active && heli.holder !== 0 && heli.holder !== coop.me && heli.occupied && heli.heardFor < 4;
+  if (!other) return 'pilot';
+  return heli.gunner === 0 || heli.gunner === coop.me ? 'gunner' : null;
+}
+
 /** How far you are from the helicopter's cockpit (Infinity when you can't get in now). */
 function heliGap(): number {
-  if (flying || driving || riding || pursuit.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return Infinity;
-  // Someone else is flying it (co-op).
-  if (coop.active && heli.holder !== 0 && heli.holder !== coop.me && heli.occupied && heli.heardFor < 4) return Infinity;
+  if (flying || gunner || driving || riding || pursuit.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return Infinity;
+  if (!heliSeat()) return Infinity;
   return heli.doorGap(walking ? walker.pilot.chest(footAt) : drone.state.pos);
 }
 
@@ -1776,34 +1823,69 @@ function enterHeli(): void {
   sendHeli();
 }
 
-/** Out of the helicopter on foot, by the cockpit door: only on the ground (or just above it) and slow. */
+/** Into the front seat on the chain gun, while another player flies (co-op). */
+function enterGunner(): void {
+  drone.disarm();
+  setWalking(false);
+  driving = false;
+  gunner = true;
+  gunYaw = 0;
+  gunPitch = -0.15;
+  heliCamReady = false;
+  heli.gunner = coop.me;
+  coop.sendGame({ t: 'hx-g', on: 1 });
+  osd.flash(`GUNNER FOR P${heli.holder} · RT / L-CLICK: CHAIN GUN`, 2.5);
+  sound.beep('arm');
+}
+
+/** Out of the gunner's seat (however: getting out, killed, respawned); tells the pilot. */
+function leaveGunnerSeat(): void {
+  if (!gunner) return;
+  gunner = false;
+  if (heli.gunner === coop.me) heli.gunner = 0;
+  coop.sendGame({ t: 'hx-g', on: 0 });
+}
+
+/**
+ * Out of the helicopter (either seat). On the ground, or just above it, you
+ * step out by the cockpit door; higher up you bail out and fall, and the
+ * parachute opens a second later. A helicopter left without a pilot sinks
+ * and crashes.
+ */
 function exitHeli(): void {
   const height = heli.pos.y - strike.floorBelow(heli.pos);
-  if (!heli.landed && (height > 3 || heli.speed > 6)) {
-    osd.flash('LAND FIRST TO GET OUT');
-    sound.beep('error');
-    return;
-  }
+  const low = heli.landed || height < 3;
+  const wasPilot = flying;
   flying = false;
-  const centre = heli.local(0, 1.4, -1.3, new Vector3());
-  // Out of the left side, or the right if something's there.
-  let side = -1;
-  const right = heli.local(1, 1.4, -1.3, new Vector3()).sub(centre).setY(0).normalize();
+  leaveGunnerSeat();
+  const centre = heli.local(0, 1.4, wasPilot ? -1.3 : -2.55, new Vector3());
+  // Out of the left side (the pilot) or the right (the gunner), or the other if something's there.
+  let side = wasPilot ? -1 : 1;
+  const right = heli.local(1, 1.4, -1.3, new Vector3()).sub(heli.local(0, 1.4, -1.3, carFrom)).setY(0).normalize();
   const blocked = (s: number) => (collision.rayStatic(centre, footDir.copy(right).multiplyScalar(s), 2.8) ?? Infinity) < 2.8;
-  if (blocked(side) && !blocked(-side)) side = -side;
+  if (low && blocked(side) && !blocked(-side)) side = -side;
   const at = centre.clone().addScaledVector(right, side * 2.3);
-  landOnFoot(at, -heli.yaw, heli.vel.clone().setY(0), right.multiplyScalar(side));
-  sendHeli();
+  if (low) landOnFoot(at, -heli.yaw, heli.vel.clone().setY(0), right.multiplyScalar(side));
+  else {
+    setWalking(true);
+    walker.placeAir(at, -heli.yaw, heli.vel.clone().addScaledVector(right, side * 2));
+    canopyOpen = 0;
+    osd.flash('BAILED OUT', 1.5);
+    sound.beep('disarm');
+  }
+  if (wasPilot) sendHeli();
 }
 
 /** The helicopter went down with you in it. */
 function heliCrashed(): void {
+  const wasPilot = flying;
   flying = false;
-  const at = heli.local(-2.3, 0.5, -1.3, new Vector3());
+  leaveGunnerSeat();
+  const at = heli.local(wasPilot ? -2.3 : 2.3, 0.5, -1.3, new Vector3());
   walker.place(at, -heli.yaw);
   setWalking(true);
   walkerKilled('HELICOPTER CRASHED', heli.pos.clone(), 7);
-  sendHeli();
+  if (wasPilot) sendHeli();
 }
 
 /** The pilot's controls: left stick (WASD) tilts it, right stick (← →) turns, RT / LT (↑ ↓) up and down. */
@@ -1820,9 +1902,11 @@ function updateHeli(dt: number, input: ControlState): void {
     if (heli.heardFor > 4) heli.release();
     else {
       heli.coast(dt);
+      if (gunner && heli.wrecked) heliCrashed();
       return;
     }
   }
+  if (gunner && heli.wrecked) heliCrashed();
   const hit = heli.update(dt, flying && !menu.isOpen ? heliInput(input) : null);
   if (flying && hit > 3) {
     rumble(input.pad, 0.6, 0.8, 150);
@@ -1842,10 +1926,154 @@ function sendHeli(): void {
   if (coop.active) coop.sendGame({ t: 'hx-s', ...heli.sync(flying) });
 }
 
-/** Another player's helicopter update. */
+/** Another player's helicopter update, or someone getting into or out of its gunner's seat. */
 function heliFromRoom(msg: Message, from: number): void {
+  if (msg.t === 'hx-g') {
+    // Only whoever has it keeps the seat list (and sends it on with its updates).
+    if (msg.on === 1 && heli.gunner === 0) heli.gunner = from;
+    else if (msg.on !== 1 && heli.gunner === from) heli.gunner = 0;
+    return;
+  }
   if (msg.t !== 'hx-s' || flying) return;
-  heli.follow(msg as unknown as HeliSync, from);
+  const s = msg as unknown as HeliSync;
+  heli.follow(s, from);
+  // Someone else got the gunner's seat first.
+  if (gunner && s.g && s.g !== coop.me) {
+    gunner = false;
+    const at = heli.local(2.3, 1.4, -2.55, new Vector3());
+    if (heli.landed) landOnFoot(at, -heli.yaw, new Vector3(), new Vector3(1, 0, 0));
+    else {
+      setWalking(true);
+      walker.placeAir(at, -heli.yaw, heli.vel.clone());
+    }
+    osd.flash('GUNNER SEAT TAKEN', 2);
+  }
+}
+
+/** The gunner's view: behind and above the helicopter, swung round where they aim (right stick), looking along the chain gun. */
+function gunnerCamera(dt: number, lookX: number, lookY: number): void {
+  gunYaw = Math.max(-2.2, Math.min(2.2, gunYaw + lookX * 1.8 * dt));
+  gunPitch = Math.max(-0.9, Math.min(0.35, gunPitch + lookY * 1.2 * dt));
+  const yaw = -heli.yaw + gunYaw;
+  const cp = Math.cos(gunPitch);
+  heliFwd.set(Math.sin(yaw) * cp, Math.sin(gunPitch), -Math.cos(yaw) * cp);
+  const centre = carCentre.copy(heli.pos);
+  centre.y += 2.4;
+  heliEye.copy(centre).addScaledVector(heliFwd, -15);
+  heliEye.y += 3.5;
+  heliEye.y = Math.max(heliEye.y, terrainHeight(heliEye.x, heliEye.z) + 1.5);
+  const back = camRay.copy(heliEye).sub(centre);
+  const reach = back.length();
+  const wall = collision.rayStatic(centre, back.divideScalar(reach), reach);
+  if (wall !== null) heliEye.copy(centre).addScaledVector(back, Math.max(2, wall - 0.5));
+  if (!heliCamReady) heliCam.copy(heliEye);
+  else heliCam.lerp(heliEye, Math.min(1, dt * 8));
+  heliCamReady = true;
+  heliAt.copy(centre).addScaledVector(heliFwd, 40);
+  rig.look(heliCam, heliAt, 70);
+}
+
+/**
+ * The helicopter's guns, for the pilot (chain gun and rockets) or the
+ * gunner (the chain gun): both fire at whatever's in the middle of the
+ * screen. The chain gun hits hard (it kills anyone on foot and chews through
+ * vehicles); the rockets fly straight and explode like the launcher's
+ * missiles, 16 to a load, reloading on their own when they're gone.
+ */
+function heliWeapons(dt: number, input: ControlState): void {
+  if (rocketReload > 0 && (rocketReload -= dt) <= 0) {
+    rocketsLeft = ROCKETS;
+    if (flying) osd.flash('ROCKETS RELOADED', 1);
+  }
+  chainFor -= dt;
+  rocketFor -= dt;
+  if (!(flying || gunner) || menu.isOpen || heli.wrecked) return;
+  const cam = rig.camera;
+  cam.updateMatrixWorld();
+  cam.getWorldDirection(aimDir);
+  crosshair.update(dt, true, 6, false);
+  const gunOn = gunner ? input.foot.fire : input.heli.gun;
+  if (gunOn && chainFor <= 0 && heli.spool > 0.5) {
+    chainFor = 1 / CHAIN_RATE;
+    chainRound(input.pad);
+  }
+  if (!gunner && input.heli.rockets && rocketFor <= 0 && rocketsLeft > 0 && rocketReload <= 0 && heli.spool > 0.5) {
+    rocketFor = ROCKET_GAP;
+    fireRocket(input.pad);
+  }
+}
+
+/** Where the middle of the screen points at, from the camera (past the helicopter itself), into `shotEnd`. */
+function heliAim(dir: Vector3, range: number): ReturnType<CollisionWorld['rayHit']> {
+  const hit = collision.rayHit(rig.camera.position, dir, range, heli.handle);
+  shotEnd.copy(rig.camera.position).addScaledVector(dir, hit ? hit.toi : range);
+  return hit;
+}
+
+/** One chain gun round from under the chin, to the middle of the screen. */
+function chainRound(pad: Gamepad | null): void {
+  const spread = 0.007 * Math.sqrt(Math.random());
+  const a = Math.random() * Math.PI * 2;
+  gunRight.set(1, 0, 0).applyQuaternion(rig.camera.quaternion);
+  const up = footDir.set(0, 1, 0).applyQuaternion(rig.camera.quaternion);
+  shotDir.copy(aimDir).addScaledVector(gunRight, Math.cos(a) * spread).addScaledVector(up, Math.sin(a) * spread).normalize();
+  let hit = heliAim(shotDir, HELI_RANGE);
+  heli.local(0, 0.82, -4.6, muzzleAt);
+  // The round really comes from the gun: anything between it and the aim point stops it.
+  const d = muzzleAt.distanceTo(shotEnd);
+  shotDir.copy(shotEnd).sub(muzzleAt).divideScalar(d || 1);
+  const block = collision.rayHit(muzzleAt, shotDir, Math.max(0, d - 0.3), heli.handle);
+  if (block) {
+    hit = block;
+    shotEnd.copy(muzzleAt).addScaledVector(shotDir, block.toi);
+  }
+  if (hit) {
+    const person = strike.personByHandle(hit.handle);
+    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
+    const dist = muzzleAt.distanceTo(shotEnd);
+    if (person >= 0) {
+      const head = strike.headshot(person, hit.handle);
+      lastHit = { dist, head, t: performance.now() };
+      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
+      if (result) punchLanded(result, true, head, ['CHAIN GUN', `${Math.round(dist)} M`]);
+      else crosshair.hit(true);
+    } else if (player) {
+      const head = coop.headshot(player, hit.handle);
+      coop.shootPlayer(player, head ? HEAD_DAMAGE : CHAIN_PLAYER_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
+      crosshair.hit(head);
+    } else {
+      strike.bulletHit(shotEnd, hit.normal);
+      const machine = strike.shotAt(hit.handle, CHAIN_VEHICLE_POWER);
+      if (machine) {
+        crosshair.hit(false);
+        lastHit = { dist, head: false, t: performance.now() };
+        const { result } = coop.detonate(shotEnd, 'rounds', machine);
+        if (result) weaponStrike(result, false);
+      }
+    }
+  }
+  gunFx.shot(muzzleAt, shotEnd, 1.3, true);
+  sound.rifleShot(0, false, 2);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, 2);
+  rumble(pad, 0.35, 0.5, 40);
+}
+
+/** One rocket, from the left and right pods in turn, straight at the middle of the screen. */
+function fireRocket(pad: Gamepad | null): void {
+  heliAim(aimDir, 700);
+  heli.local(rocketSide * 1.35, 1.2, -1.1, muzzleAt);
+  rocketSide = -rocketSide;
+  shotDir.copy(shotEnd).sub(muzzleAt).normalize();
+  if (shotDir.dot(aimDir) < 0.5) shotDir.copy(aimDir);
+  missiles.launch(muzzleAt.clone(), shotDir, null, heli.handle);
+  sound.missileLaunch(0);
+  gunFx.shot(muzzleAt, footFist.copy(muzzleAt).addScaledVector(shotDir, 0.5), 1.2, false);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, 2);
+  rumble(pad, 0.7, 0.8, 120);
+  if (--rocketsLeft <= 0) {
+    rocketReload = ROCKET_RELOAD;
+    osd.flash('ROCKETS RELOADING', 1.5);
+  }
 }
 
 /** Behind and above the helicopter, looking ahead of it; on a pad, the right stick tilts the view up and down. */
@@ -1864,7 +2092,7 @@ function heliCamera(dt: number, lookY: number): void {
   if (!heliCamReady) heliCam.copy(heliEye);
   else heliCam.lerp(heliEye, Math.min(1, dt * 4));
   heliCamReady = true;
-  heliLook += (lookY * 0.5 - heliLook) * Math.min(1, dt * 5);
+  heliLook += (lookY * 0.9 - heliLook) * Math.min(1, dt * 5);
   heliAt.copy(centre).addScaledVector(heliFwd, 14);
   heliAt.y += heliLook * 14 - 1;
   rig.look(heliCam, heliAt, 70);
@@ -1873,7 +2101,8 @@ function heliCamera(dt: number, lookY: number): void {
 /** From the drone into the car: only when it's close by. */
 function getInCar(): void {
   if (heliGap() < HELI_REACH) {
-    enterHeli();
+    if (heliSeat() === 'gunner') enterGunner();
+    else enterHeli();
     return;
   }
   const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;

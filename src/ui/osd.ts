@@ -22,7 +22,7 @@ export interface OsdInfo {
   /** Driving: speed and camera, in place of the drone's telemetry. */
   car: { kmh: number; view: string; canGetOut: boolean; passenger?: number; ammo?: string; hp?: number } | null;
   /** Flying the helicopter: ground speed, height above the ground and rotor speed (0–1). */
-  heli?: { kmh: number; alt: number; rotor: number } | null;
+  heli?: { kmh: number; alt: number; rotor: number; gunner: boolean; weapons: string } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
   foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
@@ -137,14 +137,19 @@ export class Osd {
   update(i: OsdInfo): void {
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    this.set('tl', i.heli ? 'HELICOPTER\nCHASE' : i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'}\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
+    this.set('tl', i.heli ? (i.heli.gunner ? 'HELICOPTER\nGUNNER' : 'HELICOPTER\nPILOT') : i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'}\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
     this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
     const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
     if (i.heli) {
-      this.set('bl', 'L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\nD-PAD ↑ / F: GET OUT (LANDED)');
-      this.set('br', `${i.heli.rotor < 0.99 ? `ROTOR ${Math.round(i.heli.rotor * 100)}%\n` : ''}${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);
+      this.set(
+        'bl',
+        i.heli.gunner
+          ? 'R STICK: AIM · RT / L-CLICK: CHAIN GUN\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
+          : 'L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\nRB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)',
+      );
+      this.set('br', `${i.heli.weapons}\n${i.heli.rotor < 0.99 ? `ROTOR ${Math.round(i.heli.rotor * 100)}%\n` : ''}${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);
       this.setHealth(null, performance.now() / 1000);
     } else if (i.car) {
       if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);

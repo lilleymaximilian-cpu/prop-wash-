@@ -97,10 +97,20 @@ Six cars to choose from in the Hangar: supercar, hatchback, black off-roader, je
 | Come down | LT | ↓ |
 | Tilt and fly forward, back, left, right | Left stick | W A S D |
 | Turn | Right stick (left / right) | ← → |
-| Tilt the view up and down | Right stick (up / down) | |
-| Get out (landed, or hovering just off the ground) | D-pad up | F |
+| Aim up and down | Right stick (up / down) | Q / E |
+| Chain gun (from the chin) | RB | Left click / K |
+| Rockets (16, then a six-second reload) | LB | Right click / V |
+| Get out (landed or hovering low), or bail out with a parachute (in the air) | D-pad up | F |
 
 It flies the way it leans: push forward and the nose dips and it picks up speed (up to about 200 km/h); let go of the sticks and it slows to a hover by itself, holding its height. Full down on the trigger brings it down gently enough to land anywhere flat (the ground, a road, a roof). The camera follows behind and above, and the OSD shows speed and height. Fly into a building, a vehicle or a hillside at speed and it blows up, killing you. A wreck burns for a few seconds and then a new helicopter is back on the pad; one you leave somewhere else comes back to the pad after a couple of minutes. In co-op it's one helicopter for everyone: the others see it take off, fly and land where you left it, and nobody else can climb in while someone's at the controls.
+
+**Weapons:** the chain gun under the chin fires where the crosshair points, about ten rounds a second out to 500 m: it cuts down soldiers, chews through vehicles and hurts other players. The rocket pods on the stub wings fire one rocket at a time from left and right in turn, straight at the crosshair; each one blows up like a missile. The OSD shows the rockets left and the reload.
+
+**Bail out:** press **D-pad up** (**F**) high up and you jump out of the side door. After a second of free fall an olive canopy opens over you and you float down at a gentle rate; push the left stick forward to glide faster, back to slow down, and steer left and right. You land on your feet, ready to fight. The helicopter carries on without you and drops out of the sky. In co-op the others see your canopy.
+
+**Two seats:** in co-op a second player can climb in while someone else is flying: walk up to the side of the helicopter and press **D-pad up** (**F**) when it says GUNNER SEAT. The gunner rides along with a view that turns with the **right stick** and fires the chain gun with **RT** (left click / K). The pilot keeps the rockets. **D-pad up** gets the gunner out, by parachute if you're in the air. If the helicopter crashes, both of you go down with it.
+
+**The military base** now has a two-storey headquarters with roof aerials and a dish, two barracks huts, a gatehouse with a barrier arm at the west gate, a sandbagged bunker, a flagpole, a generator and fuel tank, stacks of drums and crates, watchtowers on all four corners and razor wire along the top of the walls. Five floodlight masts light it up at night, and there are more guards on the towers, the HQ door and roof, the gate and the bunker.
 
 The engine sound is a V8 made from real firing pulses: a lumpy, burbling idle, a deep exhaust boom with an intake roar over it as you rev, gearbox whine at speed, and pops and crackles on the overrun when you come off the throttle.
 

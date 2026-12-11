@@ -40,6 +40,10 @@ export interface HeliSync {
   w: number;
   /** Someone's at the controls. */
   o: number;
+  /** Velocity (m/s), to carry it on smoothly between updates. */
+  v?: [number, number, number];
+  /** Player in the gunner's seat (0: empty). */
+  g?: number;
 }
 
 /** Collision box (half-size) and its centre in the model, as the patrol helicopters. */
@@ -97,6 +101,12 @@ export class StolenHeli {
   heardFor = 0;
   /** Another player is sat at the controls (co-op). */
   occupied = false;
+  /** Player in the front (gunner's) seat, 0 for nobody (co-op). */
+  gunner = 0;
+  /** Where the holder's copy is, carried on by its velocity between their updates (co-op). */
+  private readonly target = new Vector3();
+  private readonly targetVel = new Vector3();
+  private targetYaw = 0;
 
   private readonly body: Mesh;
   private readonly rotor: Mesh;
@@ -257,13 +267,16 @@ export class StolenHeli {
     this.holder = player;
     this.heardFor = 0;
     this.occupied = s.o === 1;
+    this.gunner = Number.isInteger(s.g) ? (s.g as number) : 0;
     const wasWrecked = this.wrecked;
-    tmp.set(...s.p);
-    if (tmp.distanceTo(this.pos) > 30) this.pos.copy(tmp);
-    else this.pos.lerp(tmp, 0.5);
-    let dy = s.y - this.yaw;
-    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
-    this.yaw += dy * 0.5;
+    this.target.set(...s.p);
+    if (Array.isArray(s.v)) this.targetVel.set(...s.v);
+    else this.targetVel.set(0, 0, 0);
+    this.targetYaw = s.y;
+    if (this.target.distanceTo(this.pos) > 30) {
+      this.pos.copy(this.target);
+      this.yaw = s.y;
+    }
     this.pitch = s.a;
     this.roll = s.r;
     this.spool = s.s;
@@ -277,20 +290,30 @@ export class StolenHeli {
   /** Another player has it (co-op): only the rotors turn here, and its place comes from their updates. */
   coast(dt: number): void {
     this.heardFor += dt;
+    // Carry the last known position on at its speed (for half a second at most), and ease towards it.
+    if (this.heardFor < 0.5) this.target.addScaledVector(this.targetVel, dt);
+    const k = Math.min(1, dt * 10);
+    this.pos.lerp(this.target, k);
+    let dy = this.targetYaw - this.yaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.yaw += dy * k;
+    this.vel.copy(this.targetVel);
     this.spinRotors(dt);
+    this.place();
   }
 
   /** Nobody's heard from whoever had it: this copy carries on by itself (falling, if it was in the air). */
   release(): void {
     this.holder = 0;
     this.occupied = false;
+    this.gunner = 0;
     if (!this.atHome) this.landed = false;
   }
 
   /** Its state, for the others in co-op. */
   sync(occupied: boolean): HeliSync {
     const r = (v: number) => Math.round(v * 100) / 100;
-    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], y: r(this.yaw), a: r(this.pitch), r: r(this.roll), s: r(this.spool), w: this.wrecked ? 1 : 0, o: occupied ? 1 : 0 };
+    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], y: r(this.yaw), a: r(this.pitch), r: r(this.roll), s: r(this.spool), w: this.wrecked ? 1 : 0, o: occupied ? 1 : 0, v: [r(this.vel.x), r(this.vel.y), r(this.vel.z)], g: this.gunner };
   }
 
   /** Blow it up where it is (`boom`: with the explosion; a co-op copy that's told it's gone has already had one). */

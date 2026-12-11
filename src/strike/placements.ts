@@ -155,6 +155,13 @@ const SOLDIERS: Post[] = [
   guard(at(BASE, 21.5, 3.6), 120),
   guard(at(BASE, 8, 18), 90),
   guard(at(BASE, 12, -24), 0),
+  // The new corner towers, the HQ door and roof, the gatehouse and the bunker.
+  guard(at(BASE, -37, 29), 225, floorAt(BASE, 6.15)),
+  guard(at(BASE, 37, -29), 45, floorAt(BASE, 6.15)),
+  guard(at(BASE, 24.2, 18.8), 0),
+  guard(at(BASE, 21, 22), 0, floorAt(BASE, 6.8)),
+  guard(at(BASE, -38.4, -7.2), 270),
+  guard(at(BASE, -4, -27.3), 0),
   // ---- Checkpoint: two in the road, two in the sandbag post, one by the truck.
   guard(cp(0, -4), 90),
   guard(cp(-1, 4), 270),

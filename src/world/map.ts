@@ -14,7 +14,7 @@ import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicenc
 import { buildDowntown } from './structures/downtown';
 import { LAMP_HEAD, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
-import { buildBase, buildCheckpoint } from './structures/military';
+import { baseLights, buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildTunnel } from './structures/tunnel';
 import { buildWarehouse } from './structures/warehouse';
@@ -101,6 +101,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const floors: (number | undefined)[] = heads.map(() => undefined);
   const pools: (number | undefined)[] = heads.map(() => undefined);
   for (const l of banjoLights(b, glass)) {
+    heads.push(l.head);
+    floors.push(l.floor);
+    pools.push(l.pool);
+  }
+  // And the floodlights round the military base.
+  for (const l of baseLights(b, glass, BASE.x, ground(BASE.x, BASE.z), BASE.z)) {
     heads.push(l.head);
     floors.push(l.floor);
     pools.push(l.pool);

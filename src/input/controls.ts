@@ -77,6 +77,12 @@ export interface ControlState {
    * mouse wheel down) or -1 for the one before (wheel up), and `gunPick` the
    * gun the number keys 1–7 picked (0-based, -1 for none), both for one frame.
    */
+  /**
+   * Flying the helicopter: its chain gun (RB / left mouse / K, held) and
+   * rockets (LB / right mouse / V, held), and tilting the aim up or down
+   * (right stick up / down, keyboard Q / E; + = up).
+   */
+  heli: { gun: boolean; rockets: boolean; aim: number };
   foot: {
     moveX: number;
     moveY: number;
@@ -188,6 +194,7 @@ export class Controls {
     pitch: 0,
     roll: 0,
     drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
+    heli: { gun: false, rockets: false, aim: 0 },
     foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false, crouch: false, gunStep: 0, gunPick: -1 },
     held: actionRecord(),
     pressed: actionRecord(),
@@ -264,6 +271,9 @@ export class Controls {
       const crouch = pad.buttons[PadButton.RS]?.pressed ?? false;
       f.crouch = crouch && !this.prevCrouch;
       this.prevCrouch = crouch;
+      s.heli.gun = pad.buttons[PadButton.RB]?.pressed ?? false;
+      s.heli.rockets = pad.buttons[PadButton.LB]?.pressed ?? false;
+      s.heli.aim = s.right.y;
       const nextGun = pad.buttons[PadButton.RB]?.pressed ?? false;
       f.gunStep = nextGun && !this.prevNextGun ? 1 : 0;
       this.prevNextGun = nextGun;
@@ -301,6 +311,9 @@ export class Controls {
       f.crouch = crouch && !this.prevCrouch;
       this.prevCrouch = crouch;
       f.gunStep = 0;
+      s.heli.gun = f.fire;
+      s.heli.rockets = f.aim;
+      s.heli.aim = key('KeyQ') - key('KeyE');
     }
     // Keyboard and mouse switch guns whichever device is driving.
     const f = s.foot;

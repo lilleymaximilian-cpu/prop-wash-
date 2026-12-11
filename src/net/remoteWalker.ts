@@ -1,3 +1,4 @@
+import { Canopy } from '../strike/parachute';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CanvasTexture, Group, Matrix4, Quaternion, Sprite, SpriteMaterial, Vector3, type Scene } from 'three';
 import { P } from '../strike/humanoid';
@@ -60,6 +61,8 @@ export interface WalkerMsg {
   st?: number;
   /** 1 while crouched. */
   c?: number;
+  /** 1 under an open parachute. */
+  pc?: number;
   /** Health left, 0–100. */
   hp?: number;
 }
@@ -88,6 +91,9 @@ export class RemoteWalker {
   /** A small health bar under their P tag. */
   private readonly health = healthBar();
   private hp = -1;
+  /** Their parachute, when they've bailed out of the helicopter. */
+  private readonly canopy = new Canopy();
+  private chuteOpen = 0;
 
   constructor(
     private readonly scene: Scene,
@@ -100,6 +106,7 @@ export class RemoteWalker {
     this.group.add(label);
     this.health.sprite.position.y = 2.25;
     this.group.add(this.health.sprite);
+    this.group.add(this.canopy.group);
     this.group.visible = false;
     scene.add(this.group);
     this.rifle.visible = false;
@@ -186,6 +193,7 @@ export class RemoteWalker {
     this.setRifle(msg.l);
     this.pilot.aimPitch = Number(msg.e) || 0;
     this.pilot.crouched = msg.c === 1;
+    this.pilot.chute = msg.pc === 1;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();
   }
@@ -262,6 +270,9 @@ export class RemoteWalker {
     p.advance(dt, speed);
     p.solve();
     this.group.position.copy(p.pos);
+    this.chuteOpen = p.chute ? Math.min(1, this.chuteOpen + dt * 2.5) : 0;
+    this.canopy.open(this.chuteOpen);
+    this.canopy.group.rotation.y = -p.heading;
     p.placeRifle(this.rifle);
     // Crouched, the body capsule comes down with them (the head ball follows the head anyway).
     low.copy(p.pos).y -= p.drop;

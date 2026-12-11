@@ -246,6 +246,8 @@ export class Pilot {
   punch = -1;
   /** Off the ground (jumping, falling or knocked flying): legs tucked, arms out. */
   air = false;
+  /** Under an open parachute (drawn by whoever draws this pilot: see strike/parachute.ts). */
+  chute = false;
   /** Head tilt (rad, + = looking up). */
   look = 0;
   /** First person: don't draw the head (the camera is inside it). */

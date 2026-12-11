@@ -1,4 +1,5 @@
-import { mulberry32, type StaticBuilder } from '../builder';
+import type { Vector3 } from 'three';
+import { mulberry32, type Hole, type StaticBuilder } from '../builder';
 
 /*
  * Military props and the forward operating base. Everything is generic and
@@ -150,6 +151,178 @@ export function buildBase(b: StaticBuilder, x: number, y: number, z: number): vo
   at(32, -10, 0, (bb) => {
     for (let i = 0; i < 9; i++) bb.cylinder((i % 3) * 0.7, 0, Math.floor(i / 3) * 0.7, 0.3, 0.9, i % 2 ? OLIVE : 0x3d5566);
   });
+
+  // Watchtowers in the other two corners too.
+  at(-W + 3, D - 3, 0, watchtower);
+  at(W - 3, -D + 3, 0, watchtower);
+
+  // Razor wire coiled along the top of the whole perimeter (the gate gaps left open).
+  at(0, 0, 0, (bb) => {
+    razorWire(bb, -W, 6, -D);
+    razorWire(bb, 18, W, -D);
+    razorWire(bb, -W, W, D);
+  });
+  at(0, 0, 90, (bb) => {
+    razorWire(bb, -D, D, -W);
+    razorWire(bb, -D, -6, W);
+    razorWire(bb, 6, D, W);
+  });
+
+  // Headquarters in the south-east: a two-storey block with the base's comms on its roof, a flagpole out front.
+  at(26, 24, 0, headquarters);
+  at(17, 18, 0, flagpole);
+  // Generator and fuel tank beside it, behind a low sandbag wall.
+  at(15.5, 25, 0, (bb) => {
+    bb.box(0, 0.75, 0, 1.6, 1.5, 3, OLIVE, { jitter: 0.1 });
+    bb.box(0, 1.55, -0.6, 0.12, 0.3, 0.12, 0x222222, { collide: false }); // exhaust
+    bb.rod(0, 0.8, 2.6, 0.7, 2.2, 0x6e6e60, { pitchDeg: 90 });
+    sandbagWall(bb, -1.5, 1.5, -2.1, 2);
+  });
+
+  // Barracks: two long prefab huts in the middle of the base.
+  at(-14, 6, 0, barracks);
+  at(2, 6, 0, barracks);
+
+  // Gatehouse with a lifting barrier across the main gate.
+  at(-36.5, -9.5, 0, gatehouse);
+  at(-W + 1, 0, 0, (bb) => {
+    bb.box(0, 0.6, -6, 0.4, 1.2, 0.4, 0xd0d0d0);
+    // The barrier arm, red and white, across the gap (it doesn't stop anything: it's raised for traffic in spirit).
+    for (let i = 0; i < 8; i++) bb.box(0, 1.1, -5.3 + i * 1.3 + 0.65, 0.12, 0.12, 1.3, i % 2 ? 0xeeeeee : 0xc02020, { collide: false });
+  });
+
+  // A sandbagged bunker in the north, by the old helipad.
+  at(-4, -27, 0, bunker);
+
+  // More fuel drums and a crate stack by the vehicle park.
+  at(28, 0, 0, (bb) => {
+    for (let i = 0; i < 6; i++) bb.cylinder((i % 3) * 0.7, 0, Math.floor(i / 3) * 0.7, 0.3, 0.9, i % 2 ? 0x3d5566 : OLIVE);
+    bb.box(3, 0.45, 0, 1.2, 0.9, 1.2, 0x7a6a45, { jitter: 0.15 });
+    bb.box(3, 1.3, 0.1, 1.1, 0.8, 1.1, 0x6e5f3d, { jitter: 0.15 });
+    bb.box(4.3, 0.45, 0.3, 1.2, 0.9, 1.2, 0x7a6a45, { jitter: 0.15 });
+  });
+}
+
+/** Coils of razor wire along the top of a HESCO run (local X from x0 to x1). */
+function razorWire(b: StaticBuilder, x0: number, x1: number, z: number): void {
+  const len = x1 - x0;
+  b.rod((x0 + x1) / 2, 1.68, z, 0.22, len, 0x38393b, { rollDeg: 90, collide: false });
+  // Pickets holding it, every few metres.
+  for (let x = x0 + 1.5; x < x1; x += 4) b.box(x, 1.65, z, 0.05, 0.6, 0.05, 0x2a2b2d, { collide: false });
+}
+
+/** Two-storey prefab headquarters, 14 × 8 m, door and windows on the front (local −Z), aerials and a dish on the roof. */
+const headquarters: Draw = (b) => {
+  const PANEL = 0xa49a82;
+  const TRIM = 0x6f6a5c;
+  const GLASS = 0x2a3440;
+  const front: Hole[] = [{ a0: -0.7, a1: 0.7, b0: 0, b1: 2.3 }];
+  for (const x of [-5, -2.6, 2.6, 5]) front.push({ a0: x - 0.6, a1: x + 0.6, b0: 1.1, b1: 2.3 });
+  for (const x of [-5, -2.6, 0, 2.6, 5]) front.push({ a0: x - 0.6, a1: x + 0.6, b0: 4.3, b1: 5.5 });
+  const back: Hole[] = [-4, 0, 4].flatMap((x) => [{ a0: x - 0.6, a1: x + 0.6, b0: 1.1, b1: 2.3 }, { a0: x - 0.6, a1: x + 0.6, b0: 4.3, b1: 5.5 }]);
+  b.wall('x', -4, -7, 7, 0, 6.8, 0.25, PANEL, front, { jitter: 0.05 });
+  b.wall('x', 4, -7, 7, 0, 6.8, 0.25, PANEL, back, { jitter: 0.05 });
+  b.wall('z', -7, -4, 4, 0, 6.8, 0.25, PANEL, [], { jitter: 0.05 });
+  b.wall('z', 7, -4, 4, 0, 6.8, 0.25, PANEL, [], { jitter: 0.05 });
+  // Glass in the windows, dark; a door and a step.
+  for (const h of front.slice(1)) b.box((h.a0 + h.a1) / 2, (h.b0 + h.b1) / 2, -4.02, h.a1 - h.a0, h.b1 - h.b0, 0.05, GLASS, { collide: false });
+  for (const h of back) b.box((h.a0 + h.a1) / 2, (h.b0 + h.b1) / 2, 4.02, h.a1 - h.a0, h.b1 - h.b0, 0.05, GLASS, { collide: false });
+  b.box(0, 1.15, -3.95, 1.4, 2.3, 0.06, 0x3a3f36, { collide: false });
+  b.box(0, 0.1, -4.6, 2.4, 0.2, 1.2, 0x9d9a93);
+  // Floors, roof with a parapet, a band between the storeys.
+  b.slab(-7, 7, -4, 4, 0.2, 0.2, 0x8a877f);
+  b.slab(-7, 7, -4, 4, 3.5, 0.2, 0x8a877f);
+  b.slab(-7, 7, -4, 4, 6.8, 0.25, TRIM);
+  b.box(0, 3.45, -4.1, 14.3, 0.25, 0.1, TRIM, { collide: false });
+  for (const z of [-4, 4]) b.box(0, 7.1, z, 14.2, 0.5, 0.2, TRIM);
+  for (const x of [-7, 7]) b.box(x, 7.1, 0, 0.2, 0.5, 8, TRIM);
+  // Air conditioners on the side wall, sandbags round the roof, an awning over the door.
+  for (const y of [1.6, 4.8]) b.box(7.4, y, 1.5, 0.6, 0.7, 1, 0xd8d8d0, { jitter: 0.08 });
+  b.box(0, 2.6, -4.7, 2.6, 0.1, 1.4, OLIVE, { collide: false });
+  // Comms on the roof: two whip aerials, a mast and a satellite dish.
+  for (const x of [-5.5, -4.6]) b.cylinder(x, 6.8, 2.5, 0.03, 4.5, 0x222222, { collide: false });
+  b.cylinder(4.5, 6.8, 2, 0.08, 6, STEEL);
+  b.box(4.5, 12, 2, 0.6, 0.06, 0.6, STEEL, { collide: false });
+  b.rod(-2, 7.6, 1.5, 0.08, 0.9, STEEL, { collide: false });
+  b.cylinder(-2, 8.1, 1.5, 0.9, 0.12, 0xcfcfc8, { pitchDeg: -35, collide: false });
+};
+
+/** A flagpole with a plain sand-and-olive pennant (no nation's flag). */
+const flagpole: Draw = (b) => {
+  b.cylinder(0, 0, 0, 0.07, 9, 0xbcbcbc);
+  b.box(0.75, 8.4, 0, 1.4, 0.8, 0.03, 0xb9a37a, { collide: false });
+  b.box(0.75, 8.1, 0, 1.4, 0.2, 0.031, DARK_OLIVE, { collide: false });
+  b.box(0, 0.15, 0, 1.2, 0.3, 1.2, CONCRETE);
+};
+
+/** Prefab barracks hut, 12 × 5 m, a door each end and a row of windows down each side. */
+const barracks: Draw = (b) => {
+  const WALL = 0x7d7a5e;
+  const side: Hole[] = [-4, -1.5, 1.5, 4].map((x) => ({ a0: x - 0.5, a1: x + 0.5, b0: 1.1, b1: 1.9 }));
+  const end: Hole[] = [{ a0: -0.5, a1: 0.5, b0: 0, b1: 2.1 }];
+  b.wall('x', -2.5, -6, 6, 0.3, 2.8, 0.15, WALL, side, { jitter: 0.06 });
+  b.wall('x', 2.5, -6, 6, 0.3, 2.8, 0.15, WALL, side, { jitter: 0.06 });
+  b.wall('z', -6, -2.5, 2.5, 0.3, 2.8, 0.15, WALL, end, { jitter: 0.06 });
+  b.wall('z', 6, -2.5, 2.5, 0.3, 2.8, 0.15, WALL, end, { jitter: 0.06 });
+  for (const h of side) for (const z of [-2.53, 2.53]) b.box((h.a0 + h.a1) / 2, 1.5, z, 1, 0.8, 0.04, 0x2a3440, { collide: false });
+  b.slab(-6, 6, -2.5, 2.5, 0.3, 0.3, CONCRETE);
+  b.prism(0, 2.8, 0, 12.4, 5.4, 0.9, DARK_OLIVE);
+  // Steps up to each door.
+  for (const x of [-6.5, 6.5]) b.box(x, 0.12, 0, 0.8, 0.24, 1.4, CONCRETE);
+  // Sandbag blast walls along both sides.
+  sandbagWall(b, -5.5, 5.5, -3.4, 3);
+  sandbagWall(b, -5.5, 5.5, 3.4, 3);
+};
+
+/** Guard hut by the main gate: a small booth with windows all round and a flat roof. */
+const gatehouse: Draw = (b) => {
+  const holes = (len: number): Hole[] => [{ a0: -len / 2 + 0.4, a1: len / 2 - 0.4, b0: 1.1, b1: 2.0 }];
+  b.wall('x', -1.5, -1.5, 1.5, 0, 2.5, 0.12, 0xb8b2a0, holes(3));
+  b.wall('x', 1.5, -1.5, 1.5, 0, 2.5, 0.12, 0xb8b2a0, holes(3));
+  b.wall('z', -1.5, -1.5, 1.5, 0, 2.5, 0.12, 0xb8b2a0, [{ a0: -0.45, a1: 0.45, b0: 0, b1: 2.0 }]);
+  b.wall('z', 1.5, -1.5, 1.5, 0, 2.5, 0.12, 0xb8b2a0, holes(3));
+  b.box(0, 2.6, 0, 3.6, 0.2, 3.6, DARK_OLIVE);
+  sandbagWall(b, -2, 2, -2.3, 3);
+};
+
+/** Sandbagged bunker: thick bag walls, a log-and-sheet roof with bags on top, a firing slit at the front. */
+const bunker: Draw = (b) => {
+  sandbagWall(b, -2.5, 2.5, -2, 5);
+  sandbagWall(b, -2.5, 2.5, 2, 5);
+  b.pushFrame(0, 0, 0, 90);
+  sandbagWall(b, -2, 2, -2.5, 5);
+  sandbagWall(b, -2, 0.8, 2.5, 5);
+  b.popFrame();
+  b.box(0, 1.5, 0, 5.6, 0.2, 4.6, 0x6b5a45);
+  for (let i = 0; i < 6; i++) b.box(-2.1 + i * 0.85, 1.72, 0, 0.8, 0.26, 4.4, SANDBAG, { jitter: 0.2, collide: false });
+};
+
+/**
+ * Floodlight masts round the base, lit after dark like the street lamps:
+ * returns where each lamp head is (and the floor it lights), drawing the
+ * masts into `b` and the glowing lamp glass into `glass`.
+ */
+export function baseLights(b: StaticBuilder, glass: StaticBuilder, x: number, y: number, z: number): { head: Vector3; floor: number; pool: number }[] {
+  const out: { head: Vector3; floor: number; pool: number }[] = [];
+  const spots: [number, number][] = [
+    [-30, -4],
+    [0, -10],
+    [30, -2],
+    [-20, 26],
+    [8, 14],
+  ];
+  for (const [lx, lz] of spots) {
+    b.setFrame(x + lx, y, z + lz);
+    glass.setFrame(x + lx, y, z + lz);
+    b.cylinder(0, 0, 0, 0.12, 9, STEEL);
+    b.box(0, 9.1, 0, 1.4, 0.12, 0.2, STEEL, { collide: false });
+    for (const s of [-0.5, 0.5]) {
+      b.box(s, 9.35, 0, 0.45, 0.4, 0.3, 0x2a2b2d, { collide: false });
+      glass.box(s, 9.3, -0.16, 0.38, 0.3, 0.04, 0xfff3d8, { collide: false });
+    }
+    out.push({ head: b.toWorld(0, 9.2, 0), floor: y, pool: 16 });
+  }
+  return out;
 }
 
 /**

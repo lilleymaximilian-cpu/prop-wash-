@@ -91,6 +91,8 @@ export class Walker {
     this.vy = 0;
     this.stagger = 0;
     this.camReady = false;
+    this.chute = null;
+    this.pilot.chute = false;
     this.pilot.crouched = false;
     this.pilot.crouch = 0;
     this.pilot.solve();
@@ -107,6 +109,23 @@ export class Walker {
 
   /** Seconds left of being knocked about (no control). */
   private stagger = 0;
+  /**
+   * Bailed out of the helicopter: 'free' falling for a moment, then 'open'
+   * under the canopy, gliding down and steered with the left stick and the
+   * look; null on your feet.
+   */
+  chute: 'free' | 'open' | null = null;
+  private freeFor = 0;
+
+  /** In the air at `p` (not put down on the ground), facing `heading`, moving at `vel`: falling, about to open the parachute. */
+  placeAir(p: Vector3, heading: number, vel: Vector3): void {
+    this.place(p, heading);
+    this.pilot.pos.copy(p);
+    this.vel.set(vel.x, 0, vel.z);
+    this.vy = vel.y === 0 ? -0.01 : vel.y;
+    this.chute = 'free';
+    this.freeFor = 0;
+  }
 
   /** Knocked by something hitting you at `speed` (m/s) going along `dir` (flat, unit): thrown that way and up off your feet. */
   knock(dir: Vector3, speed: number): void {
@@ -172,6 +191,21 @@ export class Walker {
     const pace = p.crouched ? CROUCH_PACE : 1;
     const top = (running && !gunUp ? SPRINT : WALK * pace * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
     wish.multiplyScalar(amount * top);
+    // Under the canopy it glides forward the way you're looking (faster with the stick forward, a crawl
+    // with it back) and slips sideways; falling before it opens you can only lean a little.
+    if (this.chute === 'open') wish.copy(fwd).multiplyScalar(4.5 + 3.5 * f.moveY).addScaledVector(right, 3 * f.moveX);
+    else if (this.chute === 'free') {
+      wish.copy(fwd).multiplyScalar(3 * f.moveY).addScaledVector(right, 3 * f.moveX);
+      // The canopy opens a second into the fall.
+      if ((this.freeFor += dt) > 1) {
+        this.chute = 'open';
+        p.chute = true;
+      }
+    }
+    if (this.chute) {
+      p.crouched = false;
+      jump = false;
+    }
     const grounded = this.vy === 0;
     // A knock (a car hitting you) carries you off your feet for a moment before you can steer again.
     this.stagger = Math.max(0, this.stagger - dt);
@@ -237,10 +271,18 @@ export class Walker {
       pos.y = ground;
     } else {
       this.vy -= 9.81 * dt;
+      // The open canopy brakes the fall to a steady sink.
+      if (this.chute === 'open' && this.vy < -4.5) this.vy += (-4.5 - this.vy) * Math.min(1, dt * 3);
       pos.y += this.vy * dt;
       if (pos.y <= ground) {
         pos.y = ground;
         this.vy = 0;
+        if (this.chute) {
+          // Down: the canopy collapses behind you and you're on your feet, a step or two to steady yourself.
+          this.chute = null;
+          this.pilot.chute = false;
+          this.stagger = 0.35;
+        }
       }
     }
   }
