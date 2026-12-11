@@ -24,8 +24,8 @@ export const BANDO: Spot = { x: 130, z: 60 };
 export const BANJOS_HOUSE: GateSpot = { x: -130, z: -38, headingDeg: 180 };
 /** The other houses around it: position and the way each front door faces. */
 export const HOUSES: GateSpot[] = [
-  { x: -165, z: -42, headingDeg: 90 },
-  { x: -96, z: -44, headingDeg: 270 },
+  { x: -164, z: -53, headingDeg: 90 },
+  { x: -93, z: -53, headingDeg: 270 },
   { x: -168, z: -88, headingDeg: 90 },
   { x: -95, z: -92, headingDeg: 270 },
 ];
@@ -41,6 +41,9 @@ export const TERRACES: (GateSpot & { houses: number; seed: number })[] = [
   { x: -139.6, z: -4, headingDeg: 0, houses: 4, seed: 77 },
   // Across the house street from the off-licence.
   { x: -150.4, z: -31.6, headingDeg: 183, houses: 3, seed: 12 },
+  // Further along the north side, either side of Banjo's.
+  { x: -177.4, z: -30.8, headingDeg: 182, houses: 3, seed: 19 },
+  { x: -105.4, z: -30.1, headingDeg: 166, houses: 3, seed: 85 },
   // Both sides of the town road up to downtown.
   { x: -53.8, z: -116.8, headingDeg: 260, houses: 5, seed: 23 },
   { x: -80.6, z: -130.4, headingDeg: 80, houses: 5, seed: 58 },
@@ -49,6 +52,10 @@ export const TERRACES: (GateSpot & { houses: number; seed: number })[] = [
   { x: -214.5, z: -51.5, headingDeg: 74, houses: 4, seed: 33 },
   { x: -218.6, z: -84.6, headingDeg: 91, houses: 5, seed: 64 },
 ];
+/** Pavement width each side of a road (m), 0 for none. */
+export function pavementWidth(road: Road): number {
+  return road.town ? 2.4 : (road.pavement ?? 0);
+}
 /** Middle of a terrace row's plot (house plus gardens), and a radius covering it. */
 export function terracePlot(t: (typeof TERRACES)[number]): { x: number; z: number; radius: number } {
   const a = (-t.headingDeg * Math.PI) / 180;
@@ -92,6 +99,8 @@ export interface Road {
   dirt?: boolean;
   /** Town street: raised pavements both sides, white centre dashes, street lights. */
   town?: boolean;
+  /** Residential street: raised pavements this wide (m) both sides, and street lights. Town roads always have them. */
+  pavement?: number;
   /** The last point joins back to the first. */
   loop?: boolean;
 }
@@ -100,7 +109,7 @@ export const ROADS: Road[] = [
   // Main road: base → past the bando → start area → checkpoint → house street.
   { width: 7, points: [[230, 150], [198, 150], [170, 128], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
   // House street, in front of Banjo's house.
-  { width: 6, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
+  { width: 6, pavement: 1.8, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
   // Warehouse road: from the main road north to the warehouse yard and west door.
   { width: 7, points: [[20, 44], [22, 0], [26, -50], [28, -95], [20, -110]] },
   // East road: warehouse → under the power line → up to the base.
@@ -112,7 +121,7 @@ export const ROADS: Road[] = [
   // 6: Downtown middle cross street.
   { width: 7, town: true, points: [[-45, -195], [-45, -230], [-45, -265]] },
   // 7: Town road: end of the house street north to downtown.
-  { width: 7, points: [[-60, -40], [-62, -90], [-70, -140], [-78, -195]] },
+  { width: 7, pavement: 1.8, points: [[-60, -40], [-62, -90], [-70, -140], [-78, -195]] },
   // 8: Downtown east to the warehouse road.
   { width: 7, points: [[20, -230], [36, -205], [40, -165], [30, -128], [28, -95]] },
   // 9: South ring road: main road → south past the meadow → round the forest → west of the houses.
@@ -127,7 +136,7 @@ export const ROADS: Road[] = [
     points: [[20, -265], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
   },
   // 13: West road: the far end of the house street north past the houses to downtown's west side.
-  { width: 7, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
+  { width: 7, pavement: 1.8, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
   // 14: Dirt track on from the forest clearing south to the ring road.
   { width: 4, dirt: true, points: [[-100, 115], [-108, 150], [-118, 180], [-130, 205]] },
   // 15: Bando lane: from the main road by the bando east to the east road, short of the base.

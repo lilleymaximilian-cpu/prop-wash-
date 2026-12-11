@@ -333,3 +333,57 @@ function buildShopRubbish(b: StaticBuilder, w: number): void {
 
 /** Where the special target stands outside the off-licence (shop frame): on the pavement left of the door. */
 export const OFF_LICENCE_SPOT = { x: -2.2, z: -5.2 };
+
+/** A lamp around Banjo's house: where its light comes from, the floor its pool lands on, and the pool's size (m). */
+export interface HouseLamp {
+  head: Vector3;
+  floor: number;
+  pool: number;
+}
+
+/**
+ * Lights round Banjo's house (same frame as buildBanjosHouse): carriage
+ * lanterns either side of the open frontage and on the side walls, security
+ * floodlights over the forecourt, and bulbs hanging under the smoking shelter.
+ * Fittings go on `b`, the parts that glow at night on `glass`.
+ */
+export function banjoLights(b: StaticBuilder, glass: StaticBuilder): HouseLamp[] {
+  const out: HouseLamp[] = [];
+  const BLACK = 0x1e1f22;
+  const WARM = 0xfff1c8;
+  const nc = { collide: false };
+  const add = (x: number, y: number, z: number, floorY: number, pool: number) => {
+    out.push({ head: b.toWorld(x, y, z), floor: b.toWorld(x, floorY, z).y, pool });
+  };
+  // Wall lanterns: a bracket, a cap, a glowing box and a little base. `out` is the direction away from the wall.
+  const lantern = (x: number, z: number, ox: number, oz: number, floorY: number) => {
+    const y = 2.7;
+    const lx = x + ox * 0.28;
+    const lz = z + oz * 0.28;
+    b.box(x + ox * 0.14, y + 0.3, z + oz * 0.14, ox ? 0.28 : 0.04, 0.04, oz ? 0.28 : 0.04, BLACK, nc);
+    b.box(lx, y + 0.24, lz, 0.24, 0.06, 0.24, BLACK, nc);
+    b.prism(lx, y + 0.27, lz, 0.26, 0.26, 0.1, BLACK);
+    b.box(lx, y - 0.2, lz, 0.18, 0.05, 0.18, BLACK, nc);
+    glass.box(lx, y, lz, 0.17, 0.36, 0.17, WARM, nc);
+    add(lx, y, lz, floorY, 7);
+  };
+  // Front (local −Z), beside the open frontage, then the two side walls.
+  for (const x of [-4.05, 4.05]) lantern(x, -6.65, 0, -1, 0.06);
+  for (const x of [-9.15, 9.15]) lantern(x, -4.5, Math.sign(x), 0, 0);
+  // Security floodlights up on the front wall, angled down over the forecourt.
+  for (const x of [-7.6, 7.6]) {
+    b.box(x, 4.05, -6.75, 0.12, 0.12, 0.2, BLACK, nc);
+    b.box(x, 3.95, -6.95, 0.5, 0.32, 0.18, BLACK, { pitchDeg: -30, collide: false });
+    glass.box(x, 3.9, -7.05, 0.42, 0.24, 0.02, 0xffffff, { pitchDeg: -30, collide: false });
+    add(x, 3.85, -9.5, 0.06, 13);
+  }
+  // Bulbs on short cords under the smoking shelter (its roof underside is at 4.12).
+  for (const x of [-6, -2, 2, 6])
+    for (const z of [9.5, 15.5]) {
+      b.box(x, 3.95, z, 0.015, 0.34, 0.015, BLACK, nc);
+      b.box(x, 3.77, z, 0.07, 0.06, 0.07, BLACK, nc);
+      glass.box(x, 3.66, z, 0.13, 0.16, 0.13, WARM, nc);
+      add(x, 3.66, z, 0.24, 8);
+    }
+  return out;
+}

@@ -10,7 +10,7 @@ import { Race } from './race';
 import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
-import { HOUSE_STYLES, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
+import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
 import { LAMP_HEAD, buildDowntown, streetLight } from './structures/downtown';
 import { StreetLighting } from './streetLighting';
 import { buildBase, buildCheckpoint } from './structures/military';
@@ -89,7 +89,17 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     streetLight(b, glass);
     heads.push(b.toWorld(...LAMP_HEAD));
   }
-  const lamps = new StreetLighting(heads, glass.build());
+  // Lights round Banjo's house share the street lamps' glow, pools and real lights.
+  b.setFrame(BANJOS_HOUSE.x, ground(BANJOS_HOUSE.x, BANJOS_HOUSE.z), BANJOS_HOUSE.z, BANJOS_HOUSE.headingDeg);
+  glass.setFrame(BANJOS_HOUSE.x, ground(BANJOS_HOUSE.x, BANJOS_HOUSE.z), BANJOS_HOUSE.z, BANJOS_HOUSE.headingDeg);
+  const floors: (number | undefined)[] = heads.map(() => undefined);
+  const pools: (number | undefined)[] = heads.map(() => undefined);
+  for (const l of banjoLights(b, glass)) {
+    heads.push(l.head);
+    floors.push(l.floor);
+    pools.push(l.pool);
+  }
+  const lamps = new StreetLighting(heads, glass.build(), floors, pools);
   scene.add(lamps.group);
 
   scene.add(buildTunnel(b));

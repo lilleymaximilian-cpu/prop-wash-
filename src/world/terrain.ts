@@ -10,7 +10,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, ROADS, TUNNEL, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, pavementWidth, ROADS, TUNNEL, type FlatZone } from './layout';
 import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
@@ -137,7 +137,7 @@ ROADS.forEach((road, ri) => {
     const dz = next.z - prev.z;
     const len = Math.hypot(dx, dz) || 1;
     smooth.push(sum / wsum);
-    const sample: RoadSample = { x: p.x, z: p.z, sx: -dz / len, sz: dx / len, h: 0, half: road.width / 2 + (road.town ? 2.6 : 0.6), road: ri, ph: 0, nh: 0, gap: curve.getLength() / n };
+    const sample: RoadSample = { x: p.x, z: p.z, sx: -dz / len, sz: dx / len, h: 0, half: road.width / 2 + (pavementWidth(road) > 0 ? pavementWidth(road) + 0.2 : 0.6), road: ri, ph: 0, nh: 0, gap: curve.getLength() / n };
     made.push(sample);
     const key = cellKey(Math.floor(p.x / ROAD_CELL), Math.floor(p.z / ROAD_CELL));
     const list = roadGrid.get(key) ?? [];

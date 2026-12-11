@@ -13,7 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { ROADS, type Road } from './layout';
+import { pavementWidth, ROADS, type Road } from './layout';
 import { roadCurve } from './roadCurve';
 import { terrainHeight } from './terrain';
 
@@ -23,8 +23,8 @@ const STEP = 2.5;
 const TILE = 10;
 /** Height above the terrain, so the road never flickers into the ground. */
 const LIFT = 0.1;
-/** Town pavements: width and kerb height (m). */
-export const PAVEMENT = { width: 2.4, kerb: 0.15 };
+/** Pavement kerb height (m); widths come from pavementWidth(). */
+export const PAVEMENT = { kerb: 0.15 };
 /** Width of the collider ramp from a road's edge down to the grass (m). */
 const EDGE_RAMP = 3;
 /** Junction patches sit above every road surface. */
@@ -117,14 +117,15 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
     if (collision) for (const [edge, out] of [[-road.width / 2, -road.width / 2 - EDGE_RAMP], [road.width / 2, road.width / 2 + EDGE_RAMP]] as const) {
       surfaces.push(strip(secs, edge < 0 ? out : edge, edge < 0 ? edge : out, edge < 0 ? -0.03 : lift, edge < 0 ? lift : -0.03, 0, 1));
     }
-    if (road.town) {
+    const pw = pavementWidth(road);
+    if (pw > 0) {
       for (const s of [-1, 1]) {
         const inner = (road.width / 2) * s;
-        const outer = (road.width / 2 + PAVEMENT.width) * s;
+        const outer = (road.width / 2 + pw) * s;
         const top = lift + PAVEMENT.kerb;
         // Pavement top, then the kerb face down to the road (both skip junctions).
         const kept = secs.map((sec) => !nearJunction(sec.p.x + sec.side.x * inner, sec.p.z + sec.side.z * inner, 1.5));
-        const pave = new Mesh(strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, PAVEMENT.width / TILE, kept), mats.pavement);
+        const pave = new Mesh(strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, pw / TILE, kept), mats.pavement);
         const kerb = new Mesh(strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept), mats.pavement);
         pave.receiveShadow = kerb.receiveShadow = true;
         group.add(pave, kerb);
@@ -218,11 +219,12 @@ function disc(j: Junction): BufferGeometry {
   return geo;
 }
 
-/** Street light spots along the town roads: on the pavement, facing the road, alternating sides, clear of junctions. */
+/** Street light spots along every road with pavements: on the pavement, facing the road, alternating sides, clear of junctions. */
 export function streetLights(): { x: number; z: number; headingDeg: number }[] {
   const out: { x: number; z: number; headingDeg: number }[] = [];
   ROADS.forEach((road) => {
-    if (!road.town) return;
+    const pw = pavementWidth(road);
+    if (pw === 0) return;
     const secs = sections(road);
     let next = LIGHT_SPACING / 2;
     let flip = 1;
@@ -230,7 +232,7 @@ export function streetLights(): { x: number; z: number; headingDeg: number }[] {
       if (sec.along < next) continue;
       next += LIGHT_SPACING;
       flip = -flip;
-      const off = (road.width / 2 + PAVEMENT.width - 0.5) * flip;
+      const off = (road.width / 2 + pw - 0.5) * flip;
       const x = sec.p.x + sec.side.x * off;
       const z = sec.p.z + sec.side.z * off;
       if (nearJunction(x, z, 3)) continue;
@@ -344,7 +346,7 @@ let lines: { pts: Vector3[]; half: number }[] | null = null;
 export function distanceToRoad(x: number, z: number): number {
   lines ??= ROADS.map((road) => {
     const curve = roadCurve(road);
-    return { pts: curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 5))), half: road.width / 2 + (road.town ? PAVEMENT.width : 0) };
+    return { pts: curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 5))), half: road.width / 2 + pavementWidth(road) };
   });
   let best = Infinity;
   for (const { pts, half } of lines) {

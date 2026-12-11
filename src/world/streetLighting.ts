@@ -37,10 +37,17 @@ export class StreetLighting {
   private night = false;
   private frame = 0;
 
-  /** `heads`: the lamp heads in world space; `glass`: the merged lamp glass. */
+  /**
+   * `heads`: the lamp heads in world space; `glass`: the merged lamp glass.
+   * `floors` / `pools` (optional, per head): the height its ground pool lies
+   * at (default: the terrain) and the pool's size (default: config poolSize),
+   * for lamps over a patio or a forecourt rather than the road.
+   */
   constructor(
     private readonly heads: Vector3[],
     glass: Mesh,
+    floors: (number | undefined)[] = [],
+    pools: (number | undefined)[] = [],
   ) {
     const n = config.graphics.night;
     this.glassMaterial = new MeshBasicMaterial({ vertexColors: true });
@@ -69,7 +76,10 @@ export class StreetLighting {
     this.pools = new InstancedMesh(plane, poolMaterial, heads.length);
     const m = new Matrix4();
     heads.forEach((h, i) => {
-      m.makeScale(n.poolSize, 1, n.poolSize).setPosition(h.x, terrainHeight(h.x, h.z) + 0.12, h.z);
+      const size = pools[i] ?? n.poolSize;
+      const ground = terrainHeight(h.x, h.z) + 0.12;
+      const floor = floors[i];
+      m.makeScale(size, 1, size).setPosition(h.x, floor === undefined ? ground : Math.max(ground, floor + 0.03), h.z);
       this.pools.setMatrixAt(i, m);
     });
     this.group.add(this.pools);
