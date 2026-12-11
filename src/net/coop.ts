@@ -617,7 +617,7 @@ export class Coop {
       if (!a || !b) return;
       this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
       room.send({ ...msg, from }, from);
-    } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-')) {
+    } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
     }
@@ -703,7 +703,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 

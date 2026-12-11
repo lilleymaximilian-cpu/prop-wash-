@@ -250,7 +250,7 @@ export class Helicopter {
   }
 }
 
-function build(draw: (b: StaticBuilder) => void): Mesh {
+export function build(draw: (b: StaticBuilder) => void): Mesh {
   const b = new StaticBuilder(null, 17);
   b.setFrame(0, 0, 0);
   draw(b);

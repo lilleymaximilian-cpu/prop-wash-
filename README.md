@@ -89,6 +89,19 @@ Six cars to choose from in the Hangar: supercar, hatchback, black off-roader, je
 
 **Take any vehicle:** walk (or fly) up to a car, van, supercar, jeep, technical or MRAP on the road or parked, and when the OSD says TAKE THE … press **D-pad up** (keyboard **F**): you're at the wheel of one just like it, right where it stood, and the old one (and anyone in it) is gone from the road for everyone in co-op. It comes back on the road later, and your car stays that kind until you pick another in the Hangar.
 
+**Steal the helicopter:** an attack helicopter sits on the second helipad in the north-east corner of the military base (the one with the yellow ring), and the base's guards will shoot at you while you get to it. Walk up to the cockpit and press **D-pad up** (keyboard **F**) when the OSD says FLY THE HELICOPTER. The rotor takes about three seconds to spin up (the OSD shows ROTOR %), then:
+
+| Action | Xbox | Keyboard |
+| --- | --- | --- |
+| Lift off / climb | RT | ↑ |
+| Come down | LT | ↓ |
+| Tilt and fly forward, back, left, right | Left stick | W A S D |
+| Turn | Right stick (left / right) | ← → |
+| Tilt the view up and down | Right stick (up / down) | |
+| Get out (landed, or hovering just off the ground) | D-pad up | F |
+
+It flies the way it leans: push forward and the nose dips and it picks up speed (up to about 200 km/h); let go of the sticks and it slows to a hover by itself, holding its height. Full down on the trigger brings it down gently enough to land anywhere flat (the ground, a road, a roof). The camera follows behind and above, and the OSD shows speed and height. Fly into a building, a vehicle or a hillside at speed and it blows up, killing you. A wreck burns for a few seconds and then a new helicopter is back on the pad; one you leave somewhere else comes back to the pad after a couple of minutes. In co-op it's one helicopter for everyone: the others see it take off, fly and land where you left it, and nobody else can climb in while someone's at the controls.
+
 The engine sound is a V8 made from real firing pulses: a lumpy, burbling idle, a deep exhaust boom with an intake roar over it as you rev, gearbox whine at speed, and pops and crackles on the overrun when you come off the throttle.
 
 Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. In co-op, other players see your car while you're in it or out of it on foot (and can be run over by it, see **On foot**). At night it has headlights.

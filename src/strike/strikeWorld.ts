@@ -1304,8 +1304,16 @@ export class StrikeWorld {
     return hit === null;
   }
 
+  /** A vehicle blowing up at `at` (fireball `size`, sparks and the boom), e.g. a stolen helicopter crashing. */
+  wreckBlast(at: Vector3, size: number): void {
+    const floor = this.floorBelow(at);
+    this.fx.explode(at, size, floor);
+    this.fx.sparks(at, floor, 50);
+    this.sounds.boom(at, size);
+  }
+
   /** Height of the first static surface below `p` (a floor, a roof, the ground). */
-  private floorBelow(p: Vector3): number {
+  floorBelow(p: Vector3): number {
     probe.set(p.x, p.y + 0.3, p.z);
     const d = this.collision.rayStatic(probe, DOWN, 60);
     return d === null ? terrainHeight(p.x, p.z) : probe.y - d;

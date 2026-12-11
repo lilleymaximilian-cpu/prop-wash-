@@ -114,6 +114,19 @@ export function buildBase(b: StaticBuilder, x: number, y: number, z: number): vo
     bb.box(0, 0.16, 0, 4.4, 0.02, 0.6, 0xeeeeee, { collide: false });
   });
 
+  // Second helipad, in the north-east corner: the helicopter anyone can take sits on it (strike/stolenHeli.ts).
+  at(18, -14, 0, (bb) => {
+    bb.slab(-8, 8, -8, 8, 0.15, 0.3, CONCRETE, [], { jitter: 0.05 });
+    // A yellow ring and an H.
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      bb.box(Math.cos(a) * 6, 0.16, Math.sin(a) * 6, 0.4, 0.02, 2.4, 0xe0b020, { collide: false, yawDeg: (-a * 180) / Math.PI });
+    }
+    bb.box(-2, 0.16, 0, 0.6, 0.02, 5, 0xeeeeee, { collide: false });
+    bb.box(2, 0.16, 0, 0.6, 0.02, 5, 0xeeeeee, { collide: false });
+    bb.box(0, 0.16, 0, 4, 0.02, 0.6, 0xeeeeee, { collide: false });
+  });
+
   // Tents in a row along the south side.
   for (const lx of [-28, -18, -8]) at(lx, 20, 0, tent);
 
