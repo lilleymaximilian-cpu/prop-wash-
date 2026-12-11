@@ -318,6 +318,16 @@ export class Coop {
     return 0;
   }
 
+  /** A round hit collider `handle`: if it's another player's car with someone in it, who takes it (the driver first). */
+  occupantOfCar(handle: number): number {
+    for (const [owner, c] of this.cars) {
+      if (!c.hasData || c.colliderHandle !== handle) continue;
+      if (this.hasDriver(owner)) return owner;
+      for (const w of this.walkers.values()) if (w.riding?.car === owner && w.player !== this.me) return w.player;
+    }
+    return 0;
+  }
+
   /** Did a round that hit collider `handle` on player `player` hit their head? */
   headshot(player: number, handle: number): boolean {
     return !!this.walkers.get(player)?.hitbox.isHead(handle);

@@ -1086,15 +1086,34 @@ function vehicleBlast(at: Vector3, bomb: BombSpec, message: string, by = 0): voi
   }
   strike.wreckBlast(centre, 2.2);
   sound.explosion(2.2, 1);
-  if (driving) {
+  dieInVehicle(message, at, config.strike.throwSpeed, by, false, true);
+}
+
+/** Killed where you sit (car, passenger seat or helicopter): your body falls out beside it. `wreck` burns out your car. */
+function dieInVehicle(message: string, from: Vector3, speed: number, by: number, head: boolean, wreck: boolean): void {
+  const centre = new Vector3();
+  if (flying || gunner) {
+    heli.local(gunner ? 2.3 : -2.3, 0.5, -1.3, centre);
+    if (flying) {
+      flying = false;
+      sendHeli();
+    }
+    leaveGunnerSeat();
+  } else if (driving) {
+    car.local(0, 0, centre);
     driving = false;
     controls.zeroThrottle();
-    car.setLook(carId(), 2);
-    window.setTimeout(() => !driving && car.setLook(), 20000);
-  } else endRide();
+    if (wreck) {
+      car.setLook(carId(), 2);
+      window.setTimeout(() => !driving && car.setLook(), 20000);
+    }
+  } else if (riding) {
+    rideCar()?.local(0, 0, centre);
+    endRide();
+  } else return;
   walker.place(centre.setY(terrainHeight(centre.x, centre.z)).add(new Vector3(1.6, 0, 0)), walker.yaw);
   setWalking(true);
-  walkerKilled(message, at, config.strike.throwSpeed, by);
+  walkerKilled(message, from, speed, by, head);
 }
 
 /** e.g. "3 KIA  1 VEH". */
@@ -2245,7 +2264,7 @@ function chainRound(pad: Gamepad | null): void {
   }
   if (hit) {
     const person = strike.personByHandle(hit.handle);
-    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
+    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) || inVehicleHit(hit.handle) : 0;
     const dist = muzzleAt.distanceTo(shotEnd);
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
@@ -2796,7 +2815,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
   } else if (hit) {
     const person = strike.personByHandle(hit.handle);
-    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
+    const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) || inVehicleHit(hit.handle) : 0;
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
       lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
@@ -2840,16 +2859,27 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 
 /** Another player shot you on foot. */
 function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean): void {
-  if (!walking || walkerDeadFor !== null || tumble) return;
+  const seated = driving || !!riding || flying || gunner;
+  if ((!walking && !seated) || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 120);
+  if (walkerHp <= 0 && seated) {
+    dieInVehicle(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 2, by, head, false);
+    return;
+  }
   if (walkerHp <= 0) {
     walkerKilled(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by, head);
     return;
   }
   sound.impact(0.35);
   osd.flash(`HIT BY P${by}  −${damage}`, 1.2);
+}
+
+/** Another player sat in the car or helicopter whose collider `handle` a round hit (0 if none): they take the round through the bodywork. */
+function inVehicleHit(handle: number): number {
+  if (handle === heli.handle && heli.holder && heli.holder !== coop.me) return heli.holder;
+  return coop.occupantOfCar(handle);
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */
