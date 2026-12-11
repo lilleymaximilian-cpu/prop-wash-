@@ -121,6 +121,12 @@ export class RemoteCar {
     if (this.model) this.model.visible = on;
   }
 
+  /** Which car it is and its paint, as last heard. */
+  get look(): { car: string; colour: number } {
+    const [car = '', colour = '0'] = (this.lookKey ?? '').split('|');
+    return { car, colour: Number(colour) };
+  }
+
   receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0): void {
     this.setLook(car, colour);
     this.speed = Number.isFinite(speed) ? speed : 0;

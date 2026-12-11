@@ -457,6 +457,12 @@ export class Coop {
   };
 
   /** Another player's car, as drawn here (null if they haven't got one out). */
+  /** Is anyone at the wheel of `player`'s car (them, as far as we've heard)? */
+  hasDriver(player: number): boolean {
+    for (const w of this.walkers.values()) if (w.player === player && w.riding?.car === player && w.riding.index === 0) return true;
+    return false;
+  }
+
   carOf(player: number): RemoteCar | null {
     const c = this.cars.get(player);
     return c?.hasData ? c : null;
