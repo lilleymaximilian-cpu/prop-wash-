@@ -31,7 +31,7 @@ import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment } from './strike/rifle';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
+import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
 import { GunFx } from './strike/gunFx';
@@ -2028,7 +2028,8 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     p.placeRifle(body);
     body.updateMatrixWorld();
   } else gun.view.group.updateMatrixWorld(true);
-  scopeView.update(first && gun.scoped && !menu.isOpen ? gun.loadout.optic : null, gun.ads);
+  const ret = RETICLES[gun.loadout.reticle];
+  scopeView.update(first && gun.scoped && !menu.isOpen ? gun.loadout.optic : null, gun.ads, ret.css, ret.glow);
 
   const launcher = gun.loadout.gun === 'launcher';
   // (Firing starts the reload, which stops the seeker: take the lock first.)
@@ -2043,6 +2044,8 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     laserEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
     if (first) viewPass.toMain(gun.view.laser.getWorldPosition(muzzleAt), cam);
     else muzzleAt.copy(gun.body.laser).applyMatrix4(body.matrixWorld);
+    const beam = LASERS[gun.loadout.laser];
+    gunFx.setLaserColour(beam.colour, beam.dot);
     gunFx.laser(muzzleAt, laserEnd);
   } else gunFx.laser(null, laserEnd);
 
@@ -2141,7 +2144,7 @@ function fireMissile(first: boolean, pad: Gamepad | null, locked: MissileTarget 
  */
 function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   const cam = rig.camera;
-  const range = gun.weapon.range;
+  const range = gun.range;
   const p = walker.pilot;
   // A random direction inside the spread cone.
   const spread = gun.spread(gunSpeed()) * Math.sqrt(Math.random());
@@ -2199,13 +2202,13 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       else crosshair.hit(true);
     } else if (player) {
       const head = coop.headshot(player, hit.handle);
-      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
+      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
-      const machine = strike.shotAt(hit.handle, gun.weapon.damage);
+      const machine = strike.shotAt(hit.handle, gun.weapon.damage * gun.rounds.vehicle);
       if (machine) {
         crosshair.hit(false);
         lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head: false, t: performance.now() };
@@ -2225,7 +2228,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     portAt.copy(gun.body.port).applyMatrix4(gun.body.group.matrixWorld);
     gunRight.set(Math.cos(p.heading), 0, Math.sin(p.heading));
   }
-  gunFx.shot(muzzleAt, shotEnd, lead ? (first ? 0.75 : 1) * gun.flash : 0, lead && !gun.suppressed);
+  gunFx.shot(muzzleAt, shotEnd, lead ? (first ? 0.75 : 1) * gun.flash : 0, lead && !gun.suppressed && gun.rounds.tracer);
   if (!lead) return;
   if (!gun.weapon.bolt) gunFx.eject(portAt, gunRight, walker.pos.y);
   if (coop.active) coop.gunfire(muzzleAt, shotEnd, gun.suppressed, gun.weapon.heavy);

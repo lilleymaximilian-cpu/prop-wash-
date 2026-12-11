@@ -118,9 +118,15 @@ Each gun has its own model (receiver, stock, handguard, barrel and magazine), ha
 | Sight | Holographic (1.5× zoom), micro red dot (quickest to aim), 3× combat scope, 8× long scope (the two scopes fill the screen with their reticle when you aim, in first or third person), iron sights |
 | Muzzle | Muzzle brake (less climb, big flash), suppressor (quiet, almost no flash, no tracers), flash hider |
 | Magazine | Standard, extended (more rounds, slower reload) or the biggest the gun takes: a drum, a bigger box or a longer magazine (most rounds, slowest reload, heavier to aim). The menu shows how many rounds each holds on your gun |
+| Reticle | The colour of the glowing reticle in the holographic, red dot and scope sights: red, green, amber, cyan or white |
+| Barrel | Standard; short (quicker to aim, but wider spread, less range and a little more kick); long (tighter groups and a quarter more range, but slower to bring up). The barrel on the model gets shorter or longer to match |
 | Foregrip | Vertical grip (steadier), angled grip (quicker to aim), none |
-| Laser | On / off |
-| Finish | Flat dark earth, all black, olive drab, wolf grey, desert tan |
+| Stock | The gun's own; folding wire stock (quick to aim, more kick); precision stock (steadier and less kick, slower to aim) |
+| Ammo | Standard; armour-piercing (twice the damage to vehicles and helicopters, a little less to players); hollow point (a quarter more damage to players, barely scratches vehicles); no tracers (standard rounds with no glowing streak, so it's harder to see where you're shooting from) |
+| Laser | Green, red or blue beam, or off |
+| Finish | Flat dark earth, all black, olive drab, wolf grey, desert tan, ranger green, coyote, arctic white, urban grey, crimson, navy, or gilded (gold metalwork) |
+
+The info line under the choices shows the gun's fire rate, rounds, reload time, range and zoom as you've built it. Barrel, stock and ammo don't change the homing launcher.
 
 Other players see your gun as you've built it, hear it as it is (a suppressed one as a muffled crack).
 

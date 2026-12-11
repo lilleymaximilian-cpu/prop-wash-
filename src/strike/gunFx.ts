@@ -142,6 +142,12 @@ export class GunFx {
     c.mesh.visible = true;
   }
 
+  /** The laser's colour (beam, and the dot where it lands). */
+  setLaserColour(beam: number, dot: number): void {
+    (this.beam.material as MeshBasicMaterial).color.setHex(beam);
+    this.dot.material.color.setHex(dot);
+  }
+
   /** The aiming laser from `from` to `to` (null hides it). */
   laser(from: Vector3 | null, to: Vector3): void {
     if (!from) {

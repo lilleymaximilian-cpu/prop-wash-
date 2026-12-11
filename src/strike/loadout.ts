@@ -58,8 +58,44 @@ export const GRIPS = {
 } as const;
 
 export const LASERS = {
-  on: { label: 'Laser on', hint: 'Green aiming laser from the rail: shows where the middle of the screen is.' },
-  off: { label: 'Laser off', hint: 'No laser beam (the unit stays on the rail).' },
+  on: { label: 'Green laser', hint: 'Green aiming laser from the rail: shows where the middle of the screen is. Easy to see by day.', colour: 0x40ff70, dot: 0x50ff80 },
+  red: { label: 'Red laser', hint: 'Red aiming laser: the same, in red.', colour: 0xff3030, dot: 0xff5050 },
+  blue: { label: 'Blue laser', hint: 'Blue aiming laser: the same, in blue.', colour: 0x3a8cff, dot: 0x60a8ff },
+  off: { label: 'Laser off', hint: 'No laser beam (the unit stays on the rail).', colour: 0, dot: 0 },
+} as const;
+
+/** Barrel length: changes how far the rounds carry, how tight they group and how quick the gun is to swing up. */
+export const BARRELS = {
+  std: { label: 'Standard barrel', hint: 'The length the gun comes with: balanced.', length: 0, range: 1, spread: 1, aim: 1, recoil: 1 },
+  short: { label: 'Short barrel', hint: 'Cut down: quicker to aim and handier, but the rounds spread more and drop off sooner and kick a little harder.', length: -0.09, range: 0.8, spread: 1.15, aim: 0.88, recoil: 1.08 },
+  long: { label: 'Long barrel', hint: 'Extended: tighter groups and more range, but heavier and slower to bring up.', length: 0.1, range: 1.25, spread: 0.85, aim: 1.12, recoil: 0.95 },
+} as const;
+
+/** The stock: what you trade between quick handling and a steady shot. */
+export const STOCKS = {
+  std: { label: 'Standard stock', hint: 'The stock the gun comes with: balanced.', aim: 1, recoil: 1, spread: 1 },
+  light: { label: 'Folding wire stock', hint: 'Light skeleton stock: fast to aim, but the gun kicks harder and wanders a little more.', aim: 0.85, recoil: 1.18, spread: 1.05 },
+  heavy: { label: 'Precision stock', hint: 'Heavy adjustable chassis stock with a cheek riser: steadier and less kick, but slower to aim.', aim: 1.15, recoil: 0.8, spread: 0.9 },
+} as const;
+
+/** The sight's reticle colour (holographic, red dot and the scopes). */
+export const RETICLES = {
+  red: { label: 'Red reticle', hint: 'Classic red glow.', colour: 0xff2020, css: '#ff2a2a', glow: 'rgba(255,60,60,0.35)' },
+  green: { label: 'Green reticle', hint: 'Green glow: easier to pick out against red brick and at dusk.', colour: 0x30ff50, css: '#36ff5a', glow: 'rgba(60,255,90,0.35)' },
+  amber: { label: 'Amber reticle', hint: 'Warm amber glow.', colour: 0xffa020, css: '#ffaa2a', glow: 'rgba(255,170,40,0.35)' },
+  cyan: { label: 'Cyan reticle', hint: 'Icy cyan glow: stands out against grass and trees.', colour: 0x30e8ff, css: '#3ae8ff', glow: 'rgba(60,230,255,0.35)' },
+  white: { label: 'White reticle', hint: 'Bright white: crisp in night vision.', colour: 0xffffff, css: '#ffffff', glow: 'rgba(255,255,255,0.35)' },
+} as const;
+
+/**
+ * Rounds: against people on foot every kind kills the computer's soldiers in
+ * one hit; what changes is the damage to other players and to vehicles.
+ */
+export const AMMO = {
+  ball: { label: 'Standard rounds', hint: 'Full metal jacket: the all-rounder.', player: 1, vehicle: 1, tracer: true },
+  ap: { label: 'Armour-piercing', hint: 'Hardened cores: twice the damage to vehicles and helicopters, a little less to other players.', player: 0.85, vehicle: 2, tracer: true },
+  hollow: { label: 'Hollow point', hint: 'Expanding rounds: hit other players harder, but barely scratch vehicles.', player: 1.25, vehicle: 0.4, tracer: true },
+  dark: { label: 'No tracers', hint: 'Standard rounds without the glowing tracer: harder for anyone to see where you\'re shooting from.', player: 1, vehicle: 1, tracer: false },
 } as const;
 
 export const FINISHES = {
@@ -68,6 +104,13 @@ export const FINISHES = {
   od: { label: 'Olive drab', hint: 'Olive green furniture.', colour: 0x5d6342, dark: 0x494e33, metal: 0x1d1e21, guard: 0x3d4238 },
   grey: { label: 'Wolf grey', hint: 'Cool grey furniture with a grey handguard.', colour: 0x6f7377, dark: 0x55585c, metal: 0x232528, guard: 0x5a5f66 },
   tan: { label: 'Desert tan', hint: 'Pale tan furniture and a tan handguard.', colour: 0xc2a77a, dark: 0xa48c63, metal: 0x2a2620, guard: 0xb29a70 },
+  ranger: { label: 'Ranger green', hint: 'Deep grey-green furniture and handguard.', colour: 0x4a5340, dark: 0x3a4232, metal: 0x1d1e21, guard: 0x434b3a },
+  coyote: { label: 'Coyote brown', hint: 'Warm brown furniture on black.', colour: 0x7a6040, dark: 0x5f4a31, metal: 0x1d1e21, guard: 0x6a5338 },
+  arctic: { label: 'Arctic white', hint: 'Snow-white furniture and handguard on grey metal.', colour: 0xdedfdc, dark: 0xb9bbb7, metal: 0x3a3c40, guard: 0xcfd1ce },
+  urban: { label: 'Urban grey', hint: 'Two-tone: dark charcoal furniture with a light grey handguard.', colour: 0x3a3c40, dark: 0x2a2b2e, metal: 0x1d1e21, guard: 0x8a8e94 },
+  crimson: { label: 'Crimson', hint: 'Deep red furniture and handguard on black: you won\'t be hiding.', colour: 0x8a1e22, dark: 0x6a1518, metal: 0x1a1a1c, guard: 0x7a1c20 },
+  navy: { label: 'Navy blue', hint: 'Dark blue furniture and handguard.', colour: 0x26365a, dark: 0x1c2842, metal: 0x1d1e21, guard: 0x2c3e66 },
+  gilded: { label: 'Gilded', hint: 'Black furniture with gold-plated metal and handguard. Showing off.', colour: 0x1c1c1e, dark: 0x121214, metal: 0xb08a3a, guard: 0xc29a45 },
 } as const;
 
 export type WeaponId = keyof typeof WEAPONS;
@@ -77,6 +120,10 @@ export type MagId = keyof typeof MAGS;
 export type GripId = keyof typeof GRIPS;
 export type LaserId = keyof typeof LASERS;
 export type FinishId = keyof typeof FINISHES;
+export type BarrelId = keyof typeof BARRELS;
+export type StockId = keyof typeof STOCKS;
+export type ReticleId = keyof typeof RETICLES;
+export type AmmoId = keyof typeof AMMO;
 
 export interface Loadout {
   gun: WeaponId;
@@ -86,9 +133,13 @@ export interface Loadout {
   grip: GripId;
   laser: LaserId;
   finish: FinishId;
+  barrel: BarrelId;
+  stock: StockId;
+  reticle: ReticleId;
+  ammo: AmmoId;
 }
 
-export const DEFAULT_LOADOUT: Loadout = { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde' };
+export const DEFAULT_LOADOUT: Loadout = { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball' };
 
 const pick = <T extends string>(table: Record<T, unknown>, v: unknown, fallback: T): T =>
   typeof v === 'string' && Object.prototype.hasOwnProperty.call(table, v) ? (v as T) : fallback;
@@ -104,6 +155,10 @@ export function sanitise(l: Partial<Record<keyof Loadout, unknown>> | null | und
     grip: pick(GRIPS, l?.grip, d.grip),
     laser: pick(LASERS, l?.laser, d.laser),
     finish: pick(FINISHES, l?.finish, d.finish),
+    barrel: pick(BARRELS, l?.barrel, d.barrel),
+    stock: pick(STOCKS, l?.stock, d.stock),
+    reticle: pick(RETICLES, l?.reticle, d.reticle),
+    ammo: pick(AMMO, l?.ammo, d.ammo),
   };
 }
 
@@ -132,13 +187,13 @@ export function myLoadout(): Loadout {
 
 /** A short string naming a loadout (cache key, and what's sent to other players). */
 export function loadoutKey(l: Loadout): string {
-  return `${l.optic}.${l.muzzle}.${l.mag}.${l.grip}.${l.laser}.${l.finish}.${l.gun}`;
+  return `${l.optic}.${l.muzzle}.${l.mag}.${l.grip}.${l.laser}.${l.finish}.${l.gun}.${l.barrel}.${l.stock}.${l.reticle}.${l.ammo}`;
 }
 
 export function parseLoadoutKey(key: unknown): Loadout {
   if (typeof key !== 'string') return DEFAULT_LOADOUT;
-  const [optic, muzzle, mag, grip, laser, finish, gun] = key.split('.');
-  return sanitise({ optic, muzzle, mag, grip, laser, finish, gun });
+  const [optic, muzzle, mag, grip, laser, finish, gun, barrel, stock, reticle, ammo] = key.split('.');
+  return sanitise({ optic, muzzle, mag, grip, laser, finish, gun, barrel, stock, reticle, ammo });
 }
 
 /** Rounds in a magazine for this gun and magazine. */

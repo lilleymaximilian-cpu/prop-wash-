@@ -94,11 +94,11 @@ export class ScopeView {
   }
 
   /** `optic`: which scope (null: none); `ads`: how far it's up to the eye. */
-  update(optic: string | null, ads: number): void {
+  update(optic: string | null, ads: number, colour = '#ff2a2a', glow = 'rgba(255,60,60,0.35)'): void {
     const on = optic !== null && ads > 0.92;
     this.el.style.display = on ? 'block' : 'none';
-    if (!on || optic === this.shown) return;
-    this.shown = optic;
+    if (!on || `${optic}|${colour}` === this.shown) return;
+    this.shown = `${optic}|${colour}`;
     // Drawn in a 200 × 200 box centred on 100, 100.
     this.el.innerHTML =
       optic === 'sniper'
@@ -109,13 +109,13 @@ export class ScopeView {
               <line x1="72" y1="100" x2="128" y2="100" stroke-width="0.35"/><line x1="100" y1="72" x2="100" y2="128" stroke-width="0.35"/>
             </g>
             <g fill="#000">${[-24, -18, -12, -6, 6, 12, 18, 24].map((d) => `<circle cx="${100 + d}" cy="100" r="0.8"/><circle cx="100" cy="${100 + d}" r="0.8"/>`).join('')}</g>
-            <circle cx="100" cy="100" r="0.6" fill="#ff2a2a"/>
+            <circle cx="100" cy="100" r="0.6" fill="${colour}"/>
           </svg>`
         : `<svg viewBox="0 0 200 200">
             <g stroke="#111" stroke-width="0.6"><line x1="20" y1="100" x2="88" y2="100"/><line x1="112" y1="100" x2="180" y2="100"/><line x1="100" y1="104" x2="100" y2="180"/></g>
             <g stroke="#111" stroke-width="0.5">${[8, 16, 24, 32].map((d) => `<line x1="${100 - 4 + d / 12}" y1="${104 + d}" x2="${100 + 4 - d / 12}" y2="${104 + d}"/>`).join('')}</g>
-            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="#ff2a2a" stroke-width="1.6" stroke-linejoin="miter"/>
-            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="rgba(255,60,60,0.35)" stroke-width="4"/>
+            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="${colour}" stroke-width="1.6" stroke-linejoin="miter"/>
+            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="${glow}" stroke-width="4"/>
           </svg>`;
   }
 }

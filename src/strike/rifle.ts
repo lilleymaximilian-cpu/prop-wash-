@@ -16,7 +16,7 @@ import {
   type Texture,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { FINISHES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishId, type Loadout, type WeaponId } from './loadout';
+import { BARRELS, FINISHES, LASERS, RETICLES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishId, type LaserId, type Loadout, type ReticleId, type StockId, type WeaponId } from './loadout';
 
 /*
  * An AR-15-pattern carbine, built to look the business up close, set up as
@@ -91,10 +91,27 @@ const opticGrey = new MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.5, ro
 /** Sight glass: barely tinted, with a faint blue coating, so the view through it stays clear. */
 const glass = new MeshStandardMaterial({ color: 0x9fd0ff, metalness: 0.2, roughness: 0.02, transparent: true, opacity: 0.07, depthWrite: false });
 const scopeLens = new MeshStandardMaterial({ color: 0x2a5a8a, metalness: 0.6, roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false });
-const reticle = new MeshBasicMaterial({ color: 0xff2020, toneMapped: false });
-const reticleGlow = new MeshBasicMaterial({ color: 0xff3030, toneMapped: false, transparent: true, opacity: 0.28, depthWrite: false });
+/** Each reticle colour's glowing pieces: the sharp lines and the soft halo round them. */
+const RETICLE_MATS = Object.fromEntries(
+  (Object.keys(RETICLES) as ReticleId[]).map((id) => [
+    id,
+    [
+      new MeshBasicMaterial({ color: RETICLES[id].colour, toneMapped: false }),
+      new MeshBasicMaterial({ color: RETICLES[id].colour, toneMapped: false, transparent: true, opacity: 0.28, depthWrite: false }),
+    ],
+  ]),
+) as Record<ReticleId, [MeshBasicMaterial, MeshBasicMaterial]>;
+/** The reticle being built right now (set at the start of buildRifle). */
+let reticle = RETICLE_MATS.red[0];
+let reticleGlow = RETICLE_MATS.red[1];
+/** The stock being built right now: 'std' keeps each gun's own. */
+let stockPick: StockId = 'std';
 const lens = new MeshBasicMaterial({ color: 0xfff3d0, toneMapped: false });
-const laserLens = new MeshBasicMaterial({ color: 0x55ff7a, toneMapped: false });
+/** The laser emitter's lens, lit in the beam's colour. */
+const LASER_LENS = Object.fromEntries(
+  (Object.keys(LASERS) as LaserId[]).filter((id) => id !== 'off').map((id) => [id, new MeshBasicMaterial({ color: LASERS[id].colour, toneMapped: false })]),
+) as Partial<Record<LaserId, MeshBasicMaterial>>;
+const laserLens = LASER_LENS.on!;
 /** First-person kit, matching the special-ops pilot (strike/pilot.ts): coyote gloves, ranger-green sleeves. */
 const glove = new MeshStandardMaterial({ color: 0x7a6a52, metalness: 0, roughness: 0.85 });
 const gloveDark = new MeshStandardMaterial({ color: 0x2a2724, metalness: 0, roughness: 0.8 });
@@ -157,9 +174,15 @@ function sideMount(l: Loadout): number {
 export function laserAt(l: Loadout): [number, number, number] {
   return [-sideMount(l) + 0.004, 0.038, FRAMES[l.gun].guardFront + 0.0395];
 }
+/** The gun's frame with the chosen barrel: a long barrel reaches further out of the handguard, a short one less (never inside it). */
+function frameFor(l: Loadout): Frame {
+  const f = FRAMES[l.gun];
+  if (l.gun === 'launcher') return f;
+  return { ...f, barrelEnd: Math.min(f.barrelEnd - BARRELS[l.barrel].length, f.guardFront - 0.06) };
+}
 /** Where rounds leave the gun for each muzzle device. */
 export function muzzleAt(l: Loadout): [number, number, number] {
-  const e = FRAMES[l.gun].barrelEnd;
+  const e = frameFor(l).barrelEnd;
   if (l.gun === 'launcher') return [0, TUBE_Y, e - 0.02];
   return [0, 0.03, e + (l.muzzle === 'suppressor' ? -0.18 : l.muzzle === 'flash' ? -0.05 : -0.06)];
 }
@@ -562,6 +585,13 @@ function wireStock(g: Group, p: Paint): void {
   box(g, p.metal, 0.012, 0.012, 0.012, 0, -0.006, 0.13); // hinge
 }
 
+/** The stock chosen in the Armoury, or the gun's own (`own`) for the standard one. */
+function pickStock(g: Group, p: Paint, own: () => void): void {
+  if (stockPick === 'light') wireStock(g, p);
+  else if (stockPick === 'heavy') chassisStock(g, p);
+  else own();
+}
+
 /** Precision chassis stock (bolt rifle): a skeleton frame, adjustable cheek riser, thick pad, rear monopod. */
 function chassisStock(g: Group, p: Paint): void {
   span(g, p.furniture, 0.034, 0.028, 0, 0.036, 0.1, 0.36);
@@ -613,7 +643,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     receiverDetail(g, p, 0.025, -0.14, 0.1);
     box(g, black, 0.01, 0.016, 0.014, 0.029, 0.05, 0.045); // brass deflector behind the port
     box(g, black, 0.05, 0.012, 0.03, 0, -0.072, -0.085, 0.3); // flared magwell lip
-    carbineStock(g, p);
+    pickStock(g, p, () => carbineStock(g, p));
     octaGuard(g, p, -0.15, f.guardFront);
     box(g, rubber, 0.006, 0.014, 0.03, 0.03, 0.006, -0.3); // pressure pad
     tube(g, black, 0.0105, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 16, 0.0095); // barrel, a little taper
@@ -634,7 +664,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     for (const z of [-0.2, -0.26]) for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.03, s * 0.0235, 0.03, z);
     tube(g, black, 0.026, 0.01, 0, 0.03, f.guardFront + 0.004, 10);
     tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14);
-    wireStock(g, p);
+    pickStock(g, p, () => wireStock(g, p));
   },
   shotgun(g, p, f) {
     const black = p.metal;
@@ -655,7 +685,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     for (let z = f.guardFront - 0.03; z > f.barrelEnd + 0.02; z -= 0.03) box(g, black, 0.004, 0.008, 0.004, 0, 0.041, z);
     disc(g, brass, 0.0025, 0, 0.05, f.barrelEnd + 0.01, false, 8);
     tube(g, black, 0.012, 0.04, 0, 0.005, f.guardFront - 0.02, 12);
-    carbineStock(g, p);
+    pickStock(g, p, () => carbineStock(g, p));
   },
   battle(g, p, f) {
     const black = p.metal;
@@ -670,7 +700,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     octaGuard(g, p, -0.2, f.guardFront, 0.031);
     tube(g, black, 0.012, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 16, 0.011);
     tube(g, black, 0.016, 0.03, 0, 0.03, f.guardFront - 0.03, 12); // gas block
-    fixedStock(g, p, 0.2);
+    pickStock(g, p, () => fixedStock(g, p, 0.2));
   },
   lmg(g, p, f) {
     const black = p.metal;
@@ -696,7 +726,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     tube(g, black, 0.007, 0.2, 0, 0.0, f.guardFront - 0.1, 10); // gas tube
     tube(g, black, 0.017, 0.03, 0, 0.015, f.guardFront - 0.2, 12); // gas block
     bipod(g, p, f.guardFront);
-    fixedStock(g, p, 0.19);
+    pickStock(g, p, () => fixedStock(g, p, 0.19));
   },
   launcher(g, p, f) {
     const black = p.metal;
@@ -760,7 +790,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     barrel.rotation.x = -Math.PI / 2;
     for (let i = 0; i < 4; i++) span(g, slot, 0.002, 0.004, 0.012, 0.03, f.guardFront - 0.03 - i * 0.004, f.guardFront - 0.2 - i * 0.004); // fluting
     bipod(g, p, f.guardFront);
-    chassisStock(g, p);
+    pickStock(g, p, () => chassisStock(g, p));
   },
 };
 
@@ -784,8 +814,10 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
   const g = new Group();
   const p = paintFor(l.finish);
   const black = p.metal;
-  const f = FRAMES[l.gun];
+  const f = frameFor(l);
   const sightY = OPTICS[l.optic].y;
+  [reticle, reticleGlow] = RETICLE_MATS[l.reticle];
+  stockPick = l.gun === 'launcher' ? 'std' : l.stock;
 
   BODIES[l.gun](g, p, f);
   fireControls(g, p);
@@ -819,7 +851,7 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
   box(g, p.furniture, 0.03, 0.036, 0.078, lx, 0.03, lz);
   box(g, p.furnitureDark, 0.004, 0.026, 0.05, lx - 0.0155, 0.03, lz); // switch panel
   box(g, p.furnitureDark, 0.032, 0.004, 0.06, lx, 0.0495, lz); // top cap
-  disc(g, l.laser === 'on' ? laserLens : slot, 0.004, ...laserAt(l).slice(0, 2) as [number, number], lz - 0.0395, false, 10);
+  disc(g, LASER_LENS[l.laser] ?? slot, 0.004, ...laserAt(l).slice(0, 2) as [number, number], lz - 0.0395, false, 10);
   box(g, slot, 0.008, 0.008, 0.002, lx - 0.004, 0.02, lz - 0.0395); // IR aperture
   const laser = point(g, ...laserAt(l));
   box(g, black, 0.012, 0.02, 0.03, side - 0.015, 0.03, lz - 0.01);
@@ -933,7 +965,7 @@ export function bakedRifle(l: Loadout): RifleBody {
   let src = baked.get(key);
   if (!src) {
     src = buildRifle(l, false).group;
-    mergeByMaterial(src, [], [reticle, reticleGlow, glass, whiteDot]);
+    mergeByMaterial(src, [], [...Object.values(RETICLE_MATS).flat(), glass, whiteDot]);
     baked.set(key, src);
   }
   const g = new Group();

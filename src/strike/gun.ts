@@ -1,6 +1,6 @@
 import { MathUtils, Vector3, type Object3D } from 'three';
 import type { DroneSound } from '../audio/droneSound';
-import { GRIPS, MAGS, MUZZLES, OPTICS, WEAPONS, loadoutKey, magRounds, type Loadout } from './loadout';
+import { AMMO, BARRELS, GRIPS, MAGS, MUZZLES, OPTICS, STOCKS, WEAPONS, loadoutKey, magRounds, type Loadout } from './loadout';
 import { bakedRifle, disposeRifle, viewRifle, type RifleBody, type RifleParts } from './rifle';
 
 /*
@@ -237,7 +237,25 @@ export class Gun {
   }
 
   get laserOn(): boolean {
-    return this.loadout.laser === 'on';
+    return this.loadout.laser !== 'off';
+  }
+
+  /** What the barrel and stock together do to aiming, spread and recoil (the launcher has neither). */
+  private get parts(): { aim: number; spread: number; recoil: number } {
+    const l = this.loadout;
+    if (l.gun === 'launcher') return { aim: 1, spread: 1, recoil: 1 };
+    const b = BARRELS[l.barrel], s = STOCKS[l.stock];
+    return { aim: b.aim * s.aim, spread: b.spread * s.spread, recoil: b.recoil * s.recoil };
+  }
+
+  /** How far a round carries (m): the gun's range, longer or shorter with the barrel. */
+  get range(): number {
+    return this.weapon.range * (this.loadout.gun === 'launcher' ? 1 : BARRELS[this.loadout.barrel].range);
+  }
+
+  /** The rounds loaded (damage to other players and to vehicles, tracers). */
+  get rounds(): (typeof AMMO)[keyof typeof AMMO] {
+    return AMMO[this.loadout.ammo];
   }
 
   /** Half-angle of the cone a round leaves in (rad). */
@@ -246,7 +264,8 @@ export class Gun {
     // The sights line up well before the rifle is all the way up: most of the accuracy comes early.
     const settled = 1 - (1 - this.ads) ** 3;
     const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, settled) + MOVE_SPREAD * Math.min(1, moving / 4) * (1 - 0.6 * settled) + this.bloom;
-    return Math.max(w.cone, base * GRIPS[this.loadout.grip].spread * (this.crouched ? CROUCH_SPREAD : 1));
+    const l = this.loadout;
+    return Math.max(w.cone, base * GRIPS[l.grip].spread * this.parts.spread * (this.crouched ? CROUCH_SPREAD : 1));
   }
 
   /**
@@ -268,7 +287,7 @@ export class Gun {
     }
     const l = this.loadout;
     const w = this.weapon;
-    const aimRate = 6 / (OPTICS[l.optic].aimTime * MAGS[l.mag].aim * GRIPS[l.grip].aim * w.aim);
+    const aimRate = 6 / (OPTICS[l.optic].aimTime * MAGS[l.mag].aim * GRIPS[l.grip].aim * this.parts.aim * w.aim);
     if (this.equipping > 0) this.equipping = Math.max(0, this.equipping - dt);
     const wantAim = t.aim && canShoot && this.reloading === 0 && this.equipping === 0;
     // Bolt-action: lift, pull back (the case flies out), push forward and lock.
@@ -312,7 +331,7 @@ export class Gun {
       return 0;
     }
     this.wasFiring = true;
-    const kickScale = MUZZLES[l.muzzle].recoil * GRIPS[l.grip].recoil * w.kick;
+    const kickScale = MUZZLES[l.muzzle].recoil * GRIPS[l.grip].recoil * this.parts.recoil * w.kick;
     let shots = 0;
     while (this.cool <= 0 && this.mag > 0 && shots < (w.auto ? 2 : 1)) {
       this.cool = (w.auto ? this.cool : 0) + w.rate;

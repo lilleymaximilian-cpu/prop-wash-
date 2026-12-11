@@ -22,7 +22,7 @@ import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
 import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
-import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, selectGun, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
+import { AMMO, BARRELS, FINISHES, GRIPS, LASERS, MAGS, RETICLES, STOCKS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, selectGun, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
 
 export interface PauseMenuHooks {
   resume: () => void;
@@ -450,6 +450,8 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
         },
       },
       row('optic', 'Sight', OPTICS),
+      row('reticle', 'Reticle', RETICLES),
+      row('barrel', 'Barrel', BARRELS),
       row('muzzle', 'Muzzle', MUZZLES),
       {
         kind: 'choice',
@@ -467,6 +469,8 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
         },
       },
       row('grip', 'Foregrip', GRIPS),
+      row('stock', 'Stock', STOCKS),
+      row('ammo', 'Ammo', AMMO),
       row('laser', 'Laser', LASERS),
       row('finish', 'Finish', FINISHES),
       {
@@ -474,9 +478,17 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
         label: 'Gun',
         text: () => {
           const l = myLoadout();
+          return `${fireMode(l.gun)} · ${l.gun === 'launcher' ? '1 missile' : `${magRounds(l)} rounds`}${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
+        },
+      },
+      {
+        kind: 'info',
+        label: 'Range',
+        text: () => {
+          const l = myLoadout();
           const w = WEAPONS[l.gun];
           const reload = MAGS[l.mag].reload * w.reload;
-          return `${fireMode(l.gun)} · ${l.gun === 'launcher' ? '1 missile' : `${magRounds(l)} rounds`} · reload ${reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}× zoom${MUZZLES[l.muzzle].suppressed ? ' · quiet' : ''}`;
+          return `${Math.round(w.range * (l.gun === 'launcher' ? 1 : BARRELS[l.barrel].range))} m · reload ${reload.toFixed(1)} s · ${(75 / OPTICS[l.optic].fov).toFixed(1)}×`;
         },
       },
     ],
