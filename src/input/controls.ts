@@ -73,7 +73,9 @@ export interface ControlState {
    * left mouse / K, held), aim down the sights (left trigger / right mouse / V,
    * held), reload (X / Q) and crouch (click the right stick / X key, a
    * toggle); punch, jump, reload and crouch are true only on the frame
-   * they're pressed.
+   * they're pressed. Switching guns: `gunStep` +1 for the next gun (RB, or the
+   * mouse wheel down) or -1 for the one before (wheel up), and `gunPick` the
+   * gun the number keys 1–7 picked (0-based, -1 for none), both for one frame.
    */
   foot: {
     moveX: number;
@@ -87,6 +89,8 @@ export interface ControlState {
     aim: boolean;
     reload: boolean;
     crouch: boolean;
+    gunStep: number;
+    gunPick: number;
   };
   /** Action button currently held. */
   held: Record<Action, boolean>;
@@ -141,6 +145,10 @@ export class Controls {
   private prevJump = false;
   private prevReload = false;
   private prevCrouch = false;
+  private prevNextGun = false;
+  private readonly prevDigit: boolean[] = [];
+  /** Mouse wheel notches since the last frame (+ = towards you / down). */
+  private wheel = 0;
   /** Mouse buttons held (left = fire, right = aim on foot). */
   private readonly mouse = { left: false, right: false };
 
@@ -156,6 +164,14 @@ export class Controls {
     window.addEventListener('blur', () => {
       this.mouse.left = this.mouse.right = false;
     });
+    // The mouse wheel over the game switches guns on foot.
+    window.addEventListener(
+      'wheel',
+      (e) => {
+        if (e.target instanceof HTMLCanvasElement && e.deltaY !== 0) this.wheel += Math.sign(e.deltaY);
+      },
+      { passive: true },
+    );
     // Right mouse aims on foot: no browser menu popping up over the game.
     window.addEventListener('contextmenu', (e) => {
       if (e.target instanceof HTMLCanvasElement) e.preventDefault();
@@ -172,7 +188,7 @@ export class Controls {
     pitch: 0,
     roll: 0,
     drive: { gas: 0, brake: 0, steer: 0, handbrake: 0, lookX: 0, lookY: 0, lookBack: false },
-    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false, crouch: false },
+    foot: { moveX: 0, moveY: 0, lookX: 0, lookY: 0, sprint: false, punch: false, jump: false, fire: false, aim: false, reload: false, crouch: false, gunStep: 0, gunPick: -1 },
     held: actionRecord(),
     pressed: actionRecord(),
     nav: this.menuNav.fired,
@@ -248,6 +264,9 @@ export class Controls {
       const crouch = pad.buttons[PadButton.RS]?.pressed ?? false;
       f.crouch = crouch && !this.prevCrouch;
       this.prevCrouch = crouch;
+      const nextGun = pad.buttons[PadButton.RB]?.pressed ?? false;
+      f.gunStep = nextGun && !this.prevNextGun ? 1 : 0;
+      this.prevNextGun = nextGun;
     } else {
       s.throttle = this.keyboard.throttle;
       s.yaw = this.keyboard.yaw;
@@ -281,6 +300,17 @@ export class Controls {
       const crouch = key('KeyX') > 0;
       f.crouch = crouch && !this.prevCrouch;
       this.prevCrouch = crouch;
+      f.gunStep = 0;
+    }
+    // Keyboard and mouse switch guns whichever device is driving.
+    const f = s.foot;
+    if (this.wheel !== 0) f.gunStep = Math.sign(this.wheel);
+    this.wheel = 0;
+    f.gunPick = -1;
+    for (let i = 0; i < 9; i++) {
+      const held = this.keyboard.isDown(`Digit${i + 1}`);
+      if (held && !this.prevDigit[i]) f.gunPick = i;
+      this.prevDigit[i] = held;
     }
 
     for (const a of ACTIONS) {

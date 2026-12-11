@@ -139,6 +139,24 @@ export class CollisionWorld {
     this.dirty = true;
   }
 
+  /** Upright cylinder that can be taken out and put back (a street lamp): returns its collider handle. */
+  addPost(base: Vector3, height: number, radius: number): number {
+    const c = this.world.createCollider(
+      RAPIER.ColliderDesc.cylinder(height / 2, radius).setTranslation(base.x, base.y + height / 2, base.z),
+      this.ground,
+    );
+    this.dirty = true;
+    return c.handle;
+  }
+
+  /** Take a collider out of the world, or put it back (a knocked-down lamp). */
+  setColliderEnabled(handle: number, on: boolean): void {
+    const c = this.world.getCollider(handle);
+    if (!c || c.isEnabled() === on) return;
+    c.setEnabled(on);
+    this.dirty = true;
+  }
+
   /** Cylinder by centre and orientation (its axis is the rotated Y axis). */
   addCylinderAt(center: Vector3, rotation: Quaternion, height: number, radius: number): void {
     this.world.createCollider(

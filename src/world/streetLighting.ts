@@ -31,11 +31,15 @@ import { terrainHeight } from './terrain';
 export class StreetLighting {
   readonly group = new Group();
   private readonly lights: PointLight[] = [];
-  private readonly glassMaterial: MeshBasicMaterial;
+  /** The lamps' glass (shared with the knock-down lamp posts' glass, see lampPosts.ts). */
+  readonly glassMaterial: MeshBasicMaterial;
   private readonly halos: Points;
   private readonly pools: InstancedMesh;
   private night = false;
   private frame = 0;
+  /** Lamps knocked down (1): dark, no halo, no pool, no real light. */
+  private readonly out: Uint8Array;
+  private readonly poolMatrices: Matrix4[] = [];
 
   /**
    * `heads`: the lamp heads in world space; `glass`: the merged lamp glass.
@@ -50,6 +54,7 @@ export class StreetLighting {
     pools: (number | undefined)[] = [],
   ) {
     const n = config.graphics.night;
+    this.out = new Uint8Array(heads.length);
     this.glassMaterial = new MeshBasicMaterial({ vertexColors: true });
     glass.material = this.glassMaterial;
     this.group.add(glass);
@@ -81,6 +86,7 @@ export class StreetLighting {
       const floor = floors[i];
       m.makeScale(size, 1, size).setPosition(h.x, floor === undefined ? ground : Math.max(ground, floor + 0.03), h.z);
       this.pools.setMatrixAt(i, m);
+      this.poolMatrices.push(m.clone());
     });
     this.group.add(this.pools);
 
@@ -108,21 +114,36 @@ export class StreetLighting {
     this.frame = 0;
   }
 
-  /** At night, move the real lights to the lamps nearest `focus` (a few times a second is plenty). */
+  /** Lamp `i` knocked down (out) or back up: its halo, pool and any real light go with it. */
+  setOut(i: number, out: boolean): void {
+    if (i < 0 || i >= this.out.length || this.out[i] === (out ? 1 : 0)) return;
+    this.out[i] = out ? 1 : 0;
+    const h = this.heads[i]!;
+    const pos = this.halos.geometry.getAttribute('position') as BufferAttribute;
+    pos.setY(i, out ? -1e4 : h.y - 0.15);
+    pos.needsUpdate = true;
+    this.pools.setMatrixAt(i, out ? ZERO : this.poolMatrices[i]!);
+    this.pools.instanceMatrix.needsUpdate = true;
+    this.frame = 0;
+  }
+
+  /** At night, move the real lights to the lit lamps nearest `focus` (a few times a second is plenty). */
   update(focus: Vector3): void {
     if (!this.night || this.frame++ % 10 !== 0) return;
     const nearest = this.heads
-      .map((h, i) => ({ i, d: h.distanceToSquared(focus) }))
+      .map((h, i) => ({ i, d: this.out[i] ? Infinity : h.distanceToSquared(focus) }))
       .sort((a, b) => a.d - b.d)
       .slice(0, this.lights.length);
-    nearest.forEach(({ i }, k) => {
+    nearest.forEach(({ i, d }, k) => {
       const l = this.lights[k]!;
       l.position.copy(this.heads[i]!);
       l.position.y -= 0.4;
-      l.intensity = config.graphics.night.lampIntensity;
+      l.intensity = Number.isFinite(d) ? config.graphics.night.lampIntensity : 0;
     });
   }
 }
+
+const ZERO = new Matrix4().makeScale(0, 0, 0);
 
 /** A soft round glow, white in the middle fading to nothing at the edge. */
 function glowTexture(): CanvasTexture {

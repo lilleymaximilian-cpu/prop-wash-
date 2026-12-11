@@ -11,7 +11,8 @@ import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
-import { LAMP_HEAD, buildDowntown, streetLight } from './structures/downtown';
+import { buildDowntown } from './structures/downtown';
+import { LAMP_HEAD, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
 import { buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
@@ -21,6 +22,7 @@ import { buildSniperArena, sniperStart } from './structures/sniperArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
 import { Grass } from './grass';
+import { TOP_DOWN, bakeTopDown } from './topDown';
 
 export interface SpawnPoint {
   name: string;
@@ -38,6 +40,10 @@ export interface GameMap {
   setNight(on: boolean): void;
   /** Sun shadows on or off, and their resolution (Graphics quality). */
   setShadows(on: boolean, mapSize: number): void;
+  /** The street lamps a car can knock down. */
+  lampPosts: LampPosts;
+  /** A daytime picture of the whole map from straight above, north up (see topDown.ts), for the mini map. */
+  topDown(): HTMLCanvasElement;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
   update(time: number, dt: number, cameraPos: Vector3, dronePos: Vector3): void;
 }
@@ -83,13 +89,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
 
   buildDowntown(b);
   const glass = b.sibling(41);
-  const heads: Vector3[] = [];
-  for (const l of streetLights()) {
-    b.setFrame(l.x, ground(l.x, l.z), l.z, l.headingDeg);
-    glass.setFrame(l.x, ground(l.x, l.z), l.z, l.headingDeg);
-    streetLight(b, glass);
-    heads.push(b.toWorld(...LAMP_HEAD));
-  }
+  // The street lamps stand on their own (a car can knock them down, see lampPosts.ts), not in the merged scenery.
+  const spots = streetLights().map((l) => ({ ...l, y: ground(l.x, l.z) }));
+  const heads: Vector3[] = spots.map((l) => {
+    b.setFrame(l.x, l.y, l.z, l.headingDeg);
+    return b.toWorld(...LAMP_HEAD);
+  });
   // Lights round Banjo's house share the street lamps' glow, pools and real lights.
   b.setFrame(BANJOS_HOUSE.x, ground(BANJOS_HOUSE.x, BANJOS_HOUSE.z), BANJOS_HOUSE.z, BANJOS_HOUSE.headingDeg);
   glass.setFrame(BANJOS_HOUSE.x, ground(BANJOS_HOUSE.x, BANJOS_HOUSE.z), BANJOS_HOUSE.z, BANJOS_HOUSE.headingDeg);
@@ -102,6 +107,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   }
   const lamps = new StreetLighting(heads, glass.build(), floors, pools);
   scene.add(lamps.group);
+  const posts = new LampPosts(spots, collision, lamps.glassMaterial);
+  posts.onOut = (i, out) => lamps.setOut(i, out);
+  scene.add(posts.group);
 
   scene.add(buildTunnel(b));
 
@@ -136,15 +144,23 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   return {
     spawns,
     race,
+    lampPosts: posts,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
     setNight(on) {
       sky.setNight(on);
       lamps.setNight(on);
     },
+    topDown: () =>
+      bakeTopDown(renderer, scene, () => {
+        sky.setNight(false);
+        lamps.setNight(false);
+        return sky.wholeMap(TOP_DOWN.half);
+      }),
     update(time, dt, cameraPos, dronePos) {
       grass.update(time, cameraPos);
       sky.update(cameraPos, dronePos);
       lamps.update(cameraPos);
+      posts.update(dt, cameraPos);
       race.updateLooks(time);
       banjo.update(time, dt);
       offLicence.update(dt);

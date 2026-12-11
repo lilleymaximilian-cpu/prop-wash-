@@ -67,6 +67,8 @@ export interface LocalWalker {
   tumble: Vector3 | null;
   /** In a car: whose (player number; your own when driving) and which seat (0 the driver's); null on foot. */
   seat: { car: number; index: number } | null;
+  /** Health left (0–100), for the bar over their head on the others' screens. */
+  hp?: number;
 }
 
 /** This player's car while they're driving it or out of it on foot. */
@@ -116,6 +118,9 @@ export class Coop {
   private readonly cars = new Map<number, RemoteCar>();
   /** Was this player's car being sent at the last update (so the others hear when it goes). */
   private wasCar = false;
+  /** Where your pilot was at the last update, and whether you were out on foot (for how far a kill was). */
+  private readonly mePos = new Vector3();
+  private meOnFoot = false;
   /** Was this player on foot at the last update (so the others hear when they stop). */
   private wasWalking = false;
   /** Player numbers in the room (the host's list, sent to guests). */
@@ -169,6 +174,23 @@ export class Coop {
       if (r.shown && (!best || r.position.distanceToSquared(at) < best.distanceToSquared(at))) best = r.position;
     }
     return best;
+  }
+
+  /**
+   * Where the other players are, for the mini map: each one's pilot on foot
+   * (or in a seat), else their car, else their drone in the air.
+   */
+  teamBlips(out: { x: number; z: number; player: number }[]): void {
+    out.length = 0;
+    const seen = new Set<number>();
+    const add = (player: number, at: Vector3) => {
+      if (seen.has(player)) return;
+      seen.add(player);
+      out.push({ x: at.x, z: at.z, player });
+    };
+    for (const [n, w] of this.walkers) if (w.shown) add(n, w.position);
+    for (const [n, c] of this.cars) if (c.present) add(n, c.pos);
+    for (const [n, r] of this.remotes) if (r.shown) add(n, r.position);
   }
 
   /** Short line for the OSD, or null when not in a room. */
@@ -247,6 +269,12 @@ export class Coop {
   }
 
   /** You got into road vehicle `i` (see StrikeWorld.takeVehicle): it leaves the road for everyone. */
+  /** Bonus points (a long shot): single player and host add them to the score; a guest asks the host. */
+  addPoints(n: number): void {
+    if (this.isGuest && this.room) this.room.send({ t: 'pts', n: Math.round(n) });
+    else this.hooks.strike.addPoints(n);
+  }
+
   takeVehicle(i: number): void {
     this.hooks.strike.takeVehicle(i);
     if (this.isGuest && this.room) this.room.send({ t: 'take', v: i });
@@ -476,6 +504,8 @@ export class Coop {
     for (const r of this.remotes.values()) r.update(now);
     for (const w of this.walkers.values()) w.update(now, dt, this.seatFrame);
     for (const c of this.cars.values()) c.update(now);
+    this.meOnFoot = !!walker;
+    if (walker) this.mePos.copy(walker.pilot.pos);
     const room = this.room;
     if (!room || !this.active) return;
     // Your death goes at once, not on the next tick.
@@ -488,7 +518,7 @@ export class Coop {
       this.droneTimer = 0;
       const q = local.quat;
       room.send({ t: 'drone', p: vec(local.pos), q: [r4(q.x), r4(q.y), r4(q.z), r4(q.w)], s: local.visible ? 1 : 0, l: local.look });
-      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, walker?.tumble ? 2 : 0, walker?.tumble ?? null, 0, walker?.seat ?? null));
+      if (walker || this.wasWalking) room.send(walkerMsg(walker?.pilot ?? null, walker?.tumble ? 2 : 0, walker?.tumble ?? null, 0, walker?.seat ?? null, false, walker?.hp));
       this.wasWalking = walker !== null;
       if (car) {
         const cq = car.quat;
@@ -523,6 +553,9 @@ export class Coop {
       const result = this.hooks.strike.apply(at, bomb, plan);
       room.send({ t: 'strike', at: vec(at), b: bombId, plan, by: from, n: msg.n });
       this.hooks.strikeLanded(result, at, bomb, from, false, 0);
+    } else if (msg.t === 'pts') {
+      const n = Number(msg.n);
+      if (Number.isFinite(n) && n > 0 && n <= 3000) this.hooks.strike.addPoints(Math.round(n));
     } else if (msg.t === 'take') {
       const v = Number(msg.v);
       if (Number.isInteger(v) && v >= 0) this.hooks.strike.takeVehicle(v);
@@ -584,7 +617,7 @@ export class Coop {
       if (!a || !b) return;
       this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
       room.send({ ...msg, from }, from);
-    } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-')) {
+    } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
     }
@@ -670,7 +703,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 
@@ -700,7 +733,11 @@ export class Coop {
 
   private walkerUpdate(player: number, msg: Message): void {
     // Told of a pilot's death that you caused: say so.
-    if (msg.d === 1 && msg.b === this.me && this.walkers.get(player)?.shown) this.hooks.notice(`P${player} DOWN`);
+    const downed = this.walkers.get(player);
+    if (msg.d === 1 && msg.b === this.me && downed?.shown) {
+      const far = this.meOnFoot ? `  ${Math.round(downed.position.distanceTo(this.mePos))} M` : '';
+      this.hooks.notice(`P${player} DOWN${far}`);
+    }
     if (!Array.isArray(msg.p)) return;
     let w = this.walkers.get(player);
     if (!w) {
@@ -724,6 +761,7 @@ export class Coop {
       st: num(msg.st),
       hs: num(msg.hs),
       c: num(msg.c),
+      hp: typeof msg.hp === 'number' && Number.isFinite(msg.hp) ? msg.hp : undefined,
     });
   }
 
@@ -792,7 +830,7 @@ function clampDamage(d: unknown): number {
   return Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
 }
 
-function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number, seat: { car: number; index: number } | null = null, head = false): Message {
+function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: number, seat: { car: number; index: number } | null = null, head = false, hp?: number): Message {
   if (!p) return { t: 'walker', p: [0, 0, 0], h: 0, k: 0, ph: 0, pu: -1, s: 0, d: 0 };
   const msg: WalkerMsg & { t: string } = {
     t: 'walker',
@@ -811,6 +849,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;
   if (p.crouched) msg.c = 1;
+  if (hp !== undefined) msg.hp = Math.round(Math.max(0, Math.min(100, hp)));
   if (seat) {
     msg.r = seat.car;
     msg.st = seat.index;

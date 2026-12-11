@@ -768,6 +768,67 @@ export class DroneSound {
     }
   }
 
+  /**
+   * A street lamp going over: a hollow metal clang from the pole (lower and
+   * with a thump when it hits the ground, `landing`), and glass tinkling as
+   * its lamp breaks. `level` 0..1, already quieter for distance.
+   */
+  poleClang(level: number, landing = false): void {
+    if (!this.started || level < 0.01) return;
+    const t = this.ctx.currentTime;
+    const s = Math.min(1, level);
+    const pitch = landing ? 0.72 : 1;
+    // A hollow tube rings at a few inharmonic partials, the low ones longest.
+    for (const [freq, amp, dur] of [[310, 0.3, 1.1], [835, 0.18, 0.8], [1570, 0.1, 0.55], [2480, 0.05, 0.35]] as const) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = freq * pitch * (0.97 + Math.random() * 0.06);
+      const g = gain(this.ctx, 0, this.master, o);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(amp * s, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur * (landing ? 0.7 : 1));
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+    // The knock of the blow itself.
+    const src = this.noiseSource();
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = landing ? 500 : 1100;
+    band.Q.value = 1.2;
+    const ng = gain(this.ctx, 0, this.master);
+    src.connect(band).connect(ng);
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.7 * s, t + 0.005);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + (landing ? 0.35 : 0.18));
+    src.start(t, Math.random());
+    src.stop(t + 0.5);
+    if (landing) {
+      const thump = this.ctx.createOscillator();
+      thump.frequency.setValueAtTime(80, t);
+      thump.frequency.exponentialRampToValueAtTime(32, t + 0.3);
+      const tg = gain(this.ctx, 0, this.master, thump);
+      tg.gain.setValueAtTime(0.6 * s, t);
+      tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.35);
+      thump.start(t);
+      thump.stop(t + 0.4);
+      return;
+    }
+    // The lamp's glass breaking.
+    for (let i = 0; i < 7; i++) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 3000 + Math.random() * 4500;
+      const at = t + 0.02 + Math.random() * 0.3;
+      const tg = gain(this.ctx, 0, this.master, o);
+      tg.gain.setValueAtTime(0.0001, at);
+      tg.gain.exponentialRampToValueAtTime(0.07 * s, at + 0.003);
+      tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.07 + Math.random() * 0.1);
+      o.start(at);
+      o.stop(at + 0.22);
+    }
+  }
+
   /** A steel target ringing from a hit: a bright, inharmonic ping that rings out (quieter far off). */
   ding(level: number): void {
     if (!this.started) return;

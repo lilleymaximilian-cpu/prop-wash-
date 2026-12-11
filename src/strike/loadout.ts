@@ -1,4 +1,4 @@
-import { settings } from '../settings';
+import { saveSettings, settings } from '../settings';
 
 /*
  * The Armoury (its own page in the main menu): which gun you carry on foot
@@ -105,6 +105,24 @@ export function sanitise(l: Partial<Record<keyof Loadout, unknown>> | null | und
     laser: pick(LASERS, l?.laser, d.laser),
     finish: pick(FINISHES, l?.finish, d.finish),
   };
+}
+
+/** The guns in the order the number keys pick them (1 = carbine ... 7 = bolt rifle). */
+export const WEAPON_IDS = Object.keys(WEAPONS) as WeaponId[];
+
+/**
+ * Change to gun `id`, keeping each gun's own set-up: the one you're
+ * carrying is put away as it is, and `id` comes out as you last had it (the
+ * first time, with the sight it comes with). Saved.
+ */
+export function selectGun(id: WeaponId): void {
+  const now = myLoadout();
+  if (now.gun === id) return;
+  const { gun: _gun, ...setup } = now;
+  settings.rifleSetups[now.gun] = setup;
+  const kept = settings.rifleSetups[id];
+  settings.rifle = sanitise({ ...(kept ?? { ...setup, optic: WEAPONS[id].optic, mag: 'std' }), gun: id });
+  saveSettings();
 }
 
 /** Your own set-up, from the settings. */

@@ -266,20 +266,6 @@ function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number,
   }
 }
 
-/** Where a street light's lamp sits, in its own frame (see streetLight). */
-export const LAMP_HEAD: [number, number, number] = [0, 7.2, -1.8];
-
-/**
- * A street light on the pavement, its arm reaching out over the road (local −Z).
- * The lamp glass goes into `glass`, which is drawn unlit so it glows at night.
- */
-export function streetLight(b: StaticBuilder, glass: StaticBuilder): void {
-  b.cylinder(0, 0, 0, 0.09, 7.5, 0x4c5054);
-  b.box(0, 7.4, -0.9, 0.1, 0.1, 1.8, 0x4c5054, { collide: false });
-  b.box(0, 7.3, -1.8, 0.35, 0.15, 0.6, 0x4c5054, { collide: false });
-  glass.box(0, 7.2, -1.8, 0.28, 0.05, 0.5, 0xfff2c0, { collide: false });
-}
-
 /** All of downtown. Positions are world (x, z); `heading` turns a building's front (−z) to face its street. */
 export function buildDowntown(b: StaticBuilder): void {
   // Paved plazas filling the two blocks inside the ring (inside the pavements).

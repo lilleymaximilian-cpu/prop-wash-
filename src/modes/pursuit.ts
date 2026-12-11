@@ -107,6 +107,8 @@ export class Pursuit {
     });
     this.aiCar = new Car(hooks.scene, hooks.collision);
     this.aiCar.setLook(P.aiCar as CarId, P.aiCarColour);
+    // It knocks street lamps over like your own car does.
+    this.aiCar.breakable = (h, speed, dx, dz, at) => hooks.car.breakable(h, speed, dx, dz, at);
     const n = this.nodes[0]!;
     this.aiCar.park(n.x, n.z, 0);
     this.aiCar.setPresent(false);

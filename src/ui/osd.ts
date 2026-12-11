@@ -20,7 +20,7 @@ export interface OsdInfo {
   /** Carrying a bomb: strike tally instead of the race line. */
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
   /** Driving: speed and camera, in place of the drone's telemetry. */
-  car: { kmh: number; view: string; canGetOut: boolean; passenger?: number; ammo?: string } | null;
+  car: { kmh: number; view: string; canGetOut: boolean; passenger?: number; ammo?: string; hp?: number } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
   foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
@@ -48,6 +48,13 @@ export class Osd {
   private readonly last = { tl: '', tc: '', tr: '', bl: '', bc: '', br: '', centre: '' };
   private flashText = '';
   private flashUntil = 0;
+  /** The health bar (bottom centre): the bar, the trail of health just lost, the number. */
+  private readonly hp: { el: HTMLDivElement; fill: HTMLDivElement; lost: HTMLDivElement; num: HTMLSpanElement };
+  private hpShown = -1;
+  /** Where the lost-health trail has got to, and when it starts to catch up. */
+  private hpTrail = 100;
+  private hpTrailWait = 0;
+  private lastTime = 0;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
@@ -68,7 +75,50 @@ export class Osd {
       centre: make('osd-centre osd-warn'),
     };
     this.panel = make('osd-switch');
+    // The health bar sits just above the bottom-right readout (gun and ammo), however many lines that has.
+    const corner = make('osd-corner');
+    const hp = document.createElement('div');
+    hp.className = 'osd-hp';
+    corner.append(hp, this.parts.br);
+    hp.innerHTML = '<span class="osd-hp-label">HP</span><div class="osd-hp-bar"><div class="osd-hp-lost"></div><div class="osd-hp-fill"></div></div><span class="osd-hp-num"></span>';
+    this.hp = {
+      el: hp,
+      fill: hp.querySelector('.osd-hp-fill')!,
+      lost: hp.querySelector('.osd-hp-lost')!,
+      num: hp.querySelector('.osd-hp-num')!,
+    };
     parent.appendChild(this.el);
+  }
+
+  /**
+   * The health bar: green, amber below 60, red and pulsing below 30. Health
+   * just lost shows as a pale trail that catches up a moment later. Hidden
+   * (null) when you're not on foot or riding.
+   */
+  private setHealth(hp: number | null, now: number): void {
+    const dt = Math.min(0.1, Math.max(0, now - this.lastTime));
+    this.lastTime = now;
+    this.hp.el.hidden = hp === null;
+    if (hp === null) {
+      this.hpShown = -1;
+      return;
+    }
+    if (hp < this.hpTrail && this.hpShown >= 0 && hp < this.hpShown) this.hpTrailWait = 0.5;
+    if (hp >= this.hpTrail || this.hpShown < 0) this.hpTrail = hp;
+    else if ((this.hpTrailWait -= dt) <= 0) this.hpTrail = Math.max(hp, this.hpTrail - dt * 60);
+    this.hp.lost.style.width = `${this.hpTrail}%`;
+    if (hp === this.hpShown) return;
+    if (this.hpShown >= 0 && hp < this.hpShown) {
+      // A hit: flash the bar.
+      this.hp.el.classList.remove('hit');
+      void this.hp.el.offsetWidth;
+      this.hp.el.classList.add('hit');
+    }
+    this.hpShown = hp;
+    this.hp.fill.style.width = `${hp}%`;
+    this.hp.el.classList.toggle('mid', hp < 60 && hp >= 30);
+    this.hp.el.classList.toggle('low', hp < 30);
+    this.hp.num.textContent = String(hp);
   }
 
   /** Hidden behind full-screen pages such as the Hangar. */
@@ -94,17 +144,20 @@ export class Osd {
       if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);
       else this.set('bl', `RT GAS · LT BRAKE · B HANDBRAKE · R3 LOOK BACK${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
       this.set('br', `${i.car.ammo ? `${i.car.ammo}\n` : ''}${pad(Math.round(i.car.kmh), 3)} KM/H`);
+      this.setHealth(i.car.hp ?? null, performance.now() / 1000);
     } else if (i.foot) {
       this.set(
         'bl',
         i.foot.dead
           ? ''
-          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nB / SPACE: PUNCH · A / J: JUMP · L3 / SHIFT: SPRINT\nR3 / X: CROUCH · Y / C: VIEW · D-PAD → / G: BACK TO DRONE',
+          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nRB / 1–7 / WHEEL: SWITCH GUN · B / SPACE: PUNCH\nA / J: JUMP · L3 / SHIFT: SPRINT · R3 / X: CROUCH\nY / C: VIEW · D-PAD → / G: BACK TO DRONE',
       );
-      this.set('br', `${i.foot.ammo}\n${pad(Math.round(i.foot.kmh), 3)} KM/H\nHP ${pad(i.foot.hp, 3)}`);
+      this.set('br', `${i.foot.ammo}\n${pad(Math.round(i.foot.kmh), 3)} KM/H`);
+      this.setHealth(i.foot.dead ? 0 : i.foot.hp, performance.now() / 1000);
     } else {
       this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
       this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
+      this.setHealth(null, performance.now() / 1000);
     }
 
     this.setPanel(i.switches);

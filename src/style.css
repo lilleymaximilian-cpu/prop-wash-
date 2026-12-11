@@ -182,3 +182,40 @@ canvas { display: block; }
     linear-gradient(#000 0 0) bottom left / 60px 60px no-repeat, linear-gradient(#000 0 0) bottom right / 60px 60px no-repeat;
   border-color: #c8e6b088;
 }
+
+/* Gun list on a switch (ui/weaponBar.ts). */
+.weapon-bar { position: fixed; right: 18px; bottom: 118px; z-index: 6; pointer-events: none; color: #fff; font-size: 13px; text-shadow: 0 0 3px #000; background: #000a; border: 1px solid #ffffff30; border-radius: 6px; padding: 6px 9px; line-height: 1.6; opacity: 0; transition: opacity 0.35s; }
+.weapon-bar.shown { opacity: 1; transition: opacity 0.08s; }
+.weapon-bar-row { opacity: 0.55; white-space: nowrap; }
+.weapon-bar-row.on { opacity: 1; color: #7fe08a; font-weight: bold; }
+.weapon-bar-key { display: inline-block; width: 16px; margin-right: 7px; border: 1px solid currentColor; border-radius: 3px; text-align: center; font-size: 11px; line-height: 1.35; }
+.weapon-bar-hint { margin-top: 3px; border-top: 1px solid #ffffff25; padding-top: 2px; font-size: 10.5px; color: #ffd24a; opacity: 0.85; }
+
+/* Health bar (ui/osd.ts setHealth). */
+.osd-corner { position: absolute; bottom: 14px; right: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+.osd-corner .osd-br { position: static; }
+.osd-hp { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: bold; }
+.osd-hp[hidden] { display: none; }
+.osd-hp-label { color: #7fe08a; letter-spacing: 0.06em; }
+.osd-hp-bar { position: relative; width: 190px; height: 9px; background: #0009; border: 1px solid #ffffff55; border-radius: 3px; overflow: hidden; box-shadow: 0 0 3px #000; }
+.osd-hp-fill, .osd-hp-lost { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; }
+.osd-hp-fill { background: linear-gradient(#8ff09a, #3fbf55); transition: width 0.12s; }
+.osd-hp-lost { background: #ffe3d0cc; }
+.osd-hp-num { min-width: 28px; text-align: left; }
+.osd-hp.mid .osd-hp-fill { background: linear-gradient(#ffe07a, #e0a52a); }
+.osd-hp.mid .osd-hp-label { color: #ffd24a; }
+.osd-hp.low .osd-hp-fill { background: linear-gradient(#ff8a7a, #d8352a); }
+.osd-hp.low .osd-hp-label, .osd-hp.low .osd-hp-num { color: #ff6a5a; }
+.osd-hp.low .osd-hp-bar { animation: hp-pulse 0.9s ease-in-out infinite; }
+.osd-hp.hit .osd-hp-bar { animation: hp-hit 0.35s ease-out; }
+@keyframes hp-pulse { 50% { border-color: #ff6a5a; box-shadow: 0 0 8px #ff3b30; } }
+@keyframes hp-hit { 0% { border-color: #ff3b30; box-shadow: 0 0 12px #ff3b30; } 100% { border-color: #ffffff55; } }
+
+/* Mini map (ui/minimap.ts): round, top right under the time and FPS. */
+.minimap { position: fixed; top: 60px; right: 16px; width: 172px; height: 172px; z-index: 5; pointer-events: none; border-radius: 50%; box-shadow: 0 0 0 2px rgba(200, 240, 190, 0.55), 0 0 0 4px rgba(0, 0, 0, 0.45), 0 4px 14px rgba(0, 0, 0, 0.5); }
+.minimap[hidden] { display: none; }
+.minimap canvas { display: block; border-radius: 50%; }
+@media (max-width: 700px), (max-height: 520px) {
+  .minimap { width: 120px; height: 120px; top: 52px; }
+  .minimap canvas { width: 120px !important; height: 120px !important; }
+}

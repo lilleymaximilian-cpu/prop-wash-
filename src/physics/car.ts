@@ -70,6 +70,13 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
 /** Bounce off what it hits: this much of the speed into it comes back, gently at a nudge, hardly at all flat out. */
 const BOUNCE_SLOW = 0.35;
 const BOUNCE_FAST = 0.1;
+/**
+ * Something that gives way (a street lamp) goes over when hit faster than
+ * this (m/s); the car carries on, having lost this much of its speed (less
+ * for a heavier vehicle).
+ */
+const BREAK_SPEED = 2.5;
+const BREAK_LOSS = 0.12;
 /** Friction scraping along whatever it's hit (of the push into it). */
 const SCRAPE_GRIP = 0.35;
 /** A spin from a hit dies away this fast on its tyres (1/s), and no faster than this in the air. */
@@ -142,6 +149,8 @@ const qb = new Quaternion();
 const contact = new Vector3();
 const otherVel = new Vector3();
 const tangent = new Vector3();
+const rest = new Vector3();
+const breakAt = new Vector3();
 
 /**
  * The car you can drive. Like the drone, its handling is our own code, with
@@ -221,6 +230,12 @@ export class Car {
    * car, road traffic); Infinity for anything that can't (the default: walls).
    */
   massOf: (handle: number) => number = () => Infinity;
+  /**
+   * Hit collider `handle` at `speed` m/s, moving along (dx, dz), touching at
+   * `at`: true if it gives way (a street lamp knocked over), and the car
+   * drives on through, a little slower.
+   */
+  breakable: (handle: number, speed: number, dx: number, dz: number, at: Vector3) => boolean = () => false;
   /** Velocity (m/s, into `out`) of what collider `handle` belongs to, if it's moving; false for something still. */
   velocityOf: (handle: number, out: Vector3) => boolean = () => false;
   private readonly body: RAPIER.RigidBody;
@@ -777,6 +792,14 @@ export class Car {
     const pz = vel.z + w * rx - (moving ? otherVel.z : 0);
     const into = -(px * n.x + pz * n.z);
     if (into <= 0) return 0;
+    if (into > BREAK_SPEED && this.breakable(hit.collider, into, px, pz, this.boxCentre(breakAt).add(contact))) {
+      const keep = 1 - BREAK_LOSS * Math.min(1, 1500 / this.mass);
+      this.speed *= keep;
+      this.side *= keep;
+      // On through the rest of this move, with it out of the way.
+      rest.copy(m).multiplyScalar(1 - Math.max(0, hit.toi - 0.02));
+      return this.sweep(rest);
+    }
     // A box's turning inertia per unit mass: (length² + width²) / 12.
     const k = 3 / (this.half.x * this.half.x + this.half.z * this.half.z);
     const arm = (-n.x * rz + n.z * rx) * CRUMPLE_ARM;

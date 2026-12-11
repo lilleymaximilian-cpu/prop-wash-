@@ -286,6 +286,11 @@ export class StrikeWorld {
   readonly figures = new Set<{ draw(r: PartRenderer): void }>();
 
   /** Make a collider set the bomb off when a drone touches it (another player's pilot on foot). */
+  /** Bonus points onto the score (a long shot). */
+  addPoints(n: number): void {
+    this.totals.score += Math.round(n);
+  }
+
   addTarget(handle: number): void {
     this.targets.add(handle);
   }
@@ -352,6 +357,33 @@ export class StrikeWorld {
   }
 
   /** Everything a launcher can lock on to (enemy and civilian vehicles, helicopters), alive. */
+  /**
+   * Blips for the mini map within `range` m of `at` (special targets
+   * anywhere): x, z and what it is, three numbers each (0 a soldier on foot,
+   * 1 a military vehicle, 2 a helicopter, 3 a special target, 4 a VIP).
+   */
+  radar(at: Vector3, range: number, out: number[]): number[] {
+    out.length = 0;
+    const r2 = range * range;
+    const add = (x: number, z: number, kind: number) => {
+      const dx = x - at.x;
+      const dz = z - at.z;
+      if (dx * dx + dz * dz < r2) out.push(x, z, kind);
+    };
+    for (const p of this.people) {
+      if (!p.alive || p.reserve || p.post.kind === 'crew') continue;
+      if (p.armed) add(p.at.x, p.at.z, 0);
+      // Special targets wherever they are (the mini map pins them to its rim), VIPs when near.
+      else if (isSpecial(p)) out.push(p.at.x, p.at.z, 3);
+      else if (p.side === 'vip') add(p.at.x, p.at.z, 4);
+    }
+    for (const v of this.vehicles) {
+      if (!v.destroyed && !v.taken && !v.kind.civilian) add(v.group.position.x, v.group.position.z, 1);
+    }
+    for (const h of this.helicopters) if (!h.destroyed) add(h.position.x, h.position.z, 2);
+    return out;
+  }
+
   lockables(out: { m: 'v' | 'h'; i: number }[]): { m: 'v' | 'h'; i: number }[] {
     out.length = 0;
     this.vehicles.forEach((v, i) => {

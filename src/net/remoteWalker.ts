@@ -1,5 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
+import { CanvasTexture, Group, Matrix4, Quaternion, Sprite, SpriteMaterial, Vector3, type Scene } from 'three';
 import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
 import { parseLoadoutKey } from '../strike/loadout';
@@ -60,6 +60,8 @@ export interface WalkerMsg {
   st?: number;
   /** 1 while crouched. */
   c?: number;
+  /** Health left, 0–100. */
+  hp?: number;
 }
 
 /**
@@ -83,6 +85,9 @@ export class RemoteWalker {
   private tumbling: Ragdoll | null = null;
   /** What bullets hit: body capsule and head ball. */
   readonly hitbox: HitBox;
+  /** A small health bar under their P tag. */
+  private readonly health = healthBar();
+  private hp = -1;
 
   constructor(
     private readonly scene: Scene,
@@ -93,6 +98,8 @@ export class RemoteWalker {
     const label = tag(`P${player}`);
     label.position.y = 2.25;
     this.group.add(label);
+    this.health.sprite.position.y = 2.25;
+    this.group.add(this.health.sprite);
     this.group.visible = false;
     scene.add(this.group);
     this.rifle.visible = false;
@@ -114,6 +121,11 @@ export class RemoteWalker {
 
   receive(now: number, msg: WalkerMsg): void {
     const [x = 0, y = 0, z = 0] = msg.p;
+    const hp = Number(msg.hp);
+    if (Number.isFinite(hp) && Math.round(hp) !== this.hp) {
+      this.hp = Math.max(0, Math.min(100, Math.round(hp)));
+      this.health.set(this.hp);
+    }
     if (msg.d === 2) {
       // Bailed out of a moving car: their body tumbles from where they got out (once), until they're up again.
       if (this.tumbling) return;
@@ -291,4 +303,36 @@ export class RemoteWalker {
     this.strike.removeTarget(this.hitbox.headHandle);
     this.world.removeRigidBody(this.hitbox.body);
   }
+}
+
+/**
+ * A small health bar drawn under a player's P tag (always on top, the same
+ * size on screen however far away they are): green, amber below 60, red
+ * below 30. Hidden until the first health reading arrives.
+ */
+function healthBar(): { sprite: Sprite; set: (hp: number) => void } {
+  const cv = document.createElement('canvas');
+  cv.width = 128;
+  cv.height = 16;
+  const g = cv.getContext('2d');
+  if (!g) throw new Error('2D canvas unavailable');
+  const texture = new CanvasTexture(cv);
+  const sprite = new Sprite(new SpriteMaterial({ map: texture, sizeAttenuation: false, depthTest: false, transparent: true }));
+  sprite.scale.set(0.1, 0.0125, 1);
+  // Just under the tag (which sits 0.6 up, 0.05 tall): the sprite's centre is offset down the screen.
+  sprite.center.set(0.5, 4.2);
+  sprite.renderOrder = 10;
+  sprite.visible = false;
+  return {
+    sprite,
+    set: (hp) => {
+      g.clearRect(0, 0, 128, 16);
+      g.fillStyle = 'rgba(0, 0, 0, 0.6)';
+      g.fillRect(14, 2, 100, 12);
+      g.fillStyle = hp < 30 ? '#ff4a3a' : hp < 60 ? '#ffc23a' : '#5fe070';
+      g.fillRect(16, 4, 96 * (hp / 100), 8);
+      texture.needsUpdate = true;
+      sprite.visible = true;
+    },
+  };
 }

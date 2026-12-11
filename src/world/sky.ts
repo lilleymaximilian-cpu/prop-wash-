@@ -144,6 +144,34 @@ export class Sky {
     this.texel = (2 * config.graphics.shadowRange) / mapSize;
   }
 
+  /**
+   * For a picture of the whole map from above (the mini map): the sun's
+   * shadows spread over `half` m either way of the middle, the dome out of
+   * the way. Returns what puts it all back.
+   */
+  wholeMap(half: number): () => void {
+    const cam = this.sun.shadow.camera;
+    const was = [cam.left, cam.right, cam.top, cam.bottom, cam.far];
+    const bias = [this.sun.shadow.bias, this.sun.shadow.normalBias];
+    // Shadow texels the size of a car here: pushed off the surfaces further, or the ground comes out striped.
+    this.sun.shadow.bias = -0.002;
+    this.sun.shadow.normalBias = 1.2;
+    cam.left = cam.bottom = -half;
+    cam.right = cam.top = half;
+    cam.far = 2400;
+    cam.updateProjectionMatrix();
+    this.sun.target.position.set(0, 0, 0);
+    this.sun.position.copy(this.uniforms.sunDir!.value as Vector3).multiplyScalar(1200);
+    this.sun.target.updateMatrixWorld();
+    this.dome.visible = false;
+    return () => {
+      [cam.left, cam.right, cam.top, cam.bottom, cam.far] = was as [number, number, number, number, number];
+      [this.sun.shadow.bias, this.sun.shadow.normalBias] = bias as [number, number];
+      cam.updateProjectionMatrix();
+      this.dome.visible = true;
+    };
+  }
+
   /** Keep the dome around the camera and the shadow area around the drone. */
   update(cameraPos: Vector3, focus: Vector3): void {
     this.dome.position.copy(cameraPos);

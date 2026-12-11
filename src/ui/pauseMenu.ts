@@ -22,7 +22,7 @@ import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
 import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
-import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
+import { FINISHES, GRIPS, LASERS, MAGS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, selectGun, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
 
 export interface PauseMenuHooks {
   resume: () => void;
@@ -444,10 +444,8 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
         options: guns.map((id) => WEAPONS[id].label),
         get: () => Math.max(0, guns.indexOf(myLoadout().gun)),
         set: (i) => {
-          const id = guns[i] ?? 'carbine';
-          settings.rifle.gun = id;
-          // Each gun comes with the sight that suits it (change it below).
-          settings.rifle.optic = WEAPONS[id].optic;
+          // Each gun keeps its own set-up; the first time, it comes with the sight that suits it (change it below).
+          selectGun(guns[i] ?? 'carbine');
           changed();
         },
       },
@@ -629,6 +627,17 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
         get: () => (settings.graphics.prompts ? 1 : 0),
         set: (i) => {
           settings.graphics.prompts = i === 1;
+          saveSettings();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Mini map',
+        hint: 'The round map at the top right: turns with you, and shows your team (green), soldiers, vehicles and helicopters near you (red), special targets (gold), and your car.',
+        options: ['Off', 'On'],
+        get: () => (settings.graphics.minimap ? 1 : 0),
+        set: (i) => {
+          settings.graphics.minimap = i === 1;
           saveSettings();
         },
       },

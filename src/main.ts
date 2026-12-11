@@ -1,5 +1,6 @@
 import './style.css';
 import { Color, Fog, Group, MathUtils, Matrix4, PMREMGenerator, Quaternion, Vector3 } from 'three';
+import type { Message } from './net/room';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
@@ -30,7 +31,9 @@ import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment } from './strike/rifle';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { loadoutKey, myLoadout, type Loadout } from './strike/loadout';
+import { WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
+import { WeaponBar } from './ui/weaponBar';
+import { type Blip, Minimap } from './ui/minimap';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
@@ -64,6 +67,8 @@ const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
 await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
+// The mini map's picture of the whole map from above, taken before anyone is out on it.
+const topView = map.topDown();
 map.setNight(settings.graphics.night);
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 /** The guns' reflections, dimmed at night. */
@@ -77,6 +82,8 @@ const rig = new CameraRig();
 
 const controls = new Controls();
 const osd = new Osd(app);
+const weaponBar = new WeaponBar(app);
+const minimap = new Minimap(app, topView);
 const pointer = new Pointer(app);
 const briefing = new Briefing(app);
 // When the soundtrack moves on to a new track, say which (only while it's audible in flight).
@@ -115,6 +122,8 @@ const coop = new Coop({
   strike,
   scene,
   strikeLanded: (result, at, bomb, player, mine, n) => {
+    // A bomb or missile throws the street lamps round it over (rounds don't).
+    if (bomb !== config.bombs.rounds) map.lampPosts.blast(at, Math.max(5, bomb.fireball * 1.8));
     const weapon = bomb === config.bombs.rounds || bomb === config.bombs.missile;
     if (mine && weapon) weaponStrike(result, bomb === config.bombs.missile);
     else if (mine) ownStrikeLanded(result, n);
@@ -127,7 +136,7 @@ const coop = new Coop({
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => (msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
+  game: (msg, from) => (msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -168,6 +177,38 @@ car.velocityOf = (handle, out) => {
   coop.carVelocity(player, out);
   return true;
 };
+/**
+ * The street lamps: a car hitting one at more than walking pace knocks it
+ * flat and drives on through, a little slower (see Car.breakable); everyone
+ * in the room sees it go over.
+ */
+const POLE_PAINT = new Color(0x4c5054);
+const lampNormal = new Vector3();
+const lampUp = new Vector3(0, 1, 0);
+function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Vector3): boolean {
+  const i = map.lampPosts.byCollider(handle);
+  if (i < 0 || !map.lampPosts.knock(i, dx, dz, speed)) return false;
+  coop.sendGame({ t: 'wl-lamp', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
+  lampNormal.set(-dx, 0, -dz).normalize();
+  strike.carCrash(at, lampNormal, speed * 0.5, POLE_PAINT);
+  sound.poleClang(Math.min(1, 0.35 + speed / 20) / (1 + at.distanceTo(rig.camera.position) / 40));
+  return true;
+}
+car.breakable = knockLamp;
+/** Another player's car knocked a lamp over. */
+function lampFromRoom(msg: Message): void {
+  const i = Number(msg.i);
+  if (msg.t !== 'wl-lamp' || !Number.isInteger(i)) return;
+  const speed = Math.min(40, Math.max(0, Number(msg.s) || 0));
+  if (!map.lampPosts.knock(i, Number(msg.x) || 0, Number(msg.z) || 0, speed)) return;
+  map.lampPosts.head(i, lampNormal);
+  sound.poleClang(Math.min(1, 0.35 + speed / 20) / (1 + lampNormal.distanceTo(rig.camera.position) / 40));
+}
+// Where a falling lamp comes down: a clang and a puff off the ground.
+map.lampPosts.onLanded = (head) => {
+  strike.bulletHit(head, lampUp);
+  sound.poleClang(0.8 / (1 + head.distanceTo(rig.camera.position) / 40), true);
+};
 let driving = false;
 /**
  * The black off-roader, parked on the grass at the end of Banjo's forecourt
@@ -181,6 +222,7 @@ const OFFROADER_SPOT = (() => {
   return { x: BANJOS_HOUSE.x + lx * Math.cos(a) + lz * Math.sin(a), z: BANJOS_HOUSE.z - lx * Math.sin(a) + lz * Math.cos(a), headingDeg: BANJOS_HOUSE.headingDeg - 10 };
 })();
 const offroader = new Car(scene, collision);
+offroader.breakable = knockLamp;
 offroader.setLook('offroader');
 offroader.setHeadlights(false, false);
 offroader.setPresent(false);
@@ -297,6 +339,7 @@ const lockBox = new LockBox();
 const missiles = new Missiles(scene, collision, (t, out) => strike.machineCentre(t.m, t.i, out), (at) => {
   sound.explosion(config.bombs.missile.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 40));
   const { result } = coop.detonate(at, 'missile');
+  lastHit = { dist: walker.pilot.chest(footFist).distanceTo(at), head: false, t: performance.now() };
   if (result) weaponStrike(result, true);
   if (walking && walkerDeadFor === null && !tumble && strike.blastKills(at, config.bombs.missile, walker.pilot.chest(footFist))) {
     walkerKilled('KILLED BY YOUR OWN MISSILE', at, config.strike.throwSpeed);
@@ -704,7 +747,8 @@ function frame(now: number): void {
   }
   // In a car (yours at the wheel, or riding), the others see you sat in it.
   const seat = pursuit.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
-  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat } : null;
+  const hpNet = Math.max(0, Math.ceil(walkerHp));
+  const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null, hp: hpNet } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat, hp: hpNet } : null;
   const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, head: walkerHeadshot, tumble: null, seat: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
@@ -768,7 +812,7 @@ function frame(now: number): void {
     car: driving
       ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active }
       : ride && riding
-        ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine() }
+        ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
     hint: driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
@@ -781,9 +825,40 @@ function frame(now: number): void {
     coop: coop.osdLine,
     switches: switchPanel(),
   });
+  weaponBar.update(menu.isOpen || inHangar || !(walking || riding) || walkerDeadFor !== null);
+  updateMinimap(dt, menu.isOpen || inHangar || onTitle || aftermath !== null || crashedFor !== null, driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
   prompt.update(input.pad, !sound.running);
   tester.update(input);
   requestAnimationFrame(frame);
+}
+
+const blips: Blip[] = [];
+const radarOut: number[] = [];
+const teamOut: { x: number; z: number; player: number }[] = [];
+const RADAR_KINDS = ['foe', 'armour', 'heli', 'special', 'vip'] as const;
+const lookDir = new Vector3();
+/** The mini map round `at` (you: on foot, in a car or the drone), turned the way the camera looks. */
+function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
+  if (hidden || !settings.graphics.minimap) {
+    minimap.hide();
+    return;
+  }
+  // Further out the faster you go: on foot, in a car, in the air.
+  const range = walking ? 120 : driving || riding ? 200 : 260;
+  blips.length = 0;
+  strike.radar(at, range * 1.05, radarOut);
+  for (let i = 0; i + 2 < radarOut.length; i += 3) {
+    blips.push({ x: radarOut[i]!, z: radarOut[i + 1]!, kind: RADAR_KINDS[radarOut[i + 2]!] ?? 'foe' });
+  }
+  // Your team (not in a sniper battle: the other player there is who you're hunting).
+  if (coop.active && !sniper.fighting) {
+    coop.teamBlips(teamOut);
+    for (const t of teamOut) blips.push({ x: t.x, z: t.z, kind: 'team', label: `P${t.player}` });
+  }
+  // Your car, where you left it.
+  if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
+  rig.camera.getWorldDirection(lookDir);
+  minimap.show({ x: at.x, z: at.z, fx: lookDir.x, fz: lookDir.z, range, night: settings.graphics.night, blips }, dt);
 }
 
 /** Analogue static: a crash, or the moment the drone's own feed dies in a strike. */
@@ -889,12 +964,13 @@ function ownStrikeLanded(result: StrikeResult, n: number): void {
 
 /** Your rounds or missile wrecked something (or someone): say what. */
 function weaponStrike(r: StrikeResult, missile: boolean): void {
+  const hit = recentHit();
   if (r.specials[0]) {
     punchLanded(r, false, false, [missile ? 'Homing launcher' : gun.weapon.label, 'KILL CONFIRMED']);
     return;
   }
   if (r.blimp === 'destroyed') blimpDown();
-  else if (r.vehicles.length) osd.flash(`${r.vehicles.join(' + ')} DESTROYED  +${r.points}`, 2.5);
+  else if (r.vehicles.length) osd.flash(`${r.vehicles.join(' + ')} DESTROYED  +${r.points}${hit ? `\n${Math.round(hit.dist)} M` : ''}`, 2.5);
   else if (hitAnything(r)) osd.flash(strikeSummary(r), 2);
 }
 
@@ -1814,18 +1890,99 @@ function throwPunch(pad: Gamepad | null): void {
 /** What your punch (or round) got, on the OSD (and the radio for the special targets). */
 function punchLanded(r: StrikeResult, shot = false, head = false, card?: [weapon: string, line: string]): void {
   if (shot) crosshair.hit(true);
+  // A kill with a round: how far it was, and a bonus for a long shot at an enemy.
+  const hit = shot ? recentHit() : null;
+  if (hit) head ||= hit.head;
+  const range = hit ? shotLine(hit.dist, head, r.hostiles + r.vips + r.specials.length > 0) : '';
   if (r.specials[0]) {
     // A special target gets their own kill card, as with a bomb, for a few seconds.
     if (card) aftermathUi.show(r, card[0], card[1]);
-    else aftermathUi.show(r, shot ? 'AR-15' : 'Bare hands', shot ? (head ? 'HEADSHOT CONFIRMED' : 'KILL CONFIRMED') : 'KNOCKOUT CONFIRMED');
+    else aftermathUi.show(r, shot ? gun.weapon.label : 'Bare hands', shot ? (head ? 'HEADSHOT CONFIRMED' : 'KILL CONFIRMED') : 'KNOCKOUT CONFIRMED');
+    if (range) osd.flash(range, 3);
     if (knockoutCard) clearTimeout(knockoutCard);
     knockoutCard = setTimeout(() => {
       knockoutCard = 0;
       if (!aftermath) aftermathUi.hide();
     }, 4000);
     voice.say(`${r.specials[0].toLowerCase()} eliminated.`);
-  } else if (shot) osd.flash(`${r.vips ? 'VIP DOWN' : r.hostiles ? 'HOSTILE DOWN' : r.civilians ? 'CIVILIAN DOWN' : 'KILL'}${head ? '  HEADSHOT' : ''}`, 1.5);
+  } else if (shot) osd.flash(`${r.vips ? 'VIP DOWN' : r.hostiles ? 'HOSTILE DOWN' : r.civilians ? 'CIVILIAN DOWN' : 'KILL'}${head ? '  HEADSHOT' : ''}${range ? `\n${range}` : ''}`, range.includes('LONG') ? 3 : 1.8);
   else osd.flash(r.vips ? 'VIP KNOCKED OUT' : r.hostiles ? 'KNOCKOUT' : 'CIVILIAN DOWN', 2);
+}
+
+/** Your last round (or missile) that hit something: how far away (m), whether in the head, and when (ms). */
+let lastHit: { dist: number; head: boolean; t: number } | null = null;
+
+/** The last hit, if it was in the last few seconds (a co-op guest hears what it got a moment later); used up once read. */
+function recentHit(): { dist: number; head: boolean } | null {
+  const h = lastHit && performance.now() - lastHit.t < 3000 ? lastHit : null;
+  lastHit = null;
+  return h;
+}
+
+/** Kills of enemies from this far (m) or more are long shots, worth a bonus. */
+const LONG_SHOT = 100;
+const LONGEST_KEY = 'propwash.longestShot.v1';
+
+/** The bonus for a kill `dist` m away: none under LONG_SHOT, then 2 points a metre past 50 m (half as much again for a headshot), in tens. */
+function longShotBonus(dist: number, head: boolean): number {
+  if (dist < LONG_SHOT) return 0;
+  const base = (dist - 50) * 2;
+  return Math.round((head ? base * 1.5 : base) / 10) * 10;
+}
+
+function longestShot(): number {
+  try {
+    return Number(localStorage.getItem(LONGEST_KEY)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * The line under a gun kill: how far it was ("212 M"), and for an enemy at
+ * long range the bonus ("LONG SHOT +320", added to the score, the team's in
+ * co-op) and "NEW LONGEST" when it beats your longest kill yet (kept in
+ * the browser).
+ */
+function shotLine(dist: number, head: boolean, enemy: boolean): string {
+  const d = Math.round(dist);
+  const bonus = enemy ? longShotBonus(d, head) : 0;
+  let line = `${d} M`;
+  if (bonus) {
+    coop.addPoints(bonus);
+    line += `  LONG SHOT +${bonus}`;
+  }
+  if (enemy && d >= LONG_SHOT && d > longestShot()) {
+    try {
+      localStorage.setItem(LONGEST_KEY, String(d));
+    } catch {
+      // Storage blocked: no record this time.
+    }
+    line += '  NEW LONGEST';
+  }
+  return line;
+}
+
+/**
+ * Change guns on foot: `step` through the list (+1 next, -1 back, wrapping
+ * round), or straight to number `pick` (0-based) when that's 0 or more. The
+ * old gun goes away as it is (set-up and rounds left) and the new one comes
+ * up as you last had it; the gun list pops up on the right.
+ */
+function switchGun(step: number, pick: number): void {
+  const now = myLoadout().gun;
+  const i = WEAPON_IDS.indexOf(now);
+  const id = pick >= 0 ? WEAPON_IDS[pick] : WEAPON_IDS[(i + step + WEAPON_IDS.length) % WEAPON_IDS.length];
+  if (!id) return;
+  if (sniper.fighting) {
+    osd.flash('BOLT RIFLE ONLY IN A SNIPER ROUND', 1.5);
+    return;
+  }
+  weaponBar.show(id);
+  if (id === now) return;
+  selectGun(id);
+  gun.setLoadout(rifleLoadout());
+  sound.reload('seat');
 }
 
 /**
@@ -1848,6 +2005,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     crosshair.update(dt, false, 0, false);
     return;
   }
+  if (!menu.isOpen && (f.gunStep !== 0 || f.gunPick >= 0)) switchGun(f.gunStep, f.gunPick);
   const canShoot = !menu.isOpen && !walker.sprinting && p.punch < 0 && !sniper.holdFire;
   const shots = gun.update(dt, menu.isOpen ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
@@ -2035,6 +2193,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     const player = person < 0 && coop.active ? coop.playerByHandle(hit.handle) : 0;
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
+      lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
       const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
       if (result) punchLanded(result, true, head);
       else crosshair.hit(true);
@@ -2042,13 +2201,14 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       const head = coop.headshot(player, hit.handle);
       coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head);
       crosshair.hit(head);
-      if (head) osd.flash(`P${player} HEADSHOT`, 1.5);
+      if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
       const machine = strike.shotAt(hit.handle, gun.weapon.damage);
       if (machine) {
         crosshair.hit(false);
+        lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head: false, t: performance.now() };
         const { result } = coop.detonate(shotEnd, 'rounds', machine);
         if (result) weaponStrike(result, false);
       }

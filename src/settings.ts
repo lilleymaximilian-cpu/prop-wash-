@@ -100,11 +100,13 @@ export interface Settings {
   car: CarSettings;
   /** Hangar → Armoury: the rifle's set-up (see strike/loadout.ts; checked when used). */
   rifle: { gun: string; optic: string; muzzle: string; mag: string; grip: string; laser: string; finish: string };
+  /** Each gun's own set-up, kept for when you switch back to it (the current gun's is `rifle`). */
+  rifleSetups: Record<string, RifleSetup>;
   rates: RateSettings;
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
   /** Quality preset, gore level, night instead of day, and automatic resolution (world/autoResolution.ts). */
-  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean; prompts: boolean };
+  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean; prompts: boolean; minimap: boolean };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
@@ -135,9 +137,10 @@ function defaults(): Settings {
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
     car: { model: 'supercar', colour: 6, startInCar: false },
     rifle: { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde' },
+    rifleSetups: defaultSetups(),
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
-    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true, prompts: true },
+    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true, prompts: true, minimap: true },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,
@@ -147,6 +150,24 @@ function defaults(): Settings {
     musicTrack: -1,
     pursuitRole: 'hunter',
   };
+}
+
+/** A gun's set-up apart from which gun it is. */
+export interface RifleSetup {
+  optic: string;
+  muzzle: string;
+  mag: string;
+  grip: string;
+  laser: string;
+  finish: string;
+}
+
+/** Every gun with the sight it comes with (as strike/loadout.ts WEAPONS) and the standard fittings. */
+function defaultSetups(): Record<string, RifleSetup> {
+  const optics: Record<string, string> = { carbine: 'holo', smg: 'reddot', shotgun: 'reddot', battle: 'acog', lmg: 'holo', launcher: 'reddot', sniper: 'sniper' };
+  const out: Record<string, RifleSetup> = {};
+  for (const [gun, optic] of Object.entries(optics)) out[gun] = { optic, muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde' };
+  return out;
 }
 
 function defaultRates(): RateSettings {

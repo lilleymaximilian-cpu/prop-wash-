@@ -26,6 +26,8 @@ const KICK_HIP = 0.014;
 
 /** Where the viewmodel sits in front of the camera at the hip. */
 const HIP = new Vector3(0.19, -0.16, -0.46);
+/** How long bringing a newly chosen gun up takes (s). */
+const EQUIP_SEC = 0.45;
 /** Field of view (deg) when not aiming. */
 export const FOV = 75;
 
@@ -112,6 +114,10 @@ export class Gun {
   magSize = 30;
   /** Seconds of reload left, or 0. */
   reloading = 0;
+  /** Seconds left of bringing a newly chosen gun up, or 0 (it can't fire until it's up). */
+  equipping = 0;
+  /** Rounds left in each gun you've put away, for when you switch back to it. */
+  private readonly ammo = new Map<string, number>();
   /** 0 at the hip, 1 fully aimed down the sight. */
   ads = 0;
   /** Time since the last round (s). */
@@ -164,6 +170,14 @@ export class Gun {
     }
     if (this.body) this.bodyParent.remove(this.body.group);
     this.key = key;
+    // Another gun: put this one away with what's left in it, and bring the new one up as you left it.
+    const other = this.loadout && this.loadout.gun !== l.gun;
+    if (other) {
+      this.ammo.set(this.loadout.gun, this.mag);
+      this.mag = this.ammo.get(l.gun) ?? Infinity;
+      this.equipping = EQUIP_SEC;
+      this.ads = 0;
+    }
     this.loadout = l;
     this.view = viewRifle(l);
     this.view.group.visible = wasVisible;
@@ -183,7 +197,9 @@ export class Gun {
   /** Ready to go again with a full magazine (respawn). */
   reset(): void {
     this.mag = this.magSize;
+    this.ammo.clear();
     this.reloading = 0;
+    this.equipping = 0;
     this.ads = 0;
     this.cool = 0;
     this.bloom = 0;
@@ -253,7 +269,8 @@ export class Gun {
     const l = this.loadout;
     const w = this.weapon;
     const aimRate = 6 / (OPTICS[l.optic].aimTime * MAGS[l.mag].aim * GRIPS[l.grip].aim * w.aim);
-    const wantAim = t.aim && canShoot && this.reloading === 0;
+    if (this.equipping > 0) this.equipping = Math.max(0, this.equipping - dt);
+    const wantAim = t.aim && canShoot && this.reloading === 0 && this.equipping === 0;
     // Bolt-action: lift, pull back (the case flies out), push forward and lock.
     if (this.boltT >= 0) {
       const before = this.boltT;
@@ -271,6 +288,11 @@ export class Gun {
       const now = 1 - this.reloading / this.reloadLen;
       for (const c of this.cues) if (c.at > before && c.at <= now) c.run(this);
       if (this.reloading === 0) this.mag = this.magSize;
+      return 0;
+    }
+    // Still bringing a new gun up.
+    if (this.equipping > 0) {
+      this.wasFiring = t.fire;
       return 0;
     }
     if (t.reload && this.mag < this.magSize) {
@@ -405,6 +427,14 @@ export class Gun {
       v.mag.position.copy(v.magRest);
       v.mag.rotation.set(0, 0, 0);
       v.mag.visible = true;
+    }
+    // A gun just chosen comes up from below, muzzle first.
+    if (this.equipping > 0) {
+      const k = smooth(this.equipping / EQUIP_SEC);
+      p.y -= 0.22 * k;
+      p.z += 0.06 * k;
+      roll += 0.5 * k;
+      lift -= 2.5 * k;
     }
     // Working the bolt: the gun dips and cants over while the hand cycles it.
     if (this.boltT >= 0) {
