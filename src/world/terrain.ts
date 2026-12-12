@@ -91,7 +91,7 @@ const ROAD_STEP = 2.5;
 /** Half-width of the averaging window along a road (m). */
 const ROAD_SMOOTH = 25;
 /** How far past a road's edge the ground blends back to the natural land (m). */
-const ROAD_SHOULDER = 7;
+const ROAD_SHOULDER = 20;
 const ROAD_CELL = 16;
 
 interface RoadSample {
@@ -161,8 +161,9 @@ export function terrainHeight(x: number, z: number): number {
   const cz = Math.floor(z / ROAD_CELL);
   // Each road near here pulls the ground towards its profile (nearest sample per road).
   const best = new Map<number, { s: RoadSample; d: number }>();
-  for (let i = -1; i <= 1; i++) {
-    for (let j = -1; j <= 1; j++) {
+  // Two cells either way: the shoulders reach up to ~27 m from a road's middle.
+  for (let i = -2; i <= 2; i++) {
+    for (let j = -2; j <= 2; j++) {
       const list = roadGrid.get(cellKey(cx + i, cz + j));
       if (!list) continue;
       for (const s of list) {
@@ -179,7 +180,9 @@ export function terrainHeight(x: number, z: number): number {
     const along = (x - s.x) * s.sz - (z - s.z) * s.sx;
     // Distance off the road: sideways, plus how far past a road's end we are.
     const across = Math.hypot((x - s.x) * s.sx + (z - s.z) * s.sz, Math.max(0, Math.abs(along) - s.gap));
-    const w = 1 - smoothstep(s.half, s.half + ROAD_SHOULDER, across);
+    // Half eased, half straight: a long even bank rather than a steep one in the middle.
+    const lin = Math.min(1, Math.max(0, (across - s.half) / ROAD_SHOULDER));
+    const w = 1 - (0.5 * lin + 0.5 * smoothstep(s.half, s.half + ROAD_SHOULDER, across));
     // Along the road, interpolate between this sample and the next one either side.
     const f = Math.min(1, Math.abs(along) / s.gap);
     const level = s.h + ((along > 0 ? s.nh : s.ph) - s.h) * f;
