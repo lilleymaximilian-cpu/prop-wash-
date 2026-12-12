@@ -5,7 +5,7 @@ import { paint } from '../loadout';
 import { CAR_IDS, type CarId } from '../physics/car';
 import { GROUP, type CollisionWorld } from '../physics/collision';
 import { buildInterior } from '../world/structures/carInterior';
-import { KINDS, vehicleModel } from '../strike/vehicle';
+import { KINDS, rigTurret, vehicleModel, type KindId } from '../strike/vehicle';
 
 /** Drawn this far behind the newest update (s), so there are two to blend between. */
 const DELAY = 0.12;
@@ -127,8 +127,19 @@ export class RemoteCar {
     return { car, colour: Number(colour) };
   }
 
-  receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0): void {
+  /** A tank's turret pivot (null otherwise); where its driver says it points (rad from the front), and an override while you're its gunner. */
+  private turret: Group | null = null;
+  private turretSent = 0;
+  turretAim: number | null = null;
+
+  /** Does it have a turret (a tank)? */
+  get isTank(): boolean {
+    return this.turret !== null;
+  }
+
+  receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0, turret = 0): void {
     this.setLook(car, colour);
+    this.turretSent = Number.isFinite(turret) ? turret : 0;
     this.speed = Number.isFinite(speed) ? speed : 0;
     const [x = 0, y = 0, z = 0] = pos;
     const [qx = 0, qy = 0, qz = 0, qw = 1] = quat;
@@ -155,6 +166,13 @@ export class RemoteCar {
       this.group.quaternion.slerpQuaternions(a.quat, b.quat, k);
     }
     this.velocity.set(0, 0, -1).applyQuaternion(this.group.quaternion).multiplyScalar(this.speed);
+    if (this.turret) {
+      // The gunner aboard sees their own aim at once; everyone else the driver's word for it, eased.
+      const want = this.turretAim ?? this.turretSent;
+      const cur = this.turret.rotation.y;
+      const d = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
+      this.turret.rotation.y = this.turretAim !== null ? want : cur + d * 0.25;
+    }
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);
   }
@@ -180,6 +198,7 @@ export class RemoteCar {
     this.kind = kind;
     if (this.model) this.group.remove(this.model);
     this.model = vehicleModel(kind, paint(colour));
+    this.turret = rigTurret(this.model, kind as KindId);
     this.group.add(this.model);
     this.half.set(...KINDS[kind].half);
     if (this.collider) this.collision.world.removeCollider(this.collider, false);

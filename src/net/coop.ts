@@ -80,6 +80,8 @@ export interface LocalCar {
   colour: number;
   /** Speed along the way it's facing (m/s, − = reversing). */
   speed: number;
+  /** A tank's turret, turned from the front (rad). */
+  turret?: number;
 }
 
 /** This player's drone, as the others should see it. */
@@ -323,6 +325,12 @@ export class Coop {
     return 0;
   }
 
+  /** Someone in the gunner's seat (seat 1) of your own vehicle: which way they're aiming (rad, world), else null. */
+  gunnerAim(): number | null {
+    for (const w of this.walkers.values()) if (w.player !== this.me && w.riding?.car === this.me && w.riding.index === 1) return w.aimYaw;
+    return null;
+  }
+
   /** A round hit collider `handle`: if it's another player's car with someone in it, who takes it (the driver first). */
   occupantOfCar(handle: number): number {
     for (const [owner, c] of this.cars) {
@@ -543,7 +551,7 @@ export class Coop {
       this.wasWalking = walker !== null;
       if (car) {
         const cq = car.quat;
-        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed) });
+        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed), ty: r3(car.turret ?? 0) });
       } else if (this.wasCar) room.send({ t: 'car', s: 0 });
       this.wasCar = car !== null;
     }
@@ -749,7 +757,7 @@ export class Coop {
       c = new RemoteCar(this.hooks.scene, this.hooks.collision);
       this.cars.set(player, c);
     }
-    c.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], String(msg.k), Number(msg.c), Number(msg.v));
+    c.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], String(msg.k), Number(msg.c), Number(msg.v), Number(msg.ty ?? 0));
   }
 
   private walkerUpdate(player: number, msg: Message): void {

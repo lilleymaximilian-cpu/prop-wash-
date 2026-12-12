@@ -60,6 +60,11 @@ const SEATS: Record<string, CarSeat[]> = {
     { hip: [-0.45, 0.85, -0.3], pose: SIT, closed: true },
     { hip: [0, 2.12, 1.45], pose: STAND, label: 'ON THE GUN IN THE BACK' },
   ],
+  // Driver low in the hull up front; the gunner in the turret (both closed in).
+  tank: [
+    { hip: [-0.6, 1.3, -1.8], pose: DRIVE, closed: true, eye: 2.2 },
+    { hip: [0, 1.9, 0.6], pose: SIT, closed: true, eye: 2.9, label: 'IN THE TURRET' },
+  ],
   mrap: [
     { hip: [-0.55, 1.75, -1.1], pose: DRIVE, closed: true },
     { hip: [0.55, 1.75, -1.1], pose: SIT, closed: true },

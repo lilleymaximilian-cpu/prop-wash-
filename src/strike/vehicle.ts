@@ -6,6 +6,7 @@ import {
   CylinderGeometry,
   Group,
   Matrix4,
+  type Object3D,
   Mesh,
   MeshLambertMaterial,
   Quaternion,
@@ -914,9 +915,35 @@ export function vehicleModel(kindId: KindId, paint: number): Group {
   const kind: VehicleKind = KINDS[kindId];
   const g = new Group();
   g.add(build(kind.hull, paint));
-  if (kind.turret) g.add(build(kind.turret.draw, paint));
+  if (kind.turret) {
+    const t = build(kind.turret.draw, paint);
+    t.name = 'turret';
+    g.add(t);
+  }
   g.traverse((o) => {
     o.castShadow = true;
   });
   return g;
+}
+
+/**
+ * Put a vehicle model's turret (see vehicleModel) on a pivot over its turret
+ * ring, so it can be turned: returns the pivot (rotate it about y; 0 = facing
+ * the front), or null for a vehicle without one.
+ */
+export function rigTurret(model: Group, kindId: KindId): Group | null {
+  const kind: VehicleKind = KINDS[kindId];
+  let turret: Object3D | undefined;
+  model.traverse((o) => {
+    if (o.name === 'turret') turret = o;
+  });
+  if (!kind.turret || !turret || !turret.parent) return null;
+  const [cx, , cz] = kind.turret.centre;
+  const pivot = new Group();
+  pivot.name = 'turretPivot';
+  pivot.position.set(cx, 0, cz);
+  turret.parent.add(pivot);
+  pivot.add(turret);
+  turret.position.set(-cx, 0, -cz);
+  return pivot;
 }

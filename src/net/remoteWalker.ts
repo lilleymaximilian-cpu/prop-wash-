@@ -228,6 +228,11 @@ export class RemoteWalker {
     this.rifle.visible = false;
   }
 
+  /** Which way they're looking (rad, world), seated or not. */
+  get aimYaw(): number {
+    return this.aimHeading;
+  }
+
   /** In a car: whose and which seat (null when not). */
   get riding(): { car: number; index: number } | null {
     return this.seat;

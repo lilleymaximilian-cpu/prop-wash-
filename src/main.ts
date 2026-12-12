@@ -163,6 +163,8 @@ const coop = new Coop({
 });
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
+// The tank is only ever borrowed: a reload never starts you in it.
+if (settings.car.model === 'tank') settings.car.model = 'supercar';
 const car = new Car(scene, collision);
 /** The helicopter parked at the base, which anyone can climb into and fly (strike/stolenHeli.ts). */
 const heli = new StolenHeli(scene, collision, new Vector3(HELI_PARK.x, terrainHeight(BASE.x, BASE.z) + HELI_PARK.raised, HELI_PARK.z), (HELI_PARK.headingDeg * Math.PI) / 180, {
@@ -805,8 +807,11 @@ function frame(now: number): void {
   if (ride) rideAim(dt, ride, menu.isOpen ? null : input.foot);
   else if (driveGun) rideAim(dt, car, menu.isOpen ? null : { lookX: input.drive.lookX, lookY: input.drive.lookY });
   seatPilot();
+  updateTank(dt, input);
+  const tankCam = inTank() ? tankBody() : null;
   if (flying) heliCamera(dt, menu.isOpen || !heliArmed ? 0 : input.heli.aim);
   else if (gunner) gunnerCamera(dt, menu.isOpen ? 0 : input.foot.lookX, menu.isOpen ? 0 : input.foot.lookY);
+  else if (tankCam) tankCamera(dt, tankCam);
   else if (driving && driveGun) rideCamera(car, 0);
   else if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack, car, null);
   else if (ride && riding) rideCamera(ride, riding.seat);
@@ -834,7 +839,8 @@ function frame(now: number): void {
     rig.update(shown, dt);
   }
   updateDoorGun(dt);
-  footGun(dt, driveGun ? { ...input.foot, fire: input.drive.fire, aim: input.drive.aim, gunStep: 0, gunPick: -1 } : input.foot, input.pad);
+  footGun(dt, tankCam ? { ...input.foot, fire: false, aim: false, gunStep: 0, gunPick: -1 } : driveGun ? { ...input.foot, fire: input.drive.fire, aim: input.drive.aim, gunStep: 0, gunPick: -1 } : input.foot, input.pad);
+  if (tankCam) crosshair.update(dt, !menu.isOpen, 5, false);
   heliWeapons(dt, input);
   // Your parachute, over you while it's open.
   canopyOpen = walking && walker.chute === 'open' ? Math.min(1, canopyOpen + dt * 2.5) : 0;
@@ -857,7 +863,7 @@ function frame(now: number): void {
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
   const carNet = (driving || walking || riding || flying || gunner) && !pursuit.active && !carGone
-    ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed }
+    ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed, turret: car.turretYaw }
     : null;
   coop.showTags(!sniper.active);
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
@@ -916,9 +922,9 @@ function frame(now: number): void {
     soundOff: !sound.running,
     heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'DOOR GUN' : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
-      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: driveGun ? ammoLine() : undefined }
+      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: car.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : driveGun ? ammoLine() : undefined, tank: car.isTank }
       : ride && riding
-        ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
+        ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
     hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
@@ -1203,6 +1209,11 @@ function respawn(): void {
     return;
   }
   drone.reset(currentSpawn());
+  if (settings.car.model === 'tank') {
+    settings.car.model = beforeTank;
+    saveSettings();
+    car.setLook(beforeTank);
+  }
   parkCar();
   leaveGunnerSeat();
   flying = false;
@@ -1581,7 +1592,7 @@ function gunCar(): GunCar | null {
  * hip if you aren't aiming. The gun goes away a moment after you let go.
  */
 function updateDriveGun(dt: number, d: ControlState['drive']): void {
-  const can = driving && !menu.isOpen && !pursuit.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
+  const can = driving && !car.isTank && !menu.isOpen && !pursuit.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
   const held = can && (d.aim || d.fire);
   driveGunIdle = held ? 0 : driveGunIdle + dt;
   const on = can && (held || (driveGun && (driveGunIdle < 0.8 || gun.ads > 0.05)));
@@ -1673,8 +1684,16 @@ function switchPanel(): OsdInfo['switches'] {
         { keys: F, label: 'OUT TO THE DRONE', ok: true },
         { keys: G, label: 'OUT ON FOOT', ok: true },
         { keys: Y, label: carView === 'bonnet' ? 'CHASE VIEW' : 'BONNET VIEW', ok: true },
-        { keys: 'LB / R-CLICK', label: 'AIM OUT OF THE WINDOW', ok: !pursuit.active },
-        { keys: 'RB / L-CLICK', label: 'FIRE', ok: !pursuit.active },
+        ...(car.isTank
+          ? [
+              { keys: 'R-STICK', label: 'TURN THE TURRET', ok: true },
+              { keys: 'RB / L-CLICK', label: cannonWait > 0 ? 'CANNON (RELOADING)' : 'FIRE THE CANNON', ok: cannonWait <= 0 },
+              { keys: 'LB / R-CLICK', label: 'MACHINE GUN', ok: true },
+            ]
+          : [
+              { keys: 'LB / R-CLICK', label: 'AIM OUT OF THE WINDOW', ok: !pursuit.active },
+              { keys: 'RB / L-CLICK', label: 'FIRE', ok: !pursuit.active },
+            ]),
       ],
     };
   }
@@ -1891,7 +1910,8 @@ function rideAim(dt: number, ride: GunCar, f: { lookX: number; lookY: number } |
   ride.frame(rideFrame);
   const ahead = footDir.set(0, 0, -1).transformDirection(rideFrame);
   const yaw = Math.atan2(ahead.x, -ahead.z);
-  if (rideYaw !== null) walker.yaw += Math.atan2(Math.sin(yaw - rideYaw), Math.cos(yaw - rideYaw));
+  // A tank's turret is stabilised: the aim stays put in the world as the hull turns.
+  if (rideYaw !== null && ride.kind !== 'tank') walker.yaw += Math.atan2(Math.sin(yaw - rideYaw), Math.cos(yaw - rideYaw));
   rideYaw = yaw;
   walker.ads = gun.ads;
   walker.zoom = aimFov(carView === 'bonnet') / FOV;
@@ -1986,7 +2006,7 @@ function nearCar(): boolean {
 }
 
 /** Road vehicles you can get into, and the car each becomes when you do. */
-const TAKE_AS: Record<string, CarId> = { car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap' };
+const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap' };
 const TAKE_KINDS = Object.keys(TAKE_AS);
 
 /** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */
@@ -2004,6 +2024,8 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   const id = TAKE_AS[h.kind];
   if (!id) return;
   carBack();
+  // Out of the tank again when you respawn: back to the car you had before.
+  if (id === 'tank' && settings.car.model !== 'tank') beforeTank = carId();
   settings.car.model = id;
   saveSettings();
   coop.takeVehicle(h.i);
@@ -2014,7 +2036,13 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   setWalking(false);
   driving = true;
   carCamReady = false;
-  osd.flash(`${config.cars[id].label.toUpperCase()} TAKEN`, 2);
+  if (id === 'tank') {
+    walker.yaw = (h.heading * Math.PI) / 180;
+    walker.pitch = 0.02;
+    tankTurret = 0;
+    car.setTurret(0);
+  }
+  osd.flash(id === 'tank' ? 'TANK TAKEN  ·  RB CANNON  ·  LB MACHINE GUN  ·  RIGHT STICK TURRET' : `${config.cars[id].label.toUpperCase()} TAKEN`, id === 'tank' ? 4 : 2);
   sound.beep('arm');
 }
 
@@ -2282,27 +2310,29 @@ function heliWeapons(dt: number, input: ControlState): void {
 }
 
 /** Where the middle of the screen points at, from the camera (past the helicopter itself), into `shotEnd`. */
-function heliAim(dir: Vector3, range: number): ReturnType<CollisionWorld['rayHit']> {
-  const hit = ownRay(rig.camera.position, dir, range, heli.handle);
+function heliAim(dir: Vector3, range: number, ignore = heli.handle): ReturnType<CollisionWorld['rayHit']> {
+  const hit = ownRay(rig.camera.position, dir, range, ignore);
   shotEnd.copy(rig.camera.position).addScaledVector(dir, hit ? hit.toi : range);
   return hit;
 }
 
 /** One chain gun round from under the chin, to the middle of the screen. */
-function chainRound(pad: Gamepad | null): void {
+function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: Vector3) => void; label: string }): void {
+  const ignore = from?.ignore ?? heli.handle;
   const spread = 0.007 * Math.sqrt(Math.random());
   const a = Math.random() * Math.PI * 2;
   gunRight.set(1, 0, 0).applyQuaternion(rig.camera.quaternion);
   const up = footDir.set(0, 1, 0).applyQuaternion(rig.camera.quaternion);
   shotDir.copy(aimDir).addScaledVector(gunRight, Math.cos(a) * spread).addScaledVector(up, Math.sin(a) * spread).normalize();
-  let hit = heliAim(shotDir, HELI_RANGE);
-  // From the door gun for the gunner, the chin gun for the pilot.
-  if (gunner) heli.doorGun.muzzle(muzzleAt);
+  let hit = heliAim(shotDir, HELI_RANGE, ignore);
+  // From the door gun for the gunner, the chin gun for the pilot (or the tank's machine gun).
+  if (from) from.muzzle(muzzleAt);
+  else if (gunner) heli.doorGun.muzzle(muzzleAt);
   else heli.local(0, 0.82, -4.6, muzzleAt);
   // The round really comes from the gun: anything between it and the aim point stops it.
   const d = muzzleAt.distanceTo(shotEnd);
   shotDir.copy(shotEnd).sub(muzzleAt).divideScalar(d || 1);
-  const block = ownRay(muzzleAt, shotDir, Math.max(0, d - 0.3), heli.handle);
+  const block = ownRay(muzzleAt, shotDir, Math.max(0, d - 0.3), ignore);
   if (block) {
     hit = block;
     shotEnd.copy(muzzleAt).addScaledVector(shotDir, block.toi);
@@ -2316,7 +2346,7 @@ function chainRound(pad: Gamepad | null): void {
       const head = strike.headshot(person, hit.handle);
       lastHit = { dist, head, t: performance.now() };
       const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
-      if (result) punchLanded(result, true, head, [gunner ? 'DOOR GUN' : 'CHAIN GUN', `${Math.round(dist)} M`]);
+      if (result) punchLanded(result, true, head, [from?.label ?? (gunner ? 'DOOR GUN' : 'CHAIN GUN'), `${Math.round(dist)} M`]);
       else crosshair.hit(true);
     } else if (player) {
       const head = !!struck?.head;
@@ -2341,6 +2371,149 @@ function chainRound(pad: Gamepad | null): void {
   sound.rifleShot(0, false, 1.7, 0.42);
   if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, 2);
   rumble(pad, 0.35, 0.5, 40);
+}
+
+// ---- The tank (stolen from the base): the driver drives; a second player can ride in the turret and take the guns ----
+
+const TANK_TRAVERSE = 0.9; // rad/s the turret turns
+const CANNON_RELOAD = 3;
+const COAX_GAP = 0.1;
+/** The turret of the tank you're in, turned from the front (rad, + = left). */
+let tankTurret = 0;
+let cannonWait = 0;
+let coaxWait = 0;
+let cannonHeld = false;
+/** The car you had before you took the tank (you get it back when you respawn). */
+let beforeTank: CarId = 'supercar';
+/** The other player's tank you're the gunner of (to hand its turret back when you get out). */
+let gunnerOf: RemoteCar | null = null;
+let tankSeatWas: 'driver' | 'gunner' | null = null;
+const tankFrame = new Matrix4();
+const barrelDir = new Vector3();
+const tankCamAt = new Vector3();
+const tankCamEye = new Vector3();
+let tankCamReady = false;
+
+function wrapAngle(a: number): number {
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
+/** In a tank: at the wheel of your own, or the gunner in someone else's. */
+function inTank(): 'driver' | 'gunner' | null {
+  if (driving && car.isTank && !pursuit.active) return 'driver';
+  const r = rideCar();
+  return r && r.isTank && riding ? 'gunner' : null;
+}
+
+function tankBody(): GunCar | null {
+  const s = inTank();
+  return s === 'driver' ? car : s === 'gunner' ? rideCar() : null;
+}
+
+/** Which way the hull points (rad, world, same sense as walker.yaw). */
+function hullYaw(t: GunCar): number {
+  t.frame(tankFrame);
+  const f = barrelDir.set(0, 0, -1).transformDirection(tankFrame);
+  return Math.atan2(f.x, -f.z);
+}
+
+/** A point `ahead` m along the barrel from the turret ring, in the world. */
+function barrelPoint(t: GunCar, ahead: number, side: number, out: Vector3): Vector3 {
+  t.frame(tankFrame);
+  const s = Math.sin(tankTurret);
+  const c = Math.cos(tankTurret);
+  return out.set(-ahead * s + side * c, 2.1, 0.4 - ahead * c - side * s).applyMatrix4(tankFrame);
+}
+
+/**
+ * The turret follows the camera round (slowly, as a turret does), whoever is
+ * turning it: the gunner if there is one, else the driver. The guns are the
+ * gunner's when someone's in that seat: RB/RT the cannon, LB/LT the machine gun.
+ */
+function updateTank(dt: number, input: ControlState): void {
+  const seat = inTank();
+  cannonWait = Math.max(0, cannonWait - dt);
+  if (seat !== tankSeatWas) {
+    if (gunnerOf && seat !== 'gunner') gunnerOf.turretAim = null;
+    gunnerOf = seat === 'gunner' ? rideCar() : null;
+    tankCamReady = false;
+    if (seat === 'gunner') osd.flash('TANK GUNNER  ·  RT CANNON  ·  LT MACHINE GUN  ·  RIGHT STICK TURRET', 4);
+    tankSeatWas = seat;
+  }
+  if (!seat) return;
+  const t = tankBody()!;
+  const live = !menu.isOpen && crashedFor === null && aftermath === null && walkerDeadFor === null;
+  if (seat === 'driver' && live) rideAim(dt, car, { lookX: input.drive.lookX, lookY: input.drive.lookY });
+  rideYaw = null;
+  const crew = seat === 'driver' && coop.active ? coop.gunnerAim() : null;
+  const want = wrapAngle(hullYaw(t) - (crew ?? walker.yaw));
+  const d = wrapAngle(want - tankTurret);
+  tankTurret = wrapAngle(tankTurret + Math.sign(d) * Math.min(Math.abs(d), TANK_TRAVERSE * dt));
+  if (seat === 'driver') car.setTurret(tankTurret);
+  else (t as RemoteCar).turretAim = tankTurret;
+  if (!live || crew !== null) {
+    cannonHeld = false;
+    return;
+  }
+  const fire = seat === 'driver' ? input.drive.fire : input.foot.fire;
+  const coax = seat === 'driver' ? input.drive.aim : input.foot.aim;
+  aimDir.set(0, 0, -1).applyQuaternion(rig.camera.quaternion);
+  if (fire && !cannonHeld) {
+    if (cannonWait > 0) osd.flash('CANNON RELOADING', 0.8);
+    else fireCannon(t, input.pad);
+  }
+  cannonHeld = fire;
+  coaxWait -= dt;
+  if (coax) {
+    const src = { ignore: t.colliderHandle, muzzle: (out: Vector3) => barrelPoint(t, 2.9, 0.42, out), label: 'TANK MG' };
+    while (coaxWait <= 0) {
+      chainRound(input.pad, src);
+      coaxWait += COAX_GAP;
+    }
+  } else coaxWait = Math.max(0, coaxWait);
+}
+
+/** The main gun: one shell along the barrel to where the camera's looking (if the turret's round that far). */
+function fireCannon(t: GunCar, pad: Gamepad | null): void {
+  heliAim(aimDir, 900, t.colliderHandle);
+  barrelPoint(t, 6.8, 0, muzzleAt);
+  shotDir.copy(shotEnd).sub(muzzleAt).normalize();
+  t.frame(tankFrame);
+  barrelDir.set(-Math.sin(tankTurret), 0, -Math.cos(tankTurret)).transformDirection(tankFrame);
+  const flat = Math.hypot(shotDir.x, shotDir.z);
+  if (flat < 1e-3 || (shotDir.x * barrelDir.x + shotDir.z * barrelDir.z) / flat < 0.97) {
+    // Still turning: it goes where the barrel points.
+    const y = Math.max(-0.2, Math.min(0.35, shotDir.y));
+    shotDir.set(barrelDir.x, 0, barrelDir.z).normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y);
+  }
+  missiles.launch(muzzleAt.clone(), shotDir, null, t.colliderHandle);
+  sound.missileLaunch(0);
+  sound.rifleShot(0, false, 2.2, 0.9);
+  gunFx.shot(muzzleAt, footFist.copy(muzzleAt).addScaledVector(shotDir, 0.8), 2.4, false);
+  if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, 3);
+  rumble(pad, 1, 1, 220);
+  cannonWait = CANNON_RELOAD;
+  osd.flash('CANNON RELOADING', 1.2);
+}
+
+/** Behind and above the tank, looking the way the turret's being turned (free all round on the right stick). */
+function tankCamera(dt: number, t: GunCar): void {
+  t.showBody(true);
+  t.showInterior(false, 0);
+  const cp = Math.cos(walker.pitch);
+  const fwd = carAt.set(Math.sin(walker.yaw) * cp, Math.sin(walker.pitch), -Math.cos(walker.yaw) * cp);
+  t.local(0, t.height + 0.9, tankCamAt);
+  tankCamEye.copy(tankCamAt).addScaledVector(fwd, -11);
+  tankCamEye.y += 2.2;
+  tankCamEye.y = Math.max(tankCamEye.y, terrainHeight(tankCamEye.x, tankCamEye.z) + 1.2);
+  const back = camRay.copy(tankCamEye).sub(tankCamAt);
+  const reach = back.length();
+  const wall = collision.rayStatic(tankCamAt, back.divideScalar(reach), reach);
+  if (wall !== null) tankCamEye.copy(tankCamAt).addScaledVector(back, Math.max(3, wall - 0.5));
+  if (!tankCamReady) carCam.copy(tankCamEye);
+  else carCam.lerp(tankCamEye, Math.min(1, dt * 10));
+  tankCamReady = true;
+  rig.look(carCam, carFrom.copy(tankCamAt).addScaledVector(fwd, 40), 70);
 }
 
 /** One rocket, from the left and right pods in turn, straight at the middle of the screen. */
@@ -3068,7 +3241,7 @@ function throughVehicle(at: Vector3, dir: Vector3, handle: number): { player: nu
 /** What the vehicle you're in can take from other players' rounds before it's destroyed. */
 let vehicleHp = 0;
 function vehicleMax(): number {
-  return flying || gunner ? 1500 : 600;
+  return flying || gunner ? 1500 : inTank() ? 6000 : 600;
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */

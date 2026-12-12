@@ -4,12 +4,14 @@ import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
-import { KINDS, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
+import { KINDS, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { terrainHeight } from '../world/terrain';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
 export type CarId = keyof typeof config.cars;
 export const CAR_IDS = Object.keys(config.cars) as CarId[];
+/** The cars you can pick in the Hangar: the tank has to be stolen. */
+export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank');
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
 /** A car every player must use for now (Hot Pursuit's supercar), whatever the Hangar says; null for the Hangar's. */
@@ -73,6 +75,7 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
   supercar: { freq: 1.8, damping: 0.5, bump: 0.14, aero: 0.006 },
   car: { freq: 1.4, damping: 0.42, bump: 0.17 },
   jeep: { freq: 1.15, damping: 0.38, bump: 0.25 },
+  tank: { freq: 1.0, damping: 0.75, bump: 0.35 },
   offroader: { freq: 1.1, damping: 0.4, bump: 0.32 },
   technical: { freq: 1.2, damping: 0.38, bump: 0.23 },
   mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
@@ -204,6 +207,9 @@ export class Car {
   ghost = false;
   readonly quat = new Quaternion();
   private model: Group | null = null;
+  /** A tank's turret pivot (null for anything else), and how far it's turned from the front (rad, + = to the left). */
+  private turret: Group | null = null;
+  turretYaw = 0;
   private spec: (typeof config.cars)[CarId] = config.cars.supercar;
   private readonly half = new Vector3(1, 0.6, 2.3);
   private readonly boxHalf = new Vector3();
@@ -282,7 +288,11 @@ export class Car {
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
+    // Tracked: no wheels of its own to draw, so ride on hidden road wheels under the tracks.
+    if (!built.wheels.length) for (const z of [-2.6, 2.6]) for (const x of [-1.3, 1.3]) built.wheels.push({ mesh: new Mesh(), x, y: 0.5, z });
     this.model = built.body;
+    this.turret = rigTurret(this.model, this.spec.kind as KindId);
+    if (this.turret) this.turret.rotation.y = this.turretYaw;
     this.model.visible = shown;
     this.group.add(this.model);
     this.half.set(...kind.half);
@@ -505,6 +515,17 @@ export class Car {
   }
 
   /** Draw the bodywork or not (hidden from the driver's seat). */
+  /** A tank: it has a turret to turn. */
+  get isTank(): boolean {
+    return this.turret !== null;
+  }
+
+  /** Turn the turret to `yaw` rad from the front (+ = to the left). */
+  setTurret(yaw: number): void {
+    this.turretYaw = yaw;
+    if (this.turret) this.turret.rotation.y = yaw;
+  }
+
   showBody(on: boolean): void {
     if (this.model) this.model.visible = on;
   }

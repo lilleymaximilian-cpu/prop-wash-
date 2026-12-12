@@ -2,7 +2,7 @@ import { music } from '../audio/music';
 import { TRACKS } from '../audio/tracks';
 import { config } from '../config';
 import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
-import { CAR_IDS, carId } from '../physics/car';
+import { carId, HANGAR_IDS } from '../physics/car';
 import { hoverThrottle } from '../physics/drone';
 import { stickToRate, type AxisRates } from '../physics/rates';
 import {
@@ -368,10 +368,10 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
         label: 'Car',
         group: 'car',
         hint: () => CAR_HINTS[carId()] ?? '',
-        options: CAR_IDS.map((id) => config.cars[id].label),
-        get: () => CAR_IDS.indexOf(carId()),
+        options: HANGAR_IDS.map((id) => config.cars[id].label),
+        get: () => Math.max(0, HANGAR_IDS.indexOf(carId())),
         set: (i) => {
-          c.model = CAR_IDS[i] ?? 'supercar';
+          c.model = HANGAR_IDS[i] ?? 'supercar';
           changed();
         },
       },
