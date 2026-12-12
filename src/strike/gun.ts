@@ -263,7 +263,13 @@ export class Gun {
     const w = this.weapon;
     // The sights line up well before the rifle is all the way up: most of the accuracy comes early.
     const settled = 1 - (1 - this.ads) ** 3;
-    const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, settled) + MOVE_SPREAD * Math.min(1, moving / 4) * (1 - 0.6 * settled) + this.bloom;
+    // Moving opens the cone, but creeping or a drifting stick while aimed doesn't, and a
+    // settled scope shrugs most of it off: still means still, so a held headshot lands.
+    const creep = MathUtils.lerp(0, 0.9, settled);
+    const move = Math.min(1, Math.max(0, moving - creep) / 4) * (1 - (this.scoped ? 0.85 : 0.6) * settled);
+    // Through a settled scope the last shot's bloom is gone by the time the bolt is worked.
+    const bloom = this.scoped ? this.bloom * (1 - settled) : this.bloom;
+    const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, settled) + MOVE_SPREAD * move + bloom;
     const l = this.loadout;
     return Math.max(w.cone, base * GRIPS[l.grip].spread * this.parts.spread * (this.crouched ? CROUCH_SPREAD : 1));
   }
