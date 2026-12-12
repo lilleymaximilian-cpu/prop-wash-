@@ -6,7 +6,7 @@ import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
-  charvaFigure, CHARVA_BLACK, civilianFigure, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
+  bossFigure, charvaFigure, CHARVA_BLACK, civilianFigure, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
@@ -503,7 +503,7 @@ export class Person {
       ? specialFigure()
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)
       : look.outfit ? civilianFigure(look.face, look.outfit)
-      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : withFace(look.face);
+      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : post.side === 'boss' ? bossFigure(look.face) : withFace(look.face);
     if (look.old) this.pace = 0.6;
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));

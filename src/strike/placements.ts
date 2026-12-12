@@ -235,8 +235,9 @@ function westRoadFolk(): Post[] {
   const out: Post[] = [
     // Boss, behind the counter, facing the door.
     { kind: 'guard', side: 'boss', ...rel(P0, BOSS_SPOT.x, BOSS_SPOT.z), y: ground(P0) + 0.1, heading: P0.headingDeg },
-    // Two Charvas hanging about outside the shops.
-    ...pair('charva', 'charva', rel(P0, -10, -7.2), rel(P0, -8.8, -8.3)),
+    // A Charva hanging about outside the shops, and another further along the road.
+    act('charva', rel(P0, -10.5, -7.4), P0.headingDeg + 150, 'lean'),
+    stroll('charva', { x: -200.3, z: -76 }, { x: -199.2, z: -93 }),
     // Outside the chippy: a queue of two, someone leaning on the window, someone on the phone.
     stand('civilian', rel(P0, 1.1, -6.3), P0.headingDeg + 180),
     stand('civilian', rel(P0, 1.1, -7.4), P0.headingDeg + 180),

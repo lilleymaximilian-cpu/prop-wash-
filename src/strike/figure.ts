@@ -279,6 +279,30 @@ export function hoodieFigure(style: FaceStyle): Figure {
 export const CHARVA_BLACK = 0x111113;
 
 /**
+ * Boss, the shopkeeper: a big man. A broad chest and a belly pushing out the
+ * front of his navy body warmer, thick arms and legs, and a double chin.
+ */
+export function bossFigure(style: FaceStyle): Figure {
+  const gilet = new Color(0x24304a);
+  const skin = new Color(style.skin);
+  const bulk = PARTS.map(() => ONE);
+  bulk[P.torso] = new Vector3(1.28, 1, 1.5);
+  bulk[P.pelvis] = new Vector3(1.3, 1, 1.4);
+  bulk[P.legUL] = bulk[P.legUR] = new Vector3(1.25, 1, 1.25);
+  bulk[P.armUL] = bulk[P.armUR] = new Vector3(1.2, 1, 1.2);
+  bulk[P.armLL] = bulk[P.armLR] = new Vector3(1.12, 1, 1.12);
+  const extras: Extra[] = [
+    // The belly, rounded out over the belt, and a zip down the gilet.
+    { part: P.torso, at: [0, 0.14, -0.24], size: [0.46, 0.3, 0.14], colour: gilet },
+    { part: P.torso, at: [0, 0.1, -0.3], size: [0.36, 0.2, 0.06], colour: gilet },
+    { part: P.torso, at: [0, 0.3, -0.215], size: [0.015, 0.4, 0.01], colour: new Color(0x8a8a8e) },
+    // Double chin.
+    { part: P.head, at: [0, 0.035, -0.1], size: [0.18, 0.06, 0.1], colour: skin },
+  ];
+  return { build: new Vector3(1.1, 1.02, 1.1), bulk, extras: [...face(style), ...extras] };
+}
+
+/**
  * A Charva: black hoodie with the hood up, full black tracksuit with white
  * stripes down the arms and legs, black gloves and white trainers.
  */
