@@ -10,6 +10,9 @@ import {
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
+/** How far the hips come down from standing height to sit on a chair (the post's y is the floor). */
+const SIT_DROP = 0.45;
+
 /**
  * Who someone is:
  *   enemy     armed soldier, worth points
@@ -35,7 +38,7 @@ export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodi
  *   crew    rides in a vehicle (positioned by the vehicle each frame)
  */
 export type Post =
-  | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call'; lethal?: boolean }
+  | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'sit'; lethal?: boolean }
   | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean; jog?: boolean }
   | { kind: 'crew'; side: Side };
 
@@ -739,6 +742,8 @@ export class Person {
     pose(this.angles, this.down > 0.5 ? 'kneel' : kind === 'kneel' ? 'stand' : kind, this.phase, look, kind === 'swagger' ? this.smoke : this.elevation);
     tmp.copy(this.pos);
     tmp.y -= KNEEL_DROP * (this.down > 0.5 ? this.down : 0);
+    // Sat on a chair, stool or bench: the hips come down onto the seat.
+    if (kind === 'sit') tmp.y -= SIT_DROP;
     this.root.compose(tmp, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
     solve(this.root, this.angles, this.frames);
     // The hit capsule comes down with him when he kneels; the head ball follows his head.

@@ -20,6 +20,8 @@ const SHOP_H = 3.7;
 const TOP = 6.7;
 const T = 0.25;
 const L = BOSS_W + UNIT * 2;
+/** The parade's length along its frontage (local X). */
+export const PARADE_LEN = L;
 const nc = { collide: false } as const;
 
 /** Unit centres along X: Boss's, the chippy, the barber's. */

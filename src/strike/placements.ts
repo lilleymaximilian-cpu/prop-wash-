@@ -1,3 +1,4 @@
+import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
@@ -253,6 +254,17 @@ function westRoadFolk(): Post[] {
     stroll('vip', { x: -195.4, z: -116 }, { x: -199.9, z: -80 }),
     stroll('civilian', { x: -206.2, z: -116 }, { x: -210.6, z: -80 }),
   ];
+  // The Coach and Horses: regulars at the bar and round the pool table, on the sofas for the match,
+  // smokers with their pints in the porch and out in the beer garden.
+  const floor = ground(P0) + 0.17;
+  for (const f of PUB_FOLK) {
+    const at = rel(P0, PUB_AT + f.x, f.z);
+    const heading = P0.headingDeg + f.face;
+    const indoors = f.z > -5.5 && f.z < 8.5;
+    const y = f.act === 'stool' ? floor + 0.3 : f.act === 'sit' ? (indoors ? floor : ground(P0) + 0.14) : indoors ? floor : undefined;
+    const a = f.act === 'stool' ? 'sit' : f.act === 'stand' ? undefined : f.act;
+    out.push({ kind: 'guard', side: 'civilian', ...at, y, heading, act: a });
+  }
   // Neighbours chatting over the garden walls on the new rows, and someone on the phone at each.
   TERRACES.slice(-6).forEach((t, i) => {
     const wall = -7.8;

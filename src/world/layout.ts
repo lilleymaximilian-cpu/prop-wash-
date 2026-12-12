@@ -26,7 +26,7 @@ export const BANJOS_HOUSE: GateSpot = { x: -130, z: -38, headingDeg: 180 };
 export const HOUSES: GateSpot[] = [
   { x: -164, z: -53, headingDeg: 90 },
   { x: -93, z: -53, headingDeg: 270 },
-  { x: -168, z: -88, headingDeg: 90 },
+  { x: -162, z: -88, headingDeg: 90 },
   { x: -95, z: -92, headingDeg: 270 },
 ];
 /** Off-licence on the house street, its shopfront facing the road (north). */
@@ -59,7 +59,6 @@ export const TERRACES: (GateSpot & { houses: number; seed: number; style?: Terra
   { x: -222.5, z: -84.7, headingDeg: 91, houses: 5, seed: 64 },
   // The west road's other side, and on past the shops towards downtown, both sides.
   { x: -187, z: -59.4, headingDeg: 253, houses: 4, seed: 101, style: 'bay' },
-  { x: -189.6, z: -89, headingDeg: 276, houses: 4, seed: 102, style: 'render' },
   { x: -220, z: -114, headingDeg: 96, houses: 4, seed: 103, style: 'render' },
   { x: -214.3, z: -132.4, headingDeg: 109, houses: 2, seed: 106 },
   { x: -206.1, z: -149.6, headingDeg: 122, houses: 4, seed: 104, style: 'bay' },
@@ -220,6 +219,7 @@ export const FLAT_ZONES: FlatZone[] = [
   { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
   ...TERRACES.map(terracePlot),
   { x: PARADE.x, z: PARADE.z, radius: 17 },
+  { x: -184.6, z: -90.6, radius: 15 }, // the Coach and Horses and its beer garden
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },

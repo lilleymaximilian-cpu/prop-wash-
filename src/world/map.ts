@@ -5,6 +5,7 @@ import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
 import { buildParade } from './structures/parade';
+import { buildPub, PUB_AT } from './structures/pub';
 import { buildCombatZone } from './structures/combatZone';
 import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
@@ -85,6 +86,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   b.setFrame(PARADE.x, ground(PARADE.x, PARADE.z), PARADE.z, PARADE.headingDeg);
   const shopGlass = new ShopGlass(scene, collision);
   scene.add(...buildParade(b, (c, size, rot) => shopGlass.add(c, size, rot)));
+  // The Coach and Horses, joined on to Family Shopper's end of the parade.
+  b.pushFrame(PUB_AT, 0, 0);
+  scene.add(...buildPub(b, (c, size, rot) => shopGlass.add(c, size, rot)));
+  b.popFrame();
 
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
   scene.add(buildCombatZone(b));

@@ -184,8 +184,6 @@ function pilotFigure(): Figure {
   return { build: one, bulk, extras, shapes };
 }
 
-/** Parts hidden in first person (you'd be looking out through them). */
-const HEAD_PARTS: ReadonlySet<number> = new Set([P.head, P.helmet]);
 /** Parts hidden in first person when the rifle viewmodel (with its own hands) is showing. */
 const ARM_PARTS: ReadonlySet<number> = new Set([P.armUL, P.armLL, P.armUR, P.armLR]);
 /** Arm and rifle joints copied over the gait pose when carrying or aiming the rifle. */
@@ -555,7 +553,8 @@ export class Pilot {
   }
 
   private hidden(part: number): boolean {
-    return (this.hideHead && HEAD_PARTS.has(part)) || (this.hideArms && ARM_PARTS.has(part));
+    // In first person the whole body is left out: the bulky kit would otherwise fill the view when you look down.
+    return this.hideHead || (this.hideArms && ARM_PARTS.has(part));
   }
 
   draw(r: PartRenderer): void {
