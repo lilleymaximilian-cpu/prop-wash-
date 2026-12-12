@@ -1,4 +1,4 @@
-import { type Scene, Vector3, type WebGLRenderer } from 'three';
+import { type Mesh, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
@@ -86,15 +86,29 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   }
   b.setFrame(PARADE.x, ground(PARADE.x, PARADE.z), PARADE.z, PARADE.headingDeg);
   const shopGlass = new ShopGlass(scene, collision);
-  scene.add(...buildParade(b, (c, size, rot) => shopGlass.add(c, size, rot)));
+  // Interiors (shop, pubs) are only drawn when you're near enough to see in.
+  const interiors: Mesh[] = [];
+  const parade = buildParade(b, (c, size, rot) => shopGlass.add(c, size, rot));
+  interiors.push(...(parade as Mesh[]));
+  scene.add(...parade);
   // The Coach and Horses, joined on to Family Shopper's end of the parade.
   b.pushFrame(PUB_AT, 0, 0);
-  scene.add(...buildPub(b, (c, size, rot) => shopGlass.add(c, size, rot)));
+  const pub = buildPub(b, (c, size, rot) => shopGlass.add(c, size, rot));
+  interiors.push(...(pub.slice(-2) as Mesh[]));
+  scene.add(...pub);
   b.popFrame();
 
   // Spoons, the art deco picture-house pub downtown.
   b.setFrame(SPOONS.x, ground(SPOONS.x, SPOONS.z), SPOONS.z, SPOONS.headingDeg);
-  scene.add(...buildSpoons(b));
+  const spoons = buildSpoons(b);
+  interiors.push(...(spoons.slice(0, 2) as Mesh[]));
+  scene.add(...spoons);
+  const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
+  const interiorSpots = interiors.map((m) => {
+    m.geometry.computeBoundingSphere();
+    const sph = m.geometry.boundingSphere!;
+    return { mesh: m, c: sph.center.clone(), r2: (sph.radius + INSIDE_VIEW) ** 2 };
+  });
 
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
   scene.add(buildCombatZone(b));
@@ -196,6 +210,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       lamps.update(cameraPos);
       posts.update(dt, cameraPos);
       shopGlass.update(dt);
+      for (const it of interiorSpots) it.mesh.visible = it.c.distanceToSquared(cameraPos) < it.r2;
       race.updateLooks(time);
       banjo.update(time, dt);
       offLicence.update(dt);
