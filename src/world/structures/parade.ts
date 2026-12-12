@@ -104,13 +104,17 @@ function bossShop(b: StaticBuilder, front: number, back: number): Object3D[] {
   const x0 = c - BOSS_W / 2;
   const x1 = c + BOSS_W / 2;
   const door = { a0: c + 1.6, a1: c + 3.0, b0: 0, b1: 2.3 };
-  const win = { a0: x0 + 0.6, a1: c + 1.1, b0: 0.8, b1: 2.9 };
-  const win2 = { a0: c + 3.5, a1: x1 - 0.4, b0: 0.8, b1: 2.9 };
+  // Big plate-glass windows, nearly floor to fascia, either side of the door.
+  const win = { a0: x0 + 0.3, a1: c + 1.35, b0: 0.35, b1: 3.0 };
+  const win2 = { a0: c + 3.25, a1: x1 - 0.3, b0: 0.35, b1: 3.0 };
   b.wall('x', front, x0, x1, 0, SHOP_H, T, SHOPFRONT_RED, [door, win, win2]);
   for (const w of [win, win2]) {
     b.box((w.a0 + w.a1) / 2, (w.b0 + w.b1) / 2, front, w.a1 - w.a0, w.b1 - w.b0, 0.05, GLASS);
     b.box((w.a0 + w.a1) / 2, w.b0 - 0.05, front - 0.12, w.a1 - w.a0 + 0.1, 0.1, 0.12, FRAME, nc);
+    b.box((w.a0 + w.a1) / 2, w.b1 + 0.04, front - 0.1, w.a1 - w.a0 + 0.1, 0.08, 0.1, FRAME, nc); // head
+    for (const x of [w.a0 + 0.03, w.a1 - 0.03]) b.box(x, (w.b0 + w.b1) / 2, front - 0.1, 0.07, w.b1 - w.b0, 0.1, FRAME, nc);
   }
+  b.box((win.a0 + win.a1) / 2, (win.b0 + win.b1) / 2, front - 0.1, 0.06, win.b1 - win.b0, 0.08, FRAME, nc); // mullion
   for (const x of [door.a0 - 0.05, door.a1 + 0.05]) b.box(x, 1.15, front - 0.12, 0.1, 2.3, 0.1, 0xeeeeea, nc);
   b.box((door.a0 + door.a1) / 2, 2.35, front - 0.12, door.a1 - door.a0 + 0.2, 0.1, 0.1, 0xeeeeea, nc);
   // The red shopfront carried round the fascia over the windows.
@@ -118,7 +122,7 @@ function bossShop(b: StaticBuilder, front: number, back: number): Object3D[] {
   v.box((door.a0 + door.a1) / 2, 0.11, front + 0.7, 1.3, 0.02, 0.9, 0x3a2a24, nc); // door mat
   // Posters and offers stuck in the windows.
   const posters = [0xffd23a, 0xe83a3a, 0x3ac85a, 0xffffff];
-  posters.forEach((col, i) => v.box(x0 + 1.2 + i * 1.3, 2.4, front + 0.06, 0.8, 0.6, 0.01, col, nc));
+  posters.forEach((col, i) => v.box(x0 + 0.9 + i * 0.95, 2.65, front + 0.06, 0.6, 0.45, 0.01, col, nc));
   b.wall('x', back, x0, x1, 0, SHOP_H, T, RENDER);
   b.wall('z', x0 + T / 2, front, back, 0, SHOP_H, T, RENDER);
   b.wall('z', x1 - T / 2, front, back, 0, SHOP_H, T, RENDER);

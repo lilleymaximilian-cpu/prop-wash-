@@ -6,7 +6,7 @@ import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
-  bossFigure, charvaFigure, CHARVA_BLACK, civilianFigure, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
+  bossFigure, charvaFigure, CHARVA_BLACK, civilianFigure, TALL_HAIR, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
@@ -200,7 +200,11 @@ function civilianLook(skin: number): Look {
   const outfit: Outfit = {
     hat,
     hatColour: style === 'work' && hat === 'beanie' ? 0xff7a1a : pick(HATS),
-    hair: bald ? 'short' : style === 'dress' || chance(0.25) ? pick(['long', 'long', 'ponytail'] as const) : 'short',
+    hair: bald
+      ? 'short'
+      : style === 'dress' || chance(0.3)
+        ? pick(['long', 'long', 'ponytail', 'bun', 'bob', 'braids', 'curly', 'afro', 'topknot'] as const)
+        : pick(['short', 'short', 'short', 'fringe', 'quiff', 'spiky', 'curly', 'afro', 'mohawk', 'bun'] as const),
     hairColour,
     bag: style === 'suit' ? (chance(0.5) ? 'shoulder' : 'none') : chance(0.45) ? pick(['backpack', 'shoulder', 'carrier'] as const) : 'none',
     bagColour: pick(BAGS),
@@ -210,6 +214,7 @@ function civilianLook(skin: number): Look {
     wide: 0.9 + Math.random() * 0.25,
     tall: old ? 0.9 + Math.random() * 0.06 : 0.93 + Math.random() * 0.14,
   };
+  if (TALL_HAIR.includes(outfit.hair)) outfit.hat = 'none';
   if (old) {
     outfit.hat = chance(0.5) ? 'cap' : 'none';
     outfit.hatColour = pick([0x4a4036, 0x3a3a3e, 0x5a5048]);

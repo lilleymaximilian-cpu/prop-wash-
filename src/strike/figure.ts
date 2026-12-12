@@ -113,10 +113,15 @@ export function withFace(style: FaceStyle): Figure {
  * colours (chosen in person.ts): something on their head, longer hair, a bag,
  * a scarf, hi-vis stripes or a shirt collar and tie, and their build.
  */
+/** Civilian hair: 'short' is the plain cap of hair every head has; the rest add to it. */
+export type HairStyle = 'short' | 'long' | 'ponytail' | 'bun' | 'afro' | 'curly' | 'spiky' | 'quiff' | 'fringe' | 'bob' | 'braids' | 'mohawk' | 'topknot';
+/** Styles that stand up off the head: no hat on top of them. */
+export const TALL_HAIR: readonly HairStyle[] = ['bun', 'afro', 'spiky', 'quiff', 'mohawk', 'topknot'];
+
 export interface Outfit {
   hat: 'none' | 'cap' | 'beanie' | 'bobble';
   hatColour: number;
-  hair: 'short' | 'long' | 'ponytail';
+  hair: HairStyle;
   hairColour: number;
   bag: 'none' | 'backpack' | 'shoulder' | 'carrier';
   bagColour: number;
@@ -140,6 +145,37 @@ export function civilianFigure(style: FaceStyle, o: Outfit): Figure {
   } else if (o.hair === 'ponytail') {
     add(P.head, [0, 0.21, 0.165], [0.07, 0.07, 0.07], hair);
     add(P.head, [0, 0.11, 0.18], [0.055, 0.17, 0.05], hair);
+  } else if (o.hair === 'bun') {
+    add(P.head, [0, 0.33, 0.1], [0.12, 0.1, 0.11], hair); // up at the back of the crown
+  } else if (o.hair === 'topknot') {
+    add(P.head, [0, 0.37, 0.02], [0.1, 0.09, 0.1], hair);
+    add(P.head, [0, 0.31, 0.02], [0.26, 0.04, 0.27], hair);
+  } else if (o.hair === 'afro') {
+    add(P.head, [0, 0.31, 0.02], [0.36, 0.2, 0.36], hair);
+    add(P.head, [0, 0.2, 0.05], [0.37, 0.14, 0.3], hair); // round the sides and back
+  } else if (o.hair === 'curly') {
+    for (const [x, z] of [[-0.08, -0.07], [0.08, -0.07], [-0.09, 0.06], [0.09, 0.06], [0, 0]] as const)
+      add(P.head, [x, 0.3, z], [0.12, 0.08, 0.12], hair);
+    for (const sx of [-1, 1]) add(P.head, [sx * 0.125, 0.22, 0.03], [0.05, 0.1, 0.2], hair);
+  } else if (o.hair === 'spiky') {
+    for (const [x, z, h] of [[-0.07, -0.08, 0.1], [0.06, -0.06, 0.12], [0, 0.02, 0.13], [-0.06, 0.08, 0.1], [0.07, 0.07, 0.09]] as const)
+      add(P.head, [x, 0.29 + h / 2, z], [0.06, h, 0.06], hair);
+  } else if (o.hair === 'quiff') {
+    add(P.head, [0, 0.33, -0.07], [0.2, 0.09, 0.16], hair);
+    add(P.head, [0, 0.36, -0.11], [0.17, 0.06, 0.08], hair);
+  } else if (o.hair === 'fringe') {
+    add(P.head, [0, 0.235, -0.128], [0.25, 0.07, 0.03], hair); // straight across the forehead
+  } else if (o.hair === 'bob') {
+    add(P.head, [0, 0.16, 0.11], [0.27, 0.2, 0.06], hair);
+    for (const sx of [-1, 1]) add(P.head, [sx * 0.125, 0.16, -0.01], [0.04, 0.19, 0.22], hair);
+    add(P.head, [0, 0.235, -0.128], [0.25, 0.06, 0.03], hair);
+  } else if (o.hair === 'braids') {
+    for (const sx of [-1, 1]) {
+      add(P.head, [sx * 0.07, 0.06, 0.13], [0.05, 0.3, 0.05], hair);
+      add(P.head, [sx * 0.07, -0.1, 0.13], [0.035, 0.05, 0.035], new Color(0xd83a5a)); // bobbles on the ends
+    }
+  } else if (o.hair === 'mohawk') {
+    add(P.head, [0, 0.35, 0.0], [0.05, 0.12, 0.28], hair);
   }
   if (o.hat === 'cap') {
     add(P.head, [0, 0.3, 0.01], [0.29, 0.08, 0.31], o.hatColour);

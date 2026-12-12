@@ -38,37 +38,37 @@ export const OFF_LICENCE: GateSpot = { x: -158, z: -5, headingDeg: 0 };
  */
 export const TERRACES: (GateSpot & { houses: number; seed: number; style?: TerraceStyle })[] = [
   { x: -172.9, z: -4, headingDeg: 0, houses: 4, seed: 41 },
-  { x: -139.6, z: -4, headingDeg: 0, houses: 4, seed: 77 },
+  { x: -139.6, z: -2.8, headingDeg: 0, houses: 4, seed: 77 },
   // Across the house street from the off-licence.
-  { x: -150.4, z: -31.6, headingDeg: 183, houses: 3, seed: 12 },
+  { x: -150.4, z: -32.2, headingDeg: 183, houses: 3, seed: 12 },
   // Further along the north side, either side of Banjo's.
-  { x: -177.4, z: -30.8, headingDeg: 182, houses: 3, seed: 19 },
+  { x: -174.5, z: -33, headingDeg: 182, houses: 3, seed: 19 },
   { x: -105.4, z: -30.1, headingDeg: 166, houses: 3, seed: 85 },
   // Both sides of the town road up to downtown.
-  { x: -53.8, z: -116.8, headingDeg: 260, houses: 5, seed: 23 },
-  { x: -80.6, z: -130.4, headingDeg: 80, houses: 5, seed: 58 },
-  { x: -85.1, z: -160.3, headingDeg: 82, houses: 4, seed: 91 },
+  { x: -53.1, z: -116.9, headingDeg: 260, houses: 5, seed: 23 },
+  { x: -81.3, z: -130.3, headingDeg: 80, houses: 5, seed: 58 },
+  { x: -85.9, z: -160.2, headingDeg: 82, houses: 4, seed: 91 },
   // Further down the town road towards Banjo's, both sides, and the east side opposite the upper rows.
-  { x: -49.1, z: -72, headingDeg: 267.7, houses: 4, seed: 27 },
-  { x: -73.5, z: -72, headingDeg: 87.7, houses: 4, seed: 46 },
-  { x: -50.5, z: -94.5, headingDeg: 265, houses: 3, seed: 71 },
-  { x: -75, z: -97, headingDeg: 85, houses: 3, seed: 53 },
-  { x: -59.4, z: -151.8, headingDeg: 261.7, houses: 5, seed: 38 },
+  { x: -48.1, z: -72, headingDeg: 267.7, houses: 4, seed: 27 },
+  { x: -73.7, z: -72, headingDeg: 87.7, houses: 4, seed: 46 },
+  { x: -49.6, z: -94.6, headingDeg: 265, houses: 3, seed: 71 },
+  { x: -76.1, z: -96.9, headingDeg: 85, houses: 3, seed: 53 },
+  { x: -58.9, z: -151.9, headingDeg: 261.7, houses: 5, seed: 38 },
   // Along the west road, past the houses.
-  { x: -214.5, z: -51.5, headingDeg: 74, houses: 4, seed: 33 },
-  { x: -218.6, z: -84.6, headingDeg: 91, houses: 5, seed: 64 },
+  { x: -218.3, z: -50.4, headingDeg: 74, houses: 4, seed: 33 },
+  { x: -222.5, z: -84.7, headingDeg: 91, houses: 5, seed: 64 },
   // The west road's other side, and on past the shops towards downtown, both sides.
-  { x: -188, z: -59.1, headingDeg: 253, houses: 4, seed: 101, style: 'bay' },
-  { x: -189.8, z: -89, headingDeg: 276, houses: 4, seed: 102, style: 'render' },
-  { x: -215.3, z: -113.5, headingDeg: 96, houses: 4, seed: 103, style: 'render' },
-  { x: -211.7, z: -131.5, headingDeg: 109, houses: 2, seed: 106 },
-  { x: -202.6, z: -147.4, headingDeg: 122, houses: 4, seed: 104, style: 'bay' },
-  { x: -172.5, z: -142.6, headingDeg: 302, houses: 4, seed: 105 },
+  { x: -187, z: -59.4, headingDeg: 253, houses: 4, seed: 101, style: 'bay' },
+  { x: -189.6, z: -89, headingDeg: 276, houses: 4, seed: 102, style: 'render' },
+  { x: -220, z: -114, headingDeg: 96, houses: 4, seed: 103, style: 'render' },
+  { x: -214.3, z: -132.4, headingDeg: 109, houses: 2, seed: 106 },
+  { x: -206.1, z: -149.6, headingDeg: 122, houses: 4, seed: 104, style: 'bay' },
+  { x: -172.2, z: -142.4, headingDeg: 302, houses: 4, seed: 105 },
 ];
 /** Terrace looks: plain brick, rendered fronts in pale colours, or brick with bay windows downstairs. */
 export type TerraceStyle = 'plain' | 'render' | 'bay';
 /** The shopping parade on the west road (three units, Boss's shop at the north end), its fronts facing the road. */
-export const PARADE: GateSpot = { x: -187, z: -112, headingDeg: 276 };
+export const PARADE: GateSpot = { x: -185.4, z: -111.8, headingDeg: 276 };
 /** Pavement width each side of a road (m), 0 for none. */
 export function pavementWidth(road: Road): number {
   return road.town ? 2.4 : (road.pavement ?? 0);
@@ -156,7 +156,7 @@ export const ROADS: Road[] = [
     points: [[20, -265], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
   },
   // 13: West road: the far end of the house street north past the houses to downtown's west side.
-  { width: 8.5, pavement: 2.4, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
+  { width: 11, pavement: 3, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
   // 14: Dirt track on from the forest clearing south to the ring road.
   { width: 4, dirt: true, points: [[-100, 115], [-108, 150], [-118, 180], [-130, 205]] },
   // 15: Bando lane: from the main road by the bando east to the east road, short of the base.
