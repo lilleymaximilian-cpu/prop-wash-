@@ -13,6 +13,7 @@ import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
 import { buildDowntown } from './structures/downtown';
+import { ShopGlass } from './shopGlass';
 import { FLOOD_HEAD, LAMP_HEAD, type LampKind, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
 import { baseLights, buildBase, buildCheckpoint } from './structures/military';
@@ -43,6 +44,8 @@ export interface GameMap {
   setShadows(on: boolean, mapSize: number): void;
   /** The street lamps a car can knock down. */
   lampPosts: LampPosts;
+  /** The parade's shop windows, which break. */
+  shopGlass: ShopGlass;
   /** A daytime picture of the whole map from straight above, north up (see topDown.ts), for the mini map. */
   topDown(): HTMLCanvasElement;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
@@ -77,7 +80,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     buildTerrace(b, t.houses, t.seed, t.style);
   }
   b.setFrame(PARADE.x, ground(PARADE.x, PARADE.z), PARADE.z, PARADE.headingDeg);
-  scene.add(...buildParade(b));
+  const shopGlass = new ShopGlass(scene, collision);
+  scene.add(...buildParade(b, (c, size, rot) => shopGlass.add(c, size, rot)));
 
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
   scene.add(buildCombatZone(b));
@@ -156,6 +160,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     spawns,
     race,
     lampPosts: posts,
+    shopGlass,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
     setNight(on) {
       sky.setNight(on);
@@ -172,6 +177,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       sky.update(cameraPos, dronePos);
       lamps.update(cameraPos);
       posts.update(dt, cameraPos);
+      shopGlass.update(dt);
       race.updateLooks(time);
       banjo.update(time, dt);
       offLicence.update(dt);

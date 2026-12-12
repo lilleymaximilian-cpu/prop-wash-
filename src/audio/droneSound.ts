@@ -863,6 +863,42 @@ export class DroneSound {
     }
   }
 
+  /** A pane of plate glass shattering: a sharp crack, a hiss of breaking glass, then shards tinkling down. */
+  glassSmash(level: number): void {
+    if (!this.started || level < 0.02) return;
+    const t = this.ctx.currentTime;
+    const s = Math.min(1, level);
+    // The crack and hiss: a burst of bright noise, quickly gone.
+    const len = Math.floor(this.ctx.sampleRate * 0.5);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.18));
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 2200;
+    src.connect(hp);
+    const ng = gain(this.ctx, 0.0001, this.master, hp);
+    ng.gain.setValueAtTime(0.0001, t);
+    ng.gain.exponentialRampToValueAtTime(0.32 * s, t + 0.004);
+    ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    src.start(t);
+    // Shards landing: lots of short, high pings scattered over most of a second.
+    for (let i = 0; i < 18; i++) {
+      const o = this.ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.value = 2600 + Math.random() * 5200;
+      const at = t + 0.05 + Math.random() * 0.8;
+      const tg = gain(this.ctx, 0, this.master, o);
+      tg.gain.setValueAtTime(0.0001, at);
+      tg.gain.exponentialRampToValueAtTime(0.05 * s, at + 0.003);
+      tg.gain.exponentialRampToValueAtTime(0.0001, at + 0.05 + Math.random() * 0.12);
+      o.start(at);
+      o.stop(at + 0.2);
+    }
+  }
+
   /** A steel target ringing from a hit: a bright, inharmonic ping that rings out (quieter far off). */
   ding(level: number): void {
     if (!this.started) return;

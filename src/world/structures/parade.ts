@@ -36,7 +36,10 @@ const GLASS = 0x3a5566;
 const SHOPFRONT_RED = 0xc01c1c;
 const STOCK = [0xd04a3a, 0xe8c040, 0x3a8a4a, 0x3a5f9a, 0xe8e4dc, 0x8a4a2a, 0xd07a2a, 0x7a3a8a, 0x2aa0c8];
 
-export function buildParade(b: StaticBuilder): Object3D[] {
+/** Where a breakable pane goes: centre and full size (width, height, thickness) in world space, and its turn. */
+export type GlassSink = (centre: Vector3, size: Vector3, rot: Quaternion) => void;
+
+export function buildParade(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   const front = -DEPTH / 2;
   const back = DEPTH / 2;
 
@@ -67,7 +70,7 @@ export function buildParade(b: StaticBuilder): Object3D[] {
   b.rod(BARBER + 0.95, 2.2, front - 0.2, 0.9, 0.09, 0xeeeeea, { collide: false, rollDeg: 90 });
   for (let i = 0; i < 4; i++) b.box(BARBER + 0.95, 1.85 + i * 0.22, front - 0.2, 0.1, 0.07, 0.1, 0xc81c1c, nc);
 
-  const inside = bossShop(b, front, back);
+  const inside = bossShop(b, front, back, glass);
 
   // Pavement along the front.
   b.box(0, 0.06, front - 3, L + 2, 0.12, 6, 0xa39e94, nc);
@@ -91,7 +94,7 @@ export function buildParade(b: StaticBuilder): Object3D[] {
 }
 
 /** Boss's: hollow, with a door you can walk through and a proper corner shop inside. */
-function bossShop(b: StaticBuilder, front: number, back: number): Object3D[] {
+function bossShop(b: StaticBuilder, front: number, back: number, glass?: GlassSink): Object3D[] {
   const c = BOSS_UNIT;
   // Everything inside is drawn in its own mesh, lit up by the shop lights (no sun shadow in here);
   // solid things still get a collider in the main builder.
@@ -109,7 +112,8 @@ function bossShop(b: StaticBuilder, front: number, back: number): Object3D[] {
   const win2 = { a0: c + 3.25, a1: x1 - 0.3, b0: 0.35, b1: 3.0 };
   b.wall('x', front, x0, x1, 0, SHOP_H, T, SHOPFRONT_RED, [door, win, win2]);
   for (const w of [win, win2]) {
-    b.box((w.a0 + w.a1) / 2, (w.b0 + w.b1) / 2, front, w.a1 - w.a0, w.b1 - w.b0, 0.05, GLASS);
+    if (glass) glass(b.toWorld((w.a0 + w.a1) / 2, (w.b0 + w.b1) / 2, front), new Vector3(w.a1 - w.a0, w.b1 - w.b0, 0.03), b.rotation);
+    else b.box((w.a0 + w.a1) / 2, (w.b0 + w.b1) / 2, front, w.a1 - w.a0, w.b1 - w.b0, 0.05, GLASS);
     b.box((w.a0 + w.a1) / 2, w.b0 - 0.05, front - 0.12, w.a1 - w.a0 + 0.1, 0.1, 0.12, FRAME, nc);
     b.box((w.a0 + w.a1) / 2, w.b1 + 0.04, front - 0.1, w.a1 - w.a0 + 0.1, 0.08, 0.1, FRAME, nc); // head
     for (const x of [w.a0 + 0.03, w.a1 - 0.03]) b.box(x, (w.b0 + w.b1) / 2, front - 0.1, 0.07, w.b1 - w.b0, 0.1, FRAME, nc);
@@ -128,8 +132,9 @@ function bossShop(b: StaticBuilder, front: number, back: number): Object3D[] {
   b.wall('z', x1 - T / 2, front, back, 0, SHOP_H, T, RENDER);
   solid(c, SHOP_H - 0.1, 0, BOSS_W, 0.2, DEPTH, 0xe8e6e0); // ceiling
   // Floor: plain pale lino with a darker border; linings on the walls and ceiling so the inside reads bright.
-  solid(c, 0.05, 0, BOSS_W - 0.1, 0.1, DEPTH - 0.1, 0xd8d2c4);
-  v.box(c, 0.102, 0, BOSS_W - 1.2, 0.004, DEPTH - 1.2, 0xe4dfd2, nc);
+  // (Its top sits well clear of the plinth's, 0.1, and the lighter middle a full centimetre above that, so nothing flickers.)
+  solid(c, 0.075, 0, BOSS_W - 0.1, 0.15, DEPTH - 0.1, 0xd8d2c4);
+  v.box(c, 0.16, 0, BOSS_W - 1.2, 0.02, DEPTH - 1.2, 0xe4dfd2, nc);
   v.box(c, SHOP_H - 0.21, 0, BOSS_W - 0.5, 0.02, DEPTH - 0.5, 0xf4f2ec, nc);
   for (const z of [back - T - 0.01]) v.box(c, SHOP_H / 2, z, BOSS_W - 0.6, SHOP_H - 0.3, 0.02, 0xece6d8, nc);
   for (const x of [x0 + T + 0.01, x1 - T - 0.01]) v.box(x, SHOP_H / 2, 0, 0.02, SHOP_H - 0.3, DEPTH - 0.6, 0xece6d8, nc);
@@ -192,7 +197,16 @@ function bossShop(b: StaticBuilder, front: number, back: number): Object3D[] {
   // A bin outside.
   b.box(c + 3.9, 0.45, front - 0.7, 0.5, 0.9, 0.5, 0x2a2a2a);
   const inside = v.build();
-  inside.material = new MeshLambertMaterial({ vertexColors: true, emissive: 0xffffff, emissiveIntensity: 0.16 });
+  // Lit by its own ceiling strip lights, day or night: each surface glows in its own colour
+  // (not a white wash), brightest where it faces up at the lights (floor, shelf tops),
+  // softer on the walls and shelf fronts, dim on the ceiling. The sun through the roof
+  // counts for only half (the diffuse colour is halved).
+  const lit = new MeshLambertMaterial({ vertexColors: true, color: 0x808080, emissive: 0xffffff, emissiveIntensity: 0.8 });
+  lit.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying float vUpW;\n' + sh.vertexShader.replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n  vUpW = normalize(mat3(modelMatrix) * objectNormal).y;');
+    sh.fragmentShader = 'varying float vUpW;\n' + sh.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb * (0.62 + 0.3 * vUpW);');
+  };
+  inside.material = lit;
   inside.castShadow = false;
   inside.receiveShadow = false;
   const lamps = glow.build();

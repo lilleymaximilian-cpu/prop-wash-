@@ -128,6 +128,7 @@ const coop = new Coop({
   strikeLanded: (result, at, bomb, player, mine, n) => {
     // A bomb or missile throws the street lamps round it over (rounds don't).
     if (bomb !== config.bombs.rounds) map.lampPosts.blast(at, Math.max(5, bomb.fireball * 1.8));
+    if (bomb !== config.bombs.rounds) for (const i of map.shopGlass.near(at, Math.max(6, bomb.fireball * 2.5))) smashGlass(i, false);
     const weapon = bomb === config.bombs.rounds || bomb === config.bombs.missile;
     if (mine && weapon) weaponStrike(result, bomb === config.bombs.missile);
     else if (mine) ownStrikeLanded(result, n);
@@ -234,6 +235,9 @@ const POLE_PAINT = new Color(0x4c5054);
 const lampNormal = new Vector3();
 const lampUp = new Vector3(0, 1, 0);
 function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Vector3): boolean {
+  // A shop window: straight through it.
+  const pane = map.shopGlass.byCollider(handle);
+  if (pane >= 0) return smashGlass(pane, true);
   const i = map.lampPosts.byCollider(handle);
   if (i < 0 || !map.lampPosts.knock(i, dx, dz, speed)) return false;
   coop.sendGame({ t: 'wl-lamp', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
@@ -243,9 +247,28 @@ function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Ve
   return true;
 }
 car.breakable = knockLamp;
-/** Another player's car knocked a lamp over. */
+/**
+ * A shop window shattering: shards spray out, glass crashes, and the hole is
+ * open to walk or drive through. `tell`: let the others in the room know
+ * (blasts happen for everyone anyway).
+ */
+const GLASS_SHARDS = new Color(0xcfe6f2);
+const glassUp = new Vector3(0, 1, 0);
+function smashGlass(i: number, tell: boolean): boolean {
+  if (!map.shopGlass.smash(i)) return false;
+  const at = map.shopGlass.centre(i);
+  strike.carCrash(at, glassUp, 9, GLASS_SHARDS);
+  sound.glassSmash(1 / (1 + at.distanceTo(rig.camera.position) / 30));
+  if (tell) coop.sendGame({ t: 'wl-glass', i });
+  return true;
+}
+/** Another player's car knocked a lamp over (or smashed a shop window). */
 function lampFromRoom(msg: Message): void {
   const i = Number(msg.i);
+  if (msg.t === 'wl-glass') {
+    if (Number.isInteger(i)) smashGlass(i, false);
+    return;
+  }
   if (msg.t !== 'wl-lamp' || !Number.isInteger(i)) return;
   const speed = Math.min(40, Math.max(0, Number(msg.s) || 0));
   if (!map.lampPosts.knock(i, Number(msg.x) || 0, Number(msg.z) || 0, speed)) return;
@@ -2282,6 +2305,9 @@ function chainRound(pad: Gamepad | null): void {
       coop.shootPlayer(player, head ? HEAD_DAMAGE : CHAIN_PLAYER_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
       crosshair.hit(head);
     } else {
+      // A round through a shop window shatters it.
+      const pane = map.shopGlass.byCollider(hit.handle);
+      if (pane >= 0) smashGlass(pane, true);
       strike.bulletHit(shotEnd, hit.normal);
       const machine = strike.shotAt(hit.handle, CHAIN_VEHICLE_POWER);
       if (machine) {
@@ -2912,6 +2938,9 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
+      // A round through a shop window shatters it.
+      const pane = map.shopGlass.byCollider(hit.handle);
+      if (pane >= 0) smashGlass(pane, true);
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
       const machine = strike.shotAt(hit.handle, gun.weapon.damage * gun.rounds.vehicle);

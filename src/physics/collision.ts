@@ -123,11 +123,12 @@ export class CollisionWorld {
   }
 
   /** Axis-aligned or rotated box, given its centre and half-extents. */
-  addBox(center: Vector3, half: Vector3, rotation?: Quaternion): void {
+  addBox(center: Vector3, half: Vector3, rotation?: Quaternion): number {
     const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z);
     if (rotation) desc.setRotation(rotation);
-    this.world.createCollider(desc, this.ground);
+    const c = this.world.createCollider(desc, this.ground);
     this.dirty = true;
+    return c.handle;
   }
 
   /** Upright cylinder, given the centre of its base. */
