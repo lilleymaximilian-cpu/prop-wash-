@@ -1,6 +1,7 @@
 import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
+import { SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons';
 import { CHIPPY, SHOP_X } from '../world/structures/parade';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, ROADS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
 import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
@@ -289,6 +290,15 @@ function westRoadFolk(): Post[] {
     const y = f.act === 'stool' ? floor + 0.3 : f.act === 'sit' ? (indoors ? floor : ground(P0) + 0.14) : indoors ? floor : undefined;
     const a = f.act === 'stool' ? 'sit' : f.act === 'stand' ? undefined : f.act;
     out.push({ kind: 'guard', side: 'civilian', ...at, y, heading, act: a });
+  }
+  // Spoons: the barman, drinkers at the bar and in the booths, people at the balustrade, diners in the hall, smokers outside.
+  const g0 = ground(SPOONS);
+  for (const f of SPOONS_FOLK) {
+    const at = rel(SPOONS, f.x, f.z);
+    const base = f.level === 'up' ? g0 + SPOONS_UP + 0.02 : g0 + 0.1;
+    const y = f.act === 'stool' ? base + 0.3 : f.level === 'street' ? undefined : base;
+    const a = f.act === 'stool' ? 'sit' : f.act === 'stand' ? undefined : f.act;
+    out.push({ kind: 'guard', side: 'civilian', ...at, y, heading: SPOONS.headingDeg + f.face, act: a });
   }
   // Neighbours chatting over the garden walls on the new rows, and someone on the phone at each.
   TERRACES.slice(-6).forEach((t, i) => {

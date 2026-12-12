@@ -4,8 +4,8 @@ import { TOP_DOWN } from '../world/topDown';
 export interface Blip {
   x: number;
   z: number;
-  /** foe: a soldier; armour: a military vehicle; heli: a helicopter; special: a special target; vip: a VIP; team: another player; car: your car; drone: your drone. */
-  kind: 'foe' | 'armour' | 'heli' | 'special' | 'vip' | 'team' | 'car' | 'drone';
+  /** foe: a soldier; armour: a military vehicle; heli: a helicopter; special: a special target; vip: a VIP; team: another player; car: your car; drone: your drone; place: a landmark (a pub). */
+  kind: 'foe' | 'armour' | 'heli' | 'special' | 'vip' | 'team' | 'car' | 'drone' | 'place';
   /** Short text by the mark (a teammate's player number). */
   label?: string;
 }
@@ -234,6 +234,11 @@ export class Minimap {
         g.fillStyle = '#5ab8ff';
         g.fillRect(x - 3, y - 4.5, 6, 9);
         g.strokeRect(x - 3, y - 4.5, 6, 9);
+        break;
+      case 'place':
+        g.fillStyle = '#d9b45a';
+        g.fillRect(x - 3.5, y - 3.5, 7, 7);
+        g.strokeRect(x - 3.5, y - 3.5, 7, 7);
         break;
       case 'drone':
         g.strokeStyle = '#7ff3ff';

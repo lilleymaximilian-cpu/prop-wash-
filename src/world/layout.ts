@@ -104,6 +104,8 @@ export const DOWNTOWN = { x: -45, z: -230, north: -265, south: -195, west: -110,
  * See world/structures/tunnel.ts.
  */
 export const TUNNEL = { a: [95, -250] as [number, number], b: [290, -210] as [number, number], halfWidth: 9 };
+/** Spoons, the art deco former cinema pub on the south side of the south avenue, facing it. See world/structures/spoons.ts. */
+export const SPOONS: GateSpot = { x: -45, z: -174.8, headingDeg: 0 };
 /** The office tower with a helipad on its roof (a spawn point). */
 export const OFFICE_TOWER = { x: -82, z: -238, width: 24, height: 108 };
 
@@ -202,6 +204,8 @@ export const SPAWNS: SpawnSpot[] = [
   { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
   { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },
   { name: 'Tower roof', x: OFFICE_TOWER.x, z: OFFICE_TOWER.z, headingDeg: 135, raised: OFFICE_TOWER.height + 0.25 },
+  // On the pavement outside Spoons, facing its front doors.
+  { name: 'Spoons', x: -45, z: -187.6, headingDeg: 180, raised: 0 },
   // Just off the track into the woodland combat zone, facing in.
   { name: 'Woodland combat', x: -10, z: 156, headingDeg: 270, raised: 0 },
 ];

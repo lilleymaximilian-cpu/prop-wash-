@@ -12,7 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, HOUSES, PARADE, pavementWidth, ROADS, TERRACES, TUNNEL, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, HOUSES, PARADE, pavementWidth, ROADS, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
 import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
@@ -189,6 +189,8 @@ const PADS: Pad[] = [
   ...HOUSES.map((h) => pad(h.x, h.z, h.headingDeg, -5.5, 5.5, -5.5, 5.5, 3)),
   // The shop parade and the Coach and Horses joined on at its +X end, with the beer garden behind.
   pad(PARADE.x, PARADE.z, PARADE.headingDeg, -12.4, 30.4, -5.8, 15.2, 2),
+  // Spoons, with its entrance steps.
+  pad(SPOONS.x, SPOONS.z, SPOONS.headingDeg, -11.4, 11.4, -12.2, 10.4, 2),
 ];
 const PAD_REACH = 26;
 

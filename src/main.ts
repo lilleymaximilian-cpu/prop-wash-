@@ -49,7 +49,7 @@ import { CameraRig } from './world/camera';
 import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
-import { BANJOS_HOUSE, BASE, HELI_PARK } from './world/layout';
+import { BANJOS_HOUSE, BASE, HELI_PARK, SPOONS } from './world/layout';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
 import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
 import { Canopy } from './strike/parachute';
@@ -961,6 +961,8 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
     coop.teamBlips(teamOut);
     for (const t of teamOut) blips.push({ x: t.x, z: t.z, kind: 'team', label: `P${t.player}` });
   }
+  // Landmarks.
+  blips.push({ x: SPOONS.x, z: SPOONS.z, kind: 'place', label: 'SPOONS' });
   // Your car, where you left it.
   if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
   // The helicopter you can fly, wherever it's been left.

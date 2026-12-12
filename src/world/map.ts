@@ -3,7 +3,8 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { buildSpoons } from './structures/spoons';
 import { buildParade } from './structures/parade';
 import { buildPub, PUB_AT } from './structures/pub';
 import { buildCombatZone } from './structures/combatZone';
@@ -90,6 +91,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   b.pushFrame(PUB_AT, 0, 0);
   scene.add(...buildPub(b, (c, size, rot) => shopGlass.add(c, size, rot)));
   b.popFrame();
+
+  // Spoons, the art deco picture-house pub downtown.
+  b.setFrame(SPOONS.x, ground(SPOONS.x, SPOONS.z), SPOONS.z, SPOONS.headingDeg);
+  scene.add(...buildSpoons(b));
 
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
   scene.add(buildCombatZone(b));
