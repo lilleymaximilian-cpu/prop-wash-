@@ -1,4 +1,4 @@
-import { Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Box3, Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { extraMatrix, face, type Extra, type Figure } from './figure';
 import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
 import type { PartRenderer, Shape } from './partRenderer';
@@ -11,8 +11,8 @@ import { leftGrip, RIGHT_GRIP } from './rifle';
  * magazine pouches, an admin panel and a pack, a radio antenna up the back, a
  * domed high-cut helmet with rails, an IR strobe, a battery pack and the comms
  * ear cups built into its sides, dual-tube night vision flipped up above the
- * brim, wraparound combat glasses, a boom mic, a gaiter pulled up over the
- * mouth, gloves, a battle belt, a thigh holster, knee pads and boots. It uses the same
+ * brim, wraparound combat glasses, a boom mic, a gaiter round the
+ * neck, gloves, a battle belt, a thigh holster, knee pads and boots. It uses the same
  * jointed skeleton as everyone else (humanoid.ts), so it walks, runs, punches
  * and falls as a ragdoll the same way, but its parts are drawn rounded
  * (cylinder limbs, ball joints, softened boxes) instead of as plain boxes.
@@ -80,7 +80,7 @@ function pilotFigure(): Figure {
   shapes[P.head] = 'round';
   shapes[P.helmet] = 'ball';
 
-  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'none', glasses: false });
+  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'stubble', glasses: false });
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, shape: Shape = 'round', rot?: Extra['rot']) =>
     extras.push({ part, at, size, colour: col(colour), shape, rot });
   const H = Math.PI / 2;
@@ -118,8 +118,7 @@ function pilotFigure(): Figure {
     add(P.head, [s * 0.088, 0.152, -0.122], [0.03, 0.04, 0.03], LENS); // wrap round the sides
     add(P.head, [s * 0.103, 0.162, -0.05], [0.008, 0.012, 0.15], BLACK); // arms back to the ears
   }
-  add(P.head, [0, 0.055, -0.008], [0.215, 0.13, 0.245], 0x2a2c2e); // neck gaiter pulled up over the mouth
-  add(P.head, [0, 0.115, -0.124], [0.13, 0.03, 0.02], 0x222426); // its folded top edge over the nose
+  add(P.head, [0, 0.015, -0.005], [0.205, 0.05, 0.235], 0x2a2c2e); // neck gaiter, down round the neck
 
   // ---- Plate carrier: plates, cummerbund, straps, pouches, admin panel, pack ----
   add(P.torso, [0, 0.31, -0.148], [0.34, 0.33, 0.06], VEST); // front plate bag
@@ -274,6 +273,29 @@ const seatAt = new Matrix4();
 const seatTurn = new Matrix4();
 const seatFwd = new Vector3();
 const ONE = new Vector3(1, 1, 1);
+/** How far back (+z, model space) the carbine's butt pad reaches; longer stocks are slid forward to match. */
+const BUTT_REF = 0.3;
+const shove = new Matrix4();
+const buttBox = new Box3();
+/** The furthest-back point of a gun model (cached until its parts change). */
+function buttOf(o: Object3D): number {
+  const key = o.children.length + ':' + (o.children[0]?.uuid ?? '');
+  if (o.userData.buttKey !== key) {
+    buttBox.makeEmpty();
+    o.traverse((c) => {
+      const g = (c as Mesh).geometry;
+      if (!g || c === o) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      // Only the parts' own offsets from the gun root count, not where the gun is in the world.
+      const local = new Matrix4();
+      for (let n: Object3D | null = c; n && n !== o; n = n.parent) local.premultiply(n.matrix);
+      buttBox.union(g.boundingBox!.clone().applyMatrix4(local));
+    });
+    o.userData.buttKey = key;
+    o.userData.butt = buttBox.isEmpty() ? 0 : buttBox.max.z;
+  }
+  return o.userData.butt as number;
+}
 const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -523,6 +545,9 @@ export class Pilot {
   placeRifle(o: Object3D): void {
     o.matrixAutoUpdate = false;
     o.matrix.multiplyMatrices(this.frames[P.rifle]!, this.aiming ? RIFLE_AIM : RIFLE_CARRY);
+    // Long stocks would reach back through the face and chest: slide the gun forward so every butt ends where the carbine's does.
+    const over = buttOf(o) - BUTT_REF;
+    if (over > 0) o.matrix.multiply(shove.makeTranslation(0, 0, -over));
     o.matrixWorldNeedsUpdate = true;
   }
 
