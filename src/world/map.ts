@@ -7,7 +7,7 @@ import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons } from './structures/spoons';
 import { buildParade } from './structures/parade';
-import { buildPub, PUB_AT } from './structures/pub';
+import { buildPub, PUB_AT, pubTv } from './structures/pub';
 import { buildCombatZone } from './structures/combatZone';
 import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
@@ -216,6 +216,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       race.updateLooks(time);
       banjo.update(time, dt);
       offLicence.update(dt);
+      pubTv.update(dt, cameraPos);
     },
   };
 }

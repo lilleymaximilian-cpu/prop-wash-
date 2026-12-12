@@ -74,64 +74,263 @@ export const PUB_FOLK: { x: number; z: number; face: number; act: 'sit' | 'stool
   { x: 8.3, z: 11.0, face: -60, act: 'smokeDrink' },
 ];
 
-/** The football on the big telly: a pitch seen from the stand, two teams, a scoreboard. */
-function footballScreen(): MeshBasicMaterial {
-  const cv = document.createElement('canvas');
-  cv.width = 512;
-  cv.height = 288;
-  const g = cv.getContext('2d')!;
-  const grad = g.createLinearGradient(0, 0, 0, 288);
-  grad.addColorStop(0, '#1d6a2a');
-  grad.addColorStop(1, '#2f8f3c');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 512, 288);
-  for (let i = 0; i < 8; i++) {
-    g.fillStyle = i % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
-    g.fillRect(i * 64, 40, 64, 248);
+/**
+ * The football on the big telly, live: a pitch seen from the stand, two teams of
+ * eleven chasing the ball about, passes, shots and the odd goal, with the score in
+ * the corner. It's a small picture (256 × 144) redrawn only a dozen times a second,
+ * and only while you're close enough to see it; the rest of the time it costs nothing.
+ */
+const TV_W = 256;
+const TV_H = 144;
+/** The pitch on screen: left, top, right, bottom (px). */
+const PL = 10, PT = 26, PR = 246, PB = 138;
+
+interface Footballer { x: number; y: number; hx: number; hy: number; team: 0 | 1 }
+
+class FootballTv {
+  readonly material: MeshBasicMaterial;
+  private readonly g: CanvasRenderingContext2D;
+  private readonly tex: CanvasTexture;
+  private readonly back: HTMLCanvasElement;
+  private readonly players: Footballer[] = [];
+  private ball = { x: 128, y: 82, vx: 0, vy: 0 };
+  private owner = -1;
+  private hold = 0;
+  private score = [2, 1];
+  private minute = 67;
+  private clock = 0;
+  private goalFor = 0;
+  private goalTeam = 0;
+  /** Where the screen is (world), for deciding whether it's worth drawing. */
+  readonly at = new Vector3();
+  mesh: Mesh | null = null;
+
+  constructor() {
+    const cv = document.createElement('canvas');
+    cv.width = TV_W;
+    cv.height = TV_H;
+    this.g = cv.getContext('2d')!;
+    this.tex = new CanvasTexture(cv);
+    this.tex.colorSpace = SRGBColorSpace;
+    this.material = new MeshBasicMaterial({ map: this.tex, toneMapped: false });
+    this.back = this.drawBack();
+    // Two 4-4-2s plus keepers, each with a home spot they drift back to.
+    const shape: [number, number][] = [[0.04, 0.5], [0.2, 0.18], [0.2, 0.39], [0.2, 0.61], [0.2, 0.82], [0.36, 0.15], [0.36, 0.38], [0.36, 0.62], [0.36, 0.85], [0.46, 0.4], [0.46, 0.6]];
+    for (const team of [0, 1] as const) {
+      for (const [fx, fy] of shape) {
+        const hx = PL + (team ? 1 - fx : fx) * (PR - PL);
+        const hy = PT + fy * (PB - PT);
+        this.players.push({ x: hx, y: hy, hx, hy, team });
+      }
+    }
+    this.owner = 9;
+    this.draw();
   }
-  // Crowd along the top.
-  g.fillStyle = '#2a2a3a';
-  g.fillRect(0, 0, 512, 40);
-  for (let i = 0; i < 260; i++) {
-    g.fillStyle = ['#c83a3a', '#e8e8e8', '#3a5ac8', '#d8b040'][i % 4]!;
-    g.fillRect((i * 37) % 512, 4 + ((i * 13) % 30), 3, 3);
+
+  /** The stand, the pitch stripes and its markings: drawn once. */
+  private drawBack(): HTMLCanvasElement {
+    const cv = document.createElement('canvas');
+    cv.width = TV_W;
+    cv.height = TV_H;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = '#2a2a3a';
+    g.fillRect(0, 0, TV_W, PT - 4);
+    for (let i = 0; i < 420; i++) {
+      g.fillStyle = ['#c83a3a', '#e8e8e8', '#3a5ac8', '#d8b040', '#444455'][i % 5]!;
+      g.fillRect((i * 37) % TV_W, 2 + ((i * 13) % (PT - 8)), 2, 2);
+    }
+    g.fillStyle = '#1a1a22';
+    g.fillRect(0, PT - 4, TV_W, 3); // advertising boards
+    g.fillStyle = '#e8c840';
+    for (let x = 4; x < TV_W; x += 40) g.fillRect(x, PT - 4, 24, 2);
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = i % 2 ? '#2f8f3c' : '#29813a';
+      g.fillRect(PL - 8 + i * 21, PT - 1, 21, TV_H - PT + 1);
+    }
+    g.strokeStyle = 'rgba(255,255,255,0.85)';
+    g.lineWidth = 1.5;
+    g.strokeRect(PL, PT, PR - PL, PB - PT);
+    g.beginPath();
+    g.moveTo((PL + PR) / 2, PT);
+    g.lineTo((PL + PR) / 2, PB);
+    g.stroke();
+    g.beginPath();
+    g.arc((PL + PR) / 2, (PT + PB) / 2, 16, 0, Math.PI * 2);
+    g.stroke();
+    const my = (PT + PB) / 2;
+    g.strokeRect(PL, my - 26, 30, 52);
+    g.strokeRect(PR - 30, my - 26, 30, 52);
+    g.strokeRect(PL, my - 11, 10, 22);
+    g.strokeRect(PR - 10, my - 11, 10, 22);
+    g.fillStyle = '#f4f4f4';
+    g.fillRect(PL - 4, my - 8, 3, 16); // goals
+    g.fillRect(PR + 1, my - 8, 3, 16);
+    return cv;
   }
-  g.strokeStyle = 'rgba(255,255,255,0.85)';
-  g.lineWidth = 3;
-  g.strokeRect(20, 52, 472, 224);
-  g.beginPath();
-  g.moveTo(256, 52);
-  g.lineTo(256, 276);
-  g.stroke();
-  g.beginPath();
-  g.arc(256, 164, 38, 0, Math.PI * 2);
-  g.stroke();
-  g.strokeRect(20, 112, 60, 104);
-  g.strokeRect(432, 112, 60, 104);
-  const players: [number, number, string][] = [
-    [120, 120, '#d81c1c'], [180, 200, '#d81c1c'], [230, 150, '#d81c1c'], [300, 110, '#d81c1c'], [330, 230, '#d81c1c'],
-    [150, 170, '#f4f4f4'], [270, 190, '#f4f4f4'], [350, 160, '#f4f4f4'], [400, 120, '#f4f4f4'], [440, 170, '#f4f4f4'],
-  ];
-  for (const [x, y, c] of players) {
-    g.fillStyle = c;
-    g.fillRect(x - 4, y - 14, 8, 14);
-    g.fillStyle = '#111';
-    g.fillRect(x - 3, y, 6, 8);
+
+  /** Move the match on and redraw, if the screen is shown and you're near enough to watch it. */
+  update(dt: number, cameraPos: Vector3): void {
+    if (!this.mesh?.visible || this.at.distanceToSquared(cameraPos) > 30 * 30) return;
+    this.clock += dt;
+    if (this.clock < 1 / 12) return;
+    const step = Math.min(0.25, this.clock);
+    this.clock = 0;
+    this.simulate(step);
+    this.draw();
   }
-  g.fillStyle = '#ffffff';
-  g.beginPath();
-  g.arc(262, 182, 4, 0, Math.PI * 2);
-  g.fill();
-  // Score bug in the corner.
-  g.fillStyle = 'rgba(10,10,30,0.85)';
-  g.fillRect(14, 10, 170, 26);
-  g.fillStyle = '#ffffff';
-  g.font = 'bold 18px sans-serif';
-  g.fillText('RED 2 - 1 WHI  67′', 22, 30);
-  const tex = new CanvasTexture(cv);
-  tex.colorSpace = SRGBColorSpace;
-  return new MeshBasicMaterial({ map: tex, toneMapped: false });
+
+  private simulate(dt: number): void {
+    const b = this.ball;
+    this.minute += dt / 6; // a match minute every six seconds
+    if (this.minute >= 90) {
+      this.minute = 1;
+      this.score = [0, 0];
+    }
+    if (this.goalFor > 0) {
+      this.goalFor -= dt;
+      if (this.goalFor <= 0) {
+        // Kick off again from the middle, to the side that conceded.
+        b.x = (PL + PR) / 2;
+        b.y = (PT + PB) / 2;
+        b.vx = b.vy = 0;
+        this.owner = this.goalTeam ? 9 : 20;
+        for (const p of this.players) {
+          p.x = p.hx;
+          p.y = p.hy;
+        }
+      }
+      return;
+    }
+    // Everyone drifts to their spot, shifted towards the ball; the nearest two of each side chase it.
+    const near: number[][] = [[], []];
+    for (const team of [0, 1]) {
+      near[team] = this.players.map((p, i) => [i, (p.x - b.x) ** 2 + (p.y - b.y) ** 2] as const).filter(([i]) => this.players[i]!.team === team && i % 11 !== 0).sort((a, c) => a[1] - c[1]).slice(0, 2).map(([i]) => i);
+    }
+    this.players.forEach((p, i) => {
+      const chase = near[p.team]!.includes(i) && i !== this.owner;
+      const tx = chase ? b.x : p.hx + (b.x - (PL + PR) / 2) * (i % 11 === 0 ? 0.04 : 0.45);
+      const ty = chase ? b.y : p.hy + (b.y - (PT + PB) / 2) * (i % 11 === 0 ? 0.3 : 0.35);
+      const dx = tx - p.x;
+      const dy = ty - p.y;
+      const d = Math.hypot(dx, dy);
+      const speed = (chase ? 34 : 18) * dt;
+      if (d > 0.5) {
+        p.x += (dx / d) * Math.min(d, speed);
+        p.y += (dy / d) * Math.min(d, speed);
+      }
+    });
+    if (this.owner >= 0) {
+      // Dribbling towards the other goal, then a pass or a shot.
+      const p = this.players[this.owner]!;
+      const goalX = p.team ? PL : PR;
+      const dir = Math.sign(goalX - p.x);
+      p.x += dir * 22 * dt;
+      p.y += Math.sin(this.minute * 9 + this.owner) * 10 * dt;
+      b.x = p.x + dir * 3;
+      b.y = p.y + 1;
+      this.hold -= dt;
+      if (this.hold <= 0) {
+        const toGoal = Math.abs(goalX - p.x);
+        if (toGoal < 60 && Math.random() < 0.5) {
+          // A shot: at the goal, a little either side.
+          const ty = (PT + PB) / 2 + (Math.random() - 0.5) * 30;
+          this.kick(goalX - b.x, ty - b.y, 150);
+        } else {
+          // A pass to a team-mate, mostly forwards.
+          const mates = this.players.map((q, i) => [q, i] as const).filter(([q, i]) => q.team === p.team && i !== this.owner && (q.x - p.x) * dir > -20);
+          const [q] = mates[Math.floor(Math.random() * mates.length)] ?? [p];
+          this.kick(q.x - b.x, q.y - b.y, 90);
+        }
+      }
+      return;
+    }
+    // The ball rolling free, slowing down; whoever reaches it first has it.
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+    b.vx *= Math.pow(0.35, dt);
+    b.vy *= Math.pow(0.35, dt);
+    if (b.y < PT + 1 || b.y > PB - 1) b.vy = -b.vy;
+    b.y = Math.max(PT + 1, Math.min(PB - 1, b.y));
+    const my = (PT + PB) / 2;
+    if (b.x < PL || b.x > PR) {
+      if (Math.abs(b.y - my) < 8) {
+        // In the net!
+        this.goalTeam = b.x > PR ? 0 : 1;
+        this.score[this.goalTeam]!++;
+        this.goalFor = 3;
+        return;
+      }
+      // Wide: a goal kick to the keeper.
+      this.owner = b.x < PL ? 0 : 11;
+      this.hold = 0.8;
+      return;
+    }
+    let best = -1;
+    let bestD = 25;
+    this.players.forEach((p, i) => {
+      const d = (p.x - b.x) ** 2 + (p.y - b.y) ** 2;
+      if (d < bestD) {
+        best = i;
+        bestD = d;
+      }
+    });
+    if (best >= 0 && Math.hypot(b.vx, b.vy) < 120) {
+      this.owner = best;
+      this.hold = 0.6 + Math.random() * 1.4;
+    }
+  }
+
+  private kick(dx: number, dy: number, speed: number): void {
+    const d = Math.hypot(dx, dy) || 1;
+    const b = this.ball;
+    const owner = this.players[this.owner]!;
+    b.vx = (dx / d) * speed;
+    b.vy = (dy / d) * speed;
+    // Clear of the kicker's feet so they don't trap it again at once.
+    b.x = owner.x + (dx / d) * 6;
+    b.y = owner.y + (dy / d) * 6;
+    this.owner = -1;
+  }
+
+  private draw(): void {
+    const g = this.g;
+    g.drawImage(this.back, 0, 0);
+    for (const p of this.players) {
+      g.fillStyle = 'rgba(0,0,0,0.25)';
+      g.fillRect(p.x - 2, p.y + 1, 5, 2);
+      g.fillStyle = p.team ? '#f4f4f4' : '#d81c1c';
+      g.fillRect(p.x - 2, p.y - 6, 4, 5);
+      g.fillStyle = p.team ? '#1a2a6a' : '#ffffff';
+      g.fillRect(p.x - 2, p.y - 1, 4, 2);
+      g.fillStyle = '#222';
+      g.fillRect(p.x - 2, p.y + 1, 1, 2);
+      g.fillRect(p.x + 1, p.y + 1, 1, 2);
+    }
+    for (const i of [0, 11]) {
+      const k = this.players[i]!;
+      g.fillStyle = i ? '#3ac83a' : '#e8d020'; // keepers in their own colours
+      g.fillRect(k.x - 2, k.y - 6, 4, 5);
+    }
+    g.fillStyle = '#ffffff';
+    g.fillRect(this.ball.x - 1, this.ball.y - 1, 3, 3);
+    g.fillStyle = 'rgba(10,10,30,0.85)';
+    g.fillRect(6, 4, 98, 15);
+    g.fillStyle = '#ffffff';
+    g.font = 'bold 10px sans-serif';
+    g.fillText(`RED ${this.score[0]} - ${this.score[1]} WHI  ${Math.floor(this.minute)}′`, 10, 15);
+    if (this.goalFor > 0 && Math.floor(this.goalFor * 4) % 2 === 0) {
+      g.fillStyle = 'rgba(10,10,30,0.8)';
+      g.fillRect(78, 60, 100, 26);
+      g.fillStyle = '#ffe040';
+      g.font = 'bold 20px sans-serif';
+      g.fillText('GOAL!', 98, 80);
+    }
+    this.tex.needsUpdate = true;
+  }
 }
+
+/** The pub's telly (one pub, one telly). */
+export const pubTv = new FootballTv();
 
 /**
  * The old stone back wall as one texture: courses of sandstone blocks in mixed buff, grey and brown,
@@ -515,9 +714,11 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   v.box(-2.2, 1.7, BACK - T - 0.06, 0.36, 0.36, 0.03, 0xd8c890, nc);
 
   // ---- The lounge (on your left): tables, sofas, the big telly and the window tables ----
-  const tv = new Mesh(new PlaneGeometry(2.2, 1.24), footballScreen());
+  const tv = new Mesh(new PlaneGeometry(2.2, 1.24), pubTv.material);
+  pubTv.mesh = tv;
   v.box(x1 - T - 0.06, 1.95, 2.0, 0.08, 1.36, 2.36, 0x0a0a0a, nc); // the telly's frame
   tv.position.copy(b.toWorld(x1 - T - 0.115, 1.95, 2.0));
+  pubTv.at.copy(tv.position);
   tv.quaternion.copy(b.rotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), -Math.PI / 2));
   // Sofas facing it, and a low table between.
   const sofa = (x: number, z: number, len: number) => {
