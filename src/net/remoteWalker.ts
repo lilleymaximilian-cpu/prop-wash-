@@ -95,13 +95,22 @@ export class RemoteWalker {
   private readonly canopy = new Canopy();
   private chuteOpen = 0;
 
+  /** The P tag over their head. */
+  private readonly label: Sprite;
+
+  /** Show or hide the P tag and health bar (hidden in Sniper Battle, so they don't give you away or block the view). */
+  showTag(on: boolean): void {
+    this.label.visible = on;
+    this.health.sprite.visible = on;
+  }
+
   constructor(
     private readonly scene: Scene,
     private readonly strike: StrikeWorld,
     private readonly world: RAPIER.World,
     readonly player: number,
   ) {
-    const label = tag(`P${player}`);
+    const label = (this.label = tag(`P${player}`));
     label.position.y = 2.25;
     this.group.add(label);
     this.health.sprite.position.y = 2.25;

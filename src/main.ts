@@ -827,6 +827,7 @@ function frame(now: number): void {
   const carNet = (driving || walking || riding || flying || gunner) && !pursuit.active && !carGone
     ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed }
     : null;
+  coop.showTags(!sniper.active);
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);

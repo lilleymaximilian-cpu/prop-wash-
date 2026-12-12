@@ -111,6 +111,10 @@ export class Coop {
   private room: Room | null = null;
   private readonly remotes = new Map<number, RemoteDrone>();
   private readonly walkers = new Map<number, RemoteWalker>();
+  /** Show or hide the other players' P tags and health bars. */
+  showTags(on: boolean): void {
+    for (const w of this.walkers.values()) w.showTag(on);
+  }
 
   /** Where the other players' pilots on foot are (only those out on foot now). */
   walkerPositions(out: Vector3[]): void {
