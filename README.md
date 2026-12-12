@@ -60,7 +60,9 @@ Rolling hills linked by roads, a forest, a house cluster (including Banjo's hous
 
 Out in the far south-east, a 160 m long, 34 m wide sniper platform stands on tall concrete pylons above the hills: a modern concrete deck with a dark centre lane, glass railings edged with cyan LEDs, lit portal arches with neon SNIPER BATTLE signs, a dark monolith in the middle and mirrored cover down its length (barriers, slabs, planters, angled fins and stacked cases), with a glass-fronted firing pod at each end (blue P1, red P2). It's where **Sniper Battle 1v1** is played.
 
-Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop, the office tower roof, the woodland combat zone and the sniper platform. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
+**Dive tower:** over the woods south-west of town, nine flat rings float in a tall stack, 13 m apart, glowing red. Dive straight down through them and each one turns green as you pass. The bottom ring is about 40 m above the treetops, so there's room to pull out underneath. The clock starts at the top ring and stops at the bottom one; your best time is kept for a clean dive through all nine. The rings go back to red 6 s after your last pass. A floating launch pad sits beside the top ring (spawn there: pause menu → spawn point → Dive tower).
+
+Spawn points (pick one in the pause menu): race start, base helipad, Banjo's garden, warehouse roof, bando roof, the hilltop, the office tower roof, the woodland combat zone, the sniper platform and the dive tower. Ten gates make a lap: fly through gate 1 to start the clock; gates turn green as you pass them in order, and the next one pulses orange. The layout lives in `src/world/layout.ts`.
 
 ## Driving
 

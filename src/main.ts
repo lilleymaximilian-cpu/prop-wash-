@@ -679,6 +679,14 @@ function frame(now: number): void {
     if (event) sound.beep(event);
     if (event) gatePassed = true;
     if (event === 'lap' && map.race.bestLap === map.race.lastLap) saveBestLap(map.race.bestLap);
+    const dive = map.diveRings.check(prev.pos, drone.state.pos, simTime);
+    if (dive) {
+      sound.beep(dive.time !== undefined ? 'lap' : 'gate');
+      if (dive.time !== undefined) {
+        const clean = dive.passed === dive.total;
+        osd.flash(`${clean ? 'CLEAN DIVE' : 'DIVE'} ${dive.passed}/${dive.total}  ${dive.time.toFixed(2)} S${clean && dive.best === dive.time ? '  BEST' : dive.best !== undefined ? `  BEST ${dive.best.toFixed(2)}` : ''}`, 3);
+      } else osd.flash(`RING ${dive.passed}/${dive.total}`, 0.8);
+    }
   }
   if (hardestBump > 1.5) {
     rumble(input.pad, 0, Math.min(1, hardestBump / config.crash.speed), 90);

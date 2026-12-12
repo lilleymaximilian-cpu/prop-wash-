@@ -14,6 +14,7 @@ import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
 import { buildDowntown } from './structures/downtown';
 import { ShopGlass } from './shopGlass';
+import { DiveRings } from './diveRings';
 import { FLOOD_HEAD, LAMP_HEAD, type LampKind, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
 import { baseLights, buildBase, buildCheckpoint } from './structures/military';
@@ -46,6 +47,8 @@ export interface GameMap {
   lampPosts: LampPosts;
   /** The parade's shop windows, which break. */
   shopGlass: ShopGlass;
+  /** The dive tower's rings over the forest. */
+  diveRings: DiveRings;
   /** A daytime picture of the whole map from straight above, north up (see topDown.ts), for the mini map. */
   topDown(): HTMLCanvasElement;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
@@ -145,6 +148,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(...buildSniperArena(b));
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
+  // (After the sniper platform, so saved launch-pad choices keep pointing at the same pads.)
+  const diveRings = new DiveRings(collision);
+  scene.add(diveRings.group);
+  spawns.push({ name: 'Dive tower', x: diveRings.pad.x, y: diveRings.pad.y + MAX_HALF_HEIGHT + 0.05, z: diveRings.pad.z, headingDeg: 270 });
 
   scene.add(b.buildChunks(90));
   scene.add(buildTrees(collision));
@@ -161,6 +168,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     race,
     lampPosts: posts,
     shopGlass,
+    diveRings,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
     setNight(on) {
       sky.setNight(on);
