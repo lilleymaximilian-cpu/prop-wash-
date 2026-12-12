@@ -5,7 +5,7 @@ import { paint } from '../loadout';
 import { CAR_IDS, type CarId } from '../physics/car';
 import { GROUP, type CollisionWorld } from '../physics/collision';
 import { buildInterior } from '../world/structures/carInterior';
-import { KINDS, rigTurret, vehicleModel, type KindId } from '../strike/vehicle';
+import { KINDS, kickTurret, rigTurret, vehicleModel, type KindId } from '../strike/vehicle';
 
 /** Drawn this far behind the newest update (s), so there are two to blend between. */
 const DELAY = 0.12;
@@ -131,6 +131,8 @@ export class RemoteCar {
   private turret: Group | null = null;
   private turretSent = 0;
   turretAim: number | null = null;
+  /** Recoil on the gun (m back), set when you fire it as the gunner. */
+  turretKick = 0;
 
   /** Does it have a turret (a tank)? */
   get isTank(): boolean {
@@ -172,6 +174,7 @@ export class RemoteCar {
       const cur = this.turret.rotation.y;
       const d = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
       this.turret.rotation.y = this.turretAim !== null ? want : cur + d * 0.25;
+      kickTurret(this.turret, this.turretKick);
     }
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);

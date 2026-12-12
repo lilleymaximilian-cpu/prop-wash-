@@ -766,7 +766,7 @@ function frame(now: number): void {
     // Riding: you hear the car you're in, from its speed.
     const v = Math.abs(ride.forwardSpeed);
     sound.setEngine(menu.isOpen ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
-  } else sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid);
+  } else sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid, car.isTank);
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
   showOffroader();
 
@@ -2375,7 +2375,7 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
 
 // ---- The tank (stolen from the base): the driver drives; a second player can ride in the turret and take the guns ----
 
-const TANK_TRAVERSE = 0.9; // rad/s the turret turns
+const TANK_TRAVERSE = 1.5; // rad/s the turret turns
 const CANNON_RELOAD = 3;
 const COAX_GAP = 0.1;
 /** The turret of the tank you're in, turned from the front (rad, + = left). */
@@ -2393,6 +2393,11 @@ const barrelDir = new Vector3();
 const tankCamAt = new Vector3();
 const tankCamEye = new Vector3();
 let tankCamReady = false;
+/** The gun's recoil (m back) and the camera's shake from the last shot, dying away; time to the next puff of track dust. */
+let tankKick = 0;
+let tankShake = 0;
+let tankDust = 0;
+const dustAt = new Vector3();
 
 function wrapAngle(a: number): number {
   return Math.atan2(Math.sin(a), Math.cos(a));
@@ -2449,8 +2454,21 @@ function updateTank(dt: number, input: ControlState): void {
   const want = wrapAngle(hullYaw(t) - (crew ?? walker.yaw));
   const d = wrapAngle(want - tankTurret);
   tankTurret = wrapAngle(tankTurret + Math.sign(d) * Math.min(Math.abs(d), TANK_TRAVERSE * dt));
-  if (seat === 'driver') car.setTurret(tankTurret);
-  else (t as RemoteCar).turretAim = tankTurret;
+  tankKick = Math.max(0, tankKick - dt * 1.4);
+  tankShake = Math.max(0, tankShake - dt * 1.8);
+  if (seat === 'driver') car.setTurret(tankTurret, tankKick);
+  else {
+    (t as RemoteCar).turretAim = tankTurret;
+    (t as RemoteCar).turretKick = tankKick;
+  }
+  // Dust off the back of both tracks when it's moving.
+  const v = Math.abs(t.forwardSpeed);
+  tankDust -= dt * Math.min(1, v / 8);
+  if (v > 1.5 && tankDust <= 0) {
+    tankDust = 0.07;
+    t.frame(tankFrame);
+    for (const s of [-1, 1]) missiles.dust(dustAt.set(s * 1.55, 0.35, t.forwardSpeed > 0 ? 3.6 : -3.6).applyMatrix4(tankFrame), 0.8 + v / 14);
+  }
   if (!live || crew !== null) {
     cannonHeld = false;
     return;
@@ -2486,10 +2504,18 @@ function fireCannon(t: GunCar, pad: Gamepad | null): void {
     const y = Math.max(-0.2, Math.min(0.35, shotDir.y));
     shotDir.set(barrelDir.x, 0, barrelDir.z).normalize().multiplyScalar(Math.sqrt(1 - y * y)).setY(y);
   }
-  missiles.launch(muzzleAt.clone(), shotDir, null, t.colliderHandle);
-  sound.missileLaunch(0);
-  sound.rifleShot(0, false, 2.2, 0.9);
-  gunFx.shot(muzzleAt, footFist.copy(muzzleAt).addScaledVector(shotDir, 0.8), 2.4, false);
+  missiles.launch(muzzleAt.clone(), shotDir, null, t.colliderHandle, true);
+  sound.explosion(0.5, 0.9);
+  sound.rifleShot(0, false, 2.6, 1);
+  gunFx.shot(muzzleAt, footFist.copy(muzzleAt).addScaledVector(shotDir, 1.2), 4, false);
+  tankKick = 0.45;
+  tankShake = 0.35;
+  // The blast kicks up the dust round the tank.
+  t.frame(tankFrame);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    missiles.dust(dustAt.set(Math.cos(a) * 2.4, 0.3, Math.sin(a) * 4).applyMatrix4(tankFrame), 1.4);
+  }
   if (coop.active) coop.gunfire(muzzleAt, shotEnd, false, 3);
   rumble(pad, 1, 1, 220);
   cannonWait = CANNON_RELOAD;
@@ -2513,6 +2539,7 @@ function tankCamera(dt: number, t: GunCar): void {
   if (!tankCamReady) carCam.copy(tankCamEye);
   else carCam.lerp(tankCamEye, Math.min(1, dt * 10));
   tankCamReady = true;
+  if (tankShake > 0) carCam.add(dustAt.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(tankShake));
   rig.look(carCam, carFrom.copy(tankCamAt).addScaledVector(fwd, 40), 70);
 }
 

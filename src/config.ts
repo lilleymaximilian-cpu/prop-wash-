@@ -137,7 +137,7 @@ export const config = {
     technical: { label: 'Technical (pickup)', kind: 'technical', topSpeed: 38, accel: 6, brake: 9, grip: 7.5, maxSteerDeg: 32 },
     mrap: { label: 'MRAP', kind: 'mrap', topSpeed: 30, accel: 4, brake: 8, grip: 6.5, maxSteerDeg: 30 },
     /** Only by stealing the one at the base (not in the Hangar). */
-    tank: { label: 'Tank', kind: 'tank', topSpeed: 17, accel: 3.2, brake: 7, grip: 11, maxSteerDeg: 44 },
+    tank: { label: 'Tank', kind: 'tank', topSpeed: 19, accel: 4, brake: 7, grip: 11, maxSteerDeg: 44 },
   },
 
   /** Driving: camera, getting in and out. */

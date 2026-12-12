@@ -38,6 +38,8 @@ const BOOST = 120;
 /** How fast it can turn (rad/s): enough to catch a helicopter, not to hit something beside you. */
 const TURN = 2.6;
 const LIFE = 7;
+/** A tank shell's speed (m/s). */
+const SHELL_SPEED = 170;
 const PROXIMITY = 2.4;
 
 interface Flight {
@@ -50,6 +52,8 @@ interface Flight {
   age: number;
   puff: number;
   ignore: number;
+  /** A tank shell: fast, straight, a glowing tracer instead of a missile. */
+  shell: boolean;
 }
 
 interface Puff {
@@ -88,7 +92,7 @@ export class Missiles {
   ) {
     flashLight.addTo(scene);
     const smoke = puffTexture();
-    for (let i = 0; i < 140; i++) {
+    for (let i = 0; i < 220; i++) {
       const sprite = new Sprite(new SpriteMaterial({ map: smoke, color: 0xb8b4ac, transparent: true, depthWrite: false, opacity: 0 }));
       sprite.visible = false;
       scene.add(sprite);
@@ -102,7 +106,7 @@ export class Missiles {
   }
 
   /** Fire one from `from` along `dir`; `ignore` is a collider it can pass through (the car you're in). */
-  launch(from: Vector3, dir: Vector3, target: MissileTarget | null, ignore = -1): void {
+  launch(from: Vector3, dir: Vector3, target: MissileTarget | null, ignore = -1, shell = false): void {
     const group = new Group();
     const body = new Mesh(this.bodyGeo, this.bodyMat);
     body.castShadow = true;
@@ -130,7 +134,16 @@ export class Missiles {
     group.position.copy(from);
     group.lookAt(tmp.copy(from).sub(dir));
     this.scene.add(group);
-    this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(LAUNCH_SPEED), target, last: null, age: 0, puff: 0, ignore });
+    if (shell) {
+      // A tank shell: no body to see at that speed, just a hot streak.
+      for (const c of group.children) c.visible = false;
+      flame.visible = true;
+      flame.scale.set(1.6, 1.6, 6);
+      this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(SHELL_SPEED), target: null, last: null, age: 0, puff: 0, ignore, shell });
+      this.blast(from, dir);
+      return;
+    }
+    this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(LAUNCH_SPEED), target, last: null, age: 0, puff: 0, ignore, shell });
     // The launch: a cloud out of both ends of the tube.
     for (let i = 0; i < 10; i++) this.smoke(tmp.copy(from).addScaledVector(dir, -0.8 - Math.random() * 1.5), 0.6 + Math.random() * 0.6, 1.2 + Math.random(), 0.5);
     for (let i = 0; i < 4; i++) this.smoke(tmp.copy(from).addScaledVector(dir, 0.3 + Math.random()), 0.4, 0.8, 0.3);
@@ -141,9 +154,13 @@ export class Missiles {
     for (let n = this.flights.length - 1; n >= 0; n--) {
       const f = this.flights[n]!;
       f.age += dt;
-      const lit = f.age > 0.18;
+      const lit = f.age > 0.18 && !f.shell;
       const speed = f.vel.length();
-      if (lit) {
+      if (f.shell) {
+        f.vel.y -= 3 * dt;
+        this.lightAt.copy(f.pos);
+        glow += 1;
+      } else if (lit) {
         // Motor on: speed up to full pace, and steer after the target.
         const v = Math.min(TOP_SPEED, speed + BOOST * dt);
         dirV.copy(f.vel).divideScalar(speed || 1);
@@ -185,7 +202,7 @@ export class Missiles {
       f.group.position.copy(f.pos);
       f.group.lookAt(tmp.copy(f.pos).sub(f.vel));
       const flame = f.group.getObjectByName('flame');
-      if (flame) {
+      if (flame && !f.shell) {
         flame.visible = lit;
         flame.scale.set(1, 1, 0.8 + Math.random() * 0.5);
       }
@@ -221,8 +238,20 @@ export class Missiles {
     this.boom(at.clone());
   }
 
-  private smoke(at: Vector3, size: number, life: number, rise: number): void {
+  /** A tank gun's blast at the muzzle: a fireball of smoke out front and to the sides of the brake. */
+  blast(at: Vector3, dir: Vector3): void {
+    for (let i = 0; i < 14; i++) this.smoke(tmp.copy(at).addScaledVector(dir, 0.5 + Math.random() * 4).add(want.set(Math.random() - 0.5, Math.random() * 0.5, Math.random() - 0.5)), 1.4 + Math.random() * 1.2, 1.4 + Math.random() * 1.4, 0.6, 0xc9c2b6);
+    for (const s of [-1, 1]) for (let i = 0; i < 3; i++) this.smoke(tmp.set(-dir.z * s, 0, dir.x * s).multiplyScalar(0.6 + i * 0.7).add(at), 0.7, 1.2, 0.4, 0xc9c2b6);
+  }
+
+  /** Dust kicked up behind a track (brown, low, quick to settle). */
+  dust(at: Vector3, size = 1): void {
+    this.smoke(at, size * (0.8 + Math.random() * 0.6), 1.1 + Math.random() * 0.8, 0.35, 0x9a8466);
+  }
+
+  private smoke(at: Vector3, size: number, life: number, rise: number, colour = 0xb8b4ac): void {
     const p = this.puffs.find((x) => x.life <= 0) ?? this.puffs[0]!;
+    p.sprite.material.color.setHex(colour);
     p.sprite.position.copy(at);
     p.sprite.material.rotation = Math.random() * Math.PI * 2;
     p.sprite.visible = true;

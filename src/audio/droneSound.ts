@@ -218,7 +218,7 @@ export class DroneSound {
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.
    */
-  setEngine(revs: number | null, load = 0, speed = 0, skid = 0): void {
+  setEngine(revs: number | null, load = 0, speed = 0, skid = 0, heavy = false): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
     const e = this.engine;
@@ -237,7 +237,8 @@ export class DroneSound {
     // A V8: 800 rpm idle to a 7000 rpm redline. The voice's fundamental is one whole
     // firing cycle (two turns of the crank), so the uneven bangs come round at rpm / 120;
     // the eight firings a cycle are the main note. A little wander keeps it alive.
-    const rpm = 800 + revs * 6200;
+    // A tank's big diesel turns far slower: 550 rpm idle to 2250 flat out.
+    const rpm = heavy ? 550 + revs * 1700 : 800 + revs * 6200;
     const cycle = (rpm / 120) * (1 + (Math.random() - 0.5) * 0.006);
     const fire = cycle * 8;
     e.tone.frequency.setTargetAtTime(cycle, t, 0.035);
@@ -245,7 +246,7 @@ export class DroneSound {
     e.crank.frequency.setTargetAtTime(cycle * 2, t, 0.035);
     e.pulse.frequency.setTargetAtTime(fire, t, 0.035);
     // Muffled at idle and coasting, opening up (and getting raspier) on the throttle.
-    e.filter.frequency.setTargetAtTime(260 + revs * 1500 + load * 1300, t, 0.05);
+    e.filter.frequency.setTargetAtTime((260 + revs * 1500 + load * 1300) * (heavy ? 0.6 : 1), t, 0.05);
     e.boom.frequency.setTargetAtTime(90 + revs * 60, t, 0.1);
     e.rasp.frequency.setTargetAtTime(Math.min(1800, fire * 2.2), t, 0.05);
     e.rasp.gain.setTargetAtTime(2 + 6 * load * revs, t, 0.06);
@@ -256,14 +257,20 @@ export class DroneSound {
     e.intake.gain.setTargetAtTime(0.012 + 0.06 * load * revs, t, 0.06);
     e.intakeFilter.frequency.setTargetAtTime(500 + revs * 1600, t, 0.06);
     // Gearbox whine with road speed, faint.
-    const v = Math.min(1, Math.abs(speed) / 60);
-    e.whine.frequency.setTargetAtTime(180 + Math.abs(speed) * 22, t, 0.1);
-    e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
+    const v = Math.min(1, Math.abs(speed) / (heavy ? 17 : 60));
+    if (heavy) {
+      // Tracks: the links slapping over the sprockets, faster with speed, and a deep clanking roar.
+      e.whine.frequency.setTargetAtTime(14 + Math.abs(speed) * 5.5, t, 0.1);
+      e.whineGain.gain.setTargetAtTime(0.05 * Math.min(1, Math.abs(speed) / 3), t, 0.1);
+    } else {
+      e.whine.frequency.setTargetAtTime(180 + Math.abs(speed) * 22, t, 0.1);
+      e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
+    }
     // Tyre roar: low rumble that grows with road speed.
     e.tyres.gain.setTargetAtTime(0.12 * v * v, t, 0.1);
     e.tyreFilter.frequency.setTargetAtTime(250 + 500 * v, t, 0.1);
     // Lifting off hard at high revs: a few pops and crackles from the exhaust.
-    if (this.lastLoad > 0.55 && load < 0.15 && revs > 0.45) this.overrun(revs);
+    if (!heavy && this.lastLoad > 0.55 && load < 0.15 && revs > 0.45) this.overrun(revs);
     this.lastLoad = load;
   }
 

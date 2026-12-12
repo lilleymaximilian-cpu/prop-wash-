@@ -4,7 +4,7 @@ import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
-import { KINDS, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
+import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { terrainHeight } from '../world/terrain';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
@@ -521,9 +521,12 @@ export class Car {
   }
 
   /** Turn the turret to `yaw` rad from the front (+ = to the left). */
-  setTurret(yaw: number): void {
+  setTurret(yaw: number, kick = 0): void {
     this.turretYaw = yaw;
-    if (this.turret) this.turret.rotation.y = yaw;
+    if (this.turret) {
+      this.turret.rotation.y = yaw;
+      kickTurret(this.turret, kick);
+    }
   }
 
   showBody(on: boolean): void {

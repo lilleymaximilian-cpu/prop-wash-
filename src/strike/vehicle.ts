@@ -931,6 +931,12 @@ export function vehicleModel(kindId: KindId, paint: number): Group {
  * ring, so it can be turned: returns the pivot (rotate it about y; 0 = facing
  * the front), or null for a vehicle without one.
  */
+/** Slide a rigged turret `kick` m back along its gun (the recoil when it fires). */
+export function kickTurret(pivot: Group, kick: number): void {
+  const t = pivot.children[0];
+  if (t) t.position.z = (t.userData.z0 as number ?? 0) + kick;
+}
+
 export function rigTurret(model: Group, kindId: KindId): Group | null {
   const kind: VehicleKind = KINDS[kindId];
   let turret: Object3D | undefined;
@@ -945,5 +951,6 @@ export function rigTurret(model: Group, kindId: KindId): Group | null {
   turret.parent.add(pivot);
   pivot.add(turret);
   turret.position.set(-cx, 0, -cz);
+  turret.userData.z0 = -cz;
   return pivot;
 }
