@@ -16,8 +16,8 @@ import { terrainHeight } from './terrain';
 export const DIVE = { x: -128, z: 138 };
 const RINGS = 9;
 /** Ring radius to the middle of the tube, and the tube's radius (m). */
-const R = 3.6;
-const TUBE = 0.24;
+const R = 7;
+const TUBE = 0.4;
 /** Height of the bottom ring over the highest ground beneath it, and the gap between rings (m). */
 const BOTTOM = 40;
 const GAP = 13;
@@ -53,8 +53,8 @@ export class DiveRings {
     let ground = -Infinity;
     for (let dx = -30; dx <= 30; dx += 6) for (let dz = -30; dz <= 30; dz += 6) ground = Math.max(ground, terrainHeight(DIVE.x + dx, DIVE.z + dz));
     const bottom = ground + BOTTOM;
-    const geo = new TorusGeometry(R, TUBE, 12, 56);
-    const glowGeo = new TorusGeometry(R, TUBE * 2.4, 8, 56);
+    const geo = new TorusGeometry(R, TUBE, 12, 96);
+    const glowGeo = new TorusGeometry(R, TUBE * 2.4, 8, 96);
     for (let i = 0; i < RINGS; i++) {
       const y = bottom + (RINGS - 1 - i) * GAP;
       this.heights.push(y);
@@ -74,7 +74,7 @@ export class DiveRings {
     }
     // The launch pad: a small floating deck off to one side of the top ring, lit round its edge.
     const top = this.heights[0]! + 8;
-    this.pad = new Vector3(DIVE.x + 10, top, DIVE.z);
+    this.pad = new Vector3(DIVE.x + 14, top, DIVE.z);
     const deck = new Mesh(new BoxGeometry(3.2, 0.3, 3.2), new MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.5, roughness: 0.5 }));
     deck.position.set(this.pad.x, top - 0.15, this.pad.z);
     deck.castShadow = true;
