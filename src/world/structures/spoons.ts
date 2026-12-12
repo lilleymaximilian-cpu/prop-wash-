@@ -41,7 +41,7 @@ const ZS = 2;
 const L1 = SPOONS_UP;
 /** Street-level ceiling, the top of the front block, the hall's ceiling. */
 const CEIL1 = L1 + 3.6;
-const ROOF1 = 10.4;
+const ROOF1 = 12.0; // the front block stands tall over the street, as in the photos
 const HALL_H = 7;
 const T = 0.3;
 /** Inner faces of the walls. */
@@ -239,14 +239,14 @@ function facade(b: StaticBuilder, sign: SignFn): void {
   // Three tall upper windows spelling CI / NE / MA, in dark frames.
   const letters = ['CI', 'NE', 'MA'];
   [6.2, 0, -6.2].forEach((x, i) => { // the viewer's left is local +X
-    b.box(x, 7.4, fz - 0.08, 4.4, 2.9, 0.16, MAHOGANY_DARK, nc);
-    b.box(x, 7.4, fz - 0.12, 4.0, 2.5, 0.08, 0x3a2a20, nc);
-    sign(letters[i]!.split('').join('  '), 3.6, 2.0, '#3a2a20', '#efe6d0', x, 7.4, fz - 0.17);
+    b.box(x, 7.85, fz - 0.08, 4.4, 3.8, 0.16, MAHOGANY_DARK, nc);
+    b.box(x, 7.85, fz - 0.12, 4.0, 3.4, 0.08, 0x3a2a20, nc);
+    sign(letters[i]!.split('').join('  '), 3.6, 2.7, '#3a2a20', '#efe6d0', x, 7.85, fz - 0.17);
   });
   // The raised panel with The FORUM in gold.
-  b.box(0, 9.55, fz - 0.15, 13.5, 1.5, 0.3, 0xe2d4b0, nc);
-  b.box(0, 9.55, fz - 0.31, 13.0, 1.3, 0.02, 0xc8b88e, nc);
-  sign('The  FORUM', 11.5, 1.15, '#e2d4b0', '#b8902e', 0, 9.55, fz - 0.33);
+  b.box(0, 10.95, fz - 0.15, 13.5, 1.6, 0.3, 0xe2d4b0, nc);
+  b.box(0, 10.95, fz - 0.31, 13.0, 1.4, 0.02, 0xc8b88e, nc);
+  sign('The  FORUM', 11.5, 1.25, '#e2d4b0', '#b8902e', 0, 10.95, fz - 0.33);
   // The stepped deco parapet: three tiers rising over the middle, with fins either side.
   const tiers: [number, number][] = [[16.0, 1.1], [10.0, 1.0], [5.0, 0.9]];
   let y = ROOF1;
@@ -257,7 +257,7 @@ function facade(b: StaticBuilder, sign: SignFn): void {
   }
   b.box(0, ROOF1 + 0.25, ZF + 0.5, SPOONS_W, 0.5, 1.0, CREAM);
   for (const s of [-1, 1]) {
-    for (let k = 0; k < 3; k++) b.box(s * (4.0 + k * 0.5), 8.3, fz - 0.1, 0.12, 3.6 - k * 0.6, 0.2, CREAM_LIGHT, nc); // deco fins
+    for (let k = 0; k < 3; k++) b.box(s * (2.6 + k * 0.5), 8.9, fz - 0.1, 0.12, 4.6 - k * 0.7, 0.2, CREAM_LIGHT, nc); // in the gaps between the windows // deco fins
   }
 }
 
