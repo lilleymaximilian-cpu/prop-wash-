@@ -4,6 +4,7 @@ import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons } from './structures/spoons';
 import { buildParade } from './structures/parade';
 import { buildPub, PUB_AT } from './structures/pub';
@@ -103,6 +104,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const spoons = buildSpoons(b);
   interiors.push(...(spoons.slice(0, 2) as Mesh[]));
   scene.add(...spoons);
+  scene.add(...buildForumStreet(b)); // the buildings either side, the pavement, signs and lines out front
   const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
   const interiorSpots = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
