@@ -16,7 +16,6 @@ const OLIVE = 0x4b5320;
 const DARK_OLIVE = 0x3a4019;
 const TAN = 0xa89566;
 const DARK_TAN = 0x8a7a52;
-const GREEN_GREY = 0x5a5e3a;
 const CANVAS = 0x6b6a45;
 const TYRE = 0x1c1c1c;
 const HUB = 0x3a3d33;
@@ -427,77 +426,159 @@ export const apcTurret: Draw = (b) => {
   rucksack(b, 0.4, 2.92, 0.7);
 };
 
-/** Main battle tank hull on tracks. ~7 m long. Its turret is tankTurret. */
+// The main battle tank's colours: a disruptive three-tone camouflage over olive drab,
+// near-black running gear and dark glass in the sights.
+const MBT = 0x454c37;
+const MBT_DARK = 0x2c3126;
+const MBT_LIGHT = 0x646a4b;
+const MBT_SAND = 0x7a7354;
+const MBT_TRACK = 0x1c1c19;
+const MBT_RUBBER = 0x141414;
+const MBT_WHEEL = 0x353a2c;
+const SIGHT_GLASS = 0x16302f;
+const CAMO = [MBT, MBT_DARK, MBT_LIGHT, MBT, MBT_SAND, MBT_DARK, MBT_LIGHT];
+
+/** A few flat camouflage patches lying on a surface at height `y` (decals, not solid). */
+function camoPatches(b: StaticBuilder, y: number, patches: [number, number, number, number, number][]): void {
+  patches.forEach(([x, z, w, d, yaw], i) => b.box(x, y, z, w, 0.012, d, i % 3 === 0 ? MBT_SAND : i % 3 === 1 ? MBT_DARK : MBT_LIGHT, { yawDeg: yaw, collide: false }));
+}
+
+/** Main battle tank hull on tracks. ~7.3 m long. Its turret is tankTurret. */
 export const tankHull: Draw = (b) => {
   for (const s of [-1, 1]) {
-    const x = s * 1.55;
-    b.box(x, 0.6, 0, 0.75, 1.1, 7.0, 0x2a2a24, { jitter: 0.05 }); // track
-    for (let i = 0; i < 7; i++) b.rod(x + s * 0.02, 0.45, -2.7 + i * 0.9, 0.38, 0.72, 0x3a3c30, { rollDeg: 90, collide: false }); // road wheels
-    b.rod(x + s * 0.02, 0.8, -3.35, 0.45, 0.72, 0x34362b, { rollDeg: 90, collide: false }); // idler
-    b.rod(x + s * 0.02, 0.8, 3.35, 0.45, 0.72, 0x34362b, { rollDeg: 90, collide: false }); // drive sprocket
-    b.box(s * 1.78, 1.05, 0, 0.08, 0.6, 6.8, 0x50543a, nc); // side skirts
-    for (let i = 0; i < 5; i++) b.box(s * 1.83, 1.05, -2.8 + i * 1.4, 0.03, 0.56, 0.05, 0x3f4230, nc); // skirt panel joins
+    const x = s * 1.42;
+    // Tracks: the run on the ground, the top run with its grousers, and the links wrapping
+    // round the drive sprocket (back) and the idler (front).
+    b.box(x, 0.07, 0, 0.66, 0.14, 5.8, MBT_TRACK, nc);
+    b.box(x, 1.0, 0, 0.66, 0.08, 6.3, MBT_TRACK, nc);
+    for (let i = 0; i < 29; i++) b.box(x, 1.05, -3.1 + i * 0.22, 0.68, 0.035, 0.08, 0x2a2a25, nc);
+    for (const [z, r] of [[3.2, 0.5], [-3.25, 0.5]] as const) {
+      for (let k = 0; k < 12; k++) {
+        const a = (k / 12) * Math.PI * 2;
+        if ((z > 0 ? Math.cos(a) : -Math.cos(a)) < -0.2) continue; // only the outer half wraps
+        b.box(x, 0.55 + Math.sin(a) * r, z + Math.cos(a) * r, 0.66, 0.08, 0.3, MBT_TRACK, { pitchDeg: (-a * 180) / Math.PI + 90, collide: false });
+      }
+    }
+    // Drive sprocket with teeth, and the idler.
+    b.rod(x, 0.55, 3.2, 0.4, 0.6, MBT_WHEEL, { rollDeg: 90, collide: false });
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * Math.PI * 2;
+      b.box(x + s * 0.31, 0.55 + Math.sin(a) * 0.36, 3.2 + Math.cos(a) * 0.36, 0.05, 0.1, 0.1, GUNMETAL, { pitchDeg: (-a * 180) / Math.PI, collide: false });
+    }
+    b.rod(x, 0.55, -3.25, 0.4, 0.6, MBT_WHEEL, { rollDeg: 90, collide: false });
+    b.rod(x + s * 0.32, 0.55, -3.25, 0.16, 0.04, GUNMETAL, { rollDeg: 90, collide: false });
+    // Seven big road wheels with rubber rims and hubs, and three return rollers.
+    for (let i = 0; i < 7; i++) {
+      const z = -2.55 + i * 0.85;
+      b.rod(x, 0.42, z, 0.38, 0.6, MBT_RUBBER, { rollDeg: 90, collide: false });
+      b.rod(x + s * 0.31, 0.42, z, 0.29, 0.03, MBT_WHEEL, { rollDeg: 90, collide: false });
+      b.rod(x + s * 0.33, 0.42, z, 0.09, 0.05, GUNMETAL, { rollDeg: 90, collide: false });
+    }
+    for (const z of [-1.7, 0, 1.7]) b.rod(x, 0.88, z, 0.1, 0.5, MBT_WHEEL, { rollDeg: 90, collide: false });
+    // Armoured side skirts in camouflage panels, a rubber flap under them, and a front
+    // section of reactive armour blocks.
+    for (let i = 0; i < 7; i++) {
+      const z = -2.75 + i * 0.86;
+      b.box(s * 1.8, 1.02, z, 0.1, 0.62, 0.84, CAMO[(i + (s > 0 ? 3 : 0)) % 7]!, nc);
+      b.box(s * 1.86, 1.3, z, 0.02, 0.04, 0.8, MBT_DARK, nc);
+    }
+    b.box(s * 1.8, 0.62, 0.25, 0.05, 0.2, 6.0, MBT_RUBBER, nc);
+    for (let i = 0; i < 4; i++) for (let r = 0; r < 2; r++) b.box(s * 1.89, 0.84 + r * 0.34, -3.15 + i * 0.36, 0.1, 0.3, 0.33, r ? MBT_LIGHT : MBT, nc);
+    // Mud guards front and back, and a tow cable along the top of the skirt.
+    b.box(s * 1.45, 1.12, -3.55, 0.8, 0.05, 0.55, MBT_DARK, { pitchDeg: -14, collide: false });
+    b.box(s * 1.45, 1.18, 3.5, 0.8, 0.05, 0.4, MBT_DARK, nc);
+    b.rod(s * 1.62, 1.66, 0.4, 0.035, 5, 0x34352e, { pitchDeg: 90, collide: false });
+    pioneerTools(b, s * 1.62, 1.68, 1.9);
   }
-  b.box(0, 1.2, 0.2, 3.4, 0.9, 6.4, GREEN_GREY, { jitter: 0.06 });
-  b.box(0, 1.25, -3.4, 3.3, 0.8, 1.0, GREEN_GREY, { pitchDeg: 28, jitter: 0.06 }); // glacis
-  headlights(b, 1.3, 1.5, -3.75);
-  b.box(-0.9, 1.68, -2.6, 0.7, 0.06, 0.6, 0x4a4d30, nc); // driver's hatch
-  // Engine deck: grilles and exhausts; fuel drums on the back.
-  for (let i = 0; i < 6; i++) b.box(0, 1.66, 1.8 + i * 0.25, 2.4, 0.03, 0.1, 0x2a2c22, nc);
-  for (const s of [-1, 1]) b.box(s * 1.1, 1.3, 3.42, 0.5, 0.25, 0.06, GUNMETAL, nc);
-  for (const s of [-1, 1]) b.rod(s * 0.6, 1.55, 3.65, 0.3, 1.0, 0x3d4a2a, { rollDeg: 90, collide: false });
-  b.box(0, 1.25, 3.42, 3.0, 0.08, 0.08, STEEL, nc); // tow bar
-  // Detail: track shoes on the top run, reactive armour tiles on the glacis, spare
-  // track links, tow cables along the skirts, tools and a stowage box at the back.
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 24; i++) b.box(s * 1.55, 1.155, -3.3 + i * 0.285, 0.74, 0.02, 0.12, 0x1d1d19, nc); // track shoes
-    b.rod(s * 1.84, 1.25, 0, 0.035, 6.2, 0x3a3a32, { pitchDeg: 90, collide: false }); // tow cables
-    for (const z of [-3.2, 3.2]) b.box(s * 1.84, 1.25, z, 0.06, 0.1, 0.18, STEEL, nc); // cable eyes
-    pioneerTools(b, s * 1.75, 1.82, 1.0);
+  // The hull: low between the tracks, wide over them.
+  b.box(0, 0.75, 0.2, 2.2, 0.7, 6.0, MBT_DARK, nc);
+  b.box(0, 1.37, 0.45, 3.5, 0.5, 5.5, MBT, { jitter: 0.03 });
+  // Long, shallow upper glacis and a steep lower nose plate.
+  b.box(0, 1.45, -2.85, 3.44, 0.14, 1.4, MBT, { pitchDeg: -11 });
+  b.box(0, 0.95, -3.55, 2.3, 0.12, 0.85, MBT_DARK, { pitchDeg: 52, collide: false });
+  // Reactive armour along the glacis edge and spare track links across the nose.
+  for (let i = 0; i < 7; i++) b.box(-1.35 + i * 0.45, 1.46, -3.4, 0.4, 0.12, 0.3, i % 2 ? MBT_LIGHT : MBT, { pitchDeg: -11, collide: false });
+  for (let i = 0; i < 5; i++) b.box(-0.8 + i * 0.4, 1.08, -3.78, 0.36, 0.06, 0.18, MBT_TRACK, { pitchDeg: 52, collide: false });
+  // Driver's hatch and periscopes, headlights in guards, tow hooks.
+  b.box(0, 1.66, -2.25, 0.62, 0.06, 0.62, MBT_DARK, nc);
+  for (const px of [-0.22, 0, 0.22]) b.box(px, 1.7, -2.6, 0.16, 0.08, 0.06, SIGHT_GLASS, nc);
+  headlights(b, 1.25, 1.45, -3.5);
+  for (const sx of [-1.25, 1.25]) b.box(sx, 1.58, -3.5, 0.34, 0.03, 0.2, GUNMETAL, nc); // light guards
+  towShackles(b, 1.0, 0.85, -3.92);
+  // Engine deck: louvred grilles, exhaust vents on the back plate, stowage basket and lights.
+  for (let i = 0; i < 8; i++) b.box(0, 1.63, 1.15 + i * 0.24, 2.6, 0.03, 0.12, i % 2 ? 0x22251d : 0x2c3026, nc);
+  for (const sx of [-0.75, 0.75]) b.box(sx, 1.64, 0.6, 0.9, 0.04, 0.5, MBT_DARK, nc); // access panels
+  b.box(0, 1.2, 3.2, 3.3, 0.5, 0.08, MBT_DARK, nc);
+  for (const sx of [-1, 1]) {
+    b.box(sx, 1.25, 3.25, 0.9, 0.3, 0.04, 0x1d1d1a, nc);
+    for (let i = 0; i < 4; i++) b.box(sx, 1.14 + i * 0.07, 3.28, 0.9, 0.02, 0.02, GUNMETAL, nc);
   }
-  for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) {
-    b.box(-1.25 + i * 0.5, 1.45 + r * 0.33, -3.48 + r * 0.17, 0.46, 0.3, 0.14, 0x4f5333, { pitchDeg: 28, collide: false }); // reactive armour
-  }
-  for (let i = 0; i < 4; i++) b.box(-0.6 + i * 0.4, 1.0, -3.95, 0.36, 0.08, 0.2, 0x2a2a24, { pitchDeg: 60, collide: false }); // spare track links
-  b.box(0, 1.85, 3.25, 1.4, 0.35, 0.3, DARK_OLIVE, nc); // rear stowage box
-  for (const s of [-1, 1]) b.box(s * 1.6, 1.9, -3.1, 0.4, 0.04, 0.3, 0x3f4230, nc); // mud guards
-  towShackles(b, 1.1, 0.95, -3.85);
+  tailLights(b, 1.45, 1.42, 3.24);
+  b.box(0, 1.8, 3.05, 1.6, 0.3, 0.32, MBT_DARK, nc); // rear stowage box
+  for (let i = 0; i < 3; i++) b.box(-0.4 + i * 0.4, 1.95, 3.0, 0.3, 0.28, 0.18, i % 2 ? 0x4f5a2a : MBT_DARK, nc);
+  camoPatches(b, 1.625, [[-1.1, 0.0, 0.9, 1.6, 20], [1.0, -0.9, 0.8, 1.3, -30], [0.2, 2.4, 1.2, 0.6, 10], [-0.4, -1.6, 0.7, 0.9, 40]]);
 };
 
-/** The tank's turret, long gun and commander's hatch, in hull coordinates. */
+/** The tank's turret: an angled wedge front, spaced armour, a long smoothbore gun, sights and a remote gun, in hull coordinates. */
 export const tankTurret: Draw = (b) => {
-  b.box(0, 2.05, 0.5, 2.6, 0.8, 3.2, GREEN_GREY, { jitter: 0.06 });
-  b.box(0, 2.05, -1.35, 2.2, 0.7, 0.6, GREEN_GREY, { pitchDeg: -20 });
-  // Armour blocks on the turret front.
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) b.box(s * (0.55 + i * 0.32), 2.15, -1.05, 0.28, 0.5, 0.25, 0x4f5333, { collide: false, yawDeg: s * 18 });
-  b.box(0, 2.05, -1.55, 0.7, 0.55, 0.3, 0x4a4d30, nc); // mantlet
-  b.rod(0, 2.1, -3.9, 0.1, 5, 0x4a4d30, { pitchDeg: -90, collide: false });
-  b.rod(0, 2.1, -3.2, 0.16, 0.7, 0x4a4d30, { pitchDeg: -90, collide: false }); // fume extractor
-  b.rod(0, 2.1, -6.3, 0.13, 0.2, GUNMETAL, { pitchDeg: -90, collide: false }); // muzzle
-  // Commander's cupola with a machine gun, loader's hatch, sights.
-  b.rod(0.6, 2.5, 1.0, 0.38, 0.3, 0x4a4d30, nc);
-  pintleGun(b, 0.6, 2.6, 1.0, false);
-  b.box(-0.6, 2.47, 0.9, 0.6, 0.06, 0.6, 0x4a4d30, nc);
-  b.box(-0.9, 2.6, -0.4, 0.35, 0.35, 0.4, GUNMETAL, nc);
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) b.rod(s * 1.3, 2.25 + i * 0.1, -0.3, 0.05, 0.3, DARK_OLIVE, { pitchDeg: -55, collide: false });
-  // Bustle rack with stowed kit.
-  b.box(0, 2.25, 2.3, 2.4, 0.06, 0.8, GUNMETAL, nc);
-  b.box(-0.5, 2.5, 2.3, 0.9, 0.4, 0.6, CANVAS, nc);
-  b.box(0.6, 2.45, 2.3, 0.6, 0.35, 0.6, DARK_OLIVE, nc);
-  antenna(b, -1.0, 2.45, 1.8, 3);
-  antenna(b, 1.0, 2.45, 1.8, 2.4);
-  // Detail: stowage boxes on the turret sides, a wind sensor mast, laser warning
-  // receivers, a rolled tarp on the bustle, grab rails and the gun's travel lock.
+  // Turret ring and the main body.
+  b.rod(0, 1.7, 0.4, 1.25, 0.18, MBT_DARK, nc);
+  b.box(0, 2.05, 0.75, 2.6, 0.7, 2.6, MBT, { jitter: 0.04 });
+  // The wedge front: two big plates swept back either side of the gun, faced with armour tiles.
   for (const s of [-1, 1]) {
-    b.box(s * 1.38, 2.05, 0.9, 0.2, 0.5, 1.6, 0x4f5333, nc); // side stowage boxes
-    b.box(s * 1.49, 2.25, 0.9, 0.02, 0.04, 1.4, GUNMETAL, nc); // their lids
-    b.box(s * 1.2, 2.5, -0.6, 0.12, 0.12, 0.12, GUNMETAL, nc); // laser warning receivers
-    b.box(s * 1.31, 2.35, 0.1, 0.03, 0.04, 0.6, STEEL, nc); // grab rails
+    b.box(s * 0.78, 2.05, -0.95, 1.45, 0.68, 0.9, MBT, { yawDeg: -s * 26 });
+    for (let i = 0; i < 3; i++) for (let r = 0; r < 2; r++) {
+      b.box(s * (0.45 + i * 0.36), 1.9 + r * 0.32, -1.38 + i * 0.17, 0.32, 0.28, 0.08, (i + r) % 2 ? MBT_LIGHT : MBT, { yawDeg: -s * 26, collide: false });
+    }
+    // Spaced armour down each side, in camouflage, with stowage boxes behind.
+    b.box(s * 1.42, 2.02, 0.25, 0.08, 0.6, 2.0, CAMO[s > 0 ? 2 : 4]!, nc);
+    b.box(s * 1.46, 2.02, 1.55, 0.18, 0.5, 0.6, MBT_DARK, nc);
+    b.box(s * 1.35, 2.38, 0.0, 0.03, 0.04, 1.6, STEEL, nc); // grab rails
+    // Smoke grenade launchers, four a side.
+    for (let i = 0; i < 4; i++) b.rod(s * 1.22, 2.42 + (i % 2) * 0.12, -0.5 + Math.floor(i / 2) * 0.16, 0.055, 0.3, MBT_DARK, { pitchDeg: -60, collide: false });
+    b.box(s * 1.05, 2.48, -0.05, 0.12, 0.12, 0.12, GUNMETAL, nc); // laser warning receivers
   }
-  b.box(0.15, 2.75, 1.8, 0.03, 0.6, 0.03, 0x1a1a1a, nc); // wind sensor mast
-  b.box(0.15, 3.07, 1.8, 0.08, 0.06, 0.08, GUNMETAL, nc);
-  rolledNet(b, 2.78, 2.55, 2.0, 0.14);
-  ammoBoxes(b, 0.65, 2.28, 2.0, 2);
+  b.box(0, 2.42, 0.6, 2.4, 0.04, 2.6, MBT_LIGHT, nc); // roof
+  // Bustle at the back with a stowage basket and a rolled tarp.
+  b.box(0, 2.08, 2.3, 2.3, 0.56, 0.9, MBT_DARK, nc);
+  b.box(0, 2.5, 2.55, 2.4, 0.04, 0.9, GUNMETAL, nc);
+  for (const sx of [-1.2, 1.2]) b.box(sx, 2.62, 2.55, 0.03, 0.24, 0.9, GUNMETAL, nc);
+  b.box(0, 2.62, 3.0, 2.4, 0.24, 0.03, GUNMETAL, nc);
+  b.box(-0.5, 2.66, 2.5, 0.9, 0.3, 0.6, CANVAS, nc);
+  rolledNet(b, 2.68, 2.85, 1.6, 0.12);
+  // The gun: a heavy mantlet, then a long 120 mm barrel in a thermal sleeve with a
+  // bore evacuator half-way and a muzzle reference sensor at the end.
+  b.box(0, 2.08, -1.5, 0.95, 0.62, 0.55, MBT_DARK, nc);
+  b.rod(0, 2.1, -4.2, 0.1, 4.8, MBT_DARK, { pitchDeg: -90, collide: false });
+  for (const [z, len] of [[-2.25, 0.9], [-3.3, 0.9], [-5.4, 1.4]] as const) b.rod(0, 2.1, z, 0.135, len, MBT, { pitchDeg: -90, collide: false });
+  b.rod(0, 2.1, -4.3, 0.175, 0.7, MBT_LIGHT, { pitchDeg: -90, collide: false }); // bore evacuator
+  b.rod(0, 2.1, -6.5, 0.125, 0.2, GUNMETAL, { pitchDeg: -90, collide: false }); // muzzle
+  b.box(0, 2.26, -6.3, 0.1, 0.08, 0.14, GUNMETAL, nc); // muzzle reference sensor
+  b.rod(0.42, 2.05, -1.9, 0.04, 0.45, GUNMETAL, { pitchDeg: -90, collide: false }); // coaxial machine gun
+  // Gunner's sight on the left: an armoured box with a big dark window.
+  b.box(-0.85, 2.6, -0.75, 0.5, 0.34, 0.5, MBT_DARK, nc);
+  b.box(-0.85, 2.6, -1.01, 0.38, 0.22, 0.02, SIGHT_GLASS, nc);
+  b.box(-0.85, 2.79, -0.75, 0.56, 0.04, 0.56, MBT, nc); // its doors, open
+  // Commander's panoramic sight on its mast, and the commander's hatch.
+  b.rod(0.55, 2.5, -0.25, 0.14, 0.3, MBT_DARK, nc);
+  b.box(0.55, 2.82, -0.25, 0.42, 0.3, 0.38, MBT_DARK, nc);
+  b.box(0.55, 2.82, -0.45, 0.3, 0.18, 0.02, SIGHT_GLASS, nc);
+  b.rod(0.55, 2.46, 0.8, 0.36, 0.1, MBT_DARK, nc);
+  b.box(0.55, 2.53, 0.8, 0.6, 0.05, 0.6, MBT, nc);
+  // Remote weapon station on the right rear: a heavy machine gun with its ammo box and optics.
+  b.box(-0.6, 2.58, 1.1, 0.55, 0.26, 0.55, MBT_DARK, nc);
+  b.box(-0.6, 2.82, 1.0, 0.36, 0.22, 0.5, MBT, nc);
+  b.rod(-0.6, 2.84, 0.25, 0.05, 1.2, GUNMETAL, { pitchDeg: -90, collide: false });
+  b.rod(-0.6, 2.84, -0.32, 0.07, 0.12, GUNMETAL, { pitchDeg: -90, collide: false });
+  b.box(-0.82, 2.82, 1.05, 0.12, 0.22, 0.32, 0x4f5a2a, nc); // ammo box
+  b.box(-0.4, 2.9, 0.82, 0.14, 0.14, 0.16, MBT_DARK, nc);
+  b.box(-0.4, 2.9, 0.73, 0.1, 0.08, 0.02, SIGHT_GLASS, nc);
+  // Aerials and a wind sensor.
+  antenna(b, -1.05, 2.45, 2.0, 3);
+  antenna(b, 1.05, 2.45, 2.0, 2.4);
+  b.box(0.1, 2.75, 1.9, 0.03, 0.6, 0.03, 0x1a1a1a, nc);
+  b.box(0.1, 3.07, 1.9, 0.08, 0.06, 0.08, GUNMETAL, nc);
+  camoPatches(b, 2.445, [[-0.7, 0.3, 0.9, 1.1, 25], [0.7, 1.4, 0.8, 0.9, -15], [0.2, -0.2, 0.6, 0.7, 50], [-0.3, 1.9, 1.0, 0.5, 0]]);
 };
 
 /** Missile launcher truck hull: 6×6 chassis, cab and launcher base. Its launcher (four tubes) is samLauncher. */

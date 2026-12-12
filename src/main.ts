@@ -1127,6 +1127,15 @@ function vehicleBlast(at: Vector3, bomb: BombSpec, message: string, by = 0): voi
     heliCrashed();
     return;
   }
+  // A tank's armour takes the blast: it only goes when its armour's worn through.
+  if (inTank()) {
+    vehicleHp -= bomb.radius * 450;
+    if (vehicleHp > 0) {
+      sound.explosion(1.2, 0.8);
+      osd.flash(`TANK HIT  ARMOUR ${Math.max(0, Math.round((vehicleHp / vehicleMax()) * 100))}%`, 1.2);
+      return;
+    }
+  }
   strike.wreckBlast(centre, 2.2);
   sound.explosion(2.2, 1);
   dieInVehicle(message, at, config.strike.throwSpeed, by, false, true);
@@ -2031,7 +2040,8 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   coop.takeVehicle(h.i);
   showOffroader();
   car.setLook(id);
-  car.park(h.x, h.z, h.heading);
+  // From just above the ground where it stood, not on top of whatever's over it (the base's camo net).
+  car.park(h.x, h.z, h.heading, terrainHeight(h.x, h.z) + 3);
   drone.disarm();
   setWalking(false);
   driving = true;
@@ -3268,7 +3278,7 @@ function throughVehicle(at: Vector3, dir: Vector3, handle: number): { player: nu
 /** What the vehicle you're in can take from other players' rounds before it's destroyed. */
 let vehicleHp = 0;
 function vehicleMax(): number {
-  return flying || gunner ? 1500 : inTank() ? 6000 : 600;
+  return flying || gunner ? 1500 : inTank() ? 30000 : 600;
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */

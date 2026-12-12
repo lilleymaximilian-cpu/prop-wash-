@@ -342,10 +342,10 @@ export class Car {
   }
 
   /** Park it at (x, z) facing `headingDeg`, standing still, on whatever is there. */
-  park(x: number, z: number, headingDeg: number): void {
+  park(x: number, z: number, headingDeg: number, top = 400): void {
     this.pos.set(x, 0, z);
     this.heading = (headingDeg * Math.PI) / 180;
-    this.pos.y = this.floorAt(x, z, 400);
+    this.pos.y = this.floorAt(x, z, top);
     this.speed = 0;
     this.side = 0;
     this.spin = 0;

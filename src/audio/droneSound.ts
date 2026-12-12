@@ -223,6 +223,15 @@ export class DroneSound {
     const t = this.ctx.currentTime;
     const e = this.engine;
     this.engineMix = revs === null ? 0 : 0.6 + 0.25 * revs + 0.15 * load;
+    // The tank has its own voice (a gas turbine and clanking tracks); the V8 rests.
+    this.tankVoice(revs !== null && heavy ? revs : null, load, speed);
+    if (revs !== null && heavy) {
+      e.out.gain.setTargetAtTime(0, t, 0.08);
+      e.tyres.gain.setTargetAtTime(0, t, 0.08);
+      e.screech.gain.setTargetAtTime(0, t, 0.05);
+      e.whineGain.gain.setTargetAtTime(0, t, 0.08);
+      return;
+    }
     if (revs === null) {
       e.out.gain.setTargetAtTime(0, t, 0.08);
       e.tyres.gain.setTargetAtTime(0, t, 0.08);
@@ -237,8 +246,7 @@ export class DroneSound {
     // A V8: 800 rpm idle to a 7000 rpm redline. The voice's fundamental is one whole
     // firing cycle (two turns of the crank), so the uneven bangs come round at rpm / 120;
     // the eight firings a cycle are the main note. A little wander keeps it alive.
-    // A tank's big diesel turns far slower: 550 rpm idle to 2250 flat out.
-    const rpm = heavy ? 550 + revs * 1700 : 800 + revs * 6200;
+    const rpm = 800 + revs * 6200;
     const cycle = (rpm / 120) * (1 + (Math.random() - 0.5) * 0.006);
     const fire = cycle * 8;
     e.tone.frequency.setTargetAtTime(cycle, t, 0.035);
@@ -246,7 +254,7 @@ export class DroneSound {
     e.crank.frequency.setTargetAtTime(cycle * 2, t, 0.035);
     e.pulse.frequency.setTargetAtTime(fire, t, 0.035);
     // Muffled at idle and coasting, opening up (and getting raspier) on the throttle.
-    e.filter.frequency.setTargetAtTime((260 + revs * 1500 + load * 1300) * (heavy ? 0.6 : 1), t, 0.05);
+    e.filter.frequency.setTargetAtTime(260 + revs * 1500 + load * 1300, t, 0.05);
     e.boom.frequency.setTargetAtTime(90 + revs * 60, t, 0.1);
     e.rasp.frequency.setTargetAtTime(Math.min(1800, fire * 2.2), t, 0.05);
     e.rasp.gain.setTargetAtTime(2 + 6 * load * revs, t, 0.06);
@@ -257,21 +265,100 @@ export class DroneSound {
     e.intake.gain.setTargetAtTime(0.012 + 0.06 * load * revs, t, 0.06);
     e.intakeFilter.frequency.setTargetAtTime(500 + revs * 1600, t, 0.06);
     // Gearbox whine with road speed, faint.
-    const v = Math.min(1, Math.abs(speed) / (heavy ? 17 : 60));
-    if (heavy) {
-      // Tracks: the links slapping over the sprockets, faster with speed, and a deep clanking roar.
-      e.whine.frequency.setTargetAtTime(14 + Math.abs(speed) * 5.5, t, 0.1);
-      e.whineGain.gain.setTargetAtTime(0.05 * Math.min(1, Math.abs(speed) / 3), t, 0.1);
-    } else {
-      e.whine.frequency.setTargetAtTime(180 + Math.abs(speed) * 22, t, 0.1);
-      e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
-    }
+    const v = Math.min(1, Math.abs(speed) / 60);
+    e.whine.frequency.setTargetAtTime(180 + Math.abs(speed) * 22, t, 0.1);
+    e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
     // Tyre roar: low rumble that grows with road speed.
     e.tyres.gain.setTargetAtTime(0.12 * v * v, t, 0.1);
     e.tyreFilter.frequency.setTargetAtTime(250 + 500 * v, t, 0.1);
     // Lifting off hard at high revs: a few pops and crackles from the exhaust.
-    if (!heavy && this.lastLoad > 0.55 && load < 0.15 && revs > 0.45) this.overrun(revs);
+    if (this.lastLoad > 0.55 && load < 0.15 && revs > 0.45) this.overrun(revs);
     this.lastLoad = load;
+  }
+
+  private tank: {
+    out: GainNode; whine: OscillatorNode; whine2: OscillatorNode; whineFilter: BiquadFilterNode; whineGain: GainNode;
+    rush: BiquadFilterNode; rushGain: GainNode; rumble: OscillatorNode; rumbleGain: GainNode; growl: BiquadFilterNode; growlGain: GainNode;
+    clank: OscillatorNode; clankDepth: GainNode; clankFilter: BiquadFilterNode;
+  } | null = null;
+
+  /**
+   * A tank's engine: a gas turbine's rising whistle and rushing air over a deep
+   * rumble, and the tracks clanking over the sprockets faster as it speeds up.
+   * Built the first time it's needed. Null silences it.
+   */
+  private tankVoice(revs: number | null, load: number, speed: number): void {
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    if (revs === null) {
+      if (this.tank) this.tank.out.gain.setTargetAtTime(0, t, 0.15);
+      return;
+    }
+    if (!this.tank) {
+      const out = gain(ctx, 0, this.motorBus);
+      // Turbine whistle: two detuned tones through a resonant band.
+      const whineFilter = ctx.createBiquadFilter();
+      whineFilter.type = 'bandpass';
+      whineFilter.Q.value = 3;
+      const whineGain = gain(ctx, 0, out, whineFilter);
+      const whine = ctx.createOscillator();
+      whine.type = 'sawtooth';
+      whine.connect(whineFilter);
+      const whine2 = ctx.createOscillator();
+      whine2.type = 'triangle';
+      whine2.connect(whineFilter);
+      // Rushing air through the intakes and exhaust.
+      const rush = ctx.createBiquadFilter();
+      rush.type = 'bandpass';
+      rush.Q.value = 0.7;
+      const rushGain = gain(ctx, 0, out, rush);
+      const air = this.noiseSource();
+      air.connect(rush);
+      // Deep rumble: a low tone and low-passed noise you feel more than hear.
+      const rumbleGain = gain(ctx, 0, out);
+      const rumble = ctx.createOscillator();
+      rumble.type = 'triangle';
+      rumble.connect(rumbleGain);
+      const growl = ctx.createBiquadFilter();
+      growl.type = 'lowpass';
+      growl.frequency.value = 140;
+      const growlGain = gain(ctx, 0, out, growl);
+      const deep = this.noiseSource();
+      deep.connect(growl);
+      // Tracks: a metallic band of noise switched on and off by a square wave at the link rate.
+      const clankFilter = ctx.createBiquadFilter();
+      clankFilter.type = 'bandpass';
+      clankFilter.frequency.value = 1100;
+      clankFilter.Q.value = 2.5;
+      const clankAmp = gain(ctx, 0, out, clankFilter);
+      const clankDepth = ctx.createGain();
+      clankDepth.gain.value = 0;
+      clankDepth.connect(clankAmp.gain);
+      const clank = ctx.createOscillator();
+      clank.type = 'square';
+      clank.connect(clankDepth);
+      const metal = this.noiseSource();
+      metal.connect(clankFilter);
+      for (const o of [whine, whine2, rumble, clank]) o.start();
+      for (const n of [air, deep, metal]) n.start(0, Math.random() * 1.5);
+      this.tank = { out, whine, whine2, whineFilter, whineGain, rush, rushGain, rumble, rumbleGain, growl, growlGain, clank, clankDepth, clankFilter };
+    }
+    const k = this.tank;
+    const v = Math.min(1, Math.abs(speed) / 19);
+    const spin = 0.35 + 0.65 * revs; // the turbine never stops spinning
+    k.out.gain.setTargetAtTime(0.5, t, 0.2);
+    k.whine.frequency.setTargetAtTime(620 + 1500 * spin, t, 0.25);
+    k.whine2.frequency.setTargetAtTime((620 + 1500 * spin) * 1.502, t, 0.25);
+    k.whineFilter.frequency.setTargetAtTime(900 + 2200 * spin, t, 0.25);
+    k.whineGain.gain.setTargetAtTime(0.018 + 0.03 * spin, t, 0.2);
+    k.rush.frequency.setTargetAtTime(500 + 1400 * spin, t, 0.2);
+    k.rushGain.gain.setTargetAtTime(0.05 + 0.16 * load + 0.05 * spin, t, 0.15);
+    k.rumble.frequency.setTargetAtTime(32 + 22 * spin, t, 0.2);
+    k.rumbleGain.gain.setTargetAtTime(0.16 + 0.1 * load, t, 0.15);
+    k.growlGain.gain.setTargetAtTime(0.5 + 0.6 * load + 0.4 * v, t, 0.15);
+    k.clank.frequency.setTargetAtTime(Math.max(0.5, Math.abs(speed) * 2.2), t, 0.1);
+    k.clankDepth.gain.setTargetAtTime(0.07 * Math.min(1, Math.abs(speed) / 2), t, 0.1);
+    k.clankFilter.frequency.setTargetAtTime(800 + 600 * v, t, 0.2);
   }
 
   /** How hard the throttle was last frame (for the overrun pops). */

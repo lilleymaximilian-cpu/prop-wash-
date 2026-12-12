@@ -139,7 +139,7 @@ export function buildBase(b: StaticBuilder, x: number, y: number, z: number): vo
   // Vehicle park under camo netting (the tank and APC under it are targets).
   at(20, 10, 0, (bb) => {
     for (const px of [-7, 7]) for (const pz of [-5, 5]) bb.box(px, 2, pz, 0.15, 4, 0.15, 0x6b5a45);
-    bb.box(0, 4.05, 0, 14.4, 0.1, 10.4, 0x3d4a2a, { jitter: 0.1 });
+    bb.box(0, 4.05, 0, 14.4, 0.1, 10.4, 0x3d4a2a, { jitter: 0.1, collide: false });
   });
 
   // Radio mast and a cluster of fuel drums.

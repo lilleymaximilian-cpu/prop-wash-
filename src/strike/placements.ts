@@ -163,7 +163,7 @@ const SOLDIERS: Post[] = [
   patrol(at(BASE, -20, -2), at(BASE, 10, -2)),
   patrol(at(BASE, -30, 13), at(BASE, -6, 13)),
   patrol(at(BASE, 34, -26), at(BASE, 34, 20)),
-  guard(at(BASE, 20, 3), 200),
+  guard(at(BASE, 20.5, 3), 230),
   guard(at(BASE, 21.5, 3.6), 120),
   guard(at(BASE, 8, 18), 90),
   guard(at(BASE, 12, -24), 0),
@@ -325,7 +325,7 @@ const BANJO_SUPERCARS = SUPERCAR_PAINTS.map((paint, i) => ({
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
 export const PARKED: { kind: KindId; x: number; z: number; heading: number; paint?: number }[] = [
   ...BANJO_SUPERCARS,
-  { kind: 'tank', ...at(BASE, 16, 10), heading: 0 },
+  { kind: 'tank', ...at(BASE, 16, 0.5), heading: 0 }, // out in the open in front of the vehicle park, ready to take
   { kind: 'apc', ...at(BASE, 24.5, 10), heading: 0 },
   { kind: 'truck', ...at(BASE, -30, 6), heading: 90 },
   { kind: 'truck', ...at(BASE, -30, 0), heading: 90 },
