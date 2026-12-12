@@ -329,11 +329,12 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
         kind: 'choice',
         label: 'Vehicle',
         group: 'vehicle',
-        hint: 'What you start in. Either way, the car is parked by your pad: D-pad ↑ (keyboard F) gets in and out.',
-        options: ['Drone', 'Car'],
-        get: () => (c.startInCar ? 1 : 0),
+        hint: 'How you start: on foot by the car, at the wheel, or in the drone. The car is always parked by your pad: D-pad ↑ (keyboard F) gets in and out.',
+        options: ['Drone', 'Car', 'On foot'],
+        get: () => (c.startOnFoot ? 2 : c.startInCar ? 1 : 0),
         set: (i) => {
           c.startInCar = i === 1;
+          c.startOnFoot = i === 2;
           saveSettings();
           hooks.respawn();
         },

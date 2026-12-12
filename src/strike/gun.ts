@@ -14,7 +14,7 @@ import { bakedRifle, disposeRifle, viewRifle, type RifleBody, type RifleParts } 
 
 /** Spread (rad, half-angle): from the hip, aimed, and extra while moving / per round of sustained fire. */
 const HIP_SPREAD = 0.026;
-const ADS_SPREAD = 0.0025;
+const ADS_SPREAD = 0.0015;
 const MOVE_SPREAD = 0.018;
 const BLOOM_PER_SHOT = 0.004;
 const MAX_BLOOM = 0.03;
@@ -395,10 +395,12 @@ export class Gun {
     g.visible = show && !(this.scoped && this.ads > 0.92);
     if (!show) return;
     this.swayT += dt * (1.5 + speed * 1.6);
-    const bob = Math.min(1, speed / 3) * (1 - 0.75 * this.ads);
+    // Fully aimed, the sight stays dead on the line the rounds take: no bob, sway or kick tilt pulls it off.
+    const free = 1 - this.ads;
+    const bob = Math.min(1, speed / 3) * free;
     this.sway.lerp(tmp.set(-turn * 0.012, 0, 0), Math.min(1, dt * 8));
     const p = g.position.copy(HIP).lerp(this.adsAt, this.ads);
-    p.x += Math.sin(this.swayT) * 0.008 * bob + this.sway.x;
+    p.x += Math.sin(this.swayT) * 0.008 * bob + this.sway.x * free;
     p.y += -Math.abs(Math.cos(this.swayT)) * 0.012 * bob;
     p.z += this.kick * (0.028 - 0.012 * this.ads);
     // Too close to a wall: draw the rifle back and down rather than through it.
@@ -469,8 +471,8 @@ export class Gun {
       p.y -= 0.02 * k;
     }
     g.rotation.set(
-      this.kick * (0.05 - 0.03 * this.ads) - tooClose * 0.8 - sprintTilt * (0.35 - footfall * 0.06) + lift * 0.12,
-      sprintTilt * (0.32 + stride * 0.06) + this.sway.x * 2 + 0.22 * (1 - this.ads) + lift * 0.1,
+      this.kick * 0.05 * free - tooClose * 0.8 - sprintTilt * (0.35 - footfall * 0.06) + lift * 0.12,
+      sprintTilt * (0.32 + stride * 0.06) + this.sway.x * 2 * free + 0.22 * free + lift * 0.1,
       sprintTilt * (0.25 + stride * 0.1) - roll * 0.55,
     );
   }

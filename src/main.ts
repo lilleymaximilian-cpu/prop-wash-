@@ -1211,7 +1211,15 @@ function respawn(): void {
   flightTime = 0;
   prev.copy(drone.state);
   accumulator = 0;
+  startOnFoot();
   rig.snap();
+}
+
+/** Hangar → Vehicle → On foot: step out of the parked car's driver door, ready to go. */
+function startOnFoot(): void {
+  if (!settings.car.startOnFoot || tutorial.active || pursuit.active) return;
+  driving = true;
+  getOutOnFoot();
 }
 
 /** The rifle to carry: the bolt rifle in a Sniper Battle round, else your Armoury set-up. */
@@ -3252,4 +3260,5 @@ renderer.compile(scene, rig.camera);
 await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
+startOnFoot();
 requestAnimationFrame(frame);

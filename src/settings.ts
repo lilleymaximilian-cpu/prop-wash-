@@ -73,6 +73,8 @@ export interface CarSettings {
   colour: number;
   /** Start each life in the car rather than the drone. */
   startInCar: boolean;
+  /** Start each life on foot, standing by the parked car (wins over startInCar). */
+  startOnFoot: boolean;
 }
 
 /** Acro rates per axis (Rates menu page). */
@@ -138,7 +140,7 @@ function defaults(): Settings {
     },
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
-    car: { model: 'supercar', colour: 6, startInCar: false },
+    car: { model: 'supercar', colour: 6, startInCar: false, startOnFoot: true },
     rifle: { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball' },
     rifleSetups: defaultSetups(),
     rates: defaultRates(),
