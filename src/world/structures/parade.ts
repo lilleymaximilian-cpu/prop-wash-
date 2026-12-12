@@ -4,7 +4,7 @@ import { makeSign } from '../sign';
 
 /*
  * A little shopping parade: three shop units in one flat-roofed block with
- * flats above, on a concrete plinth. Boss's corner shop (the wide unit at −X)
+ * flats above, on a concrete plinth. Boss's corner shop, Family Shopper (the wide unit at −X)
  * is open: walk in through the door past the aisles to the counter, with Boss
  * behind it. The other two are a chip shop and a barber's, seen through
  * their windows only.
@@ -33,6 +33,7 @@ const BRICK = 0x8a5a44;
 const RENDER = 0xd8d2c2;
 const FRAME = 0x1d2226;
 const GLASS = 0x3a5566;
+const SHOPFRONT_RED = 0xc01c1c;
 const STOCK = [0xd04a3a, 0xe8c040, 0x3a8a4a, 0x3a5f9a, 0xe8e4dc, 0x8a4a2a, 0xd07a2a, 0x7a3a8a, 0x2aa0c8];
 
 export function buildParade(b: StaticBuilder): Object3D[] {
@@ -75,12 +76,12 @@ export function buildParade(b: StaticBuilder): Object3D[] {
   const decor: Object3D[] = [];
   const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
   const signs: [number, number, string, string, string][] = [
-    [BOSS_UNIT, BOSS_W, "BOSS'S", '#1a1a20', '#ffd23a'],
+    [BOSS_UNIT, BOSS_W, 'FAMILY SHOPPER', '#ffffff', '#d81c1c'],
     [CHIPPY, UNIT, 'FRESH FRIED', '#0e2a5a', '#ffffff'],
     [BARBER, UNIT, 'BARBER', '#141414', '#ff4a4a'],
   ];
   for (const [x, w, text, bg, fg] of signs) {
-    b.box(x, SHOP_H - 0.05, front - 0.2, w - 0.6, 0.9, 0.12, 0x101820);
+    b.box(x, SHOP_H - 0.05, front - 0.2, w - 0.6, 0.9, 0.12, x === BOSS_UNIT ? 0xffffff : 0x101820);
     const sign = makeSign(text, Math.min(w - 1.2, 6), 0.8, bg, fg, true);
     sign.position.copy(b.toWorld(x, SHOP_H - 0.05, front - 0.29));
     sign.quaternion.copy(b.rotation).multiply(turn);
@@ -97,13 +98,15 @@ function bossShop(b: StaticBuilder, front: number, back: number): void {
   const door = { a0: c + 1.6, a1: c + 3.0, b0: 0, b1: 2.3 };
   const win = { a0: x0 + 0.6, a1: c + 1.1, b0: 0.8, b1: 2.9 };
   const win2 = { a0: c + 3.5, a1: x1 - 0.4, b0: 0.8, b1: 2.9 };
-  b.wall('x', front, x0, x1, 0, SHOP_H, T, RENDER, [door, win, win2]);
+  b.wall('x', front, x0, x1, 0, SHOP_H, T, SHOPFRONT_RED, [door, win, win2]);
   for (const w of [win, win2]) {
     b.box((w.a0 + w.a1) / 2, (w.b0 + w.b1) / 2, front, w.a1 - w.a0, w.b1 - w.b0, 0.05, GLASS);
     b.box((w.a0 + w.a1) / 2, w.b0 - 0.05, front - 0.12, w.a1 - w.a0 + 0.1, 0.1, 0.12, FRAME, nc);
   }
-  for (const x of [door.a0 - 0.05, door.a1 + 0.05]) b.box(x, 1.15, front - 0.12, 0.1, 2.3, 0.1, FRAME, nc);
-  b.box((door.a0 + door.a1) / 2, 2.35, front - 0.12, door.a1 - door.a0 + 0.2, 0.1, 0.1, FRAME, nc);
+  for (const x of [door.a0 - 0.05, door.a1 + 0.05]) b.box(x, 1.15, front - 0.12, 0.1, 2.3, 0.1, 0xeeeeea, nc);
+  b.box((door.a0 + door.a1) / 2, 2.35, front - 0.12, door.a1 - door.a0 + 0.2, 0.1, 0.1, 0xeeeeea, nc);
+  // The red shopfront carried round the fascia over the windows.
+  b.box(c, SHOP_H - 0.05, front - 0.14, BOSS_W, 1.2, 0.06, SHOPFRONT_RED, nc);
   b.box((door.a0 + door.a1) / 2, 0.11, front + 0.7, 1.3, 0.02, 0.9, 0x3a2a24, nc); // door mat
   // Posters and offers stuck in the windows.
   const posters = [0xffd23a, 0xe83a3a, 0x3ac85a, 0xffffff];
