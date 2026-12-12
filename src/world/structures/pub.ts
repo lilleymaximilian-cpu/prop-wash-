@@ -1,10 +1,9 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
-import { makeSign } from '../sign';
 import { PARADE_LEN, type GlassSink } from './parade';
 
 /*
- * The Coach and Horses: a big white two-storey pub with a slate roof, next to
+ * The Coach and Horses: a big white-rendered three-storey pub with a slate roof, next to
  * the shopping parade. Built in the parade's frame, moved along to the pub's
  * centre: the front faces local −Z, ground at y = 0.
  *
@@ -13,8 +12,10 @@ import { PARADE_LEN, type GlassSink } from './parade';
  * along the far wall with stools, a few tables, and the pool table further
  * down. On your left (+X) is the lounge: tables and chairs, sofas facing a
  * big TV with the football on, and a big front window with two tables in it.
- * Out the front, a little covered porch where people stand smoking with
- * their pints.
+ * The front: four bays of six-over-six sash windows (window boxes of flowers
+ * on the first floor), the name painted big in black, an iron lantern bracket
+ * over the main door, black side doors, glazed doors into the lounge and the
+ * bar's big window, with bollards, bistro tables and smokers out front.
  */
 
 export const PUB_W = 18;
@@ -23,7 +24,7 @@ export const PUB_AT = PARADE_LEN / 2 + PUB_W / 2;
 const FRONT = -5.5;
 const BACK = 8.5;
 const H = 3.4;
-const TOP = 7;
+const TOP = 10;
 const T = 0.25;
 const GARDEN = 6.5;
 const nc = { collide: false } as const;
@@ -38,6 +39,8 @@ const FRAME = 0xf8f8f4;
 const CARPET = 0x6a1e26;
 const BOARDS = 0x7a5232;
 const FELT = 0x1e6a34;
+const GREY = 0x8a9094;
+const IRON = 0x161718;
 
 /** Where the people inside and out are posted, in this frame (x, z, facing in degrees from local −Z, and seated or not). */
 export const PUB_FOLK: { x: number; z: number; face: number; act: 'sit' | 'stool' | 'smokeDrink' | 'chat' | 'lean' | 'stand' }[] = [
@@ -56,7 +59,9 @@ export const PUB_FOLK: { x: number; z: number; face: number; act: 'sit' | 'stool
   { x: 4.6, z: 2.6, face: 90, act: 'sit' },
   { x: 3.8, z: -3.6, face: 180, act: 'sit' },
   { x: 6.8, z: -4.6, face: 0, act: 'sit' },
-  // Out the front in the porch, smoking with their pints.
+  // Out the front by the door, smoking with their pints, and two at the bistro tables.
+  { x: 4.82, z: -6.5, face: -90, act: 'sit' },
+  { x: -6.02, z: -6.5, face: 90, act: 'sit' },
   { x: -1.2, z: -6.6, face: 140, act: 'smokeDrink' },
   { x: 1.2, z: -6.8, face: -150, act: 'smokeDrink' },
   { x: 0.1, z: -7.6, face: 0, act: 'smokeDrink' },
@@ -126,6 +131,37 @@ function footballScreen(): MeshBasicMaterial {
   return new MeshBasicMaterial({ map: tex, toneMapped: false });
 }
 
+/** The pub's name in stacked serif lettering, painted on the wall: transparent round the letters. */
+function paintedName(): Mesh {
+  const cv = document.createElement('canvas');
+  cv.width = 512;
+  cv.height = 512;
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#16171a';
+  g.textAlign = 'center';
+  g.textBaseline = 'alphabetic';
+  g.font = '600 34px Georgia, "Times New Roman", serif';
+  g.fillText('THE', 200, 62);
+  const big = (text: string, y: number, size: number) => {
+    g.font = `bold ${size}px Georgia, "Times New Roman", serif`;
+    let s = size;
+    while (g.measureText(text).width > 470 && s > 20) g.font = `bold ${(s -= 4)}px Georgia, "Times New Roman", serif`;
+    g.fillText(text, 256, y);
+  };
+  big('COACH', 168, 118);
+  big('&', 290, 118);
+  big('HORSES', 410, 118);
+  // A fine flourish under the name.
+  g.fillRect(150, 448, 212, 4);
+  g.fillRect(226, 462, 60, 3);
+  const tex = new CanvasTexture(cv);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mesh = new Mesh(new PlaneGeometry(3.1, 3.1), new MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.35 }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   const x0 = -PUB_W / 2;
   const x1 = PUB_W / 2;
@@ -139,14 +175,13 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   // A plinth under the pub and its garden, down into the ground wherever it falls away.
   b.box(0, -1.4, (FRONT + BACK + GARDEN) / 2, PUB_W + 0.4, 3, BACK - FRONT + GARDEN + 0.4, 0x8a8a84);
 
-  // ---- The shell: white walls, door and windows ----
-  const door = { a0: -0.6, a1: 0.6, b0: 0, b1: 2.35 };
-  const bigWin = { a0: 2.4, a1: 8.2, b0: 0.6, b1: 2.7 };
-  const barWins = [
-    { a0: -8.2, a1: -6.4, b0: 0.9, b1: 2.6 },
-    { a0: -4.6, a1: -2.8, b0: 0.9, b1: 2.6 },
-  ];
-  b.wall('x', FRONT, x0, x1, 0, H, T, WHITE, [door, bigWin, ...barWins]);
+  // ---- The shell: a white rendered three-storey front with four bays of sash windows ----
+  // From the street (local +X on your left): glazed double doors into the lounge, a black side door,
+  // the main entrance under an iron lantern bracket, another black door, and the bar's big window.
+  const door = { a0: -0.85, a1: 0.85, b0: 0, b1: 2.5 };
+  const loungeDoors = { a0: 5.2, a1: 7.9, b0: 0.15, b1: 2.6 };
+  const bigWin = { a0: -8.0, a1: -4.6, b0: 0.75, b1: 2.4 };
+  b.wall('x', FRONT, x0, x1, 0, H, T, WHITE, [door, loungeDoors, bigWin]);
   const backDoor = { a0: -0.7, a1: 0.7, b0: 0, b1: 2.3 };
   b.wall('x', BACK, x0, x1, 0, H, T, WHITE, [backDoor, { a0: -6, a1: -4, b0: 1, b1: 2.4 }, { a0: 4, a1: 6, b0: 1, b1: 2.4 }]);
   b.wall('z', x0 + T / 2, FRONT, BACK, 0, H, T, WHITE);
@@ -155,72 +190,171 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   const way = { a0: -4.6, a1: -2.2, b0: 0, b1: 2.4 };
   b.wall('z', -1.15, FRONT + T, BACK - T, 0, H, 0.15, WHITE, [way]);
   b.wall('z', 1.15, FRONT + T, BACK - T, 0, H, 0.15, WHITE, [way]);
-  // Upstairs: solid, with sash windows all round, then a pitched slate roof and chimneys.
-  b.box(0, (H + TOP) / 2, (FRONT + BACK) / 2, PUB_W, TOP - H, BACK - FRONT, WHITE, { jitter: 0.02 });
-  b.box(0, H + 0.12, FRONT - 0.08, PUB_W + 0.1, 0.24, 0.16, 0xdedad0, nc); // string course
-  for (let x = x0 + 1.6; x < x1 - 1; x += 2.6) {
-    for (const [z, s] of [[FRONT, -1], [BACK, 1]] as const) {
-      b.box(x, 5.3, z + s * 0.03, 1.2, 1.6, 0.06, FRAME, nc);
-      b.box(x, 5.3, z + s * 0.06, 1.0, 1.4, 0.04, GLASS, nc);
-      b.box(x, 5.3, z + s * 0.08, 1.0, 0.05, 0.03, FRAME, nc); // sash bar
-      b.box(x, 4.45, z + s * 0.1, 1.35, 0.08, 0.18, 0xdedad0, nc); // sill
+  const mid = (FRONT + BACK) / 2;
+  // The two floors upstairs: solid.
+  b.box(0, (H + TOP) / 2, mid, PUB_W, TOP - H, BACK - FRONT, WHITE, { jitter: 0.02 });
+
+  // Six-over-six sash windows: white frame, glass, glazing bars and a meeting rail. `s` is outwards (±Z).
+  const sash = (x: number, y: number, z: number, s: number, w: number, h: number) => {
+    b.box(x, y, z + s * 0.03, w + 0.14, h + 0.14, 0.06, FRAME, nc);
+    b.box(x, y, z + s * 0.055, w, h, 0.03, GLASS, nc);
+    for (const dx of [-w / 6, w / 6]) b.box(x + dx, y, z + s * 0.08, 0.035, h, 0.025, FRAME, nc);
+    for (const dy of [-h / 4, h / 4]) b.box(x, y + dy, z + s * 0.08, w, 0.03, 0.025, FRAME, nc);
+    b.box(x, y, z + s * 0.085, w, 0.06, 0.035, FRAME, nc); // meeting rail
+  };
+  const BAYS = [6.75, 2.25, -2.25, -6.75];
+  const F1 = 4.95; // first-floor window centre
+  const F2 = 8.2; // second-floor window centre
+  const FLOWERS = [0xd8285a, 0xe8487a, 0xa03cb0, 0xf06a8a, 0xffffff];
+  BAYS.forEach((x, i) => {
+    // First floor: grey lintel above, grey sill, and a window box spilling over with flowers.
+    sash(x, F1, FRONT, -1, 1.15, 1.9);
+    b.box(x, F1 + 1.2, FRONT - 0.07, 1.75, 0.3, 0.14, GREY, nc);
+    b.box(x, F1 - 1.03, FRONT - 0.1, 1.45, 0.08, 0.2, GREY, nc);
+    b.box(x, F1 - 0.9, FRONT - 0.28, 1.25, 0.24, 0.26, 0x2a2a2a, nc);
+    for (let k = 0; k < 9; k++) {
+      const fx = x - 0.56 + k * 0.14;
+      b.box(fx, F1 - 0.7 + (k % 3) * 0.03, FRONT - 0.3 + ((k * 7) % 3) * 0.05 - 0.05, 0.17, 0.12, 0.17, k % 2 ? 0x3a7a2e : 0x2e6a26, nc);
+      b.box(fx + 0.03, F1 - 0.62 + (k % 2) * 0.04, FRONT - 0.32 - (k % 3) * 0.04, 0.09, 0.08, 0.09, FLOWERS[(k + i) % FLOWERS.length]!, nc);
     }
-  }
-  // The open end (+X, away from the shops) gets sash windows on both floors too, so it isn't a blank wall.
+    for (let k = 0; k < 4; k++) b.box(x - 0.45 + k * 0.3, F1 - 1.1, FRONT - 0.44, 0.1, 0.22, 0.06, 0x3a7a2e, nc); // trailing leaves
+    // Second floor: a slightly shorter sash on a grey sill.
+    sash(x, F2, FRONT, -1, 1.15, 1.75);
+    b.box(x, F2 - 0.97, FRONT - 0.1, 1.45, 0.08, 0.2, GREY, nc);
+  });
+  // The back: plainer sashes on both floors.
+  for (let x = x0 + 1.6; x < x1 - 1; x += 2.6) for (const y of [F1, F2]) sash(x, y, BACK, 1, 1.0, 1.6);
+  // The open end (+X, away from the shops) gets windows on all three floors, so it isn't a blank wall.
   for (let z = FRONT + 2.2; z < BACK - 1.5; z += 3.2) {
-    for (const y of [1.7, 5.3]) {
+    for (const y of [1.7, F1, F2]) {
       b.box(x1 + 0.03, y, z, 0.06, 1.6, 1.2, FRAME, nc);
       b.box(x1 + 0.06, y, z, 0.04, 1.4, 1.0, GLASS, nc);
       b.box(x1 + 0.08, y, z, 0.03, 0.05, 1.0, FRAME, nc);
-      b.box(x1 + 0.1, y - 0.85, z, 0.18, 0.08, 1.35, 0xdedad0, nc);
+      b.box(x1 + 0.1, y - 0.85, z, 0.18, 0.08, 1.35, GREY, nc);
     }
   }
-  const mid = (FRONT + BACK) / 2;
+
+  // A low slate roof with dark eaves, a gutter and a downpipe, and three brick chimney stacks.
   const half = (BACK - FRONT) / 2 + 0.4;
-  for (const s of [-1, 1]) b.box(0, TOP + 1.25, mid + s * half * 0.5, PUB_W + 0.5, 0.18, half * 1.18, SLATE, { pitchDeg: s * 31 });
-  b.box(0, TOP + 2.5, mid, PUB_W + 0.5, 0.2, 0.3, 0x2a2e33, nc); // ridge
-  for (const x of [x0 + 1, x1 - 1]) {
-    b.box(x, TOP + 2.4, mid, 0.9, 2.2, 1.4, WHITE);
-    for (const dz of [-0.3, 0.3]) b.rod(x, TOP + 3.65, mid + dz, 0.12, 0.3, 0xb0603a, nc);
+  const PITCH = 22;
+  const rise = Math.tan((PITCH * Math.PI) / 180) * half;
+  for (const s of [-1, 1]) b.box(0, TOP + rise / 2 + 0.1, mid + s * half * 0.5, PUB_W + 0.4, 0.16, half / Math.cos((PITCH * Math.PI) / 180) + 0.1, SLATE, { pitchDeg: s * PITCH });
+  b.box(0, TOP + rise + 0.12, mid, PUB_W + 0.4, 0.14, 0.3, 0x2a2e33, nc); // ridge
+  // The gable ends under the roof, stepped to its slope.
+  for (let k = 0; k < 8; k++) {
+    const d = (BACK - FRONT) * (1 - (k + 0.5) / 8);
+    b.box(0, TOP + (rise * (k + 0.5)) / 8, mid, PUB_W, rise / 8 + 0.01, d, WHITE, nc);
   }
-  // Black skirting along the bottom of the front, and window frames.
+  b.box(0, TOP - 0.05, FRONT - 0.22, PUB_W + 0.4, 0.3, 0.3, 0x1e2226, nc); // eaves
+  b.box(0, TOP - 0.22, FRONT - 0.42, PUB_W + 0.4, 0.14, 0.16, 0x1e2226, nc); // gutter
+  b.rod(x0 + 0.25, TOP / 2, FRONT - 0.4, 0.055, TOP, 0x1e2226, nc); // downpipe
+  const BRICK = 0xa4583a;
+  for (const [cx, w] of [[x1 - 0.8, 1.5], [3.4, 0.8], [x0 + 0.8, 1.2]] as const) {
+    b.box(cx, TOP + rise + 0.9, mid, w, 2.2, 0.9, BRICK, { jitter: 0.05 });
+    b.box(cx, TOP + rise + 2.05, mid, w + 0.12, 0.14, 1.02, 0x8a4a32, nc);
+    for (let k = 0; k < Math.round(w / 0.4); k++) b.rod(cx - w / 2 + 0.25 + k * 0.4, TOP + rise + 2.3, mid, 0.1, 0.36, 0xb06038, nc);
+  }
+  // A satellite dish on the big stack, and a TV aerial on the middle one.
+  b.rod(x1 - 1.65, TOP + rise + 1.2, mid - 0.2, 0.32, 0.06, 0xd8d8d4, { collide: false, rollDeg: 70 });
+  b.box(x1 - 1.58, TOP + rise + 1.2, mid - 0.2, 0.12, 0.05, 0.05, 0x5a5a5a, nc);
+  b.rod(3.4, TOP + rise + 3.2, mid, 0.025, 1.9, 0x8a8a8e, nc);
+  for (let k = 0; k < 4; k++) b.box(3.4 + 0.2, TOP + rise + 3.7 - k * 0.12, mid, 0.9 - k * 0.12, 0.02, 0.02, 0x8a8a8e, nc);
+
+  // ---- Ground floor: black skirting, doors, windows, lamps ----
   b.box(0, 0.25, FRONT - 0.14, PUB_W, 0.5, 0.04, 0x1a1a1a, nc);
+  // The bar's big window, real glass (it smashes), in a black frame with net curtains behind.
   if (glass) glass(b.toWorld((bigWin.a0 + bigWin.a1) / 2, (bigWin.b0 + bigWin.b1) / 2, FRONT), new Vector3(bigWin.a1 - bigWin.a0, bigWin.b1 - bigWin.b0, 0.03), b.rotation);
   else b.box((bigWin.a0 + bigWin.a1) / 2, (bigWin.b0 + bigWin.b1) / 2, FRONT, bigWin.a1 - bigWin.a0, bigWin.b1 - bigWin.b0, 0.05, GLASS);
-  for (const w of barWins) b.box((w.a0 + w.a1) / 2, (w.b0 + w.b1) / 2, FRONT, w.a1 - w.a0, w.b1 - w.b0, 0.05, GLASS);
-  for (const w of [bigWin, ...barWins]) {
+  const frameAround = (w: { a0: number; a1: number; b0: number; b1: number }, bars: number[], rails: number[]) => {
     const cx = (w.a0 + w.a1) / 2;
-    b.box(cx, w.b0 - 0.06, FRONT - 0.14, w.a1 - w.a0 + 0.2, 0.1, 0.16, 0x1a1a1a, nc); // sill
-    b.box(cx, w.b1 + 0.05, FRONT - 0.12, w.a1 - w.a0 + 0.16, 0.1, 0.12, WOOD_DARK, nc);
-    for (const x of [w.a0 + 0.04, w.a1 - 0.04]) b.box(x, (w.b0 + w.b1) / 2, FRONT - 0.12, 0.08, w.b1 - w.b0, 0.12, WOOD_DARK, nc);
+    const cy = (w.b0 + w.b1) / 2;
+    b.box(cx, w.b1 + 0.05, FRONT - 0.1, w.a1 - w.a0 + 0.16, 0.12, 0.14, IRON, nc);
+    b.box(cx, w.b0 - 0.04, FRONT - 0.12, w.a1 - w.a0 + 0.2, 0.1, 0.18, IRON, nc);
+    for (const x of [w.a0 + 0.05, w.a1 - 0.05, ...bars]) b.box(x, cy, FRONT - 0.1, 0.1, w.b1 - w.b0, 0.12, IRON, nc);
+    for (const y of rails) b.box(cx, y, FRONT - 0.1, w.a1 - w.a0, 0.08, 0.1, IRON, nc);
+  };
+  frameAround(bigWin, [], []);
+  for (const s of [-1, 1]) v.box(bigWin.a0 + 0.45 + (s > 0 ? bigWin.a1 - bigWin.a0 - 0.9 : 0), 1.55, FRONT + T + 0.05, 0.7, 1.6, 0.03, 0xf0ece0, nc); // curtains
+  // The lounge's glazed double doors: four glass leaves (they smash too) in black frames.
+  if (glass) glass(b.toWorld((loungeDoors.a0 + loungeDoors.a1) / 2, (loungeDoors.b0 + loungeDoors.b1) / 2, FRONT), new Vector3(loungeDoors.a1 - loungeDoors.a0, loungeDoors.b1 - loungeDoors.b0, 0.03), b.rotation);
+  else b.box((loungeDoors.a0 + loungeDoors.a1) / 2, (loungeDoors.b0 + loungeDoors.b1) / 2, FRONT, loungeDoors.a1 - loungeDoors.a0, loungeDoors.b1 - loungeDoors.b0, 0.05, GLASS);
+  const q = (loungeDoors.a1 - loungeDoors.a0) / 4;
+  frameAround(loungeDoors, [loungeDoors.a0 + q, loungeDoors.a0 + 2 * q, loungeDoors.a0 + 3 * q], [0.5, 2.15]);
+  for (const k of [1, 2]) b.box(loungeDoors.a0 + k * q + (k === 1 ? 0.12 : -0.12), 1.15, FRONT - 0.2, 0.03, 0.4, 0.03, 0xb8b8b0, nc); // handles
+  // Two black side doors, each with a little glazed panel and a notice in it.
+  for (const x of [3.1, -3.1]) {
+    b.box(x, 1.25, FRONT - 0.07, 1.25, 2.5, 0.08, IRON, nc);
+    b.box(x, 1.25, FRONT - 0.1, 1.05, 2.35, 0.04, 0x141414, nc);
+    b.box(x, 1.85, FRONT - 0.13, 0.7, 0.6, 0.02, 0x2a3640, nc);
+    b.box(x - 0.15, 1.85, FRONT - 0.14, 0.22, 0.3, 0.01, 0xe8e0c8, nc);
+    b.box(x + 0.18, 1.88, FRONT - 0.14, 0.2, 0.26, 0.01, 0xc83a3a, nc);
+    b.box(x + 0.4, 1.15, FRONT - 0.15, 0.04, 0.12, 0.04, 0xb8b8b0, nc);
   }
-  for (const x of [4.3, 6.3]) b.box(x, (bigWin.b0 + bigWin.b1) / 2, FRONT - 0.12, 0.06, bigWin.b1 - bigWin.b0, 0.1, WOOD_DARK, nc); // glazing bars
-  // The brown front door, standing open into the corridor, in a brown frame.
-  for (const x of [door.a0 - 0.06, door.a1 + 0.06]) b.box(x, 1.2, FRONT - 0.1, 0.12, 2.4, 0.16, BROWN, nc);
-  b.box(0, 2.42, FRONT - 0.1, 1.4, 0.14, 0.16, BROWN, nc);
-  b.box(-0.55, 1.15, FRONT + 0.6, 0.06, 2.28, 1.12, BROWN, nc); // the door, swung open against the wall
-  b.box(-0.51, 1.1, FRONT + 1.05, 0.04, 0.05, 0.12, 0xc8a040, nc); // brass handle
-  b.box(0, 2.85, FRONT - 0.06, 1.3, 0.4, 0.04, 0xd8c890, nc); // fanlight
-
-  // A paved forecourt out to the road's pavement.
-  b.box(0, 0.06, FRONT - 1.1, PUB_W + 0.4, 0.12, 2.2, 0xa39e94, nc);
-
-  // ---- The porch out the front: a little covered entrance where the smokers stand ----
-  const pz = FRONT - 1.1;
+  // The main entrance: a deep reveal and brown double doors standing open into the corridor.
+  for (const x of [door.a0 + 0.05, door.a1 - 0.05]) b.box(x, 1.25, FRONT - 0.12, 0.12, 2.5, 0.16, BROWN, nc);
+  b.box(0, 2.56, FRONT - 0.12, 1.94, 0.14, 0.16, BROWN, nc);
   for (const s of [-1, 1]) {
-    b.box(s * 1.75, 0.5, pz, 0.2, 1.0, 2.2, WHITE); // low side walls
-    b.box(s * 1.75, 1.6, pz - 1.0, 0.12, 2.2, 0.12, 0x1a1a1a, nc); // posts
+    b.box(s * 0.82, 1.2, FRONT + 0.45, 0.06, 2.3, 0.8, WOOD, nc); // the doors, swung back against the reveal
+    b.box(s * 0.78, 1.1, FRONT + 0.7, 0.04, 0.05, 0.12, 0xc8a040, nc);
   }
-  b.box(0, 2.75, pz - 0.05, 3.8, 0.12, 2.5, 0x1a1a1a, { collide: false, pitchDeg: -6 }); // canopy
-  b.box(0, 0.11, pz, 3.3, 0.04, 2.2, 0x6a6a64, nc); // step and tiles
-  b.box(1.45, 0.55, pz - 0.6, 0.3, 1.1, 0.3, 0x2a2a2a); // ashtray bin
-  b.box(1.45, 1.12, pz - 0.6, 0.34, 0.04, 0.34, 0x9a9a9a, nc);
-  // Planters and a chalkboard either side of the porch.
+  b.box(0, 0.11, FRONT - 0.3, 1.9, 0.06, 0.6, 0x6a6a64, nc); // step
+  // A painted board for the real ales beside the door.
+  b.box(-1.55, 1.7, FRONT - 0.06, 0.6, 0.75, 0.03, 0xf0e8d0, nc);
+  b.box(-1.55, 1.85, FRONT - 0.08, 0.4, 0.1, 0.01, 0x3a2a1a, nc);
+  b.box(-1.55, 1.6, FRONT - 0.08, 0.3, 0.06, 0.01, 0x7a2a1a, nc);
+  // The iron lantern bracket over the door: a rail on two scrolled struts with a lantern hanging from it.
+  b.box(0, 3.35, FRONT - 0.5, 3.6, 0.045, 0.045, IRON, nc);
   for (const s of [-1, 1]) {
-    b.box(s * 3.0, 0.35, FRONT - 0.5, 1.0, 0.7, 0.45, 0x2a2a2a);
-    b.box(s * 3.0, 0.82, FRONT - 0.5, 0.9, 0.3, 0.35, 0x3a7a3a, nc);
+    b.box(s * 1.85, 3.0, FRONT - 0.04, 0.12, 0.8, 0.04, IRON, nc); // wall plates
+    b.box(s * 1.85, 3.35, FRONT - 0.27, 0.04, 0.04, 0.46, IRON, nc); // arms back to the wall
+    b.box(s * 1.32, 3.06, FRONT - 0.5, 1.15, 0.035, 0.035, IRON, { collide: false, rollDeg: s * -28 }); // struts
+    for (let k = 0; k < 3; k++) b.box(s * (0.55 + k * 0.42), 3.24 - k * 0.01, FRONT - 0.5, 0.16, 0.16, 0.025, IRON, { collide: false, rollDeg: 45 }); // scrollwork
   }
-  b.box(-2.3, 0.6, FRONT - 1.4, 0.6, 1.0, 0.05, 0x1a1a1a, { collide: false, pitchDeg: 12 }); // A-board
+  b.box(0, 3.22, FRONT - 0.5, 0.025, 0.22, 0.025, IRON, nc);
+  b.box(0, 3.08, FRONT - 0.5, 0.42, 0.07, 0.42, IRON, nc);
+  b.box(0, 2.84, FRONT - 0.5, 0.3, 0.42, 0.3, IRON, nc);
+  glow.box(0, 2.84, FRONT - 0.5, 0.33, 0.34, 0.33, 0xffe0a8, nc);
+  b.box(0, 2.6, FRONT - 0.5, 0.2, 0.06, 0.2, IRON, nc);
+  // Little black wall lamps down the front, and the alarm box.
+  for (const x of [8.55, 4.55, -4.15, -8.55]) {
+    b.box(x, 2.85, FRONT - 0.1, 0.12, 0.26, 0.14, IRON, nc);
+    glow.box(x, 2.7, FRONT - 0.12, 0.08, 0.03, 0.08, 0xffe0a8, nc);
+  }
+  b.box(-4.5, F1 - 0.2, FRONT - 0.07, 0.38, 0.46, 0.12, 0xf4f4f0, nc);
+  b.box(-4.5, F1 - 0.2, FRONT - 0.14, 0.14, 0.14, 0.04, 0x2a5ad8, nc);
+
+  // ---- The name, painted big in black letters on the white front, up between the first two bays ----
+  // (built further down with the other decor)
+
+  // A paved forecourt of stone flags out to the road's pavement, with black bollards along the kerb,
+  // a couple of bistro tables, and chalkboards out by the door.
+  b.box(0, 0.06, FRONT - 1.1, PUB_W + 0.4, 0.12, 2.2, 0xb3ab98, nc);
+  for (let x = x0 + 0.6; x <= x1 - 0.5; x += 1.8) b.box(x, 0.125, FRONT - 1.1, 0.03, 0.005, 2.2, 0x8a8478, nc);
+  for (const x of [8.4, 5.6, 2.2, -2.2, -4.4, -7.0]) {
+    b.rod(x, 0.55, FRONT - 1.95, 0.075, 0.9, IRON);
+    b.box(x, 1.03, FRONT - 1.95, 0.17, 0.06, 0.17, IRON, nc);
+  }
+  const bistro = (tx: number, tz: number, chairs: [number, number, number][]) => {
+    b.rod(tx, 0.4, tz, 0.035, 0.7, IRON, nc);
+    b.rod(tx, 0.76, tz, 0.34, 0.03, IRON);
+    b.rod(tx, 0.14, tz, 0.22, 0.03, IRON, nc);
+    for (const [dx, dz, yaw] of chairs) {
+      b.pushFrame(tx + dx, 0, tz + dz, yaw);
+      b.box(0, 0.45, 0, 0.42, 0.04, 0.42, IRON, nc);
+      b.box(0, 0.72, 0.19, 0.42, 0.5, 0.03, IRON, nc);
+      for (const [lx, lz] of [[-0.18, -0.18], [0.18, -0.18], [-0.18, 0.18], [0.18, 0.18]] as const) b.box(lx, 0.22, lz, 0.03, 0.45, 0.03, IRON, nc);
+      b.popFrame();
+    }
+  };
+  bistro(4.2, FRONT - 1.0, [[0.62, 0, -90], [-0.62, 0, 90]]);
+  bistro(-5.4, FRONT - 1.0, [[-0.62, 0, 90], [0, -0.6, 0]]);
+  bistro(-7.6, FRONT - 1.0, [[0.62, 0, -90], [-0.6, 0, 90]]);
+  // Chalkboards: a black one with the menu pinned up, and a green one for the pool league.
+  b.box(2.0, 0.55, FRONT - 1.5, 0.6, 1.0, 0.06, 0x1a1a1a, { collide: false, pitchDeg: 10 });
+  b.box(2.0, 0.6, FRONT - 1.54, 0.45, 0.6, 0.01, 0xf0ece0, { collide: false, pitchDeg: 10 });
+  b.box(-2.9, 0.55, FRONT - 1.5, 0.6, 1.0, 0.06, 0x1a1a1a, { collide: false, pitchDeg: 10 });
+  b.box(-2.9, 0.6, FRONT - 1.54, 0.5, 0.75, 0.01, 0x3aa84a, { collide: false, pitchDeg: 10 });
+  b.box(-2.9, 0.75, FRONT - 1.56, 0.4, 0.12, 0.01, 0xf4f4f0, { collide: false, pitchDeg: 10 });
 
   // ---- Inside: floors, ceilings, linings and lights ----
   solid(0, 0.075, (FRONT + BACK) / 2, PUB_W - 0.1, 0.15, BACK - FRONT - 0.1, BOARDS);
@@ -370,22 +504,14 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   b.rod(0.0, 1.0, 13.8, 0.05, 2.0, 0x8a8a8e);
   b.box(0.0, 2.1, 13.8, 0.6, 0.1, 0.6, 0x9a9a9e, nc);
 
-  // ---- Signs: the name along the front, and a hanging sign by the door ----
+  // ---- Signs ----
   const out: Object3D[] = [tv];
   const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
-  // The name painted in black letters straight on the white front.
-  const name = makeSign('THE COACH AND HORSES', 11, 0.7, '#f2f0ea', '#111111');
-  name.position.copy(b.toWorld(0, H + 0.62, FRONT - 0.02));
+  // The name painted big in black letters on the white front, stacked up between the first two bays.
+  const name = paintedName();
+  name.position.copy(b.toWorld(4.5, 7.6, FRONT - 0.02));
   name.quaternion.copy(b.rotation).multiply(turn);
   out.push(name);
-  b.rod(-2.7, 3.0, FRONT - 0.45, 0.03, 0.9, 0x1a1a1a, { collide: false, pitchDeg: 90 });
-  b.box(-2.7, 2.5, FRONT - 0.8, 0.06, 0.9, 0.7, 0x101418, nc);
-  for (const s of [-1, 1]) {
-    const hang = makeSign('C&H', 0.6, 0.6, '#101418', '#e8c860');
-    hang.position.copy(b.toWorld(-2.7 + s * 0.035, 2.5, FRONT - 0.8));
-    hang.quaternion.copy(b.rotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (s * Math.PI) / 2));
-    out.push(hang);
-  }
 
   // Lit like the shop: each surface glows in its own colour, brightest facing up at the lights.
   const inside = v.build();
