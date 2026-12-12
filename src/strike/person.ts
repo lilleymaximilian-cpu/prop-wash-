@@ -6,7 +6,7 @@ import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
-  bossFigure, charvaFigure, CHARVA_BLACK, civilianFigure, TALL_HAIR, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
+  bossFigure, charvaFigure, gluttonFigure, GLUTTON_BLACK, GLUTTON_BLUE, GLUTTON_HAIR, CHARVA_BLACK, civilianFigure, TALL_HAIR, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
 } from './figure';
 import type { PartRenderer } from './partRenderer';
 
@@ -28,7 +28,7 @@ const SIT_DROP = 0.45;
  *             hoodie with a car on it, cargo trousers and wellies; hangs
  *             about by the supercars outside Banjo's house
  */
-export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini' | 'charva' | 'boss';
+export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini' | 'charva' | 'boss' | 'glutton';
 
 /**
  * Where a person is. `y` is an absolute floor height (a watchtower platform,
@@ -277,6 +277,22 @@ function dress(side: Side): Look {
     });
     return { bands, face: { skin: HOODIE_SKIN, hair: 0x2a1d14, eyes: 0x4a2f1c, beard: 'stubble', glasses: false } };
   }
+  if (side === 'glutton') {
+    // Blue and black puffer, jeans, white trainers; blond.
+    const jeans = 0x34507a;
+    const bands = PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [GREMLIN_SKIN];
+        case P.helmet: return [GLUTTON_HAIR];
+        case P.torso: return [GLUTTON_BLACK, GLUTTON_BLUE, GLUTTON_BLUE, GLUTTON_BLACK];
+        case P.armUL: case P.armUR: return [GLUTTON_BLUE, GLUTTON_BLACK];
+        case P.armLL: case P.armLR: return [GREMLIN_SKIN, GLUTTON_BLACK, GLUTTON_BLUE, GLUTTON_BLUE];
+        case P.legLL: case P.legLR: return [0xeeeeea, jeans, jeans, jeans];
+        default: return [jeans];
+      }
+    });
+    return { bands, face: { skin: GREMLIN_SKIN, hair: GLUTTON_HAIR, eyes: 0x3f6a8a, beard: 'stubble', glasses: false } };
+  }
   if (side === 'boss') {
     // The shopkeeper: white shirt, navy body warmer, grey trousers, black shoes.
     const bands = PARTS.map((_, i) => {
@@ -511,7 +527,7 @@ export class Person {
       ? specialFigure()
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)
       : look.outfit ? civilianFigure(look.face, look.outfit)
-      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : post.side === 'boss' ? bossFigure(look.face) : withFace(look.face);
+      : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : post.side === 'boss' ? bossFigure(look.face) : post.side === 'glutton' ? gluttonFigure(look.face) : withFace(look.face);
     if (look.old) this.pace = 0.6;
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));

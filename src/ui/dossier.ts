@@ -50,6 +50,14 @@ const FILES: Record<SpecialSide, File> = {
     location: 'Banjo’s house, front forecourt. Paces up and down behind the five supercars, on the road side.',
     spawn: 'Banjo’s garden',
   },
+  glutton: {
+    ref: 'HVT-05',
+    name: () => config.strike.specialNames.glutton,
+    points: config.strike.points.glutton,
+    description: ['Male, very heavy build, blond', 'Blue and black puffer jacket, jeans', 'Never far from a pint'],
+    location: 'Spoons, downtown on the south avenue. Sits at the corner table on the left as you walk in, two pints in front of him.',
+    spawn: 'Spoons',
+  },
 };
 
 /** The mini-map's extent in world (x, z); north (−z) is up. */

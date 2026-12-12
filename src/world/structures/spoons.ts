@@ -1,5 +1,6 @@
 import { MeshBasicMaterial, MeshLambertMaterial, Quaternion, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
+import { makePint } from '../pint';
 import { makeSign } from '../sign';
 
 /*
@@ -91,6 +92,10 @@ function hallTables(): [number, number][] {
   return out;
 }
 
+/** The Glutton's seat: at the back corner table on the left, facing the street, his pints in front of him. */
+const GLUTTON_TABLE = { x: 7.3, z: -3.35 };
+export const GLUTTON_SEAT = { x: GLUTTON_TABLE.x, z: GLUTTON_TABLE.z + 0.92, face: 0 };
+
 // People: staff, drinkers and diners.
 {
   const F = SPOONS_FOLK;
@@ -139,6 +144,21 @@ export function buildSpoons(b: StaticBuilder): Object3D[] {
   seating(v, solid);
   stairs(b, v, glow, solid);
   hall(b, v, glow, solid, signFacingFront, decor);
+
+  // Real-looking pints: the Glutton's on his table, and one in front of each drinker at the bar.
+  const pint = (x: number, y: number, z: number) => {
+    const p = makePint();
+    p.position.copy(b.toWorld(x, y, z));
+    p.quaternion.copy(b.rotation);
+    p.updateMatrixWorld(true);
+    decor.push(p);
+  };
+  pint(GLUTTON_TABLE.x + 0.1, L1 + 0.395, GLUTTON_TABLE.z + 0.2);
+  pint(GLUTTON_TABLE.x - 0.2, L1 + 0.395, GLUTTON_TABLE.z + 0.05); // his next one, lined up
+  for (const deg of [-48, 0, 48]) {
+    const a = (deg * Math.PI) / 180;
+    pint(BAR_C.x + (BAR_R + 0.3) * Math.cos(a) - 0.1 * Math.sin(a), L1 + 1.155, BAR_C.z + (BAR_R + 0.3) * Math.sin(a) + 0.1 * Math.cos(a));
+  }
 
   // Lit like the other pubs: every inside surface glows warmly in its own colour, brightest facing up at the lights.
   const inside = v.build();
@@ -407,7 +427,10 @@ function seating(v: StaticBuilder, solid: SolidFn): void {
     for (const z of [-7.85, -5.6, -3.35, -1.1]) {
       solid(x, L1 + 0.37, z, 0.75, 0.05, 0.75, MAHOGANY);
       v.box(x, L1 + 0.18, z, 0.08, 0.36, 0.08, MAHOGANY_DARK, { collide: false });
-      for (const s of [-1, 1]) chair(v, solid, x, L1, z + s * 0.62, s > 0 ? 0 : 180);
+      for (const s of [-1, 1]) {
+        const glutton = s > 0 && x === GLUTTON_TABLE.x && z === GLUTTON_TABLE.z; // his chair pushed back to fit him in
+        chair(v, solid, x, L1, z + s * (glutton ? 0.92 : 0.62), s > 0 ? 0 : 180);
+      }
     }
   }
 }

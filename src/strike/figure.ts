@@ -394,6 +394,60 @@ export function charvaFigure(style: FaceStyle): Figure {
   return { ...STANDARD, extras: [...face(style), ...extras] };
 }
 
+export const GLUTTON_BLUE = 0x1f5fb8;
+export const GLUTTON_BLACK = 0x121417;
+export const GLUTTON_HAIR = 0xffe27a;
+
+/**
+ * The Glutton: a big man, broader and rounder than Boss, with short blond
+ * hair, ruddy cheeks and a double chin, in a blue and black puffer jacket
+ * (quilted blue body and sleeves, black shoulders, collar and side panels)
+ * over jeans.
+ */
+export function gluttonFigure(style: FaceStyle): Figure {
+  const blue = new Color(GLUTTON_BLUE);
+  const black = new Color(GLUTTON_BLACK);
+  const seam = new Color(0x163f7a);
+  const skin = new Color(style.skin);
+  const cheek = skin.clone().lerp(new Color(0xd05a50), 0.35);
+  const hair = new Color(GLUTTON_HAIR);
+  const bulk = PARTS.map(() => ONE);
+  bulk[P.torso] = new Vector3(1.4, 1, 1.65);
+  bulk[P.pelvis] = new Vector3(1.42, 1, 1.5);
+  bulk[P.legUL] = bulk[P.legUR] = new Vector3(1.32, 1, 1.32);
+  bulk[P.legLL] = bulk[P.legLR] = new Vector3(1.15, 1, 1.15);
+  bulk[P.armUL] = bulk[P.armUR] = new Vector3(1.35, 1, 1.35);
+  bulk[P.armLL] = bulk[P.armLR] = new Vector3(1.22, 1, 1.22);
+  const extras: Extra[] = [];
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: Color) => extras.push({ part, at, size, colour });
+  // The belly pushing the puffer out, in rounded tiers.
+  add(P.torso, [0, 0.15, -0.27], [0.52, 0.32, 0.16], blue);
+  add(P.torso, [0, 0.11, -0.335], [0.42, 0.22, 0.06], blue);
+  add(P.torso, [0, 0.13, 0.2], [0.44, 0.3, 0.06], blue); // padded back
+  // Quilting: dark stitch lines across the front, belly and back.
+  for (const [y, z, w] of [[0.06, -0.367, 0.38], [0.17, -0.367, 0.4], [0.27, -0.352, 0.5], [0.38, -0.24, 0.42], [0.48, -0.24, 0.4]] as const) add(P.torso, [0, y, z], [w, 0.012, 0.01], seam);
+  for (const y of [0.06, 0.18, 0.3, 0.42]) add(P.torso, [0, y, 0.232], [0.42, 0.012, 0.01], seam);
+  // Black shoulder yoke, side panels, a big black collar zipped up, and a silver zip down the front.
+  add(P.torso, [0, 0.53, 0], [0.48, 0.07, 0.36], black);
+  for (const s of [-1, 1]) add(P.torso, [s * 0.235, 0.24, -0.02], [0.03, 0.42, 0.34], black);
+  add(P.torso, [0, 0.62, -0.01], [0.24, 0.09, 0.22], black);
+  add(P.torso, [0, 0.3, -0.37], [0.016, 0.4, 0.01], new Color(0xb8bcc0));
+  add(P.torso, [0.13, 0.4, -0.245], [0.06, 0.04, 0.01], new Color(0xeeeeea)); // a small white logo
+  // Puffy quilted sleeves: dark rings round the upper and lower arms, black cuffs.
+  for (const part of [P.armUL, P.armUR]) for (const y of [-0.08, -0.18]) add(part, [0, y, 0], [0.135, 0.012, 0.135], seam);
+  for (const part of [P.armLL, P.armLR]) {
+    add(part, [0, -0.08, 0], [0.12, 0.012, 0.12], seam);
+    add(part, [0, -0.2, 0], [0.11, 0.04, 0.11], black);
+  }
+  // Short blond hair, a ruddy face, a double chin and a thick neck.
+  add(P.head, [0, 0.29, 0.01], [0.23, 0.04, 0.25], hair);
+  add(P.head, [0, 0.27, -0.115], [0.21, 0.035, 0.03], hair); // a short fringe
+  for (const s of [-1, 1]) add(P.head, [s * 0.07, 0.115, FACE_Z - 0.004], [0.04, 0.03, 0.006], cheek);
+  add(P.head, [0, 0.03, -0.1], [0.2, 0.07, 0.11], skin);
+  add(P.head, [0, -0.01, -0.02], [0.22, 0.06, 0.2], skin);
+  return { build: new Vector3(1.14, 1.0, 1.14), bulk, extras: [...face(style), ...extras] };
+}
+
 export const SCRANGINI_SKIN = 0x8fc6e8;
 export const SCRANGINI_HOODIE = 0x161618;
 export const SCRANGINI_CARGO = 0x3b3f42;

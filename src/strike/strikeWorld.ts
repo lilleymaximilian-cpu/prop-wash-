@@ -20,7 +20,7 @@ import { Vehicle, vehicleMass, type Obstacle } from './vehicle';
 import { withSeed } from './seeded';
 
 /** Special targets: the people with their own kill screen and dossier file. */
-export const SPECIAL_SIDES = ['special', 'gremlin', 'hoodie', 'scrangini'] as const;
+export const SPECIAL_SIDES = ['special', 'gremlin', 'hoodie', 'scrangini', 'glutton'] as const;
 export type SpecialSide = (typeof SPECIAL_SIDES)[number];
 
 /** A special target's live state, for the dossier. */
@@ -1372,7 +1372,7 @@ function isSpecial(s: Person): s is Person & { side: SpecialSide } {
 /** A special target's kill-screen name, from config.strike.specialNames. */
 export function specialName(side: SpecialSide): string {
   const names = cfg.specialNames;
-  return { special: names.operative, gremlin: names.gremlin, hoodie: names.hoodie, scrangini: names.scrangini }[side];
+  return { special: names.operative, gremlin: names.gremlin, hoodie: names.hoodie, scrangini: names.scrangini, glutton: names.glutton }[side];
 }
 
 /** Count a death in a strike result. */

@@ -1,5 +1,5 @@
 import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
-import { SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons';
+import { GLUTTON_SEAT, SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons';
 import { CHIPPY, SHOP_X } from '../world/structures/parade';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
@@ -300,6 +300,8 @@ function westRoadFolk(): Post[] {
     const a = f.act === 'stool' ? 'sit' : f.act === 'stand' ? undefined : f.act;
     out.push({ kind: 'guard', side: 'civilian', ...at, y, heading: SPOONS.headingDeg + f.face, act: a });
   }
+  // The Glutton, at his table in Spoons with his pints.
+  out.push({ kind: 'guard', side: 'glutton', ...rel(SPOONS, GLUTTON_SEAT.x, GLUTTON_SEAT.z), y: g0 + SPOONS_UP + 0.02, heading: SPOONS.headingDeg + GLUTTON_SEAT.face, act: 'sit' });
   // Neighbours chatting over the garden walls on the new rows, and someone on the phone at each.
   TERRACES.slice(-6).forEach((t, i) => {
     const wall = -7.8;
