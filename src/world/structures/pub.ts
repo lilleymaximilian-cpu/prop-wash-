@@ -1,5 +1,6 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
+import { makeSign } from '../sign';
 import { PARADE_LEN, type GlassSink } from './parade';
 
 /*
@@ -8,7 +9,7 @@ import { PARADE_LEN, type GlassSink } from './parade';
  * centre: the front faces local −Z, ground at y = 0.
  *
  * Inside, a corridor runs straight from the brown front door to the back door
- * and the beer garden. Walking in, the bar is on your right (−X): a long bar
+ * and out through a stone archway to the beer garden. Walking in, the bar is on your right (−X): a long bar
  * along the far wall with stools, a few tables, and the pool table further
  * down. On your left (+X) is the lounge: tables and chairs, sofas facing a
  * big TV with the football on, and a big front window with two tables in it.
@@ -40,6 +41,7 @@ const CARPET = 0x6a1e26;
 const BOARDS = 0x7a5232;
 const FELT = 0x1e6a34;
 const GREY = 0x8a9094;
+const STONE = 0xa89272;
 const IRON = 0x161718;
 
 /** Where the people inside and out are posted, in this frame (x, z, facing in degrees from local −Z, and seated or not). */
@@ -67,9 +69,9 @@ export const PUB_FOLK: { x: number; z: number; face: number; act: 'sit' | 'stool
   { x: 0.1, z: -7.6, face: 0, act: 'smokeDrink' },
   // In the beer garden.
   { x: -5.5, z: 11.2, face: 90, act: 'sit' },
-  { x: 5.6, z: 12.9, face: -120, act: 'smokeDrink' },
-  { x: 6.5, z: 11.9, face: 60, act: 'chat' },
-  { x: 2.8, z: 11.6, face: -90, act: 'smokeDrink' },
+  { x: 3.0, z: 9.95, face: 0, act: 'smokeDrink' },
+  { x: 4.4, z: 10.1, face: -20, act: 'chat' },
+  { x: 8.3, z: 11.0, face: -60, act: 'smokeDrink' },
 ];
 
 /** The football on the big telly: a pitch seen from the stand, two teams, a scoreboard. */
@@ -131,6 +133,64 @@ function footballScreen(): MeshBasicMaterial {
   return new MeshBasicMaterial({ map: tex, toneMapped: false });
 }
 
+/**
+ * The old stone back wall as one texture: courses of sandstone blocks in mixed buff, grey and brown,
+ * with patches of red brick where it's been mended. Openings are cut out so the wall shows through.
+ * `x0` is the wall's local X at its left edge seen from outside (facing −Z).
+ */
+function stoneFace(w: number, h: number, x0: number, holes: { a0: number; a1: number; b0: number; b1: number }[]): Mesh {
+  const cv = document.createElement('canvas');
+  const ppm = 56;
+  cv.width = Math.round(w * ppm);
+  cv.height = Math.round(h * ppm);
+  const g = cv.getContext('2d')!;
+  g.fillStyle = '#8c7c64';
+  g.fillRect(0, 0, cv.width, cv.height);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const tones = ['#b8a282', '#a99272', '#c2ae8c', '#9c8868', '#b09a7a', '#a08a6e', '#bca688', '#94826a'];
+  for (let y = 0; y < cv.height; ) {
+    const ch = Math.round((0.18 + rnd() * 0.16) * ppm);
+    for (let x = -Math.round(rnd() * 20); x < cv.width; ) {
+      const cw = Math.round((0.3 + rnd() * 0.6) * ppm);
+      g.fillStyle = tones[Math.floor(rnd() * tones.length)]!;
+      g.fillRect(x + 2, y + 2, cw - 3, ch - 3);
+      g.fillStyle = 'rgba(255,255,255,0.08)';
+      g.fillRect(x + 2, y + 2, cw - 3, 3);
+      g.fillStyle = 'rgba(0,0,0,0.12)';
+      g.fillRect(x + 2, y + ch - 4, cw - 3, 3);
+      x += cw;
+    }
+    y += ch;
+  }
+  // Brick patches: beside the archway, and up behind the ivy on the right.
+  const brick = (bx0: number, bx1: number, by0: number, by1: number) => {
+    const px0 = (bx0 - x0) * ppm;
+    const px1 = (bx1 - x0) * ppm;
+    const top = cv.height - by1 * ppm;
+    const bot = cv.height - by0 * ppm;
+    g.fillStyle = '#7a6a5a';
+    g.fillRect(px0, top, px1 - px0, bot - top);
+    for (let y = top, row = 0; y < bot; y += 0.075 * ppm, row++) {
+      for (let x = px0 - (row % 2) * 0.11 * ppm; x < px1; x += 0.225 * ppm) {
+        g.fillStyle = ['#a4523a', '#9a4a34', '#b05c40', '#8e4632'][Math.floor(rnd() * 4)]!;
+        g.fillRect(Math.max(px0, x + 1), y + 1, Math.min(0.225 * ppm - 2, px1 - x - 1), 0.075 * ppm - 2);
+      }
+    }
+  };
+  brick(-3.6, -1.4, 0, 2.7);
+  brick(5.4, 7.4, 0.6, 3.6);
+  // Cut the openings out.
+  g.globalCompositeOperation = 'destination-out';
+  for (const o of holes) g.fillRect((o.a0 - x0) * ppm, cv.height - o.b1 * ppm, (o.a1 - o.a0) * ppm, (o.b1 - o.b0) * ppm);
+  const tex = new CanvasTexture(cv);
+  tex.colorSpace = SRGBColorSpace;
+  tex.anisotropy = 4;
+  const mesh = new Mesh(new PlaneGeometry(w, h), new MeshLambertMaterial({ map: tex, alphaTest: 0.5 }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 /** The pub's name in stacked serif lettering, painted on the wall: transparent round the letters. */
 function paintedName(): Mesh {
   const cv = document.createElement('canvas');
@@ -182,8 +242,10 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   const loungeDoors = { a0: 5.2, a1: 7.9, b0: 0.15, b1: 2.6 };
   const bigWin = { a0: -8.0, a1: -4.6, b0: 0.75, b1: 2.4 };
   b.wall('x', FRONT, x0, x1, 0, H, T, WHITE, [door, loungeDoors, bigWin]);
-  const backDoor = { a0: -0.7, a1: 0.7, b0: 0, b1: 2.3 };
-  b.wall('x', BACK, x0, x1, 0, H, T, WHITE, [backDoor, { a0: -6, a1: -4, b0: 1, b1: 2.4 }, { a0: 4, a1: 6, b0: 1, b1: 2.4 }]);
+  // The back is old stone (see the beer garden below): an open archway at the end of the corridor and a small barred window.
+  const backDoor = { a0: -1.1, a1: 1.1, b0: 0, b1: 2.55 };
+  const backWin = { a0: -5.7, a1: -4.5, b0: 1.0, b1: 2.3 };
+  b.wall('x', BACK, x0, x1, 0, H, T, STONE, [backDoor, backWin]);
   b.wall('z', x0 + T / 2, FRONT, BACK, 0, H, T, WHITE);
   b.wall('z', x1 - T / 2, FRONT, BACK, 0, H, T, WHITE);
   // The corridor: two walls from the front door straight through to the back door, each with a way into its room.
@@ -195,7 +257,8 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   b.box(0, (H + TOP) / 2, mid, PUB_W, TOP - H, BACK - FRONT, WHITE, { jitter: 0.02 });
 
   // Six-over-six sash windows: white frame, glass, glazing bars and a meeting rail. `s` is outwards (±Z).
-  const sash = (x: number, y: number, z: number, s: number, w: number, h: number) => {
+  const sash = (x: number, y: number, z: number, s: number, w: number, h: number, frame = FRAME) => {
+    const FRAME = frame;
     b.box(x, y, z + s * 0.03, w + 0.14, h + 0.14, 0.06, FRAME, nc);
     b.box(x, y, z + s * 0.055, w, h, 0.03, GLASS, nc);
     for (const dx of [-w / 6, w / 6]) b.box(x + dx, y, z + s * 0.08, 0.035, h, 0.025, FRAME, nc);
@@ -223,7 +286,14 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
     b.box(x, F2 - 0.97, FRONT - 0.1, 1.45, 0.08, 0.2, GREY, nc);
   });
   // The back: plainer sashes on both floors.
-  for (let x = x0 + 1.6; x < x1 - 1; x += 2.6) for (const y of [F1, F2]) sash(x, y, BACK, 1, 1.0, 1.6);
+  // The back: dark-framed sashes set in the stone, on dressed-stone sills and lintels.
+  for (const x of [-6.6, -2.4, 5.6]) {
+    for (const y of [F1, F2]) {
+      sash(x, y, BACK + T / 2, 1, 1.0, 1.6, 0x1c2420);
+      b.box(x, y - 0.92, BACK + T / 2 + 0.1, 1.4, 0.14, 0.2, 0xc8b898, nc);
+      b.box(x, y + 0.95, BACK + T / 2 + 0.06, 1.4, 0.26, 0.12, 0xc8b898, nc);
+    }
+  }
   // The open end (+X, away from the shops) gets windows on all three floors, so it isn't a blank wall.
   for (let z = FRONT + 2.2; z < BACK - 1.5; z += 3.2) {
     for (const y of [1.7, F1, F2]) {
@@ -474,38 +544,105 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
     v.box(x1 - T - 0.05, 2.1, z, 0.03, 0.56, 0.76, c, nc);
   }
 
-  // ---- The beer garden out the back: fenced, picnic tables, a smoking shelter, a parasol and a heater ----
+  // ---- Out the back: the old stone rear of the pub and the beer garden ----
+  // The stone face: one textured skin over the whole back, clear where the archway and window are.
+  const BK = BACK + T / 2; // the outside face of the back wall
+  const skin = stoneFace(PUB_W, TOP, x0, [backDoor, backWin]);
+  skin.position.copy(b.toWorld(0, TOP / 2, BK + 0.015));
+  skin.quaternion.copy(b.rotation);
+  const backDecor: Object3D[] = [skin];
+  // The archway: a dark reveal through the wall, a flat canopy over it, the iron gate folded back and a carriage lamp.
+  for (const x of [backDoor.a0 - 0.1, backDoor.a1 + 0.1]) b.box(x, 1.3, BK + 0.05, 0.2, 2.6, 0.12, 0xc8b898, nc);
+  b.box(0, 2.62, BK + 0.05, 2.6, 0.18, 0.12, 0xc8b898, nc);
+  b.box(0, 2.95, BK + 0.45, 2.9, 0.1, 0.9, 0x1e2226, nc); // canopy
+  for (let k = 0; k < 7; k++) b.box(backDoor.a0 - 0.25 - k * 0.07, 1.2, BK + 0.3 + (k % 2) * 0.05, 0.02, 2.3, 0.02, IRON, nc); // folded gate
+  b.box(backDoor.a0 - 0.45, 2.3, BK + 0.33, 0.5, 0.04, 0.04, IRON, nc);
+  b.box(backDoor.a0 - 0.45, 0.25, BK + 0.33, 0.5, 0.04, 0.04, IRON, nc);
+  b.box(-0.9, 3.3, BK + 0.25, 0.26, 0.36, 0.26, IRON, nc);
+  glow.box(-0.9, 3.3, BK + 0.25, 0.2, 0.28, 0.2, 0xffe0a8, nc);
+  // The small window, dark behind a black frame, and a black ledged door further along.
+  b.box((backWin.a0 + backWin.a1) / 2, (backWin.b0 + backWin.b1) / 2, BACK, backWin.a1 - backWin.a0, backWin.b1 - backWin.b0, 0.05, 0x1a2228);
+  b.box((backWin.a0 + backWin.a1) / 2, backWin.b0 - 0.06, BK + 0.1, 1.5, 0.12, 0.2, 0xc8b898, nc);
+  for (const dx of [-0.2, 0.2]) b.box((backWin.a0 + backWin.a1) / 2 + dx, (backWin.b0 + backWin.b1) / 2, BK + 0.04, 0.04, 1.3, 0.04, IRON, nc);
+  b.box(-7.6, 1.15, BK + 0.06, 1.0, 2.3, 0.08, 0x141414, nc);
+  for (let k = 0; k < 5; k++) b.box(-7.6, 0.3 + k * 0.45, BK + 0.1, 1.0, 0.03, 0.02, 0x2a2a2a, nc);
+  // Two black doors on the right (cellar and kitchen), with a barrel table in front of them.
+  for (const x of [2.7, 4.5]) {
+    b.box(x, 1.2, BK + 0.06, 1.25, 2.45, 0.08, 0x1a1c1c, nc);
+    b.box(x, 1.2, BK + 0.1, 1.05, 2.3, 0.04, 0x101212, nc);
+    b.box(x, 2.6, BK + 0.08, 1.45, 0.2, 0.14, 0xc8b898, nc);
+  }
+  for (const x of [2.6, 3.6, 4.6]) {
+    b.rod(x, 0.5, BACK + 1.2, 0.36, 0.9, 0x6a4024, { collide: false });
+    b.rod(x, 0.5, BACK + 1.2, 0.38, 0.12, 0x4a3a2a, nc);
+    for (const y of [0.18, 0.82]) b.rod(x, y, BACK + 1.2, 0.335, 0.06, 0x3a3a3a, nc);
+  }
+  b.box(3.6, 0.98, BACK + 1.2, 3.4, 0.08, 0.7, 0x5a3c26);
+  b.collider(3.6, 0.5, BACK + 1.2, 3.0, 1.0, 0.75);
+  b.box(3.0, 1.06, BACK + 1.2, 0.18, 0.04, 0.18, 0x9a9a9a, nc); // ashtray
+  // Wall lights over the garden, the hanging-board sign, the downpipe running down at an angle, and ivy.
+  for (const x of [-3.6, 6.9]) {
+    b.box(x, 3.7, BK + 0.12, 0.3, 0.22, 0.2, IRON, nc);
+    glow.box(x, 3.6, BK + 0.2, 0.22, 0.04, 0.12, 0xfff0d0, nc);
+  }
+  b.box(-5.6, 7.0, BK + 0.05, 2.9, 1.0, 0.06, 0x3a1218, nc);
+  const board = makeSign('THE COACH & HORSES', 2.7, 0.8, '#5a1a24', '#ead9a2');
+  board.position.copy(b.toWorld(-5.6, 7.0, BK + 0.09));
+  board.quaternion.copy(b.rotation);
+  backDecor.push(board);
+  b.box(-5.6, 7.65, BK + 0.07, 0.6, 0.35, 0.05, 0xc8a050, nc); // crest on top
+  b.box(7.4, TOP / 2 + 0.2, BK + 0.14, 0.1, TOP / Math.cos(0.2) - 0.4, 0.1, IRON, { collide: false, rollDeg: -11.5 });
+  b.box(8.35, TOP - 0.3, BK + 0.14, 0.1, 0.6, 0.1, IRON, nc);
+  for (let k = 0; k < 70; k++) {
+    const t = k / 70;
+    const ix = 6.4 + Math.sin(k * 2.3) * (0.3 + t * 0.9) + Math.sin(k * 0.7) * 0.2;
+    const iy = 0.2 + t * 4.4 + Math.cos(k * 1.7) * 0.15;
+    b.box(ix, iy, BK + 0.08 + (k % 3) * 0.03, 0.22 + (k % 4) * 0.05, 0.18 + (k % 3) * 0.05, 0.06, k % 3 ? 0x4a7a2a : 0x3a6a22, nc);
+  }
+
+  // The garden: pink-red gravel with a flagstone path out from the archway, a low picket fence round it,
+  // and dark wooden picnic benches.
   const g0 = BACK;
   const g1 = BACK + GARDEN;
-  b.box(0, 0.11, (g0 + g1) / 2, PUB_W, 0.06, GARDEN, 0x8a8478, nc); // patio slabs
-  b.wall('x', g1, x0, x1, 0, 1.8, 0.1, 0x6a4a2a);
-  b.wall('z', x0 + 0.05, g0, g1, 0, 1.8, 0.1, 0x6a4a2a);
-  b.wall('z', x1 - 0.05, g0, g1, 0, 1.8, 0.1, 0x6a4a2a);
-  const picnic = (x: number, z: number) => {
-    b.box(x, 0.75, z, 0.8, 0.06, 1.8, 0x8a6a40);
-    for (const s of [-1, 1]) {
-      b.box(x + s * 0.65, 0.45, z, 0.3, 0.05, 1.8, 0x8a6a40, nc);
-      b.box(x + s * 0.25, 0.38, z, 0.06, 0.76, 1.4, 0x6a4a2a, { collide: false, rollDeg: s * 25 });
+  b.box(0, 0.1, (g0 + g1) / 2, PUB_W, 0.05, GARDEN, 0x9a6a5e, nc);
+  for (let k = 0; k < 40; k++) b.box(x0 + 0.5 + ((k * 37) % 170) / 10, 0.13, g0 + 0.4 + ((k * 53) % 58) / 10, 0.06, 0.01, 0.06, k % 2 ? 0xb88a7a : 0x7a5048, nc);
+  for (let k = 0; k < 4; k++) b.box(0, 0.14, g0 + 0.5 + k * 1.1, 1.8, 0.04, 1.0, k % 2 ? 0xb8b0a4 : 0xaaa296, nc);
+  const fence = (axis: 'x' | 'z', at: number, a0: number, a1: number) => {
+    const len = a1 - a0;
+    const mid = (a0 + a1) / 2;
+    for (const y of [0.35, 0.85]) {
+      if (axis === 'x') b.box(mid, y, at, len, 0.08, 0.04, 0x5a3a24, nc);
+      else b.box(at, y, mid, 0.04, 0.08, len, 0x5a3a24, nc);
     }
-    b.box(x + 0.1, 0.86, z + 0.3, 0.08, 0.17, 0.08, 0xc8901a, nc);
+    for (let a = a0 + 0.06; a < a1; a += 0.16) {
+      const h = 1.1 + 0.04 * Math.sin(a * 3);
+      if (axis === 'x') b.box(a, h / 2, at + 0.03, 0.1, h, 0.025, 0x6a4428, nc);
+      else b.box(at + 0.03, h / 2, a, 0.025, h, 0.1, 0x6a4428, nc);
+    }
+    if (axis === 'x') b.collider(mid, 0.55, at, len, 1.1, 0.1);
+    else b.collider(at, 0.55, mid, 0.1, 1.1, len);
+  };
+  fence('x', g1, x0, -0.9);
+  fence('x', g1, 0.9, x1);
+  fence('z', x0 + 0.05, g0, g1);
+  fence('z', x1 - 0.05, g0, g1);
+  const picnic = (x: number, z: number, along = false) => {
+    b.pushFrame(x, 0, z, along ? 90 : 0);
+    b.box(0, 0.75, 0, 0.8, 0.06, 1.9, 0x5a3c26);
+    for (const s of [-1, 1]) {
+      b.box(s * 0.65, 0.45, 0, 0.3, 0.05, 1.9, 0x5a3c26, nc);
+      b.box(s * 0.25, 0.38, 0, 0.06, 0.76, 1.5, 0x3e2818, { collide: false, rollDeg: s * 25 });
+    }
+    b.box(0.1, 0.8, 0.3, 0.14, 0.04, 0.14, 0x9a9a9a, nc); // ashtray
+    b.popFrame();
   };
   picnic(-6.2, 11.2);
-  picnic(-3.0, 12.6);
-  picnic(2.0, 11.6);
-  // The smoking shelter in the corner: posts, a sloping roof, a bench and an ash bin.
-  for (const x of [4.6, 8.4]) for (const z of [g1 - 0.3, g1 - 2.6]) b.rod(x, 1.25, z, 0.06, 2.5, 0x2a2a2a, nc);
-  b.box(6.5, 2.55, g1 - 1.45, 4.2, 0.08, 2.8, 0x5a6a72, { collide: false, pitchDeg: 8 });
-  b.box(6.5, 0.45, g1 - 0.35, 3.6, 0.08, 0.45, 0x6a4a2a);
-  b.box(4.9, 0.5, g1 - 2.3, 0.3, 1.0, 0.3, 0x2a2a2a);
-  glow.box(6.5, 2.42, g1 - 1.45, 0.3, 0.04, 0.3, 0xffd9a0, nc);
-  // A parasol and a patio heater.
-  b.rod(-3.0, 1.2, 12.6, 0.04, 2.4, 0xeeeeee, nc);
-  b.box(-3.0, 2.35, 12.6, 2.4, 0.06, 2.4, 0x1a5a8a, nc);
-  b.rod(0.0, 1.0, 13.8, 0.05, 2.0, 0x8a8a8e);
-  b.box(0.0, 2.1, 13.8, 0.6, 0.1, 0.6, 0x9a9a9e, nc);
+  picnic(-3.0, 12.8, true);
+  picnic(1.9, 11.4, true);
+  picnic(6.4, 12.9, true);
 
   // ---- Signs ----
-  const out: Object3D[] = [tv];
+  const out: Object3D[] = [tv, ...backDecor];
   const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
   // The name painted big in black letters on the white front, stacked up between the first two bays.
   const name = paintedName();
