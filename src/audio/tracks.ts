@@ -12,6 +12,8 @@ export interface Track {
   bars: number;
   loopTo: number;
   play(m: Music, step: number, t: number): void;
+  /** A recorded track: the audio file it plays (looped), instead of notes. */
+  file?: string;
 }
 
 interface Section<N extends string> {
@@ -446,7 +448,21 @@ const overclock: Track = {
   },
 };
 
-export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock];
+// ---- A recording: the player's own song, played from an audio file and looped ----
+const STUDIO_FILE = `${import.meta.env.BASE_URL}music/studio-session.mp3`;
+const studioSession: Track = {
+  name: 'Studio Session',
+  // The step clock only paces the playlist here; the recording loops by itself.
+  bpm: 120,
+  bars: 1,
+  loopTo: 0,
+  file: STUDIO_FILE,
+  play(m, step, t) {
+    if (step === 0) m.playFile(STUDIO_FILE, t);
+  },
+};
+
+export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession];
 
 /** What plays when the game opens (and where "All tracks" starts), unless one track is chosen. */
 export const OPENING = overclock;

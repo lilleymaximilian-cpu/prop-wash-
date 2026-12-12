@@ -1,6 +1,6 @@
 /*
  * The soundtrack: original electronic tracks built from Web Audio oscillators
- * and noise as they play. Nothing is sampled. The tracks themselves (tempo,
+ * and noise as they play (plus a recorded track, played from its audio file). The tracks themselves (tempo,
  * arrangement and what plays on each sixteenth) are in tracks.ts; this file is
  * the player and the instruments they play.
  *
@@ -42,6 +42,10 @@ export class Music {
   private played = 0;
   /** Length of a sixteenth note at the current track's tempo (s). */
   stepSec = 60 / OPENING.bpm / 4;
+  /** Recordings, fetched and decoded once each; the one playing now and its file. */
+  private readonly files = new Map<string, Promise<AudioBuffer | null>>();
+  private fileSrc: AudioBufferSourceNode | null = null;
+  private fileUrl = '';
   /** Called when a new track starts (for a "now playing" line). */
   onTrack: ((name: string) => void) | null = null;
 
@@ -80,6 +84,7 @@ export class Music {
 
   /** Start `track` from its top on the next beat. */
   private begin(track: Track): void {
+    if (this.ctx) this.stopFile(Math.max(this.nextTime, this.ctx.currentTime));
     this.track = track;
     this.stepSec = 60 / track.bpm / 4;
     this.step = 0;
@@ -118,6 +123,7 @@ export class Music {
       if (this.wanted || this.timer === null) return;
       window.clearInterval(this.timer);
       this.timer = null;
+      this.stopFile(0);
       this.bass.amp.gain.cancelScheduledValues(0);
       this.bass.amp.gain.value = 0;
     }, fadeSec * 1000 + 50);
@@ -220,6 +226,54 @@ export class Music {
         else this.step = tr.loopTo * 16;
       }
     }
+  }
+
+  /** Play the recording at `url` from `t`, looping, unless it's already playing (or on its way). */
+  playFile(url: string, t: number): void {
+    const ctx = this.ctx;
+    if (!ctx || this.fileUrl === url) return;
+    this.fileUrl = url;
+    let buf = this.files.get(url);
+    if (!buf) {
+      buf = fetch(url)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((a) => ctx.decodeAudioData(a))
+        .catch(() => null);
+      this.files.set(url, buf);
+    }
+    void buf.then((b) => {
+      // Still wanted? (The track may have changed while it loaded.)
+      if (!b || this.fileUrl !== url || this.fileSrc || this.track.file !== url) return;
+      const src = ctx.createBufferSource();
+      src.buffer = b;
+      src.loop = true;
+      // Loop only the sound itself, not the encoder's silent padding at either end.
+      const d = b.getChannelData(0);
+      let a = 0;
+      let z = d.length - 1;
+      while (a < z && Math.abs(d[a]!) < 1e-4) a++;
+      while (z > a && Math.abs(d[z]!) < 1e-4) z--;
+      src.loopStart = a / b.sampleRate;
+      src.loopEnd = (z + 1) / b.sampleRate;
+      const g = ctx.createGain();
+      g.gain.value = 0.9;
+      src.connect(g).connect(this.out);
+      src.start(Math.max(t, ctx.currentTime + 0.02), src.loopStart);
+      this.fileSrc = src;
+    });
+  }
+
+  /** Stop the recording playing (at `t`). */
+  private stopFile(t: number): void {
+    if (this.fileSrc) {
+      try {
+        this.fileSrc.stop(t);
+      } catch {
+        // already stopped
+      }
+    }
+    this.fileSrc = null;
+    this.fileUrl = '';
   }
 
   // ---- Instruments -------------------------------------------------------
