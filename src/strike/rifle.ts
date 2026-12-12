@@ -103,7 +103,7 @@ const RETICLE_MATS = Object.fromEntries(
     id,
     [
       new MeshBasicMaterial({ color: RETICLES[id].colour, toneMapped: false }),
-      new MeshBasicMaterial({ color: RETICLES[id].colour, toneMapped: false, transparent: true, opacity: 0.28, depthWrite: false }),
+      new MeshBasicMaterial({ color: RETICLES[id].colour, toneMapped: false, transparent: true, opacity: 0.07, depthWrite: false }),
     ],
   ]),
 ) as Record<ReticleId, [MeshBasicMaterial, MeshBasicMaterial]>;
@@ -418,16 +418,17 @@ function holoSight(g: Group, y: number): void {
   box(g, glass, 0.05, top - 0.1, 0.0015, 0, (top + 0.1) / 2, -0.07);
   box(g, glass, 0.05, top - 0.1, 0.0015, 0, (top + 0.1) / 2, 0.0);
   // Reticle on the front pane: ring, centre dot, ticks, and a soft glow behind each.
-  const ring = new Mesh(new TorusGeometry(0.0095, 0.00055, 6, 40), reticle);
+  const ring = new Mesh(new TorusGeometry(0.0095, 0.00038, 6, 96), reticle);
   ring.position.set(0, y, -0.0685);
   g.add(ring);
-  const halo = new Mesh(new RingGeometry(0.0084, 0.0106, 40), reticleGlow);
+  const halo = new Mesh(new RingGeometry(0.0091, 0.0099, 96), reticleGlow);
   halo.position.set(0, y, -0.0688);
   g.add(halo);
-  disc(g, reticle, 0.00085, 0, y, -0.0684, true, 12);
-  disc(g, reticleGlow, 0.0022, 0, y, -0.0687, true, 16);
+  // A pin-sharp centre dot, about a fifth the size it was, with only a faint bloom: precise at range.
+  disc(g, reticle, 0.0004, 0, y, -0.0684, true, 20);
+  disc(g, reticleGlow, 0.00075, 0, y, -0.0687, true, 20);
   for (const [x, yy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
-    box(g, reticle, x ? 0.0028 : 0.0007, yy ? 0.0028 : 0.0007, 0.0004, x * 0.0118, y + yy * 0.0118, -0.0685);
+    box(g, reticle, x ? 0.0024 : 0.00042, yy ? 0.0024 : 0.00042, 0.0004, x * 0.0117, y + yy * 0.0117, -0.0685);
   }
 }
 
@@ -441,8 +442,8 @@ function redDot(g: Group, y: number): void {
   tube(g, opticGrey, 0.008, 0.012, 0, y + 0.019, -0.03, 12).rotation.set(0, 0, 0); // turret
   disc(g, glass, 0.0145, 0, y, -0.0575);
   disc(g, glass, 0.0145, 0, y, -0.0025);
-  disc(g, reticle, 0.0009, 0, y, -0.057, true, 12);
-  disc(g, reticleGlow, 0.0024, 0, y, -0.0572, true, 16);
+  disc(g, reticle, 0.00045, 0, y, -0.057, true, 20);
+  disc(g, reticleGlow, 0.0008, 0, y, -0.0572, true, 20);
 }
 
 /** A tube scope (3× prism or 8× long): proper rings or a one-piece mount, bells, knurled turrets. */

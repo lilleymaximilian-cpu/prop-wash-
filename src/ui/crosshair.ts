@@ -94,28 +94,33 @@ export class ScopeView {
   }
 
   /** `optic`: which scope (null: none); `ads`: how far it's up to the eye. */
-  update(optic: string | null, ads: number, colour = '#ff2a2a', glow = 'rgba(255,60,60,0.35)'): void {
+  update(optic: string | null, ads: number, colour = '#ff2a2a', _glow = 'rgba(255,60,60,0.35)'): void {
     const on = optic !== null && ads > 0.92;
     this.el.style.display = on ? 'block' : 'none';
     if (!on || `${optic}|${colour}` === this.shown) return;
     this.shown = `${optic}|${colour}`;
     // Drawn in a 200 × 200 box centred on 100, 100.
+    // Strokes are set in screen pixels (non-scaling), so every line is drawn crisp at
+    // whole-pixel widths whatever the window size, instead of a soft scaled smear.
+    const ns = 'vector-effect="non-scaling-stroke"';
     this.el.innerHTML =
       optic === 'sniper'
-        ? `<svg viewBox="0 0 200 200">
-            <g stroke="#000" fill="none">
-              <line x1="0" y1="100" x2="72" y2="100" stroke-width="2.4"/><line x1="128" y1="100" x2="200" y2="100" stroke-width="2.4"/>
-              <line x1="100" y1="128" x2="100" y2="200" stroke-width="2.4"/><line x1="100" y1="0" x2="100" y2="72" stroke-width="1.2"/>
-              <line x1="72" y1="100" x2="128" y2="100" stroke-width="0.35"/><line x1="100" y1="72" x2="100" y2="128" stroke-width="0.35"/>
+        ? `<svg viewBox="0 0 200 200" shape-rendering="crispEdges">
+            <g stroke="#000" fill="none" ${ns}>
+              <line x1="0" y1="100" x2="74" y2="100" stroke-width="5" ${ns}/><line x1="126" y1="100" x2="200" y2="100" stroke-width="5" ${ns}/>
+              <line x1="100" y1="126" x2="100" y2="200" stroke-width="5" ${ns}/><line x1="100" y1="0" x2="100" y2="74" stroke-width="3" ${ns}/>
+              <line x1="74" y1="100" x2="126" y2="100" stroke-width="1" ${ns}/><line x1="100" y1="74" x2="100" y2="126" stroke-width="1" ${ns}/>
             </g>
-            <g fill="#000">${[-24, -18, -12, -6, 6, 12, 18, 24].map((d) => `<circle cx="${100 + d}" cy="100" r="0.8"/><circle cx="100" cy="${100 + d}" r="0.8"/>`).join('')}</g>
-            <circle cx="100" cy="100" r="0.6" fill="${colour}"/>
+            <g stroke="#000" stroke-width="1" ${ns}>${[-24, -18, -12, -6, 6, 12, 18, 24].map((d) => `<line x1="${100 + d}" y1="98.6" x2="${100 + d}" y2="101.4" ${ns}/><line x1="98.6" y1="${100 + d}" x2="101.4" y2="${100 + d}" ${ns}/>`).join('')}</g>
+            <g shape-rendering="geometricPrecision"><circle cx="100" cy="100" r="0.75" fill="${colour}" stroke="#000" stroke-width="1" ${ns}/></g>
           </svg>`
-        : `<svg viewBox="0 0 200 200">
-            <g stroke="#111" stroke-width="0.6"><line x1="20" y1="100" x2="88" y2="100"/><line x1="112" y1="100" x2="180" y2="100"/><line x1="100" y1="104" x2="100" y2="180"/></g>
-            <g stroke="#111" stroke-width="0.5">${[8, 16, 24, 32].map((d) => `<line x1="${100 - 4 + d / 12}" y1="${104 + d}" x2="${100 + 4 - d / 12}" y2="${104 + d}"/>`).join('')}</g>
-            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="${colour}" stroke-width="1.6" stroke-linejoin="miter"/>
-            <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="${glow}" stroke-width="4"/>
+        : `<svg viewBox="0 0 200 200" shape-rendering="crispEdges">
+            <g stroke="#000" stroke-width="1.5" ${ns}><line x1="20" y1="100" x2="88" y2="100" ${ns}/><line x1="112" y1="100" x2="180" y2="100" ${ns}/><line x1="100" y1="104" x2="100" y2="180" ${ns}/></g>
+            <g stroke="#000" stroke-width="1" ${ns}>${[8, 16, 24, 32].map((d) => `<line x1="${100 - 4 + d / 12}" y1="${104 + d}" x2="${100 + 4 - d / 12}" y2="${104 + d}" ${ns}/>`).join('')}</g>
+            <g shape-rendering="geometricPrecision">
+              <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="#000" stroke-width="5" stroke-linejoin="miter" ${ns}/>
+              <path d="M 92.5 110 L 100 100 L 107.5 110" fill="none" stroke="${colour}" stroke-width="3" stroke-linejoin="miter" ${ns}/>
+            </g>
           </svg>`;
   }
 }

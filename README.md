@@ -143,7 +143,7 @@ Each gun has its own model (receiver, stock, handguard, barrel and magazine), ha
 
 | Part | Choices |
 | --- | --- |
-| Sight | Holographic (1.5× zoom), micro red dot (quickest to aim), 3× combat scope, 8× long scope (the two scopes fill the screen with their reticle when you aim, in first or third person), iron sights |
+| Sight | Holographic (1.5× zoom, a fine ring with a pin-sharp centre dot for precise aim), micro red dot (quickest to aim), 3× combat scope, 8× long scope (the two scopes fill the screen with their reticle when you aim, in first or third person), iron sights |
 | Muzzle | Muzzle brake (less climb, big flash), suppressor (quiet, almost no flash, no tracers), flash hider |
 | Magazine | Standard, extended (more rounds, slower reload) or the biggest the gun takes: a drum, a bigger box or a longer magazine (most rounds, slowest reload, heavier to aim). The menu shows how many rounds each holds on your gun |
 | Reticle | The colour of the glowing reticle in the holographic, red dot and scope sights: red, green, amber, cyan or white |
