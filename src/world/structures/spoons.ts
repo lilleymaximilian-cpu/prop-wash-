@@ -440,9 +440,19 @@ function chair(v: StaticBuilder, solid: SolidFn, x: number, floor: number, z: nu
   // The back rest sits behind whoever is sat facing `face`.
   const bz = face === 180 ? -0.2 : face === 0 ? 0.2 : 0;
   const bx = face === 90 ? -0.2 : face === -90 ? 0.2 : 0;
-  solid(x, floor + 0.23, z, 0.42, 0.46, 0.42, MAHOGANY_DARK);
-  v.box(x, floor + 0.47, z, 0.44, 0.04, 0.44, CLARET, { collide: false });
-  v.box(x + bx, floor + 0.72, z + bz, bx ? 0.04 : 0.42, 0.5, bx ? 0.42 : 0.04, MAHOGANY_DARK, { collide: false });
+  const nc = { collide: false };
+  // Seat frame (solid), a claret cushion, and four legs down to the floor.
+  solid(x, floor + 0.42, z, 0.42, 0.06, 0.42, MAHOGANY_DARK);
+  v.box(x, floor + 0.47, z, 0.44, 0.04, 0.44, CLARET, nc);
+  for (const lx of [-0.18, 0.18]) for (const lz of [-0.18, 0.18]) v.box(x + lx, floor + 0.195, z + lz, 0.045, 0.39, 0.045, MAHOGANY_DARK, nc);
+  // Stretchers between the legs, low down.
+  v.box(x, floor + 0.12, z - 0.18, 0.36, 0.025, 0.025, MAHOGANY_DARK, nc);
+  v.box(x, floor + 0.12, z + 0.18, 0.36, 0.025, 0.025, MAHOGANY_DARK, nc);
+  // The back: two posts carrying on up from the back legs, a padded claret panel and a top rail.
+  const side = bx !== 0;
+  for (const t of [-0.18, 0.18]) v.box(x + (side ? bx * 0.9 : t), floor + 0.72, z + (side ? t : bz * 0.9), 0.045, 0.5, 0.045, MAHOGANY_DARK, nc);
+  v.box(x + bx * 0.9, floor + 0.7, z + bz * 0.9, side ? 0.03 : 0.32, 0.3, side ? 0.32 : 0.03, CLARET, nc);
+  v.box(x + bx * 0.9, floor + 0.95, z + bz * 0.9, side ? 0.05 : 0.42, 0.05, side ? 0.42 : 0.05, MAHOGANY_DARK, nc);
 }
 
 // ---------------------------------------------------------------------------
@@ -567,8 +577,8 @@ function hall(b: StaticBuilder, v: StaticBuilder, glow: StaticBuilder, solid: So
     v.rod(x, 0.37, z, 0.05, 0.7, MAHOGANY_DARK, nc);
     v.rod(x, 0.03, z, 0.26, 0.05, MAHOGANY_DARK, nc);
     b.collider(x, 0.38, z, 0.7, 0.76, 0.7);
-    chair(v, solid, x - 0.66, 0, z, 90);
-    chair(v, solid, x + 0.66, 0, z, -90);
+    chair(v, solid, x - 0.66, 0.1, z, 90);
+    chair(v, solid, x + 0.66, 0.1, z, -90);
   }
 
   // Toilets on the left (+X) and the kitchen on the right (−X): rooms along the side walls with doors and a hatch.
