@@ -25,7 +25,7 @@ import type { PartRenderer } from './partRenderer';
  *             hoodie with a car on it, cargo trousers and wellies; hangs
  *             about by the supercars outside Banjo's house
  */
-export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini' | 'charva';
+export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodie' | 'scrangini' | 'charva' | 'boss';
 
 /**
  * Where a person is. `y` is an absolute floor height (a watchtower platform,
@@ -35,8 +35,8 @@ export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodi
  *   crew    rides in a vehicle (positioned by the vehicle each frame)
  */
 export type Post =
-  | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink'; lethal?: boolean }
-  | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean }
+  | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call'; lethal?: boolean }
+  | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean; jog?: boolean }
   | { kind: 'crew'; side: Side };
 
 const SKIN = [0xe0b896, 0xc69a72, 0x9a6b4a, 0x6b4630];
@@ -70,6 +70,8 @@ interface Look {
   kit?: number;
   /** An ordinary civilian's extras and build (see civilianFigure). */
   outfit?: Outfit;
+  /** An older person: walks more slowly. */
+  old?: boolean;
 }
 
 const TOPS = [...SHIRTS, 0x8a1c2b, 0x1d4e5c, 0xe0d9b8, 0x5a7a3a, 0xb05a8a, 0x4f5f7a, 0xd06a3a, 0x8fb0c8, 0x2a2a2e, 0xe8e4dc];
@@ -86,9 +88,8 @@ const chance = (p: number) => Math.random() < p;
  * work gear in hi-vis), with shoes, and an Outfit of extras and build.
  */
 function civilianLook(skin: number): Look {
-  const hairColour = pick(HAIR);
-  const bald = chance(0.08);
-  const face = randomFace('civilian', skin, hairColour);
+  let hairColour = pick(HAIR);
+  let bald = chance(0.08);
   const shoe = pick(SHOES);
   let top = pick(TOPS);
   let sleeves = top;
@@ -99,7 +100,8 @@ function civilianLook(skin: number): Look {
   let forearm = chance(0.4) ? [skin] : [top];
   let hiVis = false;
   let tie: number | null = null;
-  const style = pick(['tee', 'tee', 'hoodie', 'stripes', 'dress', 'shorts', 'suit', 'coat', 'work'] as const);
+  let old = false;
+  const style = pick(['tee', 'tee', 'hoodie', 'stripes', 'dress', 'shorts', 'suit', 'coat', 'work', 'sport', 'gilet', 'elderly', 'elderly'] as const);
   switch (style) {
     case 'hoodie':
       lower = chance(0.5) ? 0x2a2a2e : 0x6a6a6e;
@@ -150,7 +152,36 @@ function civilianLook(skin: number): Look {
       hiVis = true;
       break;
     }
+    case 'sport': {
+      // A matching tracksuit with white trainers.
+      const c = pick([0x1a2a5a, 0x2a2a2e, 0x6a1a2a, 0x2a5a3a, 0x8a8a8e, 0x5a2a6a]);
+      top = sleeves = lower = pelvis = c;
+      torso = [c, c, 0xf0f0ec, c];
+      forearm = [c];
+      shins = [0xf0f0ec, c, c, c];
+      break;
+    }
+    case 'gilet': {
+      // A puffer body warmer over a long-sleeved top.
+      const g = pick([0x1a1a1e, 0x2a3a5a, 0xc84a1a, 0x3a4a2a, 0x8a1c2b]);
+      torso = [g, g, g, g, g];
+      break;
+    }
+    case 'elderly': {
+      // Grey hair, a cardigan, slacks and sensible shoes; walks more slowly.
+      old = true;
+      hairColour = pick([0xc8c8c4, 0xdedcd8, 0x9a9a98, 0xb0aca4]);
+      bald = chance(0.25);
+      const cardi = pick([0x8a6a4a, 0x6a5a4a, 0x5a6a5a, 0xb8a888, 0x7a3a3a]);
+      top = sleeves = cardi;
+      torso = [cardi];
+      forearm = [skin, cardi, cardi, cardi];
+      lower = pelvis = pick([0x4a4a50, 0x5a4a3a, 0x6a6458]);
+      shins = [0x2a2018, lower, lower, lower];
+      break;
+    }
   }
+  const face = randomFace('civilian', skin, hairColour);
   const upper = style === 'coat' ? [lower, lower, top] : [lower];
   const bands = PARTS.map((_, i) => {
     switch (i) {
@@ -177,9 +208,15 @@ function civilianLook(skin: number): Look {
     hiVis,
     tie,
     wide: 0.9 + Math.random() * 0.25,
-    tall: 0.93 + Math.random() * 0.14,
+    tall: old ? 0.9 + Math.random() * 0.06 : 0.93 + Math.random() * 0.14,
   };
-  return { bands, face, outfit };
+  if (old) {
+    outfit.hat = chance(0.5) ? 'cap' : 'none';
+    outfit.hatColour = pick([0x4a4036, 0x3a3a3e, 0x5a5048]);
+    outfit.hair = 'short';
+    outfit.bag = chance(0.4) ? 'carrier' : 'none';
+  }
+  return { bands, face, outfit, old };
 }
 
 /** A random face for this skin and hair. Soldiers get more stubble and beards, never lipstick. */
@@ -231,6 +268,21 @@ function dress(side: Side): Look {
       }
     });
     return { bands, face: { skin: HOODIE_SKIN, hair: 0x2a1d14, eyes: 0x4a2f1c, beard: 'stubble', glasses: false } };
+  }
+  if (side === 'boss') {
+    // The shopkeeper: white shirt, navy body warmer, grey trousers, black shoes.
+    const bands = PARTS.map((_, i) => {
+      switch (i) {
+        case P.head: return [skin];
+        case P.helmet: return [0x1a120c];
+        case P.torso: return [0x24304a, 0x24304a, 0x24304a, 0xeeeeea];
+        case P.armUL: case P.armUR: return [0xeeeeea];
+        case P.armLL: case P.armLR: return [skin, 0xeeeeea, 0xeeeeea, 0xeeeeea];
+        case P.legLL: case P.legLR: return [0x141414, 0x4a4a50, 0x4a4a50, 0x4a4a50];
+        default: return [0x4a4a50];
+      }
+    });
+    return { bands, face: { skin, hair: 0x1a120c, eyes: 0x3a2a1c, beard: 'full', glasses: true } };
   }
   if (side === 'charva') {
     // Black hoodie, black gloves, full black tracksuit, white trainers.
@@ -422,6 +474,10 @@ export class Person {
   private fleeHeading = 0;
   /** Seconds until the next look ahead for walls. */
   private fleeLook = 0;
+  /** Boss only: seconds left with his hands up after being robbed. */
+  handsUp = 0;
+  /** Older people walk more slowly. */
+  private pace = 1;
   /** Charva only: who they're after (your pilot's feet), set each frame by StrikeWorld, or null. */
   prey: Vector3 | null = null;
   /** Charva only: has shouted at you and is coming for you. */
@@ -448,6 +504,7 @@ export class Person {
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)
       : look.outfit ? civilianFigure(look.face, look.outfit)
       : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : withFace(look.face);
+    if (look.old) this.pace = 0.6;
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
@@ -554,7 +611,7 @@ export class Person {
     if (!this.alive || p.kind === 'crew') return;
     let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : p.kind === 'guard' && p.act ? p.act : 'idle';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
-    if (kind === 'smoke' || kind === 'smokeDrink') this.phase += dt * 0.9;
+    if (kind === 'smoke' || kind === 'smokeDrink' || kind === 'chat' || kind === 'call') this.phase += dt * 0.9;
     const o = this.order;
     let crouch = 0;
     if (this.side === 'charva') {
@@ -653,15 +710,19 @@ export class Person {
       const dist = tmp.length();
       if (dist < 0.3) this.target = 1 - this.target;
       else {
-        const speed = this.armed ? config.strike.walkSpeed : config.strike.civilianWalkSpeed;
+        const speed = this.armed ? config.strike.walkSpeed : p.jog ? 3.0 : config.strike.civilianWalkSpeed * this.pace;
         const step = Math.min(dist, speed * dt);
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
-        this.phase += step * 3.2;
-        kind = this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' || (this.side === 'civilian' && this.onPhone) ? 'phone' : this.side === 'scrangini' ? 'swagger' : 'stroll';
+        this.phase += step * (p.jog ? 2.3 : 3.2 / this.pace);
+        kind = p.jog ? 'jog' : this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' || (this.side === 'civilian' && this.onPhone) ? 'phone' : this.side === 'scrangini' ? 'swagger' : 'stroll';
         look *= 0.3;
       }
       this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);
+    }
+    if (this.handsUp > 0) {
+      this.handsUp -= dt;
+      kind = 'surrender';
     }
     if (this.side === 'scrangini') {
       this.smoke += dt * 0.9;

@@ -215,6 +215,10 @@ export class StrikeWorld {
   targetOnFoot = false;
   /** A soldier shot the pilot on foot. */
   onPlayerShot: (damage: number, from: Vector3) => void = () => {};
+  /** Boss, the shopkeeper in the parade, if he's alive. */
+  get boss(): Person | null {
+    return this.people.find((p) => p.side === 'boss' && p.alive) ?? null;
+  }
   /** A Charva has stabbed your pilot; `from` is where they stood. */
   onStabbed: (from: Vector3) => void = () => {};
   /**

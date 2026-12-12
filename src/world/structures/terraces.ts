@@ -1,4 +1,5 @@
 import type { StaticBuilder } from '../builder';
+import type { TerraceStyle } from '../layout';
 
 /*
  * A row of attached two-storey council houses: one long brick block under a
@@ -24,6 +25,7 @@ const BACK_GARDEN = 6;
 
 const BRICKS = [0x8c4f3a, 0x7e4634, 0x96573f, 0x85503c];
 const RENDER = [0xbab3a3, 0xc9c1ae, 0xa9a596];
+const PASTEL = [0xe6dcc0, 0xd8e0d0, 0xe8d0c0, 0xd0d8e4, 0xeee8d8, 0xd8c8a8];
 const DOORS = [0xe8e8e2, 0x8a1e1e, 0x1f3f7a, 0x2a5a32, 0x1a1a1a, 0xe8e8e2, 0x5a2a4a];
 const BIN_LIDS = [0x1a1a1a, 0x2e6b3a, 0x2a4f8c, 0x6a4a2a];
 const UPVC = 0xeeeeea;
@@ -66,7 +68,7 @@ function window(b: StaticBuilder, x: number, y: number, z: number, w: number, h:
 }
 
 /** A row of `n` attached houses. `seed` varies doors, finishes, bins and gardens. */
-export function buildTerrace(b: StaticBuilder, n: number, seed: number): void {
+export function buildTerrace(b: StaticBuilder, n: number, seed: number, style: TerraceStyle = 'plain'): void {
   const rand = stream(seed);
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
   const W = TERRACE_HOUSE_WIDTH;
@@ -96,8 +98,12 @@ export function buildTerrace(b: StaticBuilder, n: number, seed: number): void {
     const winX = cx - flip * 0.7;
     const door = pick(DOORS);
 
+    // Rendered rows: the whole front and back in one pale colour per house.
+    if (style === 'render') {
+      const tint = pick(PASTEL);
+      for (const z of [front - 0.02, back + 0.02]) b.box(cx, H / 2 + 0.2, z, W - 0.02, H - 0.4, 0.04, tint, { collide: false, jitter: 0.04 });
+    } else if (rand() < 0.4) {
     // Upstairs finish: brick, or pebble-dash render.
-    if (rand() < 0.4) {
       const render = pick(RENDER);
       for (const z of [front - 0.02, back + 0.02]) b.box(cx, 4.15, z, W - 0.02, 2.9, 0.04, render, { collide: false, jitter: 0.06 });
     }
@@ -117,7 +123,13 @@ export function buildTerrace(b: StaticBuilder, n: number, seed: number): void {
 
     // Windows: wide one downstairs, two upstairs; the back gets the same, and a back door.
     const boarded = rand() < 0.12;
-    window(b, winX, 1.45, front, 2.0, 1.3, -1, boarded);
+    if (style === 'bay') {
+      // A square bay window downstairs with a little tiled roof over it.
+      b.box(winX, 1.3, front - 0.4, 2.5, 2.6, 0.8, brick, { jitter: 0.03 });
+      b.box(winX, 2.7, front - 0.45, 2.7, 0.18, 0.95, ROOF, nc);
+      window(b, winX, 1.5, front - 0.8, 2.0, 1.3, -1, boarded);
+      for (const s of [-1, 1]) b.box(winX + s * 1.26, 1.5, front - 0.4, 0.04, 1.2, 0.5, GLASS, nc);
+    } else window(b, winX, 1.45, front, 2.0, 1.3, -1, boarded);
     window(b, winX, 4.2, front, 1.5, 1.15, -1);
     window(b, doorX, 4.2, front, 0.8, 1.0, -1); // bathroom window over the door
     window(b, winX, 1.45, back, 1.6, 1.2, 1);

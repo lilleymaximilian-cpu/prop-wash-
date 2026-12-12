@@ -1,5 +1,6 @@
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
+import { BOSS_SPOT } from '../world/structures/parade';
 import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
 import { terrainHeight } from '../world/terrain';
 import type { Post, Side } from './person';
@@ -221,7 +222,48 @@ const WOODS: Post[] = [
   sweeper(zone(-13, 2), zone(-13, 14)),
 ];
 
-export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...DOWNTOWN_PEOPLE, ...WOODS];
+/**
+ * The west road and its shops: Boss behind his counter, Charvas hanging about
+ * outside, people queuing at the chippy, chatting, on the phone, jogging past
+ * and pottering along to the shops.
+ */
+function westRoadFolk(): Post[] {
+  const P0 = PARADE;
+  const act = (side: Side, p: At, heading: number, a: 'chat' | 'lean' | 'call' | 'smoke'): Post => ({ kind: 'guard', side, ...p, heading, act: a });
+  const face = (from: At, to: At) => Math.atan2(to.x - from.x, -(to.z - from.z)) / DEG;
+  const pair = (side: Side, other: Side, a: At, b: At): Post[] => [act(side, a, face(a, b), 'chat'), act(other, b, face(b, a), 'chat')];
+  const out: Post[] = [
+    // Boss, behind the counter, facing the door.
+    { kind: 'guard', side: 'boss', ...rel(P0, BOSS_SPOT.x, BOSS_SPOT.z), y: ground(P0) + 0.1, heading: P0.headingDeg },
+    // Two Charvas outside the shops, and one doing laps of the parade.
+    ...pair('charva', 'charva', rel(P0, -10, -6.2), rel(P0, -8.8, -7.3)),
+    stroll('charva', rel(P0, -11, -7.8), rel(P0, 11, -7.8)),
+    // Outside the chippy: a queue of two, someone leaning on the window, someone on the phone.
+    stand('civilian', rel(P0, -0.4, -5.3), P0.headingDeg + 180),
+    stand('civilian', rel(P0, -0.4, -6.4), P0.headingDeg + 180),
+    act('civilian', rel(P0, 2.6, -5.1), P0.headingDeg, 'lean'),
+    act('civilian', rel(P0, 6, -6.5), P0.headingDeg + 40, 'call'),
+    act('civilian', rel(P0, 9.5, -5.4), P0.headingDeg - 20, 'smoke'),
+    // Joggers up and down the pavements.
+    { kind: 'patrol', side: 'civilian', a: [-200.3, -74], b: [-195, -121], jog: true },
+    { kind: 'patrol', side: 'civilian', a: [-205.8, -121], b: [-211.1, -74], jog: true },
+    // Walkers along both pavements.
+    stroll('civilian', { x: -200, z: -77 }, { x: -195.3, z: -118 }),
+    stroll('civilian', { x: -210.8, z: -77 }, { x: -206, z: -118 }),
+    stroll('vip', { x: -195.4, z: -116 }, { x: -199.9, z: -80 }),
+    stroll('civilian', { x: -206.2, z: -116 }, { x: -210.6, z: -80 }),
+    stroll('charva', { x: -199.6, z: -82 }, { x: -196.5, z: -110 }),
+  ];
+  // Neighbours chatting over the garden walls on the new rows, and someone on the phone at each.
+  TERRACES.slice(-6).forEach((t, i) => {
+    const wall = -7.8;
+    out.push(...pair('civilian', i % 2 ? 'vip' : 'civilian', rel(t, -3, wall), rel(t, -1.9, wall - 0.6)));
+    out.push(act('civilian', rel(t, 4, wall), relHeading(t, 0, -1), i % 2 ? 'call' : 'lean'));
+  });
+  return out;
+}
+
+export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...westRoadFolk(), ...DOWNTOWN_PEOPLE, ...WOODS];
 
 /** Five supercars on Banjo's front forecourt, nosed in towards the house at an angle. */
 const SUPERCAR_PAINTS = [0x8fd400, 0xff6a00, 0xc8102e, 0xf2c200, 0x1a1a1c];

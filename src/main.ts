@@ -889,7 +889,7 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() ? 'D-PAD ↑ / F: ROB BOSS' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -1648,7 +1648,7 @@ function switchPanel(): OsdInfo['switches'] {
       now: 'ON FOOT',
       rows: [
         { keys: G, label: 'BACK TO THE DRONE', ok: true },
-        { keys: F, label: carLabel, ok: heliNear || near || offroad || !!ride || !!take },
+        bossNear() ? { keys: F, label: 'ROB BOSS', ok: true } : { keys: F, label: carLabel, ok: heliNear || near || offroad || !!ride || !!take },
         { keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true },
         crouchRow,
       ],
@@ -2338,8 +2338,52 @@ function heliCamera(dt: number, lookY: number): void {
   rig.look(heliCam, heliAt, 70);
 }
 
+/** Cash you've robbed from Boss, kept between visits. */
+let cash = Number(localStorage.getItem('propwash.cash') ?? 0) || 0;
+/** When Boss's till has filled up again (performance.now() ms). */
+let tillBackAt = 0;
+const robFrom = new Vector3();
+const robTo = new Vector3();
+const robDir = new Vector3();
+
+/** Boss, if you're on foot at his counter with nothing in between. */
+function bossNear(): NonNullable<StrikeWorld['boss']> | null {
+  if (!walking || driving || riding || flying || gunner || walkerDeadFor !== null || tumble) return null;
+  const boss = strike.boss;
+  if (!boss) return null;
+  walker.pilot.chest(robFrom);
+  boss.chest(robTo);
+  const d = robFrom.distanceTo(robTo);
+  if (d > 3) return null;
+  robDir.copy(robTo).sub(robFrom).divideScalar(d);
+  return collision.rayStatic(robFrom, robDir, Math.max(0, d - 0.35)) === null ? boss : null;
+}
+
+/** Hands up: Boss empties the till into your pockets (once every couple of minutes). */
+function robBoss(boss: NonNullable<StrikeWorld['boss']>): void {
+  boss.handsUp = 5;
+  const now = performance.now();
+  if (now < tillBackAt) {
+    osd.flash(`BOSS: THE TILL'S EMPTY, MATE\nBACK IN ${Math.ceil((tillBackAt - now) / 1000)} S`, 2);
+    sound.beep('error');
+    return;
+  }
+  const take = 5 * Math.round((80 + Math.random() * 320) / 5);
+  cash += take;
+  localStorage.setItem('propwash.cash', String(cash));
+  tillBackAt = now + 120_000;
+  sound.beep('lap');
+  rumble(controls.state.pad, 0.5, 0.5, 150);
+  osd.flash(`ROBBED BOSS  +£${take}\n£${cash.toLocaleString()} IN YOUR POCKET`, 3);
+}
+
 /** From the drone into the car: only when it's close by. */
 function getInCar(): void {
+  const boss = bossNear();
+  if (boss) {
+    robBoss(boss);
+    return;
+  }
   if (heliGap() < HELI_REACH) {
     if (heliSeat() === 'gunner') enterGunner();
     else enterHeli();

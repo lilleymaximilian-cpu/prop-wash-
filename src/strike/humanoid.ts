@@ -75,7 +75,7 @@ export const PARTS: PartDef[] = [
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink';
+export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'surrender' | 'jog';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -205,6 +205,59 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armUR, 0.35, 0.8, 0.12);
     set(a, P.armLR, 1.55);
     set(a, P.head, -0.5, look * 0.15);
+    return;
+  }
+  if (kind === 'jog') {
+    // Out for a run: an easy stride, forearms up, a slight lean.
+    const s = Math.sin(phase);
+    set(a, P.legUL, 0.55 * s);
+    set(a, P.legUR, -0.55 * s);
+    set(a, P.legLL, -1.0 * Math.max(0, -Math.cos(phase)));
+    set(a, P.legLR, -1.0 * Math.max(0, Math.cos(phase)));
+    set(a, P.armUL, -0.5 * s, 0, 0.1);
+    set(a, P.armUR, 0.5 * s, 0, -0.1);
+    set(a, P.armLL, 1.4);
+    set(a, P.armLR, 1.4);
+    set(a, P.torso, 0.1, 0.06 * s);
+    set(a, P.head, -0.05, look * 0.2);
+    return;
+  }
+  if (kind === 'surrender') {
+    // Hands up: both arms raised high, palms out, head back a little.
+    set(a, P.armUL, 2.75, 0, 0.35);
+    set(a, P.armLL, 0.5);
+    set(a, P.armUR, 2.75, 0, -0.35);
+    set(a, P.armLR, 0.5);
+    set(a, P.head, 0.12, 0);
+    return;
+  }
+  if (kind === 'chat') {
+    // Talking with their hands: forearms come up and wave about, head nodding along.
+    const g = Math.max(0, Math.sin(phase * 1.3));
+    set(a, P.armUR, 0.3 + 0.35 * g, 0, -0.15);
+    set(a, P.armLR, 1.1 + 0.45 * Math.sin(phase * 2.1));
+    set(a, P.armUL, 0.2, 0, 0.12);
+    set(a, P.armLL, 0.9 + 0.35 * Math.sin(phase * 0.9 + 1));
+    set(a, P.head, -0.08 * Math.sin(phase * 2), look * 0.4);
+    return;
+  }
+  if (kind === 'lean') {
+    // Arms folded across the chest, weight on one leg.
+    set(a, P.armUL, 0.5, 0, -0.45);
+    set(a, P.armLL, 1.8);
+    set(a, P.armUR, 0.5, 0, 0.45);
+    set(a, P.armLR, 1.8);
+    set(a, P.legUR, 0.08, 0, 0.12);
+    set(a, P.torso, -0.06);
+    return;
+  }
+  if (kind === 'call') {
+    // On a phone call: right hand up at the ear, left hand in a pocket, pacing the head about.
+    set(a, P.armUR, 0.5, 0, -0.6);
+    set(a, P.armLR, 2.4);
+    set(a, P.armUL, 0.1, 0, 0.05);
+    set(a, P.armLL, 0.4);
+    set(a, P.head, 0.05, look * 0.6, -0.15);
     return;
   }
   if (kind === 'carry') {

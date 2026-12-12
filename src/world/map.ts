@@ -3,7 +3,8 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, TERRACES, WAREHOUSE } from './layout';
+import { buildParade } from './structures/parade';
 import { buildCombatZone } from './structures/combatZone';
 import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
@@ -73,8 +74,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
 
   for (const t of TERRACES) {
     b.setFrame(t.x, ground(t.x, t.z), t.z, t.headingDeg);
-    buildTerrace(b, t.houses, t.seed);
+    buildTerrace(b, t.houses, t.seed, t.style);
   }
+  b.setFrame(PARADE.x, ground(PARADE.x, PARADE.z), PARADE.z, PARADE.headingDeg);
+  scene.add(...buildParade(b));
 
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
   scene.add(buildCombatZone(b));
