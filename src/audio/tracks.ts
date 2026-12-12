@@ -448,21 +448,27 @@ const overclock: Track = {
   },
 };
 
-// ---- A recording: the player's own song, played from an audio file and looped ----
-const STUDIO_FILE = `${import.meta.env.BASE_URL}music/studio-session.mp3`;
-const studioSession: Track = {
-  name: 'Studio Session',
-  // The step clock only paces the playlist here; the recording loops by itself.
-  bpm: 120,
-  bars: 1,
-  loopTo: 0,
-  file: STUDIO_FILE,
-  play(m, step, t) {
-    if (step === 0) m.playFile(STUDIO_FILE, t);
-  },
-};
+// ---- Recordings: the player's own songs, played from audio files and looped ----
 
-export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession];
+/** A recorded track: `file` in public/music, looped; the step clock only paces the playlist. */
+function recorded(name: string, file: string): Track {
+  const url = `${import.meta.env.BASE_URL}music/${file}`;
+  return {
+    name,
+    bpm: 120,
+    bars: 1,
+    loopTo: 0,
+    file: url,
+    play(m, step, t) {
+      if (step === 0) m.playFile(url, t);
+    },
+  };
+}
+
+const specialForces = recorded('Special Forces', 'special-forces.mp3');
+const studioSession = recorded('Studio Session', 'studio-session.mp3');
+
+export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession, specialForces];
 
 /** What plays when the game opens (and where "All tracks" starts), unless one track is chosen. */
-export const OPENING = overclock;
+export const OPENING = specialForces;
