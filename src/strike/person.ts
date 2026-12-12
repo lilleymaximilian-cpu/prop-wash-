@@ -291,7 +291,7 @@ function dress(side: Side): Look {
         default: return [jeans];
       }
     });
-    return { bands, face: { skin: GREMLIN_SKIN, hair: GLUTTON_HAIR, eyes: 0x3f6a8a, beard: 'stubble', glasses: false } };
+    return { bands, face: { skin: GREMLIN_SKIN, hair: GLUTTON_HAIR, eyes: 0x3f6a8a, beard: 'none', glasses: false } };
   }
   if (side === 'boss') {
     // The shopkeeper: white shirt, navy body warmer, grey trousers, black shoes.

@@ -396,7 +396,7 @@ export function charvaFigure(style: FaceStyle): Figure {
 
 export const GLUTTON_BLUE = 0x1f5fb8;
 export const GLUTTON_BLACK = 0x121417;
-export const GLUTTON_HAIR = 0xffe27a;
+export const GLUTTON_HAIR = 0xffc45a; // warm, so the cool sky light on top of his head still reads as blond
 
 /**
  * The Glutton: a big man, broader and rounder than Boss, with short blond
@@ -430,7 +430,7 @@ export function gluttonFigure(style: FaceStyle): Figure {
   // Black shoulder yoke, side panels, a big black collar zipped up, and a silver zip down the front.
   add(P.torso, [0, 0.53, 0], [0.48, 0.07, 0.36], black);
   for (const s of [-1, 1]) add(P.torso, [s * 0.235, 0.24, -0.02], [0.03, 0.42, 0.34], black);
-  add(P.torso, [0, 0.62, -0.01], [0.24, 0.09, 0.22], black);
+  add(P.torso, [0, 0.575, 0.01], [0.22, 0.05, 0.18], black);
   add(P.torso, [0, 0.3, -0.37], [0.016, 0.4, 0.01], new Color(0xb8bcc0));
   add(P.torso, [0.13, 0.4, -0.245], [0.06, 0.04, 0.01], new Color(0xeeeeea)); // a small white logo
   // Puffy quilted sleeves: dark rings round the upper and lower arms, black cuffs.
