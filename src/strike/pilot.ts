@@ -11,8 +11,8 @@ import { leftGrip, RIGHT_GRIP } from './rifle';
  * magazine pouches, an admin panel and a pack, a radio antenna up the back, a
  * domed high-cut helmet with rails, an IR strobe, a battery pack and the comms
  * ear cups built into its sides, dual-tube night vision flipped up above the
- * brim, wraparound combat glasses, a boom mic, a gaiter round the
- * neck, gloves, a battle belt, a thigh holster, knee pads and boots. It uses the same
+ * brim, wraparound combat glasses, a boom mic, a black mask over the
+ * mouth and nose, gloves, a battle belt, a thigh holster, knee pads and boots. It uses the same
  * jointed skeleton as everyone else (humanoid.ts), so it walks, runs, punches
  * and falls as a ragdoll the same way, but its parts are drawn rounded
  * (cylinder limbs, ball joints, softened boxes) instead of as plain boxes.
@@ -80,7 +80,7 @@ function pilotFigure(): Figure {
   shapes[P.head] = 'round';
   shapes[P.helmet] = 'ball';
 
-  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'stubble', glasses: false });
+  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'none', glasses: false });
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, shape: Shape = 'round', rot?: Extra['rot']) =>
     extras.push({ part, at, size, colour: col(colour), shape, rot });
   const H = Math.PI / 2;
@@ -118,7 +118,8 @@ function pilotFigure(): Figure {
     add(P.head, [s * 0.088, 0.152, -0.122], [0.03, 0.04, 0.03], LENS); // wrap round the sides
     add(P.head, [s * 0.103, 0.162, -0.05], [0.008, 0.012, 0.15], BLACK); // arms back to the ears
   }
-  add(P.head, [0, 0.015, -0.005], [0.205, 0.05, 0.235], 0x2a2c2e); // neck gaiter, down round the neck
+  add(P.head, [0, 0.06, -0.008], [0.215, 0.14, 0.245], 0x161719); // black face mask pulled up over the mouth and nose
+  add(P.head, [0, 0.122, -0.124], [0.13, 0.026, 0.02], 0x1e1f22); // its folded top edge over the nose
 
   // ---- Plate carrier: plates, cummerbund, straps, pouches, admin panel, pack ----
   add(P.torso, [0, 0.31, -0.148], [0.34, 0.33, 0.06], VEST); // front plate bag
