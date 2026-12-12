@@ -6,7 +6,7 @@ import { terrainHeight } from '../terrain';
 /**
  * The sniper platform (Sniper Battle 1v1): a long straight sky-deck in the
  * empty south-east corner of the map, high on concrete pylons above the hills
- * and trees. 260 m end to end along X, 14 m wide: a pale concrete deck with a
+ * and trees. 160 m end to end along X, 34 m wide: a pale concrete deck with a
  * dark centre lane, glass railings, LED strips, lit portal arches and, at
  * each end, a bunker you start in with a firing slit facing down the deck
  * (P1's blue at the −X end, P2's red at +X). In between, cover laid out the
@@ -14,7 +14,9 @@ import { terrainHeight } from '../terrain';
  * you to the waist, tall slabs, planters, angled fins, stacked cases, and a
  * dark monolith in the middle.
  */
-export const SNIPER_ARENA = { x: 470, z: 470, length: 260, width: 14 };
+export const SNIPER_ARENA = { x: 470, z: 470, length: 160, width: 34 };
+/** Where the portal arches cross the deck (m from the middle along X). */
+export const ARCHES = [-40, 40];
 
 const HALF_L = SNIPER_ARENA.length / 2;
 const HALF_W = SNIPER_ARENA.width / 2;
@@ -65,14 +67,17 @@ const nc = { collide: false } as const;
 export type CoverKind = 'barrier' | 'slab' | 'planter' | 'fin' | 'cases';
 /** Cover on the +X half; the −X half has the same turned half round the middle. */
 export const COVER: { x: number; z: number; kind: CoverKind }[] = [
-  { x: 18, z: 3.5, kind: 'barrier' },
-  { x: 34, z: -4, kind: 'slab' },
-  { x: 52, z: 1.5, kind: 'planter' },
-  { x: 52, z: -5, kind: 'planter' },
-  { x: 70, z: 3, kind: 'fin' },
-  { x: 88, z: -3, kind: 'cases' },
-  { x: 104, z: 4, kind: 'slab' },
-  { x: 112, z: -4.5, kind: 'barrier' },
+  { x: 12, z: 4, kind: 'barrier' },
+  { x: 16, z: -13, kind: 'barrier' },
+  { x: 20, z: -8, kind: 'slab' },
+  { x: 26, z: 10, kind: 'planter' },
+  { x: 32, z: -2, kind: 'fin' },
+  { x: 38, z: 12.5, kind: 'cases' },
+  { x: 40, z: -12, kind: 'planter' },
+  { x: 46, z: 5, kind: 'slab' },
+  { x: 52, z: -6, kind: 'barrier' },
+  { x: 56, z: 13, kind: 'cases' },
+  { x: 60, z: -9, kind: 'fin' },
 ];
 
 /**
@@ -103,13 +108,20 @@ export function buildSniperArena(b: StaticBuilder): Object3D[] {
   for (let x = -HALF_L + 15; x <= HALF_L - 15; x += 10) led.box(x, 0.013, 0, 0.12, 0.01, x % 50 === 0 ? 3.0 : 0.8, x % 50 === 0 ? CYAN : WHITE_LED);
 
   // ---- Underneath: two box girders, cross beams, and concrete pylons down to the ground ----
-  for (const s of [-1, 1]) b.box(0, -1.6, s * 4, SNIPER_ARENA.length, 1.8, 1.2, STEEL);
-  for (let x = -HALF_L + 5; x < HALF_L; x += 10) b.box(x, -1.5, 0, 0.5, 1.2, 9, STEEL, nc);
-  for (let x = -120; x <= 120; x += 40) {
+  for (const s of [-1, 1]) b.box(0, -1.6, s * (HALF_W - 3), SNIPER_ARENA.length, 1.8, 1.2, STEEL);
+  for (let x = -HALF_L + 5; x < HALF_L; x += 10) b.box(x, -1.5, 0, 0.5, 1.2, SNIPER_ARENA.width - 5, STEEL, nc);
+  for (let x = -HALF_L + 10; x <= HALF_L - 10; x += 30) {
     const ground = terrainHeight(cx + x, cz) - y0;
     const top = -2.5;
     const h = top - ground + 1;
     b.box(x, top - h / 2, 0, 3, h, 3, 0xb9bcc0, { jitter: 0.03 });
+    // Outrigger legs under each girder, so the wide deck sits on three supports.
+    for (const s of [-1, 1]) {
+      const gz = s * (HALF_W - 3);
+      const g = terrainHeight(cx + x, cz + gz) - y0;
+      const hh = top - g + 1;
+      b.box(x, top - hh / 2, gz, 2, hh, 2, 0xb9bcc0, { jitter: 0.03 });
+    }
     for (const s of [-1, 1]) b.box(x, -3.4, s * 2.6, 1.2, 2.2, 3.2, 0xb9bcc0, { collide: false, rollDeg: 0, pitchDeg: s * 32 });
     led.box(x, top - 0.6, 1.51, 0.1, 1.0, 0.02, CYAN); // a glow on each pylon head
     led.box(x, top - 0.6, -1.51, 0.1, 1.0, 0.02, CYAN);
@@ -151,11 +163,11 @@ export function buildSniperArena(b: StaticBuilder): Object3D[] {
   led.box(0, 4.005, 0, 1.5, 0.01, 3.5, WHITE_LED);
 
   // ---- Portal arches over the deck ----
-  for (const x of [-90, -30, 30, 90]) {
+  for (const x of ARCHES) {
     for (const s of [-1, 1]) {
-      b.box(x, 3.2, s * 6.55, 0.5, 6.4, 0.5, DARK);
-      led.box(x - 0.26, 3.2, s * 6.55, 0.02, 6.0, 0.06, CYAN);
-      led.box(x + 0.26, 3.2, s * 6.55, 0.02, 6.0, 0.06, CYAN);
+      b.box(x, 3.2, s * (HALF_W - 0.45), 0.5, 6.4, 0.5, DARK);
+      led.box(x - 0.26, 3.2, s * (HALF_W - 0.45), 0.02, 6.0, 0.06, CYAN);
+      led.box(x + 0.26, 3.2, s * (HALF_W - 0.45), 0.02, 6.0, 0.06, CYAN);
     }
     b.box(x, 6.6, 0, 0.6, 0.5, SNIPER_ARENA.width - 0.3, DARK);
     led.box(x, 6.33, 0, 0.14, 0.03, SNIPER_ARENA.width - 1.2, WHITE_LED);
@@ -173,7 +185,7 @@ export function buildSniperArena(b: StaticBuilder): Object3D[] {
   // Signs: SNIPER BATTLE on the inner arches, facing each end; P1 / P2 over the pods.
   for (const s of [-1, 1]) {
     const sign = makeSign('SNIPER BATTLE', 10, 1.1, '#0b0d10', '#38e8ff', true);
-    sign.position.set(cx + s * 30 + s * 0.31, y0 + 6.6, cz);
+    sign.position.set(cx + s * ARCHES[1]! + s * 0.31, y0 + 6.6, cz);
     sign.rotation.y = s * (Math.PI / 2);
     extras.push(sign);
     const name = s < 0 ? 'P1' : 'P2';

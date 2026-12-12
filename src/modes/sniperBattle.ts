@@ -49,13 +49,13 @@ const HEAD_R = 0.13;
 const HEAD_Y = TORSO_Y + TORSO_H / 2 + 0.17;
 /** Where the practice targets stand, along the deck from its middle (+x is P2's end). */
 const PLATES: [x: number, z: number][] = [
-  [-60, 2.5],
-  [-42, -1],
-  [-8, 3.5],
-  [24, -2],
-  [44, 3.5],
-  [78, -1],
-  [97, 0.5],
+  [-50, 1],
+  [-30, -6],
+  [-8, 8],
+  [14, -9],
+  [30, 6],
+  [48, -2],
+  [63, 9],
 ];
 
 /**

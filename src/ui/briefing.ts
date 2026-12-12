@@ -2,7 +2,7 @@ import { config } from '../config';
 import type { PursuitRole } from '../modes/pursuit';
 import { drawBaseMap, MAP_PX } from './dossier';
 import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
-import { COVER, POD_FRONT, SNIPER_ARENA } from '../world/structures/sniperArena';
+import { ARCHES, COVER, POD_FRONT, SNIPER_ARENA } from '../world/structures/sniperArena';
 
 /** What the briefing needs to know. */
 export interface BriefingInfo {
@@ -178,7 +178,7 @@ function drawPlatform(g: CanvasRenderingContext2D): void {
     g.stroke();
   }
   const scale = (W - 24) / SNIPER_ARENA.length;
-  const wide = 4;
+  const wide = 1.6;
   // Deck x (along) → canvas y; deck z (across) → canvas x.
   const at = (x: number, z: number): [number, number] => [W / 2 + z * scale * wide, W / 2 + x * scale];
   const rect = (x: number, z: number, lx: number, lz: number, fill: string) => {
@@ -189,7 +189,7 @@ function drawPlatform(g: CanvasRenderingContext2D): void {
   rect(0, 0, SNIPER_ARENA.length, SNIPER_ARENA.width, '#8a8f93');
   rect(0, 0, SNIPER_ARENA.length, 4, '#2a2e32');
   // Arches and the monolith.
-  for (const x of [-90, -30, 30, 90]) rect(x, 0, 0.8, SNIPER_ARENA.width, '#38e8ff');
+  for (const x of ARCHES) rect(x, 0, 0.8, SNIPER_ARENA.width, '#38e8ff');
   rect(0, 0, 1.6, 3.6, '#111417');
   // Cover, both halves.
   for (const c of COVER) {

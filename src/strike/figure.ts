@@ -291,6 +291,10 @@ export function charvaFigure(style: FaceStyle): Figure {
     { part: P.head, at: [-0.12, 0.14, -0.01], size: [0.04, 0.3, 0.25], colour: black },
     { part: P.head, at: [0.12, 0.14, -0.01], size: [0.04, 0.3, 0.25], colour: black },
     { part: P.head, at: [0, 0.255, -0.125], size: [0.27, 0.05, 0.04], colour: black },
+    // A cap under the hood: its front peeking out below the hood's rim, the peak sticking out over the eyes.
+    { part: P.head, at: [0, 0.222, -0.138], size: [0.22, 0.06, 0.02], colour: new Color(0x2a2b30) },
+    { part: P.head, at: [0, 0.196, -0.2], size: [0.21, 0.02, 0.13], colour: new Color(0x2a2b30) },
+    { part: P.head, at: [0, 0.226, -0.149], size: [0.04, 0.025, 0.004], colour: white },
     // Drawstrings and a white logo patch on the chest; kangaroo pocket.
     { part: P.torso, at: [-0.04, 0.42, -0.142], size: [0.01, 0.12, 0.01], colour: white },
     { part: P.torso, at: [0.04, 0.42, -0.142], size: [0.01, 0.12, 0.01], colour: white },
