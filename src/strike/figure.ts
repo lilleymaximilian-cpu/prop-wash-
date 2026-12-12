@@ -1,4 +1,5 @@
-import { Color, Vector3 } from 'three';
+import { Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import type { Shape } from './partRenderer';
 import { P, PARTS } from './humanoid';
 
 /**
@@ -11,6 +12,10 @@ export interface Extra {
   at: [number, number, number];
   size: [number, number, number];
   colour: Color;
+  /** Drawn as this shape where the renderer has it (players' kit); a box otherwise. */
+  shape?: Shape;
+  /** Turned (rad, XYZ) about its own centre. */
+  rot?: [number, number, number];
 }
 
 /**
@@ -19,10 +24,29 @@ export interface Extra {
  *   bulk    per-part box size multipliers (a broad torso, thick legs)
  *   extras  boxes stuck onto parts (face details, coat, hair)
  */
+const exQ = new Quaternion();
+const exE = new Euler();
+const exP = new Vector3();
+const exS = new Vector3();
+
+/** An extra's own matrix on its part: moved to `at` (offset by `shift`), turned by `rot`, sized `size` × `scale`. */
+export function extraMatrix(e: Extra, out: Matrix4, shift?: Vector3, scale?: Vector3): Matrix4 {
+  exP.set(...e.at);
+  if (shift) exP.sub(shift);
+  if (scale) exP.multiply(scale);
+  exS.set(...e.size);
+  if (scale) exS.multiply(scale);
+  if (e.rot) exQ.setFromEuler(exE.set(...e.rot));
+  else exQ.identity();
+  return out.compose(exP, exQ, exS);
+}
+
 export interface Figure {
   build: Vector3;
   bulk: Vector3[];
   extras: Extra[];
+  /** Shape of each part's own body, where not a box. */
+  shapes?: (Shape | undefined)[];
 }
 
 const ONE = new Vector3(1, 1, 1);

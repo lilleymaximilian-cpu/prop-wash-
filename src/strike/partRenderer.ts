@@ -1,4 +1,14 @@
-import { BoxGeometry, Color, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, SphereGeometry, Vector3 } from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+
+/**
+ * The unit shape an instance is drawn with (all fill a 1 m cube before scaling):
+ *   box    sharp cube (everyone's default)
+ *   round  cube with softened edges
+ *   cyl    cylinder along Y
+ *   ball   sphere
+ */
+export type Shape = 'box' | 'round' | 'cyl' | 'ball';
 
 const slice = new Matrix4();
 const sliced = new Matrix4();
@@ -11,7 +21,7 @@ class Batch {
 
   constructor(
     private readonly capacity: number,
-    geometry: BoxGeometry,
+    geometry: BufferGeometry,
     material: MeshLambertMaterial,
     shadows: boolean,
   ) {
@@ -63,21 +73,44 @@ export class PartRenderer {
   readonly farMesh: InstancedMesh;
   /** Put what's pushed next in the far batch (no shadows). */
   far = false;
+  /** Extra meshes for the rounded shapes (players' kit), to add to the scene alongside `mesh` and `farMesh`. */
+  readonly shapeMeshes: InstancedMesh[] = [];
   private readonly near: Batch;
   private readonly distant: Batch;
+  private readonly shaped = new Map<Shape, [Batch, Batch]>();
 
-  constructor(capacity: number, farCapacity = 0) {
+  constructor(capacity: number, farCapacity = 0, shapeCapacity = 0) {
     const geometry = new BoxGeometry(1, 1, 1);
     const material = new MeshLambertMaterial();
     this.near = new Batch(capacity, geometry, material, true);
     this.distant = new Batch(Math.max(1, farCapacity), geometry, material, false);
     this.mesh = this.near.mesh;
     this.farMesh = this.distant.mesh;
+    if (shapeCapacity > 0) {
+      const geos: [Shape, BufferGeometry][] = [
+        ['round', new RoundedBoxGeometry(1, 1, 1, 2, 0.22)],
+        ['cyl', new CylinderGeometry(0.5, 0.5, 1, 14)],
+        ['ball', new SphereGeometry(0.5, 16, 10)],
+      ];
+      for (const [shape, geo] of geos) {
+        const pair: [Batch, Batch] = [new Batch(shapeCapacity, geo, material, true), new Batch(shapeCapacity, geo, material, false)];
+        this.shaped.set(shape, pair);
+        this.shapeMeshes.push(pair[0].mesh, pair[1].mesh);
+      }
+    }
+  }
+
+  /** Draw in a rounded shape when this renderer has one, else as a plain box. */
+  pushShape(shape: Shape | undefined, m: Matrix4, c: Color): void {
+    const pair = shape && shape !== 'box' ? this.shaped.get(shape) : undefined;
+    if (!pair) return this.push(m, c);
+    (this.far ? pair[1] : pair[0]).push(m, c);
   }
 
   begin(): void {
     this.near.n = 0;
     this.distant.n = 0;
+    for (const [a, b] of this.shaped.values()) a.n = b.n = 0;
     this.far = false;
   }
 
@@ -86,21 +119,25 @@ export class PartRenderer {
   }
 
   /** A box (`m` includes its size) in one colour, or in horizontal stripes (bottom to top) when given several. */
-  pushBands(m: Matrix4, colours: readonly Color[]): void {
+  pushBands(m: Matrix4, colours: readonly Color[], shape?: Shape): void {
     const n = colours.length;
     if (n === 1) {
-      this.push(m, colours[0]!);
+      this.pushShape(shape, m, colours[0]!);
       return;
     }
     colours.forEach((c, i) => {
       slice.makeTranslation(0, -0.5 + (i + 0.5) / n, 0).scale(sliceScale.set(1, 1 / n, 1));
-      this.push(sliced.multiplyMatrices(m, slice), c);
+      this.pushShape(shape, sliced.multiplyMatrices(m, slice), c);
     });
   }
 
   end(): void {
     this.near.end();
     this.distant.end();
+    for (const [a, b] of this.shaped.values()) {
+      a.end();
+      b.end();
+    }
     this.far = false;
   }
 }

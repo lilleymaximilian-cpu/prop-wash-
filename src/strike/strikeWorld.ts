@@ -186,7 +186,7 @@ export class StrikeWorld {
   private readonly eliminations = new Map<Person, number>();
   /** Dogs carried in someone's arms, by owner. */
   private readonly dogs = new Map<Person, Dog>();
-  private readonly parts = new PartRenderer(14000, 14000);
+  private readonly parts = new PartRenderer(14000, 14000, 2500);
   /** What the camera can see, for leaving out people who are off screen or too far away to make out (see setView). */
   private readonly view = { pos: new Vector3(), frustum: new Frustum(), zoom: 1, far: Infinity, set: false };
   private readonly fx: Effects;
@@ -248,7 +248,7 @@ export class StrikeWorld {
 
   /** Create the people, vehicles and helicopters, and return the blimp. */
   private populate(scene: Scene, world: CollisionWorld['world']): Blimp {
-    scene.add(this.parts.mesh, this.parts.farMesh);
+    scene.add(this.parts.mesh, this.parts.farMesh, ...this.parts.shapeMeshes);
 
     for (const post of PEOPLE) {
       const p = new Person(world, post);

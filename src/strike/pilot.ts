@@ -1,7 +1,7 @@
 import { Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Object3D } from 'three';
-import { face, type Extra, type Figure } from './figure';
+import { extraMatrix, face, type Extra, type Figure } from './figure';
 import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
-import type { PartRenderer } from './partRenderer';
+import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
 
@@ -9,12 +9,13 @@ import { leftGrip, RIGHT_GRIP } from './rifle';
  * The player on foot, kitted out as a special-operations soldier: a
  * ranger-green combat shirt and trousers, a coyote plate carrier loaded with
  * magazine pouches, an admin panel and a hydration pack, a radio antenna up
- * the back, a high-cut helmet with rails, an IR strobe and a counterweight,
- * dual-tube night vision flipped down over the eyes on its mount, comms ear
- * cups with a boom mic, a neck gaiter, gloves, a belt with pouches, a thigh
- * holster, knee pads and coyote boots. Built from the same jointed boxes as
- * everyone else (humanoid.ts), so it walks, runs, punches and falls as a
- * ragdoll the same way.
+ * the back, a domed high-cut helmet with rails, an IR strobe and a
+ * counterweight, dual-tube night vision flipped down over the eyes, round comms
+ * ear cups with a boom mic, a neck gaiter pulled up over the mouth, gloves,
+ * a battle belt, a thigh holster, knee pads and coyote boots. It uses the same
+ * jointed skeleton as everyone else (humanoid.ts), so it walks, runs, punches
+ * and falls as a ragdoll the same way, but its parts are drawn rounded
+ * (cylinder limbs, ball joints, softened boxes) instead of as plain boxes.
  *
  * Used for your own pilot and for other players' pilots in co-op.
  */
@@ -62,80 +63,108 @@ function pilotPaint(): Color[][] {
 function pilotFigure(): Figure {
   const one = new Vector3(1, 1, 1);
   const bulk = PARTS.map(() => one);
-  bulk[P.torso] = new Vector3(1.02, 1, 1.06);
+  bulk[P.torso] = new Vector3(1.0, 1, 1.0);
   bulk[P.pelvis] = new Vector3(1.04, 1, 1.08);
-  for (const leg of [P.legUL, P.legUR]) bulk[leg] = new Vector3(1.1, 1, 1.1);
-  for (const arm of [P.armUL, P.armUR]) bulk[arm] = new Vector3(1.12, 1, 1.12);
-  bulk[P.helmet] = new Vector3(1.06, 1.0, 1.06);
+  for (const leg of [P.legUL, P.legUR]) bulk[leg] = new Vector3(1.22, 1, 1.2);
+  for (const leg of [P.legLL, P.legLR]) bulk[leg] = new Vector3(1.1, 1, 1.1);
+  for (const arm of [P.armUL, P.armUR]) bulk[arm] = new Vector3(1.15, 1, 1.15);
+  for (const arm of [P.armLL, P.armLR]) bulk[arm] = new Vector3(1.05, 1, 1.05);
+  // The helmet is a domed shell: taller than its box so it sits right down over the crown.
+  bulk[P.helmet] = new Vector3(1.04, 1.75, 1.04);
 
-  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'full', glasses: false });
-  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number) => extras.push({ part, at, size, colour: col(colour) });
+  const shapes: (Shape | undefined)[] = PARTS.map(() => 'cyl');
+  shapes[P.pelvis] = 'round';
+  shapes[P.torso] = 'round';
+  shapes[P.head] = 'round';
+  shapes[P.helmet] = 'ball';
 
-  // ---- Head: helmet shell, comms, night vision, gaiter ----
-  add(P.head, [0, 0.2, 0.01], [0.27, 0.11, 0.27], HELMET); // shell down over the crown
+  const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'none', glasses: false });
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, shape: Shape = 'round', rot?: Extra['rot']) =>
+    extras.push({ part, at, size, colour: col(colour), shape, rot });
+  const H = Math.PI / 2;
+
+  // ---- Head: high-cut helmet, rails, comms, night vision, gaiter ----
+  add(P.head, [0, 0.235, -0.005], [0.285, 0.05, 0.3], HELMET, 'cyl'); // helmet brim band
   for (const s of [-1, 1]) {
-    add(P.head, [s * 0.128, 0.205, 0.02], [0.03, 0.1, 0.2], HELMET); // high-cut sides
-    add(P.head, [s * 0.146, 0.235, 0.01], [0.012, 0.026, 0.17], DARK); // accessory rails
-    add(P.head, [s * 0.132, 0.13, 0.005], [0.045, 0.078, 0.08], DARK); // ear cups
-    add(P.head, [s * 0.155, 0.13, 0.005], [0.008, 0.05, 0.05], BLACK); // cup covers
+    add(P.head, [s * 0.142, 0.23, 0.015], [0.016, 0.03, 0.19], DARK); // ARC rails
+    add(P.head, [s * 0.146, 0.13, 0.0], [0.095, 0.05, 0.095], DARK, 'cyl', [0, 0, H]); // ear cups
+    add(P.head, [s * 0.172, 0.13, 0.0], [0.07, 0.012, 0.07], BLACK, 'cyl', [0, 0, H]); // cup faces
+    add(P.head, [s * 0.1, 0.24, 0.0], [0.012, 0.13, 0.022], BLACK, 'round', [0, 0, s * 0.95]); // headband over to the cups
   }
-  add(P.head, [-0.11, 0.09, -0.08], [0.012, 0.012, 0.09], BLACK); // boom mic arm
-  add(P.head, [-0.07, 0.075, -0.125], [0.02, 0.016, 0.02], BLACK); // mic
-  add(P.head, [0, 0.33, -0.01], [0.11, 0.008, 0.1], 0x6c5f46); // loop panel on top
-  add(P.head, [0, 0.335, 0.07], [0.03, 0.022, 0.04], BLACK); // IR strobe
-  add(P.head, [0, 0.235, 0.165], [0.11, 0.075, 0.04], 0x5f523a); // counterweight pouch
-  add(P.head, [0, 0.265, -0.148], [0.065, 0.05, 0.02], BLACK); // NVG shroud
-  add(P.head, [0, 0.222, -0.168], [0.03, 0.055, 0.03], BLACK); // mount arm
-  add(P.head, [0, 0.183, -0.183], [0.12, 0.035, 0.035], 0x1c1d1f); // bridge
+  add(P.head, [0, 0.36, 0.02], [0.13, 0.018, 0.14], 0x6c5f46); // loop panel on the crown
+  add(P.head, [0.02, 0.37, 0.09], [0.03, 0.03, 0.03], BLACK, 'cyl'); // IR strobe
+  add(P.head, [0, 0.25, 0.165], [0.13, 0.08, 0.045], 0x5f523a); // counterweight pouch
+  add(P.head, [-0.115, 0.085, -0.085], [0.01, 0.1, 0.01], BLACK, 'cyl', [H, 0, 0.5]); // boom mic arm
+  add(P.head, [-0.07, 0.07, -0.13], [0.024, 0.024, 0.024], BLACK, 'ball'); // mic
+  add(P.head, [0, 0.29, -0.148], [0.08, 0.055, 0.03], BLACK); // NVG shroud
+  add(P.head, [0, 0.245, -0.17], [0.032, 0.06, 0.03], 0x1c1d1f); // mount arm
+  add(P.head, [0, 0.2, -0.19], [0.13, 0.04, 0.04], 0x1c1d1f); // bridge
   for (const s of [-1, 1]) {
-    add(P.head, [s * 0.032, 0.16, -0.205], [0.042, 0.046, 0.055], BLACK); // tubes, down over the eyes
-    add(P.head, [s * 0.032, 0.16, -0.234], [0.032, 0.034, 0.006], 0x1f4a2e); // objective lenses
+    add(P.head, [s * 0.034, 0.165, -0.215], [0.046, 0.07, 0.046], BLACK, 'cyl', [H, 0, 0]); // tubes down over the eyes
+    add(P.head, [s * 0.034, 0.165, -0.251], [0.036, 0.006, 0.036], 0x1f6a3e, 'cyl', [H, 0, 0]); // objective lenses
   }
-  add(P.head, [0, 0.035, -0.012], [0.21, 0.075, 0.235], 0x4f5844); // neck gaiter over the chin
+  add(P.head, [0, 0.055, -0.008], [0.215, 0.13, 0.245], 0x5e6852); // neck gaiter pulled up over the mouth
+  add(P.head, [0, 0.115, -0.124], [0.13, 0.03, 0.02], 0x454d3b); // its folded top edge over the nose
 
-  // ---- Plate carrier: plates, cummerbund, shoulder straps, pouches, admin panel, hydration pack ----
-  add(P.torso, [0, 0.31, -0.152], [0.35, 0.34, 0.05], VEST); // front plate bag
-  add(P.torso, [0, 0.31, 0.152], [0.35, 0.36, 0.05], VEST); // back plate bag
+  // ---- Plate carrier: plates, cummerbund, straps, pouches, admin panel, pack ----
+  add(P.torso, [0, 0.31, -0.148], [0.34, 0.33, 0.06], VEST); // front plate bag
+  add(P.torso, [0, 0.31, 0.148], [0.34, 0.35, 0.06], VEST); // back plate bag
   for (const s of [-1, 1]) {
-    add(P.torso, [s * 0.215, 0.2, 0], [0.03, 0.17, 0.3], VEST); // cummerbund
-    add(P.torso, [s * 0.11, 0.535, 0], [0.085, 0.03, 0.33], VEST); // shoulder straps
-    add(P.torso, [s * 0.235, 0.21, -0.02], [0.03, 0.1, 0.09], POUCH); // side pouches
+    add(P.torso, [s * 0.205, 0.2, 0], [0.04, 0.17, 0.3], VEST); // cummerbund
+    add(P.torso, [s * 0.11, 0.525, 0], [0.09, 0.04, 0.32], VEST); // shoulder straps
+    add(P.torso, [s * 0.23, 0.21, -0.03], [0.04, 0.1, 0.09], POUCH); // side pouches
+    add(P.torso, [s * 0.11, 0.49, -0.17], [0.07, 0.03, 0.03], DARK); // strap buckles
   }
   for (let i = -1; i <= 1; i++) {
-    add(P.torso, [i * 0.1, 0.19, -0.19], [0.085, 0.115, 0.035], POUCH); // magazine pouches
-    add(P.torso, [i * 0.1, 0.25, -0.193], [0.09, 0.02, 0.04], 0x6a5a39); // their flaps
+    add(P.torso, [i * 0.1, 0.18, -0.19], [0.085, 0.12, 0.045], POUCH); // magazine pouches
+    add(P.torso, [i * 0.1, 0.255, -0.188], [0.07, 0.04, 0.03], DARK); // mags showing in the shingles
+    add(P.torso, [i * 0.1, 0.13, -0.214], [0.045, 0.012, 0.004], 0x2c2f28, 'box'); // pull tabs
   }
-  add(P.torso, [0, 0.37, -0.182], [0.2, 0.085, 0.016], POUCH); // admin panel
-  add(P.torso, [0.09, 0.42, -0.183], [0.06, 0.035, 0.006], 0x3d4433); // subdued patch
-  add(P.torso, [-0.12, 0.42, -0.183], [0.035, 0.05, 0.03], BLACK); // tourniquet
-  add(P.torso, [0, 0.29, 0.195], [0.22, 0.3, 0.04], 0x6e5e42); // hydration carrier
-  add(P.torso, [-0.12, 0.58, 0.18], [0.009, 0.26, 0.009], BLACK); // radio antenna
-  add(P.torso, [-0.12, 0.42, 0.19], [0.06, 0.09, 0.04], DARK); // radio pouch
-  add(P.torso, [0, 0.56, 0], [0.2, 0.04, 0.24], SHIRT); // collar
+  add(P.torso, [0, 0.37, -0.185], [0.21, 0.09, 0.025], POUCH); // admin panel
+  add(P.torso, [0.085, 0.425, -0.193], [0.07, 0.04, 0.008], 0x3d4433, 'box'); // subdued flag patch
+  add(P.torso, [-0.13, 0.43, -0.19], [0.04, 0.055, 0.04], BLACK, 'cyl'); // tourniquet
+  add(P.torso, [0, 0.29, 0.2], [0.23, 0.3, 0.05], 0x6e5e42); // hydration carrier
+  add(P.torso, [0.05, 0.3, 0.228], [0.12, 0.2, 0.012], 0x5d4f37); // its molle panel
+  add(P.torso, [-0.12, 0.6, 0.18], [0.01, 0.3, 0.01], BLACK, 'cyl', [0.12, 0, 0]); // radio antenna
+  add(P.torso, [-0.12, 0.42, 0.2], [0.065, 0.1, 0.045], DARK); // radio
+  add(P.torso, [0, 0.555, 0.0], [0.21, 0.05, 0.24], SHIRT); // collar
 
-  // ---- Arms, belt, legs, boots ----
+  // ---- Arms: shoulders, elbows, patches, gloved hands ----
   for (const s of [-1, 1]) {
     const upperArm = s < 0 ? P.armUL : P.armUR;
     const lowerArm = s < 0 ? P.armLL : P.armLR;
-    add(upperArm, [s * 0.062, -0.08, 0], [0.008, 0.07, 0.065], 0x3d4433); // shoulder patch
-    add(upperArm, [0, -0.2, 0.01], [0.13, 0.07, 0.13], 0x4e5843); // sleeve pocket
-    add(lowerArm, [0, -0.33, 0], [0.09, 0.075, 0.095], GLOVE); // fist in a glove
-    add(lowerArm, [0, -0.285, -0.045], [0.07, 0.02, 0.012], DARK); // knuckle pad
-    add(lowerArm, [0, -0.25, 0], [0.11, 0.025, 0.11], DARK); // glove cuff
+    add(upperArm, [0, -0.02, 0], [0.14, 0.13, 0.14], SHIRT, 'ball'); // shoulder
+    add(upperArm, [s * 0.066, -0.09, 0], [0.012, 0.075, 0.065], 0x3d4433); // shoulder patch
+    add(upperArm, [0, -0.2, 0.005], [0.135, 0.075, 0.135], 0x4e5843, 'cyl'); // sleeve pocket
+    add(lowerArm, [0, 0.0, 0], [0.115, 0.11, 0.115], SHIRT, 'ball'); // elbow
+    add(lowerArm, [0, -0.03, 0.03], [0.09, 0.07, 0.04], DARK); // elbow pad
+    add(lowerArm, [0, -0.25, 0], [0.11, 0.035, 0.11], DARK, 'cyl'); // glove cuff
+    add(lowerArm, [0, -0.33, -0.005], [0.085, 0.11, 0.1], GLOVE); // hand in a glove
+    add(lowerArm, [0, -0.3, -0.05], [0.075, 0.03, 0.02], DARK); // knuckle guard
+    add(lowerArm, [s * -0.045, -0.31, -0.03], [0.025, 0.06, 0.03], GLOVE, 'ball'); // thumb
+  }
+
+  // ---- Belt, legs, boots ----
+  add(P.pelvis, [0, 0.08, 0], [0.37, 0.06, 0.24], DARK); // battle belt
+  add(P.pelvis, [0, 0.08, -0.123], [0.07, 0.04, 0.012], 0x5a5a52, 'box'); // buckle
+  for (const s of [-1, 1]) add(P.pelvis, [s * 0.15, 0.04, -0.12], [0.065, 0.08, 0.045], POUCH); // belt pouches
+  add(P.pelvis, [0, 0.04, 0.13], [0.13, 0.08, 0.05], POUCH); // dump pouch
+  for (const s of [-1, 1]) {
     const thigh = s < 0 ? P.legUL : P.legUR;
     const shin = s < 0 ? P.legLL : P.legLR;
-    add(thigh, [s * 0.085, -0.24, 0], [0.016, 0.13, 0.1], 0x434b39); // cargo pocket
-    add(shin, [0, -0.04, -0.077], [0.14, 0.1, 0.035], BLACK); // knee pad
-    add(shin, [0, -0.43, -0.065], [0.135, 0.06, 0.12], BOOT); // boot toe
-    add(shin, [0, -0.458, -0.03], [0.142, 0.022, 0.2], SOLE); // sole
-    add(shin, [0, -0.33, 0], [0.142, 0.03, 0.15], SOLE); // boot collar
+    add(thigh, [s * 0.088, -0.24, 0], [0.025, 0.13, 0.1], 0x434b39); // cargo pocket
+    add(shin, [0, -0.01, -0.065], [0.13, 0.12, 0.06], BLACK); // knee pad
+    add(shin, [0, -0.01, -0.095], [0.07, 0.07, 0.012], 0x2c2d2a, 'box'); // its cap
+    add(shin, [0, -0.39, 0], [0.145, 0.14, 0.165], BOOT); // boot upper
+    add(shin, [0, -0.43, -0.075], [0.135, 0.075, 0.13], BOOT); // boot toe
+    add(shin, [0, -0.462, -0.03], [0.148, 0.03, 0.27], SOLE); // sole
+    add(shin, [0, -0.315, 0], [0.15, 0.03, 0.17], SOLE, 'cyl'); // boot collar
+    add(shin, [0, -0.38, -0.085], [0.06, 0.08, 0.008], 0x3a3226, 'box'); // laces
   }
-  add(P.legUR, [0.095, -0.13, -0.01], [0.04, 0.17, 0.085], BLACK); // thigh holster
-  add(P.legUR, [0.095, -0.03, 0.02], [0.03, 0.05, 0.04], DARK); // pistol grip in it
-  add(P.pelvis, [0, 0.07, 0], [0.38, 0.05, 0.25], DARK); // belt
-  for (const s of [-1, 1]) add(P.pelvis, [s * 0.15, 0.04, -0.12], [0.06, 0.07, 0.04], POUCH); // belt pouches
-  add(P.pelvis, [0, 0.04, 0.13], [0.12, 0.07, 0.04], POUCH); // dump pouch
-  return { build: one, bulk, extras };
+  add(P.legUR, [0.1, -0.13, -0.01], [0.045, 0.18, 0.09], BLACK); // thigh holster
+  add(P.legUR, [0.1, -0.02, 0.02], [0.032, 0.06, 0.045], DARK); // pistol grip in it
+  add(P.legUR, [0.075, -0.2, 0.0], [0.01, 0.025, 0.17], DARK, 'cyl', [0, 0, H]); // leg strap
+  return { build: one, bulk, extras, shapes };
 }
 
 /** Parts hidden in first person (you'd be looking out through them). */
@@ -229,7 +258,6 @@ const q = new Quaternion();
 const seatAt = new Matrix4();
 const seatTurn = new Matrix4();
 const seatFwd = new Vector3();
-const sz = new Vector3();
 const ONE = new Vector3(1, 1, 1);
 const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
 const ease = (t: number) => t * t * (3 - 2 * t);
@@ -490,11 +518,11 @@ export class Pilot {
   draw(r: PartRenderer): void {
     this.frames.forEach((f, i) => {
       if (i === P.rifle || this.hidden(i)) return;
-      r.pushBands(partMatrix(i, f, m, this.figure.bulk[i]), this.paint[i]!);
+      r.pushBands(partMatrix(i, f, m, this.figure.bulk[i]), this.paint[i]!, this.figure.shapes?.[i]);
     });
     for (const e of this.figure.extras) {
       if (this.hidden(e.part)) continue;
-      r.push(box.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(sz.set(...e.size))), e.colour);
+      r.pushShape(e.shape, box.multiplyMatrices(this.frames[e.part]!, extraMatrix(e, m)), e.colour);
     }
   }
 }

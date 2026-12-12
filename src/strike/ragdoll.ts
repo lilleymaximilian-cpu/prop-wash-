@@ -2,7 +2,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { GROUP } from '../physics/collision';
 import { P, PARTS } from './humanoid';
-import type { Figure } from './figure';
+import { extraMatrix, type Figure } from './figure';
 import type { PartRenderer } from './partRenderer';
 
 /** How a body is thrown: away from `origin` at up to `speed` m/s. */
@@ -212,14 +212,13 @@ export class Ragdoll {
       const p = PARTS[i]!;
       const { build, bulk, extras } = this.figure;
       m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size).multiply(build).multiply(bulk[i]!));
-      r.pushBands(m, this.paint[i]!);
+      r.pushBands(m, this.paint[i]!, this.figure.shapes?.[i]);
       // Extras ride on their part: offset from the part's box centre, scaled with the build.
       for (const e of extras) {
         if (e.part !== i) continue;
         m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), ONE);
-        off.set(e.at[0] - p.center[0], e.at[1] - p.center[1], e.at[2] - p.center[2]).multiply(build);
-        m.multiply(extra.makeTranslation(off.x, off.y, off.z).scale(scl.set(...e.size).multiply(build)));
-        r.push(m, e.colour);
+        m.multiply(extraMatrix(e, extra, off.set(...p.center), build));
+        r.pushShape(e.shape, m, e.colour);
       }
     });
   }
