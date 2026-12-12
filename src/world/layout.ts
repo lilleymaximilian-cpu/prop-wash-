@@ -26,7 +26,7 @@ export const BANJOS_HOUSE: GateSpot = { x: -130, z: -38, headingDeg: 180 };
 export const HOUSES: GateSpot[] = [
   { x: -164, z: -53, headingDeg: 90 },
   { x: -93, z: -53, headingDeg: 270 },
-  { x: -162, z: -88, headingDeg: 90 },
+  { x: -168, z: -88, headingDeg: 90 },
   { x: -95, z: -92, headingDeg: 270 },
 ];
 /** Off-licence on the house street, its shopfront facing the road (north). */
@@ -37,12 +37,12 @@ export const OFF_LICENCE: GateSpot = { x: -158, z: -5, headingDeg: 0 };
  * alley with the bins on its east side. `x`, `z` are each row's centre.
  */
 export const TERRACES: (GateSpot & { houses: number; seed: number; style?: TerraceStyle })[] = [
-  { x: -172.9, z: -4, headingDeg: 0, houses: 4, seed: 41 },
+  { x: -172.9, z: -3.1, headingDeg: 0, houses: 4, seed: 41 },
   { x: -139.6, z: -2.8, headingDeg: 0, houses: 4, seed: 77 },
   // Across the house street from the off-licence.
   { x: -150.4, z: -32.2, headingDeg: 183, houses: 3, seed: 12 },
   // Further along the north side, either side of Banjo's.
-  { x: -174.5, z: -33, headingDeg: 182, houses: 3, seed: 19 },
+  { x: -174.5, z: -34.3, headingDeg: 182, houses: 3, seed: 19 },
   { x: -105.4, z: -30.1, headingDeg: 166, houses: 3, seed: 85 },
   // Both sides of the town road up to downtown.
   { x: -53.1, z: -116.9, headingDeg: 260, houses: 5, seed: 23 },
@@ -55,19 +55,19 @@ export const TERRACES: (GateSpot & { houses: number; seed: number; style?: Terra
   { x: -76.1, z: -96.9, headingDeg: 85, houses: 3, seed: 53 },
   { x: -58.9, z: -151.9, headingDeg: 261.7, houses: 5, seed: 38 },
   // Along the west road, past the houses.
-  { x: -218.3, z: -50.4, headingDeg: 74, houses: 4, seed: 33 },
-  { x: -222.5, z: -84.7, headingDeg: 91, houses: 5, seed: 64 },
+  { x: -219.7, z: -50.0, headingDeg: 74, houses: 4, seed: 33 },
+  { x: -224.0, z: -84.7, headingDeg: 91, houses: 5, seed: 64 },
   // The west road's other side, and on past the shops towards downtown, both sides.
-  { x: -187, z: -59.4, headingDeg: 253, houses: 4, seed: 101, style: 'bay' },
-  { x: -220, z: -114, headingDeg: 96, houses: 4, seed: 103, style: 'render' },
-  { x: -214.3, z: -132.4, headingDeg: 109, houses: 2, seed: 106 },
-  { x: -206.1, z: -149.6, headingDeg: 122, houses: 4, seed: 104, style: 'bay' },
-  { x: -172.2, z: -142.4, headingDeg: 302, houses: 4, seed: 105 },
+  { x: -185.6, z: -59.8, headingDeg: 253, houses: 4, seed: 101, style: 'bay' },
+  { x: -221.5, z: -114.2, headingDeg: 96, houses: 4, seed: 103, style: 'render' },
+  { x: -215.7, z: -132.9, headingDeg: 109, houses: 2, seed: 106 },
+  { x: -207.4, z: -150.4, headingDeg: 122, houses: 4, seed: 104, style: 'bay' },
+  { x: -170.9, z: -141.6, headingDeg: 302, houses: 4, seed: 105 },
 ];
 /** Terrace looks: plain brick, rendered fronts in pale colours, or brick with bay windows downstairs. */
 export type TerraceStyle = 'plain' | 'render' | 'bay';
 /** The shopping parade on the west road (three units, Boss's shop at the north end), its fronts facing the road. */
-export const PARADE: GateSpot = { x: -185.4, z: -111.8, headingDeg: 276 };
+export const PARADE: GateSpot = { x: -186.66, z: -93.87, headingDeg: 279.75 };
 /** Pavement width each side of a road (m), 0 for none. */
 export function pavementWidth(road: Road): number {
   return road.town ? 2.4 : (road.pavement ?? 0);
@@ -155,7 +155,7 @@ export const ROADS: Road[] = [
     points: [[20, -265], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
   },
   // 13: West road: the far end of the house street north past the houses to downtown's west side.
-  { width: 11, pavement: 3, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
+  { width: 14, pavement: 3, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
   // 14: Dirt track on from the forest clearing south to the ring road.
   { width: 4, dirt: true, points: [[-100, 115], [-108, 150], [-118, 180], [-130, 205]] },
   // 15: Bando lane: from the main road by the bando east to the east road, short of the base.
@@ -219,7 +219,10 @@ export const FLAT_ZONES: FlatZone[] = [
   { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
   ...TERRACES.map(terracePlot),
   { x: PARADE.x, z: PARADE.z, radius: 17 },
-  { x: -184.6, z: -90.6, radius: 15 }, // the Coach and Horses and its beer garden
+  // The pub joined on at the parade's +X end, chained so it sits at exactly the parade's level.
+  { x: -182.7, z: -105.4, radius: 14 },
+  { x: -179.2, z: -113.9, radius: 15 }, // the Coach and Horses and its beer garden
+  { x: -187.8, z: -122.5, radius: 14 }, // levels the road out front of the pub to match it
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },

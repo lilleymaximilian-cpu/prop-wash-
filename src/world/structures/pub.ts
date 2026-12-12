@@ -18,8 +18,8 @@ import { PARADE_LEN, type GlassSink } from './parade';
  */
 
 export const PUB_W = 18;
-/** The pub's centre along the parade's frame (local X): joined on to Family Shopper's end. */
-export const PUB_AT = -PARADE_LEN / 2 - PUB_W / 2;
+/** The pub's centre along the parade's frame (local X): joined on to Family Shopper's end, on its left from the street. */
+export const PUB_AT = PARADE_LEN / 2 + PUB_W / 2;
 const FRONT = -5.5;
 const BACK = 8.5;
 const H = 3.4;
@@ -166,6 +166,15 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
       b.box(x, 4.45, z + s * 0.1, 1.35, 0.08, 0.18, 0xdedad0, nc); // sill
     }
   }
+  // The open end (+X, away from the shops) gets sash windows on both floors too, so it isn't a blank wall.
+  for (let z = FRONT + 2.2; z < BACK - 1.5; z += 3.2) {
+    for (const y of [1.7, 5.3]) {
+      b.box(x1 + 0.03, y, z, 0.06, 1.6, 1.2, FRAME, nc);
+      b.box(x1 + 0.06, y, z, 0.04, 1.4, 1.0, GLASS, nc);
+      b.box(x1 + 0.08, y, z, 0.03, 0.05, 1.0, FRAME, nc);
+      b.box(x1 + 0.1, y - 0.85, z, 0.18, 0.08, 1.35, 0xdedad0, nc);
+    }
+  }
   const mid = (FRONT + BACK) / 2;
   const half = (BACK - FRONT) / 2 + 0.4;
   for (const s of [-1, 1]) b.box(0, TOP + 1.25, mid + s * half * 0.5, PUB_W + 0.5, 0.18, half * 1.18, SLATE, { pitchDeg: s * 31 });
@@ -192,6 +201,9 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   b.box(-0.55, 1.15, FRONT + 0.6, 0.06, 2.28, 1.12, BROWN, nc); // the door, swung open against the wall
   b.box(-0.51, 1.1, FRONT + 1.05, 0.04, 0.05, 0.12, 0xc8a040, nc); // brass handle
   b.box(0, 2.85, FRONT - 0.06, 1.3, 0.4, 0.04, 0xd8c890, nc); // fanlight
+
+  // A paved forecourt out to the road's pavement.
+  b.box(0, 0.06, FRONT - 1.1, PUB_W + 0.4, 0.12, 2.2, 0xa39e94, nc);
 
   // ---- The porch out the front: a little covered entrance where the smokers stand ----
   const pz = FRONT - 1.1;
@@ -361,9 +373,9 @@ export function buildPub(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   // ---- Signs: the name along the front, and a hanging sign by the door ----
   const out: Object3D[] = [tv];
   const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
-  b.box(0, H + 0.62, FRONT - 0.12, 11.6, 0.82, 0.1, 0x101418);
-  const name = makeSign('THE COACH AND HORSES', 11, 0.7, '#101418', '#e8c860');
-  name.position.copy(b.toWorld(0, H + 0.62, FRONT - 0.18));
+  // The name painted in black letters straight on the white front.
+  const name = makeSign('THE COACH AND HORSES', 11, 0.7, '#f2f0ea', '#111111');
+  name.position.copy(b.toWorld(0, H + 0.62, FRONT - 0.02));
   name.quaternion.copy(b.rotation).multiply(turn);
   out.push(name);
   b.rod(-2.7, 3.0, FRONT - 0.45, 0.03, 0.9, 0x1a1a1a, { collide: false, pitchDeg: 90 });

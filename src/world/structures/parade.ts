@@ -22,12 +22,18 @@ const T = 0.25;
 const L = BOSS_W + UNIT * 2;
 /** The parade's length along its frontage (local X). */
 export const PARADE_LEN = L;
+/** Family Shopper's centre along X. */
+export const SHOP_X = L / 2 - BOSS_W / 2;
 const nc = { collide: false } as const;
 
-/** Unit centres along X: Boss's, the chippy, the barber's. */
-const BOSS_UNIT = -L / 2 + BOSS_W / 2;
-const CHIPPY = -L / 2 + BOSS_W + UNIT / 2;
-const BARBER = CHIPPY + UNIT;
+/**
+ * Unit centres along X: the barber's at the −X end, the chippy, then Family Shopper at the +X end,
+ * so from the street (looking at the fronts, +X on your left) the pub joined on at +X is to the
+ * left of Family Shopper.
+ */
+const BARBER = -L / 2 + UNIT / 2;
+export const CHIPPY = BARBER + UNIT;
+const BOSS_UNIT = L / 2 - BOSS_W / 2;
 /** Where Boss stands behind his counter (local), facing the door. */
 export const BOSS_SPOT = { x: BOSS_UNIT - 2.6, z: 3.7 };
 
@@ -55,6 +61,15 @@ export function buildParade(b: StaticBuilder, glass?: GlassSink): Object3D[] {
     b.box(x, 5.2, front - 0.06, 1.35, 1.05, 0.04, 0x2a3a44, nc);
     b.box(x, 5.2, back + 0.05, 1.4, 1.1, 0.06, 0x2a3a44, nc);
   }
+  // Windows on the open end wall (−X, the barber's end) for the flats and the shop.
+  for (const z of [-2.6, 2.6]) {
+    b.box(-L / 2 - 0.03, 5.2, z, 0.06, 1.2, 1.5, 0xeeeeea, nc);
+    b.box(-L / 2 - 0.06, 5.2, z, 0.04, 1.05, 1.35, 0x2a3a44, nc);
+  }
+  b.box(-L / 2 - 0.03, 1.7, -1.5, 0.06, 1.3, 1.8, FRAME, nc);
+  b.box(-L / 2 - 0.06, 1.7, -1.5, 0.04, 1.15, 1.65, GLASS, nc);
+  b.box(-L / 2 - 0.03, 1.1, 3, 0.06, 2.1, 1.0, FRAME, nc); // side door
+  b.box(-L / 2 - 0.06, 1.1, 3, 0.04, 1.95, 0.85, 0x2c4250, nc);
   b.box(6, TOP + 1.0, 2, 1.6, 1.0, 1.2, 0x9a9da2); // air-con box
   b.box(-4, TOP + 0.9, -1, 0.5, 1.6, 0.5, 0x6a4a3a); // chimney
   b.box(0, SHOP_H + 0.2, front - 0.06, L, 0.5, 0.1, RENDER, nc);
@@ -74,8 +89,8 @@ export function buildParade(b: StaticBuilder, glass?: GlassSink): Object3D[] {
 
   const inside = bossShop(b, front, back, glass);
 
-  // Pavement along the front.
-  b.box(0, 0.06, front - 3, L + 2, 0.12, 6, 0xa39e94, nc);
+  // A paved strip along the front, out to the road's own pavement.
+  b.box(0, 0.06, front - 1.1, L + 0.4, 0.12, 2.2, 0xa39e94, nc);
 
   // Signs.
   const decor: Object3D[] = [...inside];

@@ -1,9 +1,11 @@
 import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { CHIPPY, SHOP_X } from '../world/structures/parade';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, ROADS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
 import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
 import { terrainHeight } from '../world/terrain';
+import { roadCurve } from '../world/roadCurve';
 import type { Post, Side } from './person';
 import type { KindId, Route } from './vehicle';
 
@@ -237,23 +239,46 @@ function westRoadFolk(): Post[] {
     // Boss, behind the counter, facing the door.
     { kind: 'guard', side: 'boss', ...rel(P0, BOSS_SPOT.x, BOSS_SPOT.z), y: ground(P0) + 0.1, heading: P0.headingDeg },
     // A Charva hanging about outside the shops, and another further along the road.
-    act('charva', rel(P0, -10.5, -7.4), P0.headingDeg + 150, 'lean'),
-    stroll('charva', { x: -200.3, z: -76 }, { x: -199.2, z: -93 }),
+    act('charva', rel(P0, SHOP_X - 3.5, -6.6), P0.headingDeg + 150, 'lean'),
     // Outside the chippy: a queue of two, someone leaning on the window, someone on the phone.
-    stand('civilian', rel(P0, 1.1, -6.3), P0.headingDeg + 180),
-    stand('civilian', rel(P0, 1.1, -7.4), P0.headingDeg + 180),
-    act('civilian', rel(P0, 4.1, -6.1), P0.headingDeg, 'lean'),
-    act('civilian', rel(P0, 7.5, -7.5), P0.headingDeg + 40, 'call'),
-    act('civilian', rel(P0, 10.5, -6.4), P0.headingDeg - 20, 'smoke'),
-    // Joggers up and down the pavements.
-    { kind: 'patrol', side: 'civilian', a: [-200.3, -74], b: [-195, -121], jog: true },
-    { kind: 'patrol', side: 'civilian', a: [-205.8, -121], b: [-211.1, -74], jog: true },
-    // Walkers along both pavements.
-    stroll('civilian', { x: -200, z: -77 }, { x: -195.3, z: -118 }),
-    stroll('civilian', { x: -210.8, z: -77 }, { x: -206, z: -118 }),
-    stroll('vip', { x: -195.4, z: -116 }, { x: -199.9, z: -80 }),
-    stroll('civilian', { x: -206.2, z: -116 }, { x: -210.6, z: -80 }),
+    stand('civilian', rel(P0, CHIPPY - 0.4, -6.0), P0.headingDeg + 180),
+    stand('civilian', rel(P0, CHIPPY - 0.4, -6.9), P0.headingDeg + 180),
+    act('civilian', rel(P0, CHIPPY + 2.6, -5.9), P0.headingDeg, 'lean'),
+    act('civilian', rel(P0, CHIPPY - 6, -6.8), P0.headingDeg + 40, 'call'),
+    act('civilian', rel(P0, CHIPPY - 9, -6.2), P0.headingDeg - 20, 'smoke'),
   ];
+  // Along both pavements of the west road past the shops: short beats that follow the bend, so nobody
+  // cuts across the road. One side has the second Charva, a jogger, a walker and a VIP; the other a
+  // jogger and two walkers.
+  const west = ROADS.find((r) => r.points[0]?.[0] === -190 && r.points[0]?.[1] === -18);
+  if (west) {
+    const curve = roadCurve(west);
+    const off = west.width / 2 + 1.5;
+    const pave = (t: number, s: number): At => {
+      const p = curve.getPointAt(t);
+      const d = curve.getTangentAt(t);
+      return { x: p.x - d.z * off * s, z: p.z + d.x * off * s };
+    };
+    // The stretch beside the shops and the terraces either side (z between −74 and −121).
+    let t0 = 1;
+    let t1 = 0;
+    for (let t = 0; t <= 1; t += 0.002) {
+      const z = curve.getPointAt(t).z;
+      if (z < -74 && z > -121) {
+        t0 = Math.min(t0, t);
+        t1 = Math.max(t1, t);
+      }
+    }
+    const seg = (i: number) => [t0 + ((t1 - t0) * i) / 4, t0 + ((t1 - t0) * (i + 1)) / 4] as const;
+    const beat = (side: Side, i: number, s: number, jog = false): Post => {
+      const [a, b] = seg(i);
+      const A = pave(a, s);
+      const B = pave(b, s);
+      return jog ? { kind: 'patrol', side, a: [A.x, A.z], b: [B.x, B.z], jog: true } : stroll(side, A, B);
+    };
+    out.push(beat('charva', 0, -1), beat('civilian', 1, -1, true), beat('civilian', 2, -1), beat('vip', 3, -1));
+    out.push(beat('civilian', 0, 1, true), beat('civilian', 1, 1), beat('civilian', 3, 1));
+  }
   // The Coach and Horses: regulars at the bar and round the pool table, on the sofas for the match,
   // smokers with their pints in the porch and out in the beer garden.
   const floor = ground(P0) + 0.17;

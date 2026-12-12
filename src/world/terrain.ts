@@ -12,7 +12,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, pavementWidth, ROADS, TUNNEL, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, HOUSES, PARADE, pavementWidth, ROADS, TERRACES, TUNNEL, type FlatZone } from './layout';
 import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
@@ -154,8 +154,71 @@ ROADS.forEach((road, ri) => {
   });
 });
 
-/** Ground height at (x, z), including flattened zones and the smoothed roads. Use this to place anything on the ground. */
+/**
+ * Level pads under buildings. The road banks reach far out to each side, and on a slope they
+ * tilted the ground under the houses beside them (a back wall buried, a front left hanging), so
+ * each building's footprint is graded flat at the height the ground had at its middle, easing
+ * back into the land around it over `blend` metres. Front gardens and forecourts are left out,
+ * so they slope gently down or up to the pavement.
+ */
+interface Pad {
+  x: number;
+  z: number;
+  /** Unit vectors of the pad's local X and Z axes. */
+  ax: number;
+  az: number;
+  bx: number;
+  bz: number;
+  x0: number;
+  x1: number;
+  z0: number;
+  z1: number;
+  blend: number;
+  level: number;
+}
+
+function pad(x: number, z: number, headingDeg: number, x0: number, x1: number, z0: number, z1: number, blend: number): Pad {
+  const a = (-headingDeg * Math.PI) / 180;
+  // Local X is (cos a, −sin a) and local Z is (sin a, cos a), matching StaticBuilder.setFrame.
+  return { x, z, ax: Math.cos(a), az: -Math.sin(a), bx: Math.sin(a), bz: Math.cos(a), x0, x1, z0, z1, blend, level: roadedHeight(x, z) };
+}
+
+const PADS: Pad[] = [
+  // Terraces: the houses (8 m deep, front at local −4) and their back gardens.
+  ...TERRACES.map((t) => pad(t.x, t.z, t.headingDeg, -t.houses * 2.6 - 0.4, t.houses * 2.6 + 0.4, -4.4, 10.5, 3)),
+  ...HOUSES.map((h) => pad(h.x, h.z, h.headingDeg, -5.5, 5.5, -5.5, 5.5, 3)),
+  // The shop parade and the Coach and Horses joined on at its +X end, with the beer garden behind.
+  pad(PARADE.x, PARADE.z, PARADE.headingDeg, -12.4, 30.4, -5.8, 15.2, 2),
+];
+const PAD_REACH = 26;
+
+/** Ground height at (x, z), including flattened zones, the smoothed roads and the building pads. Use this to place anything on the ground. */
 export function terrainHeight(x: number, z: number): number {
+  const h = roadedHeight(x, z);
+  let bestW = 0;
+  let bestLevel = 0;
+  for (const p of PADS) {
+    const dx = x - p.x;
+    const dz = z - p.z;
+    if (Math.abs(dx) > PAD_REACH + p.x1 - p.x0 || Math.abs(dz) > PAD_REACH + p.x1 - p.x0) continue;
+    const lx = dx * p.ax + dz * p.az;
+    const lz = dx * p.bx + dz * p.bz;
+    const ox = Math.max(p.x0 - lx, 0, lx - p.x1);
+    const oz = Math.max(p.z0 - lz, 0, lz - p.z1);
+    const out = Math.hypot(ox, oz);
+    if (out >= p.blend) continue;
+    // Where two pads' edges meet, the one we're further inside wins (so a neighbour's back garden can't tilt a house).
+    const w = 1 - smoothstep(0, p.blend, out);
+    if (w > bestW) {
+      bestW = w;
+      bestLevel = p.level;
+    }
+  }
+  return bestW > 0 ? h + (bestLevel - h) * bestW : h;
+}
+
+/** Ground height with the flattened zones and the smoothed roads, before the building pads. */
+function roadedHeight(x: number, z: number): number {
   const h = baseHeight(x, z);
   const cx = Math.floor(x / ROAD_CELL);
   const cz = Math.floor(z / ROAD_CELL);
