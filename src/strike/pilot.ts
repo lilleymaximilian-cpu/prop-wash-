@@ -81,6 +81,8 @@ function pilotFigure(): Figure {
   shapes[P.helmet] = 'ball';
 
   const extras: Extra[] = face({ skin: SKIN, hair: 0x2e2118, eyes: 0x4a5a6a, beard: 'none', glasses: false });
+  // The mask covers everything below the eyes: drop the nose, lips and chin so none of them poke through it.
+  for (let k = extras.length - 1; k >= 0; k--) if (extras[k]!.at[1] < 0.135 && extras[k]!.at[2] < -0.1) extras.splice(k, 1);
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, shape: Shape = 'round', rot?: Extra['rot']) =>
     extras.push({ part, at, size, colour: col(colour), shape, rot });
   const H = Math.PI / 2;
@@ -118,7 +120,7 @@ function pilotFigure(): Figure {
     add(P.head, [s * 0.088, 0.152, -0.122], [0.03, 0.04, 0.03], LENS); // wrap round the sides
     add(P.head, [s * 0.103, 0.162, -0.05], [0.008, 0.012, 0.15], BLACK); // arms back to the ears
   }
-  add(P.head, [0, 0.06, -0.008], [0.215, 0.14, 0.245], 0x161719); // black face mask pulled up over the mouth and nose
+  add(P.head, [0, 0.06, -0.012], [0.215, 0.14, 0.255], 0x161719); // black face mask pulled up over the mouth and nose
   add(P.head, [0, 0.122, -0.124], [0.13, 0.026, 0.02], 0x1e1f22); // its folded top edge over the nose
 
   // ---- Plate carrier: plates, cummerbund, straps, pouches, admin panel, pack ----
