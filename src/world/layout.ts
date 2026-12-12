@@ -219,6 +219,7 @@ export const FLAT_ZONES: FlatZone[] = [
   { x: -130, z: -62, radius: 55 }, // house cluster
   { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
   ...TERRACES.map(terracePlot),
+  { x: PARADE.x, z: PARADE.z, radius: 17 },
   { ...BASE, radius: 50 },
   { x: CHECKPOINT.x, z: CHECKPOINT.z, radius: 14 },
   { ...HILLTOP, radius: 14 },

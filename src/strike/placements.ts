@@ -235,15 +235,14 @@ function westRoadFolk(): Post[] {
   const out: Post[] = [
     // Boss, behind the counter, facing the door.
     { kind: 'guard', side: 'boss', ...rel(P0, BOSS_SPOT.x, BOSS_SPOT.z), y: ground(P0) + 0.1, heading: P0.headingDeg },
-    // Two Charvas outside the shops, and one doing laps of the parade.
-    ...pair('charva', 'charva', rel(P0, -10, -6.2), rel(P0, -8.8, -7.3)),
-    stroll('charva', rel(P0, -11, -7.8), rel(P0, 11, -7.8)),
+    // Two Charvas hanging about outside the shops.
+    ...pair('charva', 'charva', rel(P0, -10, -7.2), rel(P0, -8.8, -8.3)),
     // Outside the chippy: a queue of two, someone leaning on the window, someone on the phone.
-    stand('civilian', rel(P0, -0.4, -5.3), P0.headingDeg + 180),
-    stand('civilian', rel(P0, -0.4, -6.4), P0.headingDeg + 180),
-    act('civilian', rel(P0, 2.6, -5.1), P0.headingDeg, 'lean'),
-    act('civilian', rel(P0, 6, -6.5), P0.headingDeg + 40, 'call'),
-    act('civilian', rel(P0, 9.5, -5.4), P0.headingDeg - 20, 'smoke'),
+    stand('civilian', rel(P0, 1.1, -6.3), P0.headingDeg + 180),
+    stand('civilian', rel(P0, 1.1, -7.4), P0.headingDeg + 180),
+    act('civilian', rel(P0, 4.1, -6.1), P0.headingDeg, 'lean'),
+    act('civilian', rel(P0, 7.5, -7.5), P0.headingDeg + 40, 'call'),
+    act('civilian', rel(P0, 10.5, -6.4), P0.headingDeg - 20, 'smoke'),
     // Joggers up and down the pavements.
     { kind: 'patrol', side: 'civilian', a: [-200.3, -74], b: [-195, -121], jog: true },
     { kind: 'patrol', side: 'civilian', a: [-205.8, -121], b: [-211.1, -74], jog: true },
@@ -252,7 +251,6 @@ function westRoadFolk(): Post[] {
     stroll('civilian', { x: -210.8, z: -77 }, { x: -206, z: -118 }),
     stroll('vip', { x: -195.4, z: -116 }, { x: -199.9, z: -80 }),
     stroll('civilian', { x: -206.2, z: -116 }, { x: -210.6, z: -80 }),
-    stroll('charva', { x: -199.6, z: -82 }, { x: -196.5, z: -110 }),
   ];
   // Neighbours chatting over the garden walls on the new rows, and someone on the phone at each.
   TERRACES.slice(-6).forEach((t, i) => {

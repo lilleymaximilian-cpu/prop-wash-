@@ -715,6 +715,7 @@ function frame(now: number): void {
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
     } else {
       walker.ads = gun.ads;
+      robTick();
       // A magnifying scope takes the view to your eye as it comes up, in either view.
       walker.scoping = gun.scoped && gun.ads > 0.35 && gun.reloading === 0;
       gun.crouched = walker.crouched;
@@ -889,7 +890,7 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, ammo: ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() ? 'D-PAD ↑ / F: ROB BOSS' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -1648,7 +1649,7 @@ function switchPanel(): OsdInfo['switches'] {
       now: 'ON FOOT',
       rows: [
         { keys: G, label: 'BACK TO THE DRONE', ok: true },
-        bossNear() ? { keys: F, label: 'ROB BOSS', ok: true } : { keys: F, label: carLabel, ok: heliNear || near || offroad || !!ride || !!take },
+        { keys: F, label: carLabel, ok: heliNear || near || offroad || !!ride || !!take },
         { keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true },
         crouchRow,
       ],
@@ -2346,20 +2347,59 @@ const robFrom = new Vector3();
 const robTo = new Vector3();
 const robDir = new Vector3();
 
-/** Boss, if you're on foot at his counter with nothing in between. */
-function bossNear(): NonNullable<StrikeWorld['boss']> | null {
+/** Boss, if you're on foot within `reach` m of him with nothing in between. */
+function bossNear(reach = 5): NonNullable<StrikeWorld['boss']> | null {
   if (!walking || driving || riding || flying || gunner || walkerDeadFor !== null || tumble) return null;
   const boss = strike.boss;
   if (!boss) return null;
   walker.pilot.chest(robFrom);
   boss.chest(robTo);
   const d = robFrom.distanceTo(robTo);
-  if (d > 3) return null;
+  if (d > reach) return null;
   robDir.copy(robTo).sub(robFrom).divideScalar(d);
-  return collision.rayStatic(robFrom, robDir, Math.max(0, d - 0.35)) === null ? boss : null;
+  // Start just in front of you, so your own body doesn't count as in the way.
+  robFrom.addScaledVector(robDir, 0.5);
+  return d < 4.5 || collision.rayStatic(robFrom, robDir, d - 0.85) === null ? boss : null;
 }
 
-/** Hands up: Boss empties the till into your pockets (once every couple of minutes). */
+/** When you started holding your gun on Boss (performance.now() ms, null if you aren't), and whether he's handed over the till this time. */
+let robSince: number | null = null;
+let robLost = 0;
+let robDone = false;
+const robLook = new Vector3();
+const DEG_TO_RAD = Math.PI / 180;
+
+/** Aim your gun at Boss: his hands go up, and after a moment he hands over what's in the till. */
+function robTick(): void {
+  const now = performance.now();
+  const boss = gun.ads > 0.5 ? bossNear(10) : null;
+  let onHim = false;
+  if (boss) {
+    rig.camera.getWorldDirection(robLook);
+    boss.chest(robTo);
+    onHim = robLook.dot(robTo.sub(rig.camera.position).normalize()) > Math.cos(12 * DEG_TO_RAD);
+  }
+  if (!boss || !onHim) {
+    // A moment's wobble off him doesn't count; lower the gun for a couple of seconds and it starts again.
+    if (robSince !== null && now - robLost > 2000) {
+      robSince = null;
+      robDone = false;
+    }
+    return;
+  }
+  robLost = now;
+  boss.handsUp = Math.max(boss.handsUp, 2.5);
+  if (robSince === null) {
+    robSince = now;
+    if (!robDone) osd.flash("BOSS: ALRIGHT, ALRIGHT! DON'T SHOOT!", 1.5);
+  }
+  if (now - robSince >= 1200 && !robDone) {
+    robDone = true;
+    robBoss(boss);
+  }
+}
+
+/** Boss empties the till into your pockets (once every couple of minutes). */
 function robBoss(boss: NonNullable<StrikeWorld['boss']>): void {
   boss.handsUp = 5;
   const now = performance.now();
@@ -2379,11 +2419,6 @@ function robBoss(boss: NonNullable<StrikeWorld['boss']>): void {
 
 /** From the drone into the car: only when it's close by. */
 function getInCar(): void {
-  const boss = bossNear();
-  if (boss) {
-    robBoss(boss);
-    return;
-  }
   if (heliGap() < HELI_REACH) {
     if (heliSeat() === 'gunner') enterGunner();
     else enterHeli();
