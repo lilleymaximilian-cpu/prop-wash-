@@ -5,7 +5,7 @@ import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
 import { buildForumStreet } from './structures/forumStreet';
-import { buildSpoons } from './structures/spoons';
+import { buildSpoons, setSpoonsNight } from './structures/spoons';
 import { buildParade } from './structures/parade';
 import { buildPub, PUB_AT, pubTv } from './structures/pub';
 import { buildCombatZone } from './structures/combatZone';
@@ -199,6 +199,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     setNight(on) {
       sky.setNight(on);
       lamps.setNight(on);
+      setSpoonsNight(on);
     },
     topDown: () =>
       bakeTopDown(renderer, scene, () => {

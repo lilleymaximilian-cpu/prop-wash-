@@ -1,4 +1,4 @@
-import { MeshBasicMaterial, MeshLambertMaterial, Quaternion, Vector3, type Object3D } from 'three';
+import { AdditiveBlending, CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
 import { makePint } from '../pint';
 import { makeSign } from '../sign';
@@ -139,6 +139,7 @@ export function buildSpoons(b: StaticBuilder): Object3D[] {
   };
 
   facade(b, signFacingFront);
+  uplights(b, turn, decor);
   shell(b, v, glow);
   frontBar(b, v, glow, solid);
   seating(v, solid);
@@ -188,6 +189,68 @@ const DOOR_H = 2.75;
 // ---------------------------------------------------------------------------
 // Facade & entrance
 // ---------------------------------------------------------------------------
+/** The warm wash the uplights throw up the front; shown at night only. */
+const uplightWash = new MeshBasicMaterial({
+  map: uplightTexture(), color: 0xffd9a0, transparent: true, opacity: 0.9, depthWrite: false,
+  blending: AdditiveBlending, side: DoubleSide, toneMapped: false, fog: false,
+});
+uplightWash.visible = false;
+
+/** Turn the cinema's uplights on at night and off by day. */
+export function setSpoonsNight(on: boolean): void {
+  uplightWash.visible = on;
+}
+
+/** A soft cone of light: brightest at the lamp at the bottom, spreading and fading as it climbs. */
+function uplightTexture(): CanvasTexture {
+  const w = 64, h = 128;
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const up = 1 - y / (h - 1); // 0 at the lamp (bottom), 1 at the top
+    const spread = 0.18 + 0.82 * Math.sqrt(up);
+    const fade = Math.pow(1 - up, 1.6) * (0.35 + 0.65 * Math.min(1, up * 10));
+    for (let x = 0; x < w; x++) {
+      const across = Math.abs(x / (w - 1) - 0.5) * 2 / spread;
+      const a = fade * Math.max(0, 1 - across * across);
+      const i = (y * w + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = Math.round(255 * a);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return new CanvasTexture(c);
+}
+
+/** Small brass uplights on the sill under each CINEMA window, washing light up the glass and frame. */
+function uplights(b: StaticBuilder, turn: Quaternion, decor: Object3D[]): void {
+  const fz = ZF - T / 2;
+  const geo = new PlaneGeometry(2.6, 4.8);
+  const lens = new MeshBasicMaterial({ color: 0xfff0d0, toneMapped: false });
+  const lensGeo = new PlaneGeometry(0.16, 0.05);
+  for (const wx of [6.2, 0, -6.2]) {
+    b.box(wx, 5.86, fz - 0.24, 4.6, 0.1, 0.36, 0xd8cba8, { collide: false }); // a ledge under the window
+    for (const dx of [-1.15, 1.15]) {
+      const x = wx + dx;
+      b.box(x, 5.97, fz - 0.3, 0.26, 0.12, 0.18, 0x4a3a22, { collide: false }); // the lamp housing
+      b.box(x, 6.04, fz - 0.3, 0.22, 0.02, 0.14, 0xb8902e, { collide: false }); // brass rim
+      const l = new Mesh(lensGeo, lens);
+      l.position.copy(b.toWorld(x, 6.056, fz - 0.3));
+      l.quaternion.copy(b.rotation).multiply(turn);
+      l.rotateX(-Math.PI / 2);
+      decor.push(l);
+      const wash = new Mesh(geo, uplightWash);
+      wash.position.copy(b.toWorld(x, 6.05 + 2.4, fz - 0.22));
+      wash.quaternion.copy(b.rotation).multiply(turn);
+      wash.renderOrder = 2;
+      decor.push(wash);
+    }
+  }
+  for (const o of decor) o.updateMatrixWorld(true);
+}
+
 function facade(b: StaticBuilder, sign: SignFn): void {
   const fz = ZF - T / 2; // the outside face of the front wall
   // Four wide steps up from the pavement to a landing at the doors.
