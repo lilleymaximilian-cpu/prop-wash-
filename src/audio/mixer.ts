@@ -16,8 +16,12 @@
  */
 
 export class Mixer {
-  /** Effects: small buffer, so the motors answer the sticks without lag. */
-  readonly ctx = new AudioContext({ latencyHint: 'interactive' });
+  /**
+   * Effects. A 'balanced' buffer (a few hundredths of a second): the smallest
+   * 'interactive' one ran dry whenever a frame ran long, and each gap came out
+   * as a crackle of static. The extra delay is too small to hear.
+   */
+  readonly ctx = new AudioContext({ latencyHint: 'balanced' });
   /** The soundtrack: a big buffer, so it never stutters when a frame runs long. */
   readonly musicCtx = new AudioContext({ latencyHint: 'playback' });
   /** Sound effects feed this. */
@@ -58,13 +62,19 @@ export class Mixer {
 
 /** A limiter into the speakers: it only touches peaks, so quiet passages aren't pumped up and down. */
 function limiter(ctx: AudioContext): DynamicsCompressorNode {
+  // A little headroom first, so the limiter isn't working all the time.
+  const trim = ctx.createGain();
+  trim.gain.value = 0.85;
+  trim.connect(ctx.destination);
   const l = ctx.createDynamicsCompressor();
-  l.threshold.value = -7;
-  l.knee.value = 2;
-  l.ratio.value = 20;
-  l.attack.value = 0.002;
-  l.release.value = 0.12;
-  l.connect(ctx.destination);
+  l.threshold.value = -6;
+  l.knee.value = 6;
+  l.ratio.value = 12;
+  // Not too fast: a limiter that grabs within a couple of milliseconds bends
+  // the shape of deep sounds (engines, explosions) and makes them buzz.
+  l.attack.value = 0.006;
+  l.release.value = 0.25;
+  l.connect(trim);
   return l;
 }
 
