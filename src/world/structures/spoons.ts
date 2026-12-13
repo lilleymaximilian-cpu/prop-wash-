@@ -533,6 +533,14 @@ function stairs(b: StaticBuilder, v: StaticBuilder, glow: StaticBuilder, solid: 
     for (const s of [-1, 1]) glow.box(s * (STAIR_W / 2 - 0.02), top + 0.12, z0 + TREAD / 2, 0.03, 0.06, 0.18, 0xfff0d0, nc);
   }
   v.box(0, L1 - 0.005, ZS - 0.04, STAIR_W, 0.02, 0.08, BRASS, nc);
+  // An invisible ramp over the steps' back edges, so you walk up and down smoothly instead of catching on each step.
+  {
+    const run = STEPS * TREAD;
+    const pitch = (Math.atan2(L1, run) * 180) / Math.PI;
+    const thick = 0.1;
+    const drop = thick / 2 / Math.cos(Math.atan2(L1, run));
+    b.collider(0, L1 / 2 - drop, ZS + run / 2, STAIR_W, thick, Math.hypot(L1, run), { pitchDeg: pitch });
+  }
   // Mahogany side walls down the flight, stepping down with it.
   for (const s of [-1, 1]) {
     const x = s * (STAIR_W / 2 + 0.1);

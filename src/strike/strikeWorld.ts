@@ -1,3 +1,4 @@
+import { SPOONS } from '../world/layout';
 import { Frustum, Matrix4, Sphere, Vector3, type Camera, type Color, type PerspectiveCamera, type Scene } from 'three';
 import { config } from '../config';
 import { settings } from '../settings';
@@ -958,7 +959,8 @@ export class StrikeWorld {
       if (s.alive && o?.stance === 'run' && Math.hypot(o.x - s.at.x, o.z - s.at.z) < 0.3) o.stance = 'peek';
     }
     for (const s of this.people) {
-      if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot ? this.target : null;
+      // Charvas leave you alone inside Spoons (they don't follow you in).
+      if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
       if (s.alive) s.update(dt, time);
       else if (this.authority && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
@@ -1391,4 +1393,9 @@ function tally(r: StrikeResult, s: Person): void {
 function round(v: number, places: number): number {
   const k = 10 ** places;
   return Math.round(v * k) / k;
+}
+
+/** Is this point inside Spoons (the cinema pub downtown), with a little margin round the walls? */
+function inSpoons(p: { x: number; z: number }): boolean {
+  return Math.abs(p.x - SPOONS.x) < 11.6 && Math.abs(p.z - SPOONS.z) < 10.6;
 }
