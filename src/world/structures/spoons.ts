@@ -526,7 +526,7 @@ function stairs(b: StaticBuilder, v: StaticBuilder, glow: StaticBuilder, solid: 
   for (let i = 1; i < STEPS; i++) {
     const top = L1 - i * RISE;
     const z0 = ZS + (i - 1) * TREAD;
-    v.box(0, top / 2, (z0 + STAIR_END) / 2, STAIR_W, top, STAIR_END - z0, CLARET, nc);
+    v.box(0, top / 2, z0 + TREAD / 2, STAIR_W, top, TREAD, CLARET, nc); // just this step, so the flight steps down
     b.collider(0, top / 2, z0 + TREAD / 2, STAIR_W, top, TREAD);
     v.box(0, top + 0.005, z0 + 0.04, STAIR_W, 0.02, 0.08, BRASS, nc);
     // A small step light in each side wall.
