@@ -501,7 +501,19 @@ export class Person {
   /** Boss only: seconds left with his hands up after being robbed. */
   handsUp = 0;
   /** Older people walk more slowly. */
-  private pace = 1;
+  private startPause(): void {
+    const acts: PoseKind[] = ['idle', 'idle', 'call', 'chat', 'smoke'];
+    this.pauseAct = acts[Math.floor(Math.random() * acts.length)]!;
+    this.pauseFor = this.pauseAct === 'idle' ? 2 + Math.random() * 3 : 4 + Math.random() * 6;
+    this.pauseT = 0;
+    this.walkLeft = 8 + Math.random() * 22;
+  }
+  private pace = 0.8 + Math.random() * 0.45;
+  /** Ordinary walkers stop now and then: seconds of walking left before the next stop, and of the stop itself. */
+  private walkLeft = 6 + Math.random() * 18;
+  private pauseFor = 0;
+  private pauseAct: PoseKind = 'idle';
+  private pauseT = 0;
   /** Charva only: who they're after (your pilot's feet), set each frame by StrikeWorld, or null. */
   prey: Vector3 | null = null;
   /** Charva only: has shouted at you and is coming for you. */
@@ -528,7 +540,7 @@ export class Person {
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)
       : look.outfit ? civilianFigure(look.face, look.outfit)
       : post.side === 'hoodie' ? hoodieFigure(look.face) : post.side === 'scrangini' ? scranginiFigure(look.face) : post.side === 'charva' ? charvaFigure(look.face) : post.side === 'boss' ? bossFigure(look.face) : post.side === 'glutton' ? gluttonFigure(look.face) : withFace(look.face);
-    if (look.old) this.pace = 0.6;
+    if (look.old) this.pace = 0.55 + Math.random() * 0.1;
     this.basePaint = look.bands.map((bands) => bands.map((c) => new Color(c)));
     this.paint = this.basePaint.map((bands) => bands.map((c) => c.clone()));
     if (post.kind !== 'crew') {
@@ -732,8 +744,22 @@ export class Person {
       const [tx, tz] = this.target ? p.b : p.a;
       tmp.set(tx - this.pos.x, 0, tz - this.pos.z);
       const dist = tmp.length();
-      if (dist < 0.3) this.target = 1 - this.target;
-      else {
+      const casual = this.side === 'civilian' && !this.armed && !p.jog;
+      if (casual && this.pauseFor > 0) {
+        // Stopped for a moment: looking around, a quick call, a smoke or talking to themselves.
+        this.pauseFor -= dt;
+        this.pauseT += dt;
+        kind = this.pauseAct;
+        look = this.pauseAct === 'idle' ? Math.sin(this.pauseT * 0.9) * 0.7 : 0;
+        if (this.pauseAct === 'idle' && this.pauseT > 1.2) this.heading += Math.sin(this.pauseT * 0.45) * 12 * dt;
+      } else if (dist < 0.3) {
+        this.target = 1 - this.target;
+        if (casual && Math.random() < 0.6) this.startPause();
+      } else {
+        if (casual) {
+          this.walkLeft -= dt;
+          if (this.walkLeft <= 0) this.startPause();
+        }
         const speed = this.armed ? config.strike.walkSpeed : p.jog ? 3.0 : config.strike.civilianWalkSpeed * this.pace;
         const step = Math.min(dist, speed * dt);
         this.pos.addScaledVector(tmp.normalize(), step);
