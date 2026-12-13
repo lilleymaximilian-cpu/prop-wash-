@@ -25,6 +25,10 @@ const TAPE_PX = 2.4;
 const MIN_BOOT_MS = 2600;
 /** Flavour lines logged while waiting out the minimum boot time. */
 const EXTRA_CHECKS = ['IMU CALIBRATION', 'VIDEO LINK 5.8 GHZ', 'PAYLOAD BUS', 'FAILSAFE'];
+/** Stills of the special-ops pilot that slowly pan and cross-fade behind the HUD. */
+const SLIDES = ['pilot-1.jpg', 'pilot-2.jpg', 'pilot-3.jpg', 'pilot-4.jpg'];
+/** How long each still stays up before the next fades in (ms). */
+const SLIDE_MS = 7000;
 
 class LoadScreen {
   private readonly root: HTMLDivElement;
@@ -46,6 +50,7 @@ class LoadScreen {
     this.root = document.createElement('div');
     this.root.className = 'boot';
     this.root.innerHTML = `
+      <div class="boot-slides"></div>
       <svg class="boot-hud" viewBox="-480 -300 960 600" preserveAspectRatio="xMidYMid meet"></svg>
       <div class="boot-corner boot-tl">SYS ONLINE<br>NAV GPS 14 SAT<br>LINK 5.8G CH R4</div>
       <div class="boot-corner boot-tr"><span class="boot-clock"></span><br>MODE ACRO<br>RATE 500 HZ</div>
@@ -76,6 +81,7 @@ class LoadScreen {
     const { hud, readouts } = buildHud(svg);
     this.hud = hud;
     this.readouts = readouts;
+    this.startSlides(q<HTMLDivElement>('.boot-slides'));
     requestAnimationFrame(this.animate);
 
     // Queue the soundtrack now; it becomes audible on the first click or key press.
@@ -91,6 +97,40 @@ class LoadScreen {
       window.addEventListener('pointerdown', unlock);
       window.addEventListener('keydown', unlock);
     }
+  }
+
+  /**
+   * Cinematic stills behind the HUD: each one drifts with a slow pan and zoom
+   * (a different move each time), then cross-fades into the next.
+   */
+  private startSlides(box: HTMLDivElement): void {
+    const base = import.meta.env.BASE_URL + 'boot/';
+    const order = [...SLIDES].sort(() => Math.random() - 0.5);
+    const slides = order.map((file) => {
+      const el = document.createElement('div');
+      el.className = 'boot-slide';
+      el.style.backgroundImage = `url("${base}${file}")`;
+      box.appendChild(el);
+      return el;
+    });
+    let i = -1;
+    let move = Math.floor(Math.random() * 4);
+    const next = () => {
+      if (!this.running || !this.root.isConnected) return;
+      const prev = slides[i];
+      i = (i + 1) % slides.length;
+      const el = slides[i]!;
+      move = (move + 1 + Math.floor(Math.random() * 3)) % 4;
+      el.className = 'boot-slide';
+      void el.offsetWidth; // restart the pan
+      el.className = `boot-slide boot-kb${move} boot-on`;
+      if (prev && prev !== el) prev.classList.remove('boot-on');
+      window.setTimeout(next, SLIDE_MS);
+    };
+    // Wait for the first still so the screen never fades in on a blank frame.
+    const first = new Image();
+    first.onload = first.onerror = () => next();
+    first.src = `${base}${order[0]}`;
   }
 
   /** The "click for soundtrack" hint shows while the browser is still holding the music back. */
