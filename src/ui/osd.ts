@@ -149,7 +149,7 @@ export class Osd {
           ? 'R STICK: SWING THE DOOR GUN · RT / L-CLICK: FIRE\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
           : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`,
       );
-      this.set('br', `${i.heli.weapons}\n${i.heli.rotor < 0.99 ? `ROTOR ${Math.round(i.heli.rotor * 100)}%\n` : ''}${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);
+      this.set('br', `${i.heli.weapons}\n${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);
       this.setHealth(null, performance.now() / 1000);
     } else if (i.car) {
       if (i.car.passenger && i.car.tank) this.set('bl', `GUNNER IN P${i.car.passenger}'S TANK\nRT / L-CLICK: CANNON · LT / R-CLICK: MACHINE GUN\nR STICK / MOUSE: TURN THE TURRET\nD-PAD → / G: GET OUT`);

@@ -2104,7 +2104,7 @@ function enterHeli(): void {
   heliArmed = false;
   heli.holder = coop.active ? coop.me : 0;
   heliCamReady = false;
-  osd.flash(heli.landed ? 'HELICOPTER · ROTOR SPINNING UP' : 'IN THE HELICOPTER', 2.5);
+  osd.flash('IN THE HELICOPTER', 2.5);
   sound.beep('arm');
   sendHeli();
 }

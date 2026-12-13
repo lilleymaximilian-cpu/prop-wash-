@@ -102,7 +102,7 @@ Six cars to choose from in the Hangar: supercar, hatchback, black off-roader, je
 
 **Take any vehicle:** walk (or fly) up to a car, van, supercar, jeep, technical or MRAP on the road or parked, and when the OSD says TAKE THE … press **D-pad up** (keyboard **F**): you're at the wheel of one just like it, right where it stood, and the old one (and anyone in it) is gone from the road for everyone in co-op. It comes back on the road later, and your car stays that kind until you pick another in the Hangar.
 
-**Steal the helicopter:** an attack helicopter sits on the second helipad in the north-east corner of the military base (the one with the yellow ring), and the base's guards will shoot at you while you get to it. Walk up to the cockpit and press **D-pad up** (keyboard **F**) when the OSD says FLY THE HELICOPTER. The rotor takes about three seconds to spin up (the OSD shows ROTOR %), then:
+**Steal the helicopter:** an attack helicopter sits on the second helipad in the north-east corner of the military base (the one with the yellow ring), and the base's guards will shoot at you while you get to it. Walk up to the cockpit and press **D-pad up** (keyboard **F**) when the OSD says FLY THE HELICOPTER. The rotor takes about three seconds to spin up, then:
 
 | Action | Xbox | Keyboard |
 | --- | --- | --- |
