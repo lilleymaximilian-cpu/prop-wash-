@@ -2104,7 +2104,6 @@ function enterHeli(): void {
   heliArmed = false;
   heli.holder = coop.active ? coop.me : 0;
   heliCamReady = false;
-  osd.flash('IN THE HELICOPTER', 2.5);
   sound.beep('arm');
   sendHeli();
 }
@@ -2120,7 +2119,6 @@ function enterGunner(): void {
   heliCamReady = false;
   heli.gunner = coop.me;
   coop.sendGame({ t: 'hx-g', on: 1 });
-  osd.flash(`DOOR GUNNER FOR P${heli.holder} · RT / L-CLICK: FIRE`, 2.5);
   sound.beep('arm');
 }
 
