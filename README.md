@@ -177,6 +177,7 @@ Other players see your gun as you've built it, hear it as it is (a suppressed on
 | Look around | Right stick | Arrow keys |
 | Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
 | Crouch / stand up | Click the right stick in | X |
+- **Slide:** press crouch (X, or click the right stick) while sprinting and you drop onto one knee and slide along the ground, slowing into a crouch. Steer it a little with the stick, or jump to spring out of it.
 | Next gun | RB | Mouse wheel (either way) |
 | Pick a gun | | 1–7 |
 | Fire (full auto) | Right trigger | Left mouse button or K |

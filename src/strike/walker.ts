@@ -8,6 +8,9 @@ import { Pilot } from './pilot';
 /** Walking and sprinting speeds (m/s). */
 const WALK = 2.4;
 const SPRINT = 6.8;
+/** The slide: how long it lasts (s) and how fast it starts (m/s). */
+const SLIDE_TIME = 0.85;
+const SLIDE_SPEED = 8.5;
 /** Crouched, you move at this much of walking pace. */
 const CROUCH_PACE = 0.55;
 /** Take-off speed of a jump (m/s): about 0.8 m up. */
@@ -116,6 +119,9 @@ export class Walker {
    */
   chute: 'free' | 'open' | null = null;
   private freeFor = 0;
+  /** Sliding (crouch pressed mid-sprint): seconds left, and the direction you're going. */
+  private slideLeft = 0;
+  private readonly slideDir = new Vector3();
 
   /** In the air at `p` (not put down on the ground), facing `heading`, moving at `vel`: falling, about to open the parachute. */
   placeAir(p: Vector3, heading: number, vel: Vector3): void {
@@ -179,10 +185,19 @@ export class Walker {
     // Crouch (a toggle): sprinting or jumping stands you back up.
     this.aimHeld = f.aim;
     const running = f.sprint && !f.aim && amount > 0.5;
-    if (f.crouch) p.crouched = !p.crouched;
-    if (running) p.crouched = false;
+    // Crouch at a sprint on the ground: a slide, low on one knee, that carries you on and slows to a crouch.
+    if (f.crouch && this.slideLeft <= 0 && this.sprinting && this.vy === 0 && !this.chute && this.speed > SPRINT * 0.8) {
+      this.slideLeft = SLIDE_TIME;
+      this.slideDir.set(this.vel.x, 0, this.vel.z).normalize();
+      p.crouched = true;
+    } else if (f.crouch) p.crouched = !p.crouched;
+    if (running && this.slideLeft <= 0) p.crouched = false;
     let jump = f.jump;
-    if (jump && p.crouched) {
+    if (jump && this.slideLeft > 0) {
+      // Jump out of a slide: up and away at speed.
+      this.slideLeft = 0;
+      p.crouched = false;
+    } else if (jump && p.crouched) {
       p.crouched = false;
       jump = false;
     }
@@ -209,14 +224,23 @@ export class Walker {
     const grounded = this.vy === 0;
     // A knock (a car hitting you) carries you off your feet for a moment before you can steer again.
     this.stagger = Math.max(0, this.stagger - dt);
-    if (this.stagger <= 0) this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
+    if (this.slideLeft > 0) {
+      // The slide: fast at first, easing off; you can steer it a little.
+      this.slideLeft -= dt;
+      const k = Math.max(0, this.slideLeft / SLIDE_TIME);
+      this.slideDir.addScaledVector(right, f.moveX * dt * 0.8).normalize();
+      this.vel.copy(this.slideDir).multiplyScalar(CROUCH_PACE * WALK + (SLIDE_SPEED - CROUCH_PACE * WALK) * k);
+      if (!grounded || this.stagger > 0) this.slideLeft = 0;
+    } else if (this.stagger <= 0) this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
     // Jump (A): only from the ground, and not mid-punch.
     if (jump && grounded && p.punch < 0 && this.stagger <= 0) this.vy = JUMP;
 
     this.move(dt);
 
+    const sliding = this.slideLeft > 0;
     const speed = this.speed;
-    p.gait = speed < 0.25 ? 0 : speed > 4 ? 2 : 1;
+    // Sliding, the body takes the still crouch: down on one knee, the other leg out in front.
+    p.gait = sliding || speed < 0.25 ? 0 : speed > 4 ? 2 : 1;
     p.air = this.vy !== 0;
     if (f.punch && p.throwPunch()) p.heading = this.yaw;
     // Turn the body: in first person with your view, in third person towards where you're walking.
@@ -228,7 +252,7 @@ export class Walker {
     p.armed = true;
     p.aiming = gunUp;
     p.aimPitch = this.pitch;
-    const hit = p.advance(dt, speed);
+    const hit = p.advance(dt, sliding ? 0 : speed);
     p.solve();
     return hit;
   }
