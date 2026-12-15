@@ -95,6 +95,8 @@ export interface ControlState {
     fire: boolean;
     aim: boolean;
     reload: boolean;
+    /** Inspect the gun (keyboard I; on a controller, reload with a full magazine). */
+    inspect?: boolean;
     crouch: boolean;
     gunStep: number;
     gunPick: number;
@@ -152,6 +154,7 @@ export class Controls {
   private prevJump = false;
   private prevReload = false;
   private prevCrouch = false;
+  private prevInspect = false;
   private prevNextGun = false;
   private readonly prevDigit: boolean[] = [];
   /** Mouse wheel notches since the last frame (+ = towards you / down). */
@@ -312,6 +315,9 @@ export class Controls {
       const reload = key('KeyQ') > 0;
       f.reload = reload && !this.prevReload;
       this.prevReload = reload;
+      const inspect = key('KeyI') > 0;
+      f.inspect = inspect && !this.prevInspect;
+      this.prevInspect = inspect;
       const crouch = key('KeyX') > 0;
       f.crouch = crouch && !this.prevCrouch;
       this.prevCrouch = crouch;

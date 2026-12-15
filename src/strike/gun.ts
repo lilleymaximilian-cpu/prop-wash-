@@ -102,10 +102,14 @@ interface Cue {
   run: (g: Gun) => void;
 }
 
+/** How long a weapon inspect takes (s). */
+const INSPECT_SEC = 3.2;
+
 export interface Trigger {
   fire: boolean;
   aim: boolean;
   reload: boolean;
+  inspect?: boolean;
 }
 
 export class Gun {
@@ -114,6 +118,8 @@ export class Gun {
   magSize = 30;
   /** Seconds of reload left, or 0. */
   reloading = 0;
+  /** Inspecting the gun: seconds left of the turn-it-over-in-your-hands move. */
+  inspecting = 0;
   /** Seconds left of bringing a newly chosen gun up, or 0 (it can't fire until it's up). */
   equipping = 0;
   /** Rounds left in each gun you've put away, for when you switch back to it. */
@@ -306,6 +312,13 @@ export class Gun {
       if (this.boltT > w.rate) this.boltT = -1;
     }
     this.ads = MathUtils.clamp(this.ads + (wantAim ? dt * aimRate : -dt * 7), 0, 1);
+    // Inspect: I, or reload with the magazine already full. Firing, aiming or reloading breaks it off.
+    if (this.inspecting > 0) {
+      this.inspecting = Math.max(0, this.inspecting - dt);
+      if (t.fire || wantAim || (t.reload && this.mag < this.magSize)) this.inspecting = 0;
+    } else if ((t.inspect || (t.reload && this.mag >= this.magSize)) && this.reloading === 0 && this.equipping === 0 && this.boltT < 0 && this.ads < 0.1) {
+      this.inspecting = INSPECT_SEC;
+    }
 
     if (this.reloading > 0) {
       const before = 1 - this.reloading / this.reloadLen;
@@ -463,6 +476,19 @@ export class Gun {
       roll += 0.5 * k;
       lift -= 2.5 * k;
     }
+    // Inspecting: brought up and turned to show its left side, then rolled right over to show the other, and back down.
+    let inspYaw = 0;
+    if (this.inspecting > 0) {
+      const t = 1 - this.inspecting / INSPECT_SEC;
+      const io = smooth(Math.min(1, t / 0.15)) * (1 - smooth(MathUtils.clamp((t - 0.85) / 0.15, 0, 1)));
+      const swing = smooth(MathUtils.clamp((t - 0.45) / 0.2, 0, 1));
+      p.x -= 0.08 * io;
+      p.y += 0.05 * io;
+      p.z -= 0.02 * io;
+      inspYaw = io * (0.75 - 0.9 * swing);
+      roll += io * (-0.35 + 1.3 * swing);
+      lift += io * 0.6;
+    }
     // Working the bolt: the gun dips and cants over while the hand cycles it.
     if (this.boltT >= 0) {
       const k = Math.sin(Math.PI * MathUtils.clamp((this.boltT - 0.15) / 0.65, 0, 1));
@@ -472,7 +498,7 @@ export class Gun {
     }
     g.rotation.set(
       this.kick * 0.05 * free - tooClose * 0.8 - sprintTilt * (0.35 - footfall * 0.06) + lift * 0.12,
-      sprintTilt * (0.32 + stride * 0.06) + this.sway.x * 2 * free + 0.22 * free + lift * 0.1,
+      sprintTilt * (0.32 + stride * 0.06) + this.sway.x * 2 * free + 0.22 * free + lift * 0.1 + inspYaw,
       sprintTilt * (0.25 + stride * 0.1) - roll * 0.55,
     );
   }
