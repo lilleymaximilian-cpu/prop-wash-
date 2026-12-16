@@ -35,10 +35,11 @@ export class CameraRig {
   }
 
   /** Free camera at `from` looking at `at` (the aftermath view). */
-  look(from: Vector3, at: Vector3, fovDeg: number = cam.chase.fovDeg): void {
+  look(from: Vector3, at: Vector3, fovDeg: number = cam.chase.fovDeg, roll = 0): void {
     setLens(this.camera, fovDeg, window.innerWidth / window.innerHeight);
     this.camera.position.copy(from);
     this.camera.lookAt(at);
+    if (roll) this.camera.rotateZ(roll);
   }
 
   update(drone: DroneState, dt: number): void {

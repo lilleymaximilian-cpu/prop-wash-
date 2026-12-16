@@ -1,5 +1,5 @@
 import { settings } from '../settings';
-import { Vector3 } from 'three';
+import { MathUtils, Vector3 } from 'three';
 import type { ControlState } from '../input/controls';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
@@ -8,6 +8,8 @@ import { Pilot } from './pilot';
 /** Walking and sprinting speeds (m/s). */
 const WALK = 2.4;
 const SPRINT = 6.8;
+/** How far your head goes out sideways leaning (m). */
+const LEAN_OUT = 0.38;
 /** The slide: how long it lasts (s) and how fast it starts (m/s). */
 const SLIDE_TIME = 0.85;
 const SLIDE_SPEED = 8.5;
@@ -119,6 +121,8 @@ export class Walker {
    */
   chute: 'free' | 'open' | null = null;
   private freeFor = 0;
+  /** Leaning out (-1 left .. 1 right), eased; only while aiming. */
+  lean = 0;
   /** Sliding (crouch pressed mid-sprint): seconds left, and the direction you're going. */
   private slideLeft = 0;
   private readonly slideDir = new Vector3();
@@ -184,6 +188,8 @@ export class Walker {
     if (amount > 0.01) wish.normalize();
     // Crouch (a toggle): sprinting or jumping stands you back up.
     this.aimHeld = f.aim;
+    const leanTo = f.aim && !this.chute ? MathUtils.clamp(f.lean ?? 0, -1, 1) : 0;
+    this.lean += (leanTo - this.lean) * Math.min(1, dt * 10);
     const running = f.sprint && !f.aim && amount > 0.5;
     // Crouch at a sprint on the ground: a slide, low on one knee, that carries you on and slows to a crouch.
     if (f.crouch && this.slideLeft <= 0 && this.sprinting && this.vy === 0 && !this.chute && this.speed > SPRINT * 0.8) {
@@ -324,8 +330,19 @@ export class Walker {
     p.hideHead = this.firstPerson;
     const cp = Math.cos(this.pitch);
     fwd.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    // Leaning: the head goes out sideways and a little down (not through a wall).
+    right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    let leanOut = 0;
+    if (Math.abs(this.lean) > 0.01) {
+      p.eye(at);
+      const dir = Math.sign(this.lean);
+      const wall = this.collision.rayStatic(at, offset.copy(right).multiplyScalar(dir), LEAN_OUT + 0.2);
+      leanOut = this.lean * (wall === null ? LEAN_OUT : Math.max(0, wall - 0.2));
+    }
     if (this.firstPerson) {
       p.eye(eye);
+      eye.addScaledVector(right, leanOut);
+      eye.y -= Math.abs(leanOut) * 0.15;
       target.copy(eye).add(fwd);
       this.cam.copy(eye);
       this.camReady = false;
@@ -334,6 +351,7 @@ export class Walker {
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
     pivot.copy(p.pos);
     pivot.y += HEIGHT - p.drop;
+    pivot.addScaledVector(right, leanOut);
     // Back along the view, out over the shoulder; pulled in if a wall is behind you.
     // Aiming in third person: in tight over the shoulder.
     pivot.y -= 0.12 * this.ads;

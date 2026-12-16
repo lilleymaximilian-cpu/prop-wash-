@@ -97,6 +97,8 @@ export interface ControlState {
     reload: boolean;
     /** Inspect the gun (keyboard I; on a controller, reload with a full magazine). */
     inspect?: boolean;
+    /** Lean while aiming: -1 left, 1 right, 0 upright. */
+    lean?: number;
     crouch: boolean;
     gunStep: number;
     gunPick: number;
@@ -263,6 +265,9 @@ export class Controls {
       this.prevLS = ls;
       if (Math.hypot(s.left.x, s.left.y) < 0.2) this.sprintLatch = false;
       f.sprint = this.sprintLatch || (pad.buttons[PadButton.LB]?.pressed ?? false);
+      // Aiming, the bumpers lean you out left and right instead.
+      const aimingNow = (pad.buttons[PadButton.LT]?.value ?? 0) > 0.3;
+      f.lean = aimingNow ? (pad.buttons[PadButton.RB]?.pressed ? 1 : 0) - (pad.buttons[PadButton.LB]?.pressed ? 1 : 0) : 0;
       const punch = pad.buttons[PadButton.B]?.pressed ?? false;
       f.punch = punch && !this.prevPunch;
       this.prevPunch = punch;
@@ -280,7 +285,7 @@ export class Controls {
       s.heli.gun = pad.buttons[PadButton.RB]?.pressed ?? false;
       s.heli.rockets = pad.buttons[PadButton.LB]?.pressed ?? false;
       s.heli.aim = s.right.y;
-      const nextGun = pad.buttons[PadButton.RB]?.pressed ?? false;
+      const nextGun = (pad.buttons[PadButton.RB]?.pressed ?? false) && !(f.lean ?? 0);
       f.gunStep = nextGun && !this.prevNextGun ? 1 : 0;
       this.prevNextGun = nextGun;
     } else {
@@ -315,6 +320,7 @@ export class Controls {
       const reload = key('KeyQ') > 0;
       f.reload = reload && !this.prevReload;
       this.prevReload = reload;
+      f.lean = key('KeyE') - key('KeyZ');
       const inspect = key('KeyI') > 0;
       f.inspect = inspect && !this.prevInspect;
       this.prevInspect = inspect;

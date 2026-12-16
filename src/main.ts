@@ -833,7 +833,7 @@ function frame(now: number): void {
       footEye.copy(walker.cam);
       footAt.copy(walker.pos);
     }
-    rig.look(footEye, footAt, aimFov(walker.firstPerson));
+    rig.look(footEye, footAt, aimFov(walker.firstPerson), -walker.lean * 0.16);
   } else {
     car.showBody(true);
     rig.update(shown, dt);
@@ -1489,7 +1489,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     }
   }
   if (pressed.camera) rig.toggle();
-  if (pressed.angleMode) drone.angleMode = !drone.angleMode;
+  if (pressed.angleMode && !walking) drone.angleMode = !drone.angleMode;
 }
 
 
