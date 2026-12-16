@@ -103,7 +103,28 @@ interface Cue {
 }
 
 /** How long a weapon inspect takes (s). */
-const INSPECT_SEC = 3.2;
+const INSPECT_SEC = 4.2;
+
+/** Inspect key poses: [time, x, y, z, yaw, pitch, roll]; smoothly blended between. */
+const INSPECT_KEYS: number[][] = [
+  [0.0, 0, 0, 0, 0, 0, 0],
+  [0.12, -0.08, 0.05, -0.03, 0.8, 0.1, -0.35], // up, turned to show the left side
+  [0.3, -0.07, 0.06, -0.03, 0.7, 0.18, -0.3], // a slow drift while you look it over
+  [0.42, -0.05, 0.09, 0.0, 0.2, -0.55, 0.05], // tipped up to look down the rail and sight
+  [0.58, -0.09, 0.05, -0.02, -0.35, 0.05, 1.05], // rolled right over: the other side
+  [0.66, -0.08, 0.04, -0.02, -0.3, 0.0, 0.95],
+  [0.74, -0.06, 0.02, -0.01, 0.15, 0.25, -0.25], // canted to check the magazine
+  [0.88, -0.05, 0.03, -0.01, 0.12, 0.2, -0.2],
+  [1.0, 0, 0, 0, 0, 0, 0],
+];
+
+function inspectPose(t: number): [number, number, number, number, number, number] {
+  let i = 0;
+  while (i < INSPECT_KEYS.length - 2 && t > INSPECT_KEYS[i + 1]![0]!) i++;
+  const a = INSPECT_KEYS[i]!, b = INSPECT_KEYS[i + 1]!;
+  const u = smooth(MathUtils.clamp((t - a[0]!) / (b[0]! - a[0]!), 0, 1));
+  return [1, 2, 3, 4, 5, 6].map((j) => a[j]! + (b[j]! - a[j]!) * u) as [number, number, number, number, number, number];
+}
 
 export interface Trigger {
   fire: boolean;
@@ -314,7 +335,14 @@ export class Gun {
     this.ads = MathUtils.clamp(this.ads + (wantAim ? dt * aimRate : -dt * 7), 0, 1);
     // Inspect: I, or reload with the magazine already full. Firing, aiming or reloading breaks it off.
     if (this.inspecting > 0) {
+      const before = 1 - this.inspecting / INSPECT_SEC;
       this.inspecting = Math.max(0, this.inspecting - dt);
+      const now = 1 - this.inspecting / INSPECT_SEC;
+      const at = (x: number) => before < x && now >= x;
+      if (at(0.06)) this.sound.gunClick(0.7, 0.18); // a hand shifting on the grip
+      if (at(0.5)) this.sound.gunClick(1.2, 0.15); // a tap on the rail
+      if (at(0.72)) this.sound.reload('release');
+      if (at(0.84)) this.sound.reload('seat');
       if (t.fire || wantAim || (t.reload && this.mag < this.magSize)) this.inspecting = 0;
     } else if ((t.inspect || (t.reload && this.mag >= this.magSize)) && this.reloading === 0 && this.equipping === 0 && this.boltT < 0 && this.ads < 0.1) {
       this.inspecting = INSPECT_SEC;
@@ -476,18 +504,27 @@ export class Gun {
       roll += 0.5 * k;
       lift -= 2.5 * k;
     }
-    // Inspecting: brought up and turned to show its left side, then rolled right over to show the other, and back down.
+    // Inspecting: a short routine read off key poses. Up and turned to show the left side, tipped to look down
+    // the top rail and sight, rolled right over to show the other side, then the magazine is popped out a touch,
+    // checked and slapped home before the gun drops back to the ready.
     let inspYaw = 0;
+    let inspPitch = 0;
     if (this.inspecting > 0) {
       const t = 1 - this.inspecting / INSPECT_SEC;
-      const io = smooth(Math.min(1, t / 0.15)) * (1 - smooth(MathUtils.clamp((t - 0.85) / 0.15, 0, 1)));
-      const swing = smooth(MathUtils.clamp((t - 0.45) / 0.2, 0, 1));
-      p.x -= 0.08 * io;
-      p.y += 0.05 * io;
-      p.z -= 0.02 * io;
-      inspYaw = io * (0.75 - 0.9 * swing);
-      roll += io * (-0.35 + 1.3 * swing);
-      lift += io * 0.6;
+      const k = inspectPose(t) as [number, number, number, number, number, number];
+      p.x += k[0];
+      p.y += k[1];
+      p.z += k[2];
+      inspYaw = k[3];
+      inspPitch = k[4];
+      roll += k[5];
+      // The mag check: out a few centimetres, tilted, and back in with a slap.
+      const out = Math.sin(Math.PI * MathUtils.clamp((t - 0.7) / 0.17, 0, 1));
+      if (out > 0) {
+        v.mag.position.copy(v.magRest).add(tmp.set(0, -0.05 * out, 0.01 * out));
+        v.mag.rotation.set(-0.15 * out, 0, 0);
+        if (hand) hand.position.copy(v.handRest).add(tmp.set(0, -0.06 * out, 0.04 * out));
+      }
     }
     // Working the bolt: the gun dips and cants over while the hand cycles it.
     if (this.boltT >= 0) {
@@ -497,7 +534,7 @@ export class Gun {
       p.y -= 0.02 * k;
     }
     g.rotation.set(
-      this.kick * 0.05 * free - tooClose * 0.8 - sprintTilt * (0.35 - footfall * 0.06) + lift * 0.12,
+      this.kick * 0.05 * free - tooClose * 0.8 - sprintTilt * (0.35 - footfall * 0.06) + lift * 0.12 + inspPitch,
       sprintTilt * (0.32 + stride * 0.06) + this.sway.x * 2 * free + 0.22 * free + lift * 0.1 + inspYaw,
       sprintTilt * (0.25 + stride * 0.1) - roll * 0.55,
     );

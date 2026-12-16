@@ -178,7 +178,7 @@ Other players see your gun as you've built it, hear it as it is (a suppressed on
 | Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
 | Crouch / stand up | Click the right stick in | X |
 - **Slide:** press crouch (X, or click the right stick) while sprinting and you drop onto one knee and slide along the ground, slowing into a crouch. Steer it a little with the stick, or jump to spring out of it.
-- **Inspect your gun:** press **I**, or reload (X / Q) with a full magazine. The gun comes up and turns to show its left side, then rolls over to show the other side, and goes back down. Aiming, firing or a real reload breaks it off.
+- **Inspect your gun:** press **I**, or reload (X / Q) with a full magazine. A four-second routine: the gun comes up to show its left side, tips up so you look down the rail and sight, rolls over to show the other side, then the magazine is popped out, checked and slapped home, with small sounds along the way. Aiming, firing or a real reload breaks it off.
 | Next gun | RB | Mouse wheel (either way) |
 | Pick a gun | | 1–7 |
 | Fire (full auto) | Right trigger | Left mouse button or K |
