@@ -320,3 +320,15 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 Press **M** (or the **View** button on a controller) to open a full map of the town. Click (or press **A**, moving the cursor with the left stick) to set a waypoint; right-click (or **X**) clears it. Press M, View, B or Escape to close. The game pauses while the map is open in single player.
 
 The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.
+
+## Zombies (early version: phase 1 of 7)
+
+Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in a random district and rounds of zombies come for you, alone or with everyone in your co-op room (the host starts and ends the run). Each round has more zombies, with more health and a little more speed, with a short break between rounds. Kills, hits and headshots earn points (spending comes in a later phase).
+
+- Zombies are townspeople who've turned: their clothes and build stay, with dead skin, glowing eyes, wounds, blood, sometimes a missing forearm, and glowing fungal growths.
+- They never appear near you or in plain sight: always out of view, behind buildings or far off.
+- They walk at you, clamber over low walls, steer round buildings and bite when they reach you. They don't bite you in a car.
+- Co-op: the host runs every zombie, decides bites, health and points, and checks every hit guests report. Players joining mid-run get the whole state.
+- Balance numbers: `src/zombies/config.ts`; zombie types as data: `src/zombies/types.ts`.
+
+Debug keys while a run is on (solo or host): **F6** skip to the next round, **F7** spawn a Shambler 12 m ahead, **F8** kill every zombie. In the browser console: `zombies.skipRound()`, `zombies.spawn(0)`, `zombies.killAll()`.

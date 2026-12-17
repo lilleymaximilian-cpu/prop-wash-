@@ -35,6 +35,7 @@ import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Lo
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
 import { BigMap } from './ui/bigMap';
+import { Horde, type ZPlayer } from './zombies/horde';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
@@ -130,7 +131,9 @@ const strike = new StrikeWorld(scene, collision, {
     coop.blimpDown();
   },
 });
-strike.onPlayerShot = (damage, from) => shotBySoldier(damage, from);
+strike.onPlayerShot = (damage, from) => {
+  if (!horde.active) shotBySoldier(damage, from);
+};
 strike.onStabbed = (from) => stabbedByCharva(from);
 
 const coop = new Coop({
@@ -152,7 +155,7 @@ const coop = new Coop({
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
+  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -492,6 +495,62 @@ const sniper = new SniperBattle({
   players: () => coop.players,
 });
 
+/** Zombie mode (see src/zombies/): off unless started from the menu. */
+const zPlayers: ZPlayer[] = [];
+const horde = new Horde({
+  scene,
+  world: collision.world,
+  rayStatic: (from, d, max) => collision.rayStatic(from, d, max),
+  floorBelow: (at) => strike.floorBelow(at),
+  isHost: () => coop.isHost,
+  inRoom: () => coop.active,
+  me: () => coop.me || 1,
+  players: () => {
+    zPlayers.length = 0;
+    const alive = walkerDeadFor === null;
+    if (alive) zPlayers.push({ player: coop.me || 1, at: herePos(), onFoot: walking && !tumble });
+    if (coop.active) coop.zombiePlayers(zPlayers);
+    return zPlayers;
+  },
+  send: (msg) => coop.sendGame(msg),
+  bitten: (damage, from) => bittenByZombie(damage, from),
+  bodyDown: (frames, paint, figure, from, speed, head) => strike.bodyDown(frames, paint, figure, from, speed, head),
+  blood: (at, d, amount) => {
+    if (settings.graphics.gore !== 'low') strike.fx.blood(at, d, strike.floorBelow(at), settings.graphics.gore === 'extra' ? amount * 2 : amount);
+  },
+  flash: (text, seconds) => osd.flash(text, seconds),
+  beep: (kind) => sound.beep(kind),
+  finished: () => respawn(),
+});
+(window as unknown as { zombies: unknown }).zombies = {
+  skipRound: () => horde.debugSkipRound(),
+  spawn: (type = 0) => horde.debugSpawn(type, walker.pos, (walker.yaw * 180) / Math.PI),
+  killAll: () => horde.debugKillAll(),
+};
+// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a Shambler ahead, F8 kill them all.
+window.addEventListener('keydown', (e) => {
+  if (!horde.active) return;
+  if (e.code === 'F6') horde.debugSkipRound();
+  else if (e.code === 'F7') horde.debugSpawn(0, walker.pos, (walker.yaw * 180) / Math.PI);
+  else if (e.code === 'F8') horde.debugKillAll();
+  else return;
+  e.preventDefault();
+});
+
+/** A zombie bit you (on foot). */
+function bittenByZombie(damage: number, from: Vector3): void {
+  if (!walking || walkerDeadFor !== null || tumble) return;
+  walkerHp -= damage;
+  walkerSafeFor = 0;
+  rumble(controls.state.pad, 0.8, 1, 140);
+  sound.impact(0.45);
+  if (walkerHp <= 0) {
+    walkerKilled('KILLED BY A ZOMBIE', from, 3);
+    return;
+  }
+  osd.flash(`BITTEN  −${damage}`, 1);
+}
+
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */
 let model = new Group();
 applyLoadout();
@@ -502,7 +561,28 @@ const menuHooks: PauseMenuHooks = {
     menu.close();
     if (!pursuit.active) respawn();
   },
+  zombies: {
+    status: () => (horde.active ? horde.osdLine() ?? 'Running' : coop.active ? `Off. ${coop.players.length} in your room.` : 'Off.'),
+    canStart: () => !coop.isGuest,
+    start: () => {
+      if (coop.isGuest) {
+        osd.flash('THE HOST STARTS THE RUN');
+        return;
+      }
+      menu.close();
+      if (tutorial.active) tutorial.end();
+      if (pursuit.active) pursuit.endRound();
+      if (sniper.active) sniper.endRound();
+      respawn();
+      horde.start();
+    },
+    end: () => {
+      menu.close();
+      horde.end();
+    },
+  },
   mainMenu: () => {
+    if (horde.active) horde.end();
     if (pursuit.active) pursuit.endRound();
     if (sniper.active) sniper.endRound();
     if (tutorial.active) tutorial.end();
@@ -715,6 +795,7 @@ function frame(now: number): void {
   const carHit = car.update(carDt, driving && !uiOpen() && !pursuit.carHeld ? input.drive : null);
   pursuit.update(carDt, drone.state.pos);
   sniper.update(carDt);
+  horde.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
@@ -943,7 +1024,7 @@ function frame(now: number): void {
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
     hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
-    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine(),
+    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
       bombId() === 'none' || tutorial.active
@@ -963,6 +1044,7 @@ const blips: Blip[] = [];
 const radarOut: number[] = [];
 const teamOut: { x: number; z: number; player: number }[] = [];
 const RADAR_KINDS = ['foe', 'armour', 'heli', 'special', 'vip'] as const;
+const zombieDots: { x: number; z: number }[] = [];
 const lookDir = new Vector3();
 /** Where you are: on foot, in a car (yours or a ride), the helicopter, or the drone. */
 function herePos(): Vector3 {
@@ -1007,6 +1089,10 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   strike.radar(at, range * 1.05, radarOut);
   for (let i = 0; i + 2 < radarOut.length; i += 3) {
     blips.push({ x: radarOut[i]!, z: radarOut[i + 1]!, kind: RADAR_KINDS[radarOut[i + 2]!] ?? 'foe' });
+  }
+  if (horde.active) {
+    horde.positions(zombieDots);
+    for (const d of zombieDots) if (Math.abs(d.x - at.x) < range && Math.abs(d.z - at.z) < range) blips.push({ x: d.x, z: d.z, kind: 'foe' });
   }
   // Your team (not in a sniper battle: the other player there is who you're hunting).
   if (coop.active && !sniper.fighting) {
@@ -3205,6 +3291,15 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     crosshair.hit(true);
     osd.flash(`P${drone.player}'S DRONE SHOT DOWN`, 2);
     strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
+  } else if (hit && horde.active && horde.byHandle(hit.handle)) {
+    // A zombie: the host keeps its health; blood and the hit marker here at once.
+    const z = horde.byHandle(hit.handle)!;
+    const head = z.hitbox.isHead(hit.handle);
+    const damage = (head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player;
+    const killed = horde.shoot(z, damage, head, p.chest(footFist).clone(), shotEnd);
+    lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
+    crosshair.hit(head || killed);
+    if (killed) osd.flash(head ? 'HEADSHOT' : 'ZOMBIE DOWN', 0.8);
   } else if (hit) {
     const person = strike.personByHandle(hit.handle);
     const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;

@@ -200,6 +200,21 @@ export class Coop {
     for (const [n, r] of this.remotes) if (r.shown) add(n, r.position);
   }
 
+  /** The other players, for zombie mode: where each is, and whether on foot (else in a car). */
+  zombiePlayers(out: { player: number; at: Vector3; onFoot: boolean }[]): void {
+    const seen = new Set<number>();
+    for (const [n, w] of this.walkers)
+      if (w.shown && n !== this.me) {
+        seen.add(n);
+        out.push({ player: n, at: w.position, onFoot: !w.riding });
+      }
+    for (const [n, c] of this.cars)
+      if (c.present && !seen.has(n) && n !== this.me) {
+        seen.add(n);
+        out.push({ player: n, at: c.pos, onFoot: false });
+      }
+  }
+
   /** Short line for the OSD, or null when not in a room. */
   get osdLine(): string | null {
     if (!this.active) return null;
@@ -649,6 +664,9 @@ export class Coop {
     } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
+    } else if (msg.t.startsWith('zb-')) {
+      // Zombie mode: guests only report hits, which are the host's to judge (not passed on).
+      this.hooks.game(msg, from);
     }
   }
 
@@ -732,7 +750,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 

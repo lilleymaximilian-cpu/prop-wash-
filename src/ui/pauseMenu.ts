@@ -75,6 +75,13 @@ export interface PauseMenuHooks {
     start: () => void;
     end: () => void;
   };
+  /** Zombie mode (see src/zombies/). */
+  zombies: {
+    status: () => string;
+    canStart: () => boolean;
+    start: () => void;
+    end: () => void;
+  };
   /** The saved best lap (s), or null. */
   bestLap: () => number | null;
   resetBestLap: () => void;
@@ -100,6 +107,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
       { kind: 'page', label: 'Sniper Battle 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
+      { kind: 'page', label: 'Zombies', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
       { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
@@ -134,6 +142,7 @@ export function titleMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'action', label: 'PLAY', hint: 'Free flight: race the gates, strike targets, or take the car.', run: hooks.play },
       { kind: 'page', label: 'HOT PURSUIT', hint: 'Hunt a getaway car with your drone, or drive it and escape. Solo or with friends.', page: () => pursuitPage(hooks) },
       { kind: 'page', label: 'SNIPER BATTLE 1V1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
+      { kind: 'page', label: 'ZOMBIES', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'MULTIPLAYER', hint: 'Host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'FLIGHT TUTORIAL', hint: 'Learn to fly step by step, from arming to flips.', page: () => tutorialPage(hooks) },
       { kind: 'page', label: 'TARGET DOSSIER', hint: 'Wanted files on the special targets.', page: () => dossierPage(hooks) },
@@ -234,6 +243,30 @@ function sniperPage(hooks: PauseMenuHooks): MenuPage {
         run: sb.start,
       },
       { kind: 'action', label: 'End round', hint: 'Stop the round (for both players, in a room).', run: sb.end },
+    ],
+  };
+}
+
+const ZOMBIES_HINT = 'An outbreak in town: survive rounds of zombies, alone or with your room. Early version.';
+
+/** Zombie mode: start a run (for your whole room, if you're hosting) or end it. */
+function zombiesPage(hooks: PauseMenuHooks): MenuPage {
+  const zb = hooks.zombies;
+  return {
+    title: 'ZOMBIES',
+    layout: 'briefing',
+    items: [
+      { kind: 'info', label: 'Status', text: zb.status },
+      {
+        kind: 'action',
+        label: 'Start run',
+        hint: () =>
+          !zb.canStart()
+            ? 'In a room, the host starts the run.'
+            : 'An outbreak starts somewhere in town. Rounds of zombies come for you, bigger and faster each time, with a short break between. Headshots count for more. Everyone in your room plays.',
+        run: zb.start,
+      },
+      { kind: 'action', label: 'End run', hint: 'Stop the run (for everyone, in a room).', run: zb.end },
     ],
   };
 }

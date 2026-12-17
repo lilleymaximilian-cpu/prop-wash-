@@ -190,7 +190,7 @@ export class StrikeWorld {
   private readonly parts = new PartRenderer(14000, 14000, 2500);
   /** What the camera can see, for leaving out people who are off screen or too far away to make out (see setView). */
   private readonly view = { pos: new Vector3(), frustum: new Frustum(), zoom: 1, far: Infinity, set: false };
-  private readonly fx: Effects;
+  readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
   /** The patrol helicopters (public so the sound can follow them). */

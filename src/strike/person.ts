@@ -906,3 +906,14 @@ export class Person {
   }
 }
 
+
+/**
+ * An ordinary townsperson's clothes and body with the given skin colour, for
+ * other modes to build on (zombies/look.ts turns them). Random: wrap the call
+ * in withSeed() to get the same person on every machine.
+ */
+export function civilianAppearance(skin: number): { bands: number[][]; figure: Figure } {
+  const look = civilianLook(skin);
+  const face = look.face!;
+  return { bands: look.bands, figure: look.outfit ? civilianFigure(face, look.outfit) : withFace(face) };
+}

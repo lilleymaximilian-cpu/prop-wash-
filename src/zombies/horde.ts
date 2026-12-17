@@ -1,0 +1,605 @@
+import { Vector3, type Color, type Matrix4, type Scene } from 'three';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import type { Message } from '../net/room';
+import { HitBox } from '../strike/hitbox';
+import { PartRenderer } from '../strike/partRenderer';
+import type { Figure } from '../strike/figure';
+import { terrainHeight } from '../world/terrain';
+import { ZOMBIES } from './config';
+import { DISTRICTS } from './districts';
+import { ZOMBIE_TYPES, SHAMBLER, type ZombieType } from './types';
+import { Zombie, ZState } from './zombie';
+
+/** One player as the horde sees them. */
+export interface ZPlayer {
+  player: number;
+  at: Vector3;
+  /** On foot (zombies bite people on foot; they still chase cars). */
+  onFoot: boolean;
+}
+
+export interface HordeHooks {
+  scene: Scene;
+  world: RAPIER.World;
+  /** Distance to the first wall or floor along a ray, or null. */
+  rayStatic(from: Vector3, dir: Vector3, max: number): number | null;
+  /** Height of the floor under a point (roofs and upper floors included). */
+  floorBelow(at: Vector3): number;
+  isHost(): boolean;
+  inRoom(): boolean;
+  me(): number;
+  /** Everyone in the game now, this player included. */
+  players(): ZPlayer[];
+  send(msg: Message): void;
+  /** A zombie bit this player. */
+  bitten(damage: number, from: Vector3): void;
+  /** A body falls (ragdoll, with blood). */
+  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, head: boolean): void;
+  blood(at: Vector3, dir: Vector3, amount: number): void;
+  flash(text: string, seconds?: number): void;
+  beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void;
+  /** Ended (by the host, or the menu): back to normal play. */
+  finished(): void;
+}
+
+type Phase = 'off' | 'break' | 'wave';
+
+const tmp = new Vector3();
+const dir = new Vector3();
+const head = new Vector3();
+const DOWN = new Vector3(0, -1, 0);
+
+/**
+ * Zombie mode, phase 1: rounds of Shamblers that come for the players.
+ *
+ * The host decides everything: the round, where and when zombies appear, who
+ * they chase, every bite, and every zombie's health. It sends a snapshot of
+ * the horde ten times a second (each zombie's id, seed, type, position,
+ * heading and health, about 20 bytes each). Guests build each zombie from its
+ * seed, so it looks the same everywhere, and ease it towards the snapshots.
+ * Guests report what they hit; the host caps the damage and rate before it
+ * counts, and only the host's word kills a zombie or scores a point.
+ * A player joining mid-run gets the whole state from the next snapshot.
+ */
+export class Horde {
+  phase: Phase = 'off';
+  round = 0;
+  /** Seconds left in the break. */
+  breakLeft = 0;
+  /** Zombies still to come this round (not yet spawned), and alive now. */
+  private toSpawn = 0;
+  private spawnIn = 0;
+  /** Where the outbreak started this run (index into DISTRICTS). */
+  district = 0;
+  /** Points per player. */
+  readonly points = new Map<number, number>();
+  readonly zombies = new Map<number, Zombie>();
+  private nextId = 1;
+  private sendIn = 0;
+  private readonly pool: HitBox[] = [];
+  private readonly renderer = new PartRenderer(7000, 7000);
+  /** Host: hits counted per player in the last second (rate limit). */
+  private readonly hitBudget = new Map<number, number>();
+  /** Guest: the round as last announced, to call out a new one. */
+  private shownRound = 0;
+
+  constructor(private readonly hooks: HordeHooks) {
+    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh);
+    this.renderer.mesh.visible = this.renderer.farMesh.visible = false;
+  }
+
+  get active(): boolean {
+    return this.phase !== 'off';
+  }
+
+  // ---- Starting and stopping -------------------------------------------
+
+  /** Host or solo: start a run from round 1 in a random district. */
+  start(): void {
+    this.clear();
+    this.district = Math.floor(Math.random() * DISTRICTS.length);
+    this.round = 0;
+    this.points.clear();
+    for (const p of this.hooks.players()) this.points.set(p.player, 0);
+    this.phase = 'break';
+    this.breakLeft = ZOMBIES.firstBreak;
+    this.showRenderer(true);
+    this.hooks.flash(`OUTBREAK IN ${DISTRICTS[this.district]!.name.toUpperCase()}`, 4);
+    this.broadcast();
+  }
+
+  /** Stop the run here (and, from the host, for everyone). */
+  end(tell = true): void {
+    if (!this.active) return;
+    if (tell && this.hooks.inRoom() && this.hooks.isHost()) this.hooks.send({ t: 'zb-end' });
+    this.clear();
+    this.phase = 'off';
+    this.round = this.shownRound = 0;
+    this.showRenderer(false);
+    this.hooks.finished();
+  }
+
+  private clear(): void {
+    for (const z of this.zombies.values()) this.release(z);
+    this.zombies.clear();
+    this.toSpawn = 0;
+  }
+
+  private showRenderer(on: boolean): void {
+    this.renderer.mesh.visible = this.renderer.farMesh.visible = on;
+  }
+
+  // ---- The round loop (host) ---------------------------------------------
+
+  private get playerCount(): number {
+    return Math.max(1, this.hooks.players().length);
+  }
+
+  private roundSize(round: number): number {
+    const c = ZOMBIES.count;
+    const base = c.base + c.perRound * (round - 1);
+    return Math.min(c.cap, Math.round(base * (1 + ZOMBIES.perExtraPlayer * (this.playerCount - 1))));
+  }
+
+  private startRound(): void {
+    this.round++;
+    this.phase = 'wave';
+    this.toSpawn = this.roundSize(this.round);
+    this.spawnIn = 1;
+    this.announceRound();
+  }
+
+  private announceRound(): void {
+    this.shownRound = this.round;
+    this.hooks.flash(`ROUND ${this.round}`, 3);
+    this.hooks.beep('lap');
+  }
+
+  private get speedBonus(): number {
+    return Math.min(ZOMBIES.speedMaxBonus, ZOMBIES.speedGrowth * (this.round - 1));
+  }
+
+  private hostTick(dt: number, players: ZPlayer[]): void {
+    if (this.phase === 'break') {
+      this.breakLeft -= dt;
+      if (this.breakLeft <= 0) this.startRound();
+      return;
+    }
+    // Wave: bring them in, one every so often, never over the cap.
+    this.spawnIn -= dt;
+    if (this.toSpawn > 0 && this.spawnIn <= 0 && this.zombies.size < ZOMBIES.maxActive) {
+      const g = ZOMBIES.spawnGap;
+      this.spawnIn = Math.max(g.min, g.start - g.perRound * (this.round - 1));
+      if (this.spawn(SHAMBLER, players)) this.toSpawn--;
+      else this.spawnIn = 0.3; // nowhere safe this time: try again shortly
+    }
+    if (this.toSpawn === 0 && this.zombies.size === 0) {
+      this.phase = 'break';
+      this.breakLeft = ZOMBIES.roundBreak;
+      this.hooks.flash(`ROUND ${this.round} SURVIVED`, 3);
+      this.hooks.beep('gate');
+    }
+  }
+
+  /** Somewhere a zombie can appear unseen, or null. */
+  private spawnSpot(players: ZPlayer[], out: Vector3): Vector3 | null {
+    if (players.length === 0) return null;
+    const s = ZOMBIES.spawn;
+    const d = DISTRICTS[this.district]!;
+    for (let k = 0; k < s.tries; k++) {
+      const p = players[Math.floor(Math.random() * players.length)]!.at;
+      // Half the time from the outbreak's side of the player.
+      let ang = Math.random() * Math.PI * 2;
+      if (Math.random() < 0.5) ang = Math.atan2(d.x - p.x, d.z - p.z) + (Math.random() - 0.5) * 1.6;
+      const r = s.ring[0] + Math.random() * (s.ring[1] - s.ring[0]);
+      out.set(p.x + Math.sin(ang) * r, 0, p.z + Math.cos(ang) * r);
+      if (Math.abs(out.x) > 640 || Math.abs(out.z) > 640) continue;
+      // Open ground, not a roof or inside a building.
+      const ground = terrainHeight(out.x, out.z);
+      tmp.set(out.x, ground + 40, out.z);
+      const hit = this.hooks.rayStatic(tmp, DOWN, 60);
+      const floor = hit === null ? ground : tmp.y - hit;
+      if (floor > ground + 1.2) continue;
+      out.y = floor;
+      if (this.spotSeen(out, players)) continue;
+      return out;
+    }
+    return null;
+  }
+
+  /** Would a player see a zombie appear here (too close, or in the open nearby)? */
+  private spotSeen(at: Vector3, players: ZPlayer[]): boolean {
+    const s = ZOMBIES.spawn;
+    for (const p of players) {
+      const dist = Math.hypot(at.x - p.at.x, at.z - p.at.z);
+      if (dist < s.minDist) return true;
+      if (dist < s.openDist) {
+        head.set(p.at.x, p.at.y + 1.6, p.at.z);
+        dir.set(at.x, at.y + 1.2, at.z).sub(head);
+        const len = dir.length();
+        if (this.hooks.rayStatic(head, dir.divideScalar(len), len) === null) return true;
+      }
+    }
+    return false;
+  }
+
+  private spawn(type: ZombieType, players: ZPlayer[], at?: Vector3): Zombie | null {
+    const spot = at ?? this.spawnSpot(players, new Vector3());
+    if (!spot) return null;
+    const id = this.nextId++;
+    const seed = (Math.random() * 0x7fffffff) | 0;
+    const z = this.make(id, seed, type, spot);
+    z.heading = Math.random() * 360;
+    return z;
+  }
+
+  private make(id: number, seed: number, type: ZombieType, at: Vector3): Zombie {
+    const box = this.pool.pop() ?? new HitBox(this.hooks.world);
+    const z = new Zombie(box, id, seed, type, Math.max(1, this.round), ZOMBIES.healthGrowth, this.speedBonus);
+    z.pos.copy(at);
+    z.netPos.copy(at);
+    z.floor = at.y;
+    this.zombies.set(id, z);
+    return z;
+  }
+
+  private release(z: Zombie): void {
+    z.hitbox.setEnabled(false);
+    this.pool.push(z.hitbox);
+  }
+
+  // ---- Every frame -------------------------------------------------------
+
+  update(dt: number, viewer: Vector3): void {
+    if (!this.active || dt <= 0) {
+      if (this.active) this.draw(viewer);
+      return;
+    }
+    const host = !this.hooks.inRoom() || this.hooks.isHost();
+    const players = this.hooks.players();
+    if (host) {
+      this.hostTick(dt, players);
+      for (const z of this.zombies.values()) this.think(z, dt, players);
+      this.separate();
+      for (const [p, n] of this.hitBudget) this.hitBudget.set(p, Math.max(0, n - ZOMBIES.maxHitsPerSecond * dt));
+      this.sendIn -= dt;
+      if (this.hooks.inRoom() && this.sendIn <= 0) {
+        this.sendIn = 1 / ZOMBIES.snapshotHz;
+        this.broadcast();
+      }
+    } else {
+      if (this.phase === 'break') this.breakLeft = Math.max(0, this.breakLeft - dt);
+      for (const z of this.zombies.values()) this.follow(z, dt);
+    }
+    this.draw(viewer);
+  }
+
+  /** Host: chase the nearest player, bite when close, find a way round walls. */
+  private think(z: Zombie, dt: number, players: ZPlayer[]): void {
+    const t = z.type;
+    // Nearest player, preferring people on foot (cars are only followed).
+    let best: ZPlayer | null = null;
+    let bestD = Infinity;
+    for (const p of players) {
+      const d = Math.hypot(p.at.x - z.pos.x, p.at.z - z.pos.z) + (p.onFoot ? 0 : 25);
+      if (d < bestD) {
+        bestD = d;
+        best = p;
+      }
+    }
+    z.prey = best?.player ?? 0;
+    // Left far behind: brought back in somewhere closer, unseen.
+    z.lonely = bestD > ZOMBIES.leash.dist ? z.lonely + dt : 0;
+    if (z.lonely > ZOMBIES.leash.time) {
+      z.lonely = 0;
+      const spot = this.spawnSpot(players, tmp);
+      if (spot) z.pos.copy(spot);
+    }
+    let moving = 0;
+    z.biteIn = Math.max(0, z.biteIn - dt);
+    if (best) {
+      const dx = best.at.x - z.pos.x;
+      const dz = best.at.z - z.pos.z;
+      const d = Math.hypot(dx, dz);
+      const want = (Math.atan2(dx, -dz) * 180) / Math.PI;
+      // The lunge: a short wind-up, then the bite lands if they're still in reach.
+      if (z.state === ZState.Lunge) {
+        z.lunge = Math.min(1, z.lunge + dt / t.windup);
+        if (z.lunge >= 1) {
+          if (best.onFoot && d < t.reach * 1.25 && Math.abs(best.at.y - z.pos.y) < 2) this.bite(best.player, t.damage, z);
+          z.state = ZState.Walk;
+          z.biteIn = t.biteGap;
+        }
+      } else {
+        z.lunge = Math.max(0, z.lunge - dt * 3);
+        if (best.onFoot && d < t.reach && z.biteIn <= 0 && Math.abs(best.at.y - z.pos.y) < 2) z.state = ZState.Lunge;
+      }
+      // Walk at it (not into it), steering round anything in the way.
+      if (d > t.reach * 0.75 && bestD < t.sight + 25) {
+        z.steerIn -= dt;
+        if (z.steerIn <= 0) {
+          z.steerIn = 0.25;
+          z.detour = this.wayRound(z, want);
+        }
+        const go = want + z.detour;
+        z.heading = turnTowards(z.heading, go, 160 * dt);
+        const step = z.speed * dt * (z.state === ZState.Lunge ? 0.4 : 1);
+        z.pos.x += Math.sin((z.heading * Math.PI) / 180) * step;
+        z.pos.z -= Math.cos((z.heading * Math.PI) / 180) * step;
+        moving = 1;
+      } else z.heading = turnTowards(z.heading, want, 200 * dt);
+    }
+    this.settle(z, dt);
+    z.animate(dt, moving);
+  }
+
+  /** Degrees to bear off the direct line to get past a wall, 0 when the way is clear. */
+  private wayRound(z: Zombie, want: number): number {
+    for (const off of [0, 35, -35, 70, -70, 110, -110, 160]) {
+      const a = ((want + off) * Math.PI) / 180;
+      // Looked for at chest height: garden walls, fences and kerbs below it they clamber over.
+      tmp.set(z.pos.x, z.pos.y + 1.15, z.pos.z);
+      dir.set(Math.sin(a), 0, -Math.cos(a));
+      if (this.hooks.rayStatic(tmp, dir, 1.6) === null) return off;
+    }
+    return 180;
+  }
+
+  /** Keep it on the ground (checking the floor now and then; terrain between). */
+  private settle(z: Zombie, dt: number): void {
+    z.floorIn -= dt;
+    if (z.floorIn <= 0) {
+      z.floorIn = 0.2 + Math.random() * 0.1;
+      // Floors it can step or clamber onto (a kerb, a low wall); anything higher it stays below.
+      const f = this.hooks.floorBelow(tmp.set(z.pos.x, z.pos.y + 0.9, z.pos.z));
+      z.floor = f <= z.pos.y + 0.95 ? f : z.pos.y;
+    }
+    const ground = Math.max(z.floor, terrainHeight(z.pos.x, z.pos.z));
+    z.pos.y += (ground - z.pos.y) * Math.min(1, dt * 12);
+  }
+
+  /** Zombies don't stand inside each other. */
+  private separate(): void {
+    const list = [...this.zombies.values()];
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i]!;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j]!;
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.z - a.pos.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 0.49 || d2 < 1e-6) continue;
+        const d = Math.sqrt(d2);
+        const push = (0.7 - d) * 0.5;
+        a.pos.x -= (dx / d) * push;
+        a.pos.z -= (dz / d) * push;
+        b.pos.x += (dx / d) * push;
+        b.pos.z += (dz / d) * push;
+      }
+    }
+  }
+
+  /** Guest: ease towards where the host says it is. */
+  private follow(z: Zombie, dt: number): void {
+    const before = tmp.copy(z.pos);
+    const k = Math.min(1, dt * 8);
+    const bx = before.x;
+    const bz = before.z;
+    z.pos.x += (z.netPos.x - z.pos.x) * k;
+    z.pos.z += (z.netPos.z - z.pos.z) * k;
+    // A big jump (recycled closer in): snap.
+    if (Math.hypot(z.netPos.x - z.pos.x, z.netPos.z - z.pos.z) > 8) z.pos.copy(z.netPos);
+    z.heading = turnTowards(z.heading, z.netHeading, 300 * dt);
+    const speed = Math.hypot(z.pos.x - bx, z.pos.z - bz) / dt;
+    z.lunge = z.state === ZState.Lunge ? Math.min(1, z.lunge + dt / z.type.windup) : Math.max(0, z.lunge - dt * 3);
+    this.settle(z, dt);
+    z.animate(dt, Math.min(1, speed / Math.max(0.5, z.speed)));
+  }
+
+  private bite(player: number, damage: number, z: Zombie): void {
+    if (player === this.hooks.me()) this.hooks.bitten(damage, z.pos);
+    else this.hooks.send({ t: 'zb-b', p: player, d: damage, x: z.pos.x, y: z.pos.y, z: z.pos.z });
+  }
+
+  private draw(viewer: Vector3): void {
+    const r = this.renderer;
+    r.begin();
+    for (const z of this.zombies.values()) {
+      r.far = z.pos.distanceTo(viewer) > 70;
+      z.draw(r);
+    }
+    r.far = false;
+    r.end();
+  }
+
+  // ---- Shooting ------------------------------------------------------------
+
+  /** The zombie whose hit capsule this is, or null. */
+  byHandle(handle: number): Zombie | null {
+    for (const z of this.zombies.values()) if (z.hitbox.owns(handle)) return z;
+    return null;
+  }
+
+  /**
+   * This player's round hit zombie `z` for `damage` (head: a headshot), fired
+   * from `from`. Blood at once; the host decides the rest. Returns true if it's
+   * (as far as this machine knows) a kill.
+   */
+  shoot(z: Zombie, damage: number, isHead: boolean, from: Vector3, at: Vector3): boolean {
+    dir.copy(at).sub(from).normalize();
+    this.hooks.blood(at, dir, isHead ? 40 : 16);
+    if (this.hooks.inRoom() && !this.hooks.isHost()) {
+      this.hooks.send({ t: 'zb-h', i: z.id, d: Math.round(damage), h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z });
+      return z.hp - damage * (isHead ? z.type.headMultiplier : 1) <= 0;
+    }
+    return this.hit(this.hooks.me(), z, damage, isHead, from);
+  }
+
+  /** Host: a hit counts, within limits. */
+  private hit(player: number, z: Zombie, damage: number, isHead: boolean, from: Vector3): boolean {
+    const used = this.hitBudget.get(player) ?? 0;
+    if (used > ZOMBIES.maxHitsPerSecond) return false;
+    this.hitBudget.set(player, used + 1);
+    const dmg = Math.min(ZOMBIES.maxHitDamage, Math.max(0, damage)) * (isHead ? z.type.headMultiplier : 1);
+    z.hp -= dmg;
+    const pts = ZOMBIES.points;
+    if (z.hp > 0) {
+      this.addPoints(player, pts.hit);
+      return false;
+    }
+    this.addPoints(player, pts.kill + (isHead ? pts.headshot : 0));
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-d', i: z.id, h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z, p: player });
+    this.die(z, isHead, from);
+    return true;
+  }
+
+  private addPoints(player: number, n: number): void {
+    this.points.set(player, (this.points.get(player) ?? 0) + n);
+  }
+
+  private die(z: Zombie, isHead: boolean, from: Vector3): void {
+    this.zombies.delete(z.id);
+    this.release(z);
+    this.hooks.bodyDown(z.frames, z.paint, z.figure, from, isHead ? 3 : 6, isHead);
+    if (isHead) this.hooks.blood(z.chest(tmp).add(dir.set(0, 0.45, 0)), dir.set(0, 1, 0), 80);
+  }
+
+  // ---- Network -------------------------------------------------------------
+
+  /** Host: the whole state of the run, for everyone (late joiners included). */
+  private broadcast(): void {
+    if (!this.hooks.inRoom() || !this.hooks.isHost()) return;
+    const zs: number[] = [];
+    for (const z of this.zombies.values())
+      zs.push(z.id, z.seed, z.type.id, Math.round(z.pos.x * 10), Math.round(z.pos.z * 10), Math.round(z.heading), z.state, Math.round((z.hp / z.maxHp) * 100));
+    this.hooks.send({
+      t: 'zb-s',
+      r: this.round,
+      ph: this.phase === 'wave' ? 1 : 0,
+      bl: Math.round(this.breakLeft * 10) / 10,
+      left: this.toSpawn + this.zombies.size,
+      dist: this.district,
+      pts: [...this.points],
+      z: zs,
+    });
+  }
+
+  private leftCount = 0;
+
+  /** A zombie-mode message from the room. */
+  fromRoom(msg: Message, from: number): void {
+    const host = this.hooks.isHost();
+    switch (msg.t) {
+      case 'zb-s': {
+        if (host) return;
+        if (!this.active) {
+          this.showRenderer(true);
+          this.hooks.flash('ZOMBIES: JOINED THE RUN', 3);
+        }
+        this.phase = msg.ph === 1 ? 'wave' : 'break';
+        this.round = Number(msg.r) || 0;
+        this.breakLeft = Number(msg.bl) || 0;
+        this.leftCount = Number(msg.left) || 0;
+        this.district = Number(msg.dist) || 0;
+        if (this.phase === 'wave' && this.round !== this.shownRound) this.announceRound();
+        this.points.clear();
+        if (Array.isArray(msg.pts)) for (const e of msg.pts as [number, number][]) this.points.set(Number(e[0]), Number(e[1]));
+        const zs = Array.isArray(msg.z) ? (msg.z as number[]) : [];
+        const seen = new Set<number>();
+        for (let i = 0; i + 7 < zs.length; i += 8) {
+          const id = zs[i]!;
+          seen.add(id);
+          let z = this.zombies.get(id);
+          const x = zs[i + 3]! / 10;
+          const zz = zs[i + 4]! / 10;
+          if (!z) {
+            const type = ZOMBIE_TYPES[zs[i + 2]!] ?? SHAMBLER;
+            z = this.make(id, zs[i + 1]!, type, tmp.set(x, terrainHeight(x, zz), zz));
+            z.heading = zs[i + 5]!;
+          }
+          z.netPos.set(x, 0, zz);
+          z.netHeading = zs[i + 5]!;
+          z.state = zs[i + 6]! as ZState;
+          z.hp = (zs[i + 7]! / 100) * z.maxHp;
+        }
+        for (const [id, z] of this.zombies)
+          if (!seen.has(id)) {
+            this.zombies.delete(id);
+            this.release(z);
+          }
+        return;
+      }
+      case 'zb-end':
+        if (!host) this.end(false);
+        return;
+      case 'zb-h': {
+        // A guest's hit: the host checks it and decides.
+        if (!host) return;
+        const z = this.zombies.get(Number(msg.i));
+        if (!z) return;
+        this.hit(from, z, Number(msg.d) || 0, msg.h === 1, tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0));
+        return;
+      }
+      case 'zb-d': {
+        if (host) return;
+        const z = this.zombies.get(Number(msg.i));
+        if (z) this.die(z, msg.h === 1, tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0).clone());
+        return;
+      }
+      case 'zb-b':
+        if (Number(msg.p) === this.hooks.me()) this.hooks.bitten(Number(msg.d) || 0, tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0));
+        return;
+    }
+  }
+
+  // ---- Screen ----------------------------------------------------------------
+
+  /** The round line for the OSD, or null when off. */
+  osdLine(): string | null {
+    if (!this.active) return null;
+    const left = this.hooks.inRoom() && !this.hooks.isHost() ? this.leftCount : this.toSpawn + this.zombies.size;
+    const pts = this.points.get(this.hooks.me()) ?? 0;
+    const head = this.phase === 'break' ? `ROUND ${this.round + 1} IN ${Math.ceil(this.breakLeft)}` : `ROUND ${this.round} · ${left} LEFT`;
+    return `${head} · ${pts} PTS`;
+  }
+
+  /** For the mini map: every zombie's position. */
+  positions(out: { x: number; z: number }[]): void {
+    out.length = 0;
+    for (const z of this.zombies.values()) out.push({ x: z.pos.x, z: z.pos.z });
+  }
+
+  // ---- Debug (host or solo) --------------------------------------------------
+
+  /** End this round now: clear the horde and go to the break. */
+  debugSkipRound(): void {
+    if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    this.clear();
+    if (this.phase === 'break') this.breakLeft = 0.01;
+    else this.toSpawn = 0;
+    this.broadcast();
+  }
+
+  /** Spawn a zombie of type `id` this far in front of `at` along `facing` (degrees). */
+  debugSpawn(id: number, at: Vector3, facing: number, dist = 12): void {
+    if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    const type = ZOMBIE_TYPES[id] ?? SHAMBLER;
+    const a = (facing * Math.PI) / 180;
+    const spot = new Vector3(at.x + Math.sin(a) * dist, 0, at.z - Math.cos(a) * dist);
+    spot.y = this.hooks.floorBelow(tmp.set(spot.x, at.y + 1.5, spot.z));
+    const z = this.spawn(type, this.hooks.players(), spot);
+    if (z) z.heading = facing + 180;
+  }
+
+  /** Kill every zombie now. */
+  debugKillAll(): void {
+    if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    for (const z of [...this.zombies.values()]) this.hit(this.hooks.me(), z, 1e6, false, z.pos.clone().add(tmp.set(0, 1, 2)));
+    this.hitBudget.clear();
+  }
+}
+
+function turnTowards(from: number, to: number, maxStep: number): number {
+  const diff = ((to - from + 540) % 360) - 180;
+  return from + Math.max(-maxStep, Math.min(maxStep, diff));
+}

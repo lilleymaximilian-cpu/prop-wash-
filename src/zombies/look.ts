@@ -1,0 +1,118 @@
+import { Color, Vector3 } from 'three';
+import { P, PARTS } from '../strike/humanoid';
+import { civilianAppearance } from '../strike/person';
+import { withSeed } from '../strike/seeded';
+import type { Extra, Figure } from '../strike/figure';
+import type { ZombieType } from './types';
+
+/**
+ * What a zombie looks like, built from its seed so every player sees the same
+ * one: an ordinary townsperson (clothes, hair, build kept, so you can tell who
+ * they were) with dead skin, glowing eyes, wounds, blood, sometimes a missing
+ * forearm, and the infection's theme: glowing green-white fungal growths that
+ * get bigger and more numerous on stronger types.
+ */
+export interface ZombieLook {
+  figure: Figure;
+  /** Colour bands per part. */
+  paint: Color[][];
+  /** Parts not drawn (a lost forearm). */
+  missing: Set<number>;
+}
+
+/** Dead skin: grey-green to bruised purple-grey, by how they looked alive. */
+const DEAD_SKIN = [0x9aa58a, 0x8d9a7a, 0x7c8768, 0x6a7258, 0xa3a08e, 0x857a7e];
+export const BLOOD = 0x5a0a0a;
+const BLOOD_DARK = 0x2e0505;
+const BONE = 0xd8cdb0;
+const WOUND = 0x7a1616;
+/** The fungus: pale caps and a bright glowing core. */
+export const GLOW = 0x9dff5c;
+const CAP = 0xd8f2b8;
+
+const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)]!;
+const chance = (p: number) => Math.random() < p;
+
+export function zombieLook(seed: number, type: ZombieType): ZombieLook {
+  return withSeed(seed, () => {
+    const skin = pick(DEAD_SKIN);
+    const { bands, figure: base } = civilianAppearance(skin);
+    const extras: Extra[] = base.extras.slice();
+    const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot']) =>
+      extras.push({ part, at, size, colour: new Color(colour), rot });
+
+    // Clothes: grimy and darkened, torn and soaked with blood in places.
+    const dirt = new Color(0x2a2418);
+    const paint = bands.map((list, i) =>
+      list.map((c, j) => {
+        const col = new Color(c);
+        if (c === skin) return col;
+        col.lerp(dirt, 0.25 + Math.random() * 0.2);
+        // Blood soaks down from the neck and up from wounds.
+        const soaked = (i === P.torso && j === list.length - 1 && chance(0.6)) || (i !== P.head && chance(0.18));
+        if (soaked) col.lerp(new Color(BLOOD), 0.55 + Math.random() * 0.3);
+        return col;
+      }),
+    );
+    // Some torsos get a band of fresh blood down the front.
+    if (chance(0.5)) paint[P.torso] = [...paint[P.torso]!, new Color(BLOOD_DARK)];
+
+    // Eyes glow; the mouth is a dark bloody gash.
+    for (const sx of [-1, 1]) add(P.head, [sx * 0.05, 0.145, -0.131], [0.05, 0.028, 0.012], GLOW);
+    add(P.head, [0, 0.055, -0.13], [0.09, 0.035, 0.014], BLOOD_DARK);
+    add(P.head, [0, 0.035, -0.128], [0.07, 0.03, 0.012], BLOOD);
+
+    // Wounds: torn flesh on the neck or face, bites on the arms, exposed ribs.
+    if (chance(0.6)) add(P.head, [pick([-0.08, 0.08]), 0.02, -0.06], [0.06, 0.07, 0.1], WOUND);
+    if (chance(0.45)) add(P.head, [pick([-0.07, 0.07]), 0.19, -0.128], [0.06, 0.05, 0.012], WOUND); // gouged cheek
+    if (chance(0.5)) add(pick([P.armUL, P.armUR]), [0, -0.12, -0.056], [0.09, 0.08, 0.02], WOUND);
+    if (chance(0.4)) {
+      // Torn open chest: ribs showing through the wound.
+      const sx = pick([-0.1, 0.1]);
+      add(P.torso, [sx, 0.3, -0.14], [0.13, 0.2, 0.02], BLOOD_DARK);
+      for (let r = 0; r < 4; r++) add(P.torso, [sx, 0.22 + r * 0.05, -0.152], [0.11, 0.014, 0.014], BONE);
+    }
+
+    // A missing forearm: a bloody stump with a bit of bone at the elbow.
+    const missing = new Set<number>();
+    if (chance(0.16)) {
+      const [upper, lower] = chance(0.5) ? [P.armUL, P.armLL] : [P.armUR, P.armLR];
+      missing.add(lower);
+      add(upper, [0, -0.31, 0], [0.1, 0.05, 0.1], BLOOD);
+      add(upper, [0, -0.35, 0], [0.035, 0.05, 0.035], BONE);
+    }
+
+    // The fungus: clusters of caps with glowing centres, more and bigger with `growth`.
+    const clusters = Math.round(1 + type.growth * 6 + Math.random() * 2);
+    const spots: [number, Extra['at']][] = [
+      [P.torso, [0.17, 0.48, 0.05]],
+      [P.torso, [-0.15, 0.5, 0.06]],
+      [P.torso, [0.05, 0.12, 0.14]],
+      [P.head, [0.09, 0.24, 0.06]],
+      [P.head, [-0.1, 0.12, 0.05]],
+      [P.armUL, [-0.05, -0.08, 0.02]],
+      [P.armUR, [0.05, -0.1, 0.02]],
+      [P.legUL, [-0.07, -0.15, -0.03]],
+      [P.torso, [0, 0.4, 0.14]],
+    ];
+    for (let k = 0; k < clusters; k++) {
+      const [part, at] = spots[Math.floor(Math.random() * spots.length)]!;
+      const s = (0.07 + Math.random() * 0.06) * (0.8 + type.growth);
+      const rot: Extra['rot'] = [Math.random() - 0.5, Math.random(), Math.random() - 0.5];
+      add(part, at, [s, s * 0.6, s], CAP, rot);
+      add(part, [at[0] * 1.08, at[1] + s * 0.25, at[2] * 1.08], [s * 0.55, s * 0.5, s * 0.55], GLOW, rot);
+      if (chance(0.6)) add(part, [at[0] + s * 0.6, at[1] - s * 0.3, at[2]], [s * 0.6, s * 0.4, s * 0.6], CAP, rot);
+    }
+
+    const [bx, by, bz] = type.build;
+    const figure: Figure = {
+      build: base.build.clone().multiply(new Vector3(bx, by, bz)),
+      bulk: base.bulk.map((v) => v.clone()),
+      extras,
+      shapes: base.shapes,
+    };
+    // Make sure every part has paint (some looks leave the rifle out).
+    while (paint.length < PARTS.length) paint.push([new Color(skin)]);
+    return { figure, paint, missing };
+  });
+}
