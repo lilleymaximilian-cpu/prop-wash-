@@ -5,7 +5,9 @@ import { HitBox } from '../strike/hitbox';
 import { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { terrainHeight } from '../world/terrain';
+import type { Person } from '../strike/person';
 import { ZOMBIES } from './config';
+import { NState, Outbreak } from './infection';
 import { DISTRICTS } from './districts';
 import { ZOMBIE_TYPES, SHAMBLER, type ZombieType } from './types';
 import { Zombie, ZState } from './zombie';
@@ -38,6 +40,10 @@ export interface HordeHooks {
   blood(at: Vector3, dir: Vector3, amount: number): void;
   flash(text: string, seconds?: number): void;
   beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void;
+  /** The strike world's people (the same list, in the same order, on every machine). */
+  people(): readonly Person[];
+  /** Someone near a player is calling for help. */
+  help(at: Vector3): void;
   /** Ended (by the host, or the menu): back to normal play. */
   finished(): void;
 }
@@ -83,7 +89,23 @@ export class Horde {
   /** Guest: the round as last announced, to call out a new one. */
   private shownRound = 0;
 
+  /** The townspeople's infection (see infection.ts). */
+  readonly outbreak: Outbreak;
+  private infIn = 0;
+
   constructor(private readonly hooks: HordeHooks) {
+    this.outbreak = new Outbreak({
+      people: () => hooks.people(),
+      authority: () => !hooks.inRoom() || hooks.isHost(),
+      players: () => hooks.players(),
+      turn: (i) => this.turnPerson(i),
+      zombies: () => this.zombies.values(),
+      help: (at) => hooks.help(at),
+      turnedNearby: () => {
+        hooks.flash('SOMEONE HAS TURNED!', 2.5);
+        hooks.beep('error');
+      },
+    });
     hooks.scene.add(this.renderer.mesh, this.renderer.farMesh);
     this.renderer.mesh.visible = this.renderer.farMesh.visible = false;
   }
@@ -103,6 +125,7 @@ export class Horde {
     for (const p of this.hooks.players()) this.points.set(p.player, 0);
     this.phase = 'break';
     this.breakLeft = ZOMBIES.firstBreak;
+    this.outbreak.start(this.district);
     this.showRenderer(true);
     this.hooks.flash(`OUTBREAK IN ${DISTRICTS[this.district]!.name.toUpperCase()}`, 4);
     this.broadcast();
@@ -113,6 +136,7 @@ export class Horde {
     if (!this.active) return;
     if (tell && this.hooks.inRoom() && this.hooks.isHost()) this.hooks.send({ t: 'zb-end' });
     this.clear();
+    this.outbreak.reset();
     this.phase = 'off';
     this.round = this.shownRound = 0;
     this.showRenderer(false);
@@ -170,13 +194,17 @@ export class Horde {
     if (this.toSpawn > 0 && this.spawnIn <= 0 && this.zombies.size < ZOMBIES.maxActive) {
       const g = ZOMBIES.spawnGap;
       this.spawnIn = Math.max(g.min, g.start - g.perRound * (this.round - 1));
-      if (this.spawn(SHAMBLER, players)) this.toSpawn--;
+      // Townspeople who turned out of sight come first, then strangers from the edges.
+      const pi = this.outbreak.takePending((at) => !this.spotSeen(at, players));
+      if (pi >= 0 && this.turnPerson(pi)) this.toSpawn--;
+      else if (this.spawn(SHAMBLER, players)) this.toSpawn--;
       else this.spawnIn = 0.3; // nowhere safe this time: try again shortly
     }
     if (this.toSpawn === 0 && this.zombies.size === 0) {
       this.phase = 'break';
       this.breakLeft = ZOMBIES.roundBreak;
       this.hooks.flash(`ROUND ${this.round} SURVIVED`, 3);
+      this.outbreak.onRoundSurvived();
       this.hooks.beep('gate');
     }
   }
@@ -243,6 +271,36 @@ export class Horde {
     return z;
   }
 
+  /**
+   * Host: townsperson `i` becomes a zombie where they stand, in their own
+   * clothes. False if the horde is full (they hold on a moment longer).
+   */
+  turnPerson(i: number): boolean {
+    if (this.zombies.size >= ZOMBIES.maxActive) return false;
+    const p = this.hooks.people()[i];
+    if (!p) return false;
+    const id = this.nextId++;
+    const seed = (Math.random() * 0x7fffffff) | 0;
+    const z = this.fromPerson(id, seed, i, p);
+    z.heading = Math.random() * 360;
+    this.outbreak.markTurned(i);
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-t', i: id, s: seed, pi: i, x: z.pos.x, z: z.pos.z });
+    return true;
+  }
+
+  private fromPerson(id: number, seed: number, i: number, p: Person): Zombie {
+    const at = p.at.clone();
+    const box = this.pool.pop() ?? new HitBox(this.hooks.world);
+    const z = new Zombie(box, id, seed, SHAMBLER, Math.max(1, this.round), ZOMBIES.healthGrowth, this.speedBonus, i, { figure: p.figure, paint: p.paint });
+    p.stow();
+    p.held = true;
+    z.pos.copy(at);
+    z.netPos.copy(at);
+    z.floor = at.y;
+    this.zombies.set(id, z);
+    return z;
+  }
+
   private release(z: Zombie): void {
     z.hitbox.setEnabled(false);
     this.pool.push(z.hitbox);
@@ -259,6 +317,7 @@ export class Horde {
     const players = this.hooks.players();
     if (host) {
       this.hostTick(dt, players);
+      this.outbreak.update(dt);
       for (const z of this.zombies.values()) this.think(z, dt, players);
       this.separate();
       for (const [p, n] of this.hitBudget) this.hitBudget.set(p, Math.max(0, n - ZOMBIES.maxHitsPerSecond * dt));
@@ -288,6 +347,15 @@ export class Horde {
       }
     }
     z.prey = best?.player ?? 0;
+    // A townsperson close by (and nearer than any player) gets bitten instead.
+    z.victim = -1;
+    const vi = this.outbreak.victim(z.pos, 14);
+    const vp = vi >= 0 ? this.hooks.people()[vi]! : null;
+    if (vp && vp.at.distanceTo(z.pos) + 6 < bestD) {
+      z.victim = vi;
+      best = { player: -1, at: vp.at, onFoot: true };
+      bestD = vp.at.distanceTo(z.pos);
+    }
     // Left far behind: brought back in somewhere closer, unseen.
     z.lonely = bestD > ZOMBIES.leash.dist ? z.lonely + dt : 0;
     if (z.lonely > ZOMBIES.leash.time) {
@@ -306,7 +374,10 @@ export class Horde {
       if (z.state === ZState.Lunge) {
         z.lunge = Math.min(1, z.lunge + dt / t.windup);
         if (z.lunge >= 1) {
-          if (best.onFoot && d < t.reach * 1.25 && Math.abs(best.at.y - z.pos.y) < 2) this.bite(best.player, t.damage, z);
+          if (best.onFoot && d < t.reach * 1.25 && Math.abs(best.at.y - z.pos.y) < 2) {
+            if (z.victim >= 0) this.outbreak.expose(z.victim, z.pos);
+            else this.bite(best.player, t.damage, z);
+          }
           z.state = ZState.Walk;
           z.biteIn = t.biteGap;
         }
@@ -459,6 +530,7 @@ export class Horde {
 
   private die(z: Zombie, isHead: boolean, from: Vector3): void {
     this.zombies.delete(z.id);
+    this.outbreak.onKill(z.pos);
     this.release(z);
     this.hooks.bodyDown(z.frames, z.paint, z.figure, from, isHead ? 3 : 6, isHead);
     if (isHead) this.hooks.blood(z.chest(tmp).add(dir.set(0, 0.45, 0)), dir.set(0, 1, 0), 80);
@@ -471,7 +543,11 @@ export class Horde {
     if (!this.hooks.inRoom() || !this.hooks.isHost()) return;
     const zs: number[] = [];
     for (const z of this.zombies.values())
-      zs.push(z.id, z.seed, z.type.id, Math.round(z.pos.x * 10), Math.round(z.pos.z * 10), Math.round(z.heading), z.state, Math.round((z.hp / z.maxHp) * 100));
+      zs.push(z.id, z.seed, z.type.id, Math.round(z.pos.x * 10), Math.round(z.pos.z * 10), Math.round(z.heading), z.state, Math.round((z.hp / z.maxHp) * 100), z.person);
+    // Who's sick and the district levels: once a second is plenty.
+    this.infIn--;
+    const inf = this.infIn <= 0 ? this.outbreak.snapshot() : undefined;
+    if (this.infIn <= 0) this.infIn = ZOMBIES.snapshotHz;
     this.hooks.send({
       t: 'zb-s',
       r: this.round,
@@ -481,6 +557,7 @@ export class Horde {
       dist: this.district,
       pts: [...this.points],
       z: zs,
+      inf,
     });
   }
 
@@ -506,15 +583,22 @@ export class Horde {
         if (Array.isArray(msg.pts)) for (const e of msg.pts as [number, number][]) this.points.set(Number(e[0]), Number(e[1]));
         const zs = Array.isArray(msg.z) ? (msg.z as number[]) : [];
         const seen = new Set<number>();
-        for (let i = 0; i + 7 < zs.length; i += 8) {
+        const inf = msg.inf as { sick?: number[]; lv?: number[] } | undefined;
+        if (inf && Array.isArray(inf.sick) && Array.isArray(inf.lv)) this.outbreak.apply(inf.sick, inf.lv);
+        for (let i = 0; i + 8 < zs.length; i += 9) {
           const id = zs[i]!;
           seen.add(id);
           let z = this.zombies.get(id);
           const x = zs[i + 3]! / 10;
           const zz = zs[i + 4]! / 10;
           if (!z) {
-            const type = ZOMBIE_TYPES[zs[i + 2]!] ?? SHAMBLER;
-            z = this.make(id, zs[i + 1]!, type, tmp.set(x, terrainHeight(x, zz), zz));
+            const pi = zs[i + 8]!;
+            const person = pi >= 0 ? this.hooks.people()[pi] : undefined;
+            if (person) z = this.fromPerson(id, zs[i + 1]!, pi, person);
+            else {
+              const type = ZOMBIE_TYPES[zs[i + 2]!] ?? SHAMBLER;
+              z = this.make(id, zs[i + 1]!, type, tmp.set(x, terrainHeight(x, zz), zz));
+            }
             z.heading = zs[i + 5]!;
           }
           z.netPos.set(x, 0, zz);
@@ -527,6 +611,18 @@ export class Horde {
             this.zombies.delete(id);
             this.release(z);
           }
+        return;
+      }
+      case 'zb-t': {
+        // Someone turned (told by the host): the zombie stands up in their clothes, right away.
+        if (host) return;
+        const pi = Number(msg.pi);
+        const person = this.hooks.people()[pi];
+        const id = Number(msg.i);
+        if (!person || this.zombies.has(id)) return;
+        const z = this.fromPerson(id, Number(msg.s) | 0, pi, person);
+        z.netPos.set(Number(msg.x) || z.pos.x, 0, Number(msg.z) || z.pos.z);
+        this.outbreak.markTurned(pi);
         return;
       }
       case 'zb-end':
@@ -560,7 +656,8 @@ export class Horde {
     const left = this.hooks.inRoom() && !this.hooks.isHost() ? this.leftCount : this.toSpawn + this.zombies.size;
     const pts = this.points.get(this.hooks.me()) ?? 0;
     const head = this.phase === 'break' ? `ROUND ${this.round + 1} IN ${Math.ceil(this.breakLeft)}` : `ROUND ${this.round} · ${left} LEFT`;
-    return `${head} · ${pts} PTS`;
+    const d = this.outbreak.here(this.hooks.players().find((q) => q.player === this.hooks.me())?.at ?? new Vector3());
+    return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%`;
   }
 
   /** For the mini map: every zombie's position. */
@@ -589,6 +686,28 @@ export class Horde {
     spot.y = this.hooks.floorBelow(tmp.set(spot.x, at.y + 1.5, spot.z));
     const z = this.spawn(type, this.hooks.players(), spot);
     if (z) z.heading = facing + 180;
+  }
+
+  /** Expose the townsperson nearest `at` (debug); with `turn`, make them turn now. */
+  debugInfect(at: Vector3, turn = false): void {
+    if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    let best = -1;
+    let bd = 60;
+    this.hooks.people().forEach((p, i) => {
+      if (!this.outbreak.eligible(p) || !p.alive || p.reserve) return;
+      const d = p.at.distanceTo(at);
+      if (d < bd && this.outbreak.stateOf(i) !== NState.Turned) {
+        bd = d;
+        best = i;
+      }
+    });
+    if (best < 0) {
+      this.hooks.flash('NOBODY NEAR TO INFECT', 1.5);
+      return;
+    }
+    if (turn) this.outbreak.turnNow(best);
+    else this.outbreak.expose(best);
+    this.hooks.flash(turn ? 'DEBUG: TURNING NOW' : 'DEBUG: EXPOSED', 1.5);
   }
 
   /** Kill every zombie now. */

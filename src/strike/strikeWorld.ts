@@ -173,7 +173,7 @@ export class StrikeWorld {
   /** Running totals since the page loaded. */
   readonly totals = { hostiles: 0, vips: 0, specials: 0, civilians: 0, vehicles: 0, score: 0 };
 
-  private readonly people: Person[] = [];
+  readonly people: Person[] = [];
   private readonly vehicles: Vehicle[] = [];
   /** The players' cars, for road traffic to stop behind (filled in each frame by the game). */
   readonly playerCars: Obstacle[] = [];
@@ -883,7 +883,7 @@ export class StrikeWorld {
     this.people.forEach((s, i) => {
       if (this.footmen.has(s)) return;
       const alive = w.a[i] === '1' || w.a[i] === '2';
-      if (alive && !s.alive) s.revive();
+      if (alive && !s.alive && !s.held) s.revive();
       else if (!alive && s.alive) s.kill(0);
       s.reserve = w.a[i] === '2';
     });
@@ -962,7 +962,7 @@ export class StrikeWorld {
       // Charvas leave you alone inside Spoons (they don't follow you in).
       if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
       if (s.alive) s.update(dt, time);
-      else if (this.authority && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
+      else if (this.authority && !s.held && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
     for (const [owner, dog] of this.dogs) {
       if (owner.alive && dog.dead) dog.revive();

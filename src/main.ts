@@ -520,19 +520,26 @@ const horde = new Horde({
   },
   flash: (text, seconds) => osd.flash(text, seconds),
   beep: (kind) => sound.beep(kind),
+  people: () => strike.people,
+  help: (at) => {
+    osd.flash(`SOMEONE'S CALLING FOR HELP · ${Math.round(at.distanceTo(walker.pos))} M`, 2.5);
+  },
   finished: () => respawn(),
 });
 (window as unknown as { zombies: unknown }).zombies = {
   skipRound: () => horde.debugSkipRound(),
   spawn: (type = 0) => horde.debugSpawn(type, walker.pos, (walker.yaw * 180) / Math.PI),
   killAll: () => horde.debugKillAll(),
+  infect: () => horde.debugInfect(walker.pos),
+  turn: () => horde.debugInfect(walker.pos, true),
 };
-// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a Shambler ahead, F8 kill them all.
+// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a Shambler ahead, F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now).
 window.addEventListener('keydown', (e) => {
   if (!horde.active) return;
   if (e.code === 'F6') horde.debugSkipRound();
   else if (e.code === 'F7') horde.debugSpawn(0, walker.pos, (walker.yaw * 180) / Math.PI);
   else if (e.code === 'F8') horde.debugKillAll();
+  else if (e.code === 'F9') horde.debugInfect(walker.pos, e.shiftKey);
   else return;
   e.preventDefault();
 });

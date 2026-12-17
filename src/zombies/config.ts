@@ -37,3 +37,42 @@ export const ZOMBIES = {
   /** Snapshots of the horde per second from the host. */
   snapshotHz: 10,
 } as const;
+
+/** The outbreak among the townspeople (infection.ts). Times in seconds, levels 0–100. */
+export const INFECTION = {
+  /** Seconds from a bite until worse (Exposed → Infected), and until turning (Infected → Turned), as [min, max]. */
+  exposedTime: [30, 45] as [number, number],
+  infectedTime: [15, 25] as [number, number],
+  /** The outbreak's own district starts here. */
+  startLevel: 35,
+  /** Each second, a district's level rises this much per zombie in it, and per turned person waiting there. */
+  perZombie: 0.08,
+  perPending: 0.04,
+  /** …and falls this much with no zombies in it. */
+  calmDecay: 0.05,
+  /** Above `spillFrom`, a district spreads to others within `neighbourDist` m at `spillRate` × the excess per second. */
+  spillFrom: 50,
+  spillRate: 0.01,
+  neighbourDist: 280,
+  /** No district rises faster than this per second. */
+  maxRisePerSecond: 1,
+  /** Each turning raises its district; each kill there and each round survived pushes it back. */
+  turnRaise: 3,
+  killPushBack: 0.6,
+  roundPushBack: 4,
+  /** Out of sight (beyond `farDist` m of every player), healthy people catch it at level/100 × this per second. */
+  farDist: 150,
+  farExposePerSecond: 0.004,
+  /** The share of townspeople sick or waiting to turn at once: base + perRound × (round − 1), up to max. */
+  cap: { base: 0.1, perRound: 0.04, max: 0.5 },
+  /** Someone who turns this close to a player does it right there; further off, they come in later as a round's zombie. */
+  turnInPlaceDist: 90,
+  /** Healthy people this close to a zombie react: flee, or (shelterChance) run for a front door within shelterRange. */
+  scareDist: 16,
+  shelterChance: 0.45,
+  shelterRange: 45,
+  /** A frightened person within helpDist of a player calls for help, at most every helpGap s. */
+  helpDist: 70,
+  helpChance: 0.3,
+  helpGap: 20,
+} as const;

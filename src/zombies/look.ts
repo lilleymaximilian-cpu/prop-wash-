@@ -33,10 +33,32 @@ const CAP = 0xd8f2b8;
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)]!;
 const chance = (p: number) => Math.random() < p;
 
-export function zombieLook(seed: number, type: ZombieType): ZombieLook {
+/** A townsperson as they looked alive (their figure and colour bands), to turn. */
+export interface Living {
+  figure: Figure;
+  paint: Color[][];
+}
+
+/**
+ * Build a zombie's look from `seed`: a new random townsperson, or (with
+ * `from`) the actual person who turned, keeping their clothes, hair and build.
+ */
+export function zombieLook(seed: number, type: ZombieType, from?: Living): ZombieLook {
   return withSeed(seed, () => {
     const skin = pick(DEAD_SKIN);
-    const { bands, figure: base } = civilianAppearance(skin);
+    let bands: number[][];
+    let base: Figure;
+    if (from) {
+      // Their own skin, wherever it shows (face, hands, ears), goes dead.
+      const alive = from.paint[P.head]![0]!.getHex();
+      bands = from.paint.map((list) => list.map((c) => (c.getHex() === alive ? skin : c.getHex())));
+      base = {
+        build: from.figure.build,
+        bulk: from.figure.bulk,
+        shapes: from.figure.shapes,
+        extras: from.figure.extras.map((e) => (e.colour.getHex() === alive ? { ...e, colour: new Color(skin) } : e)),
+      };
+    } else ({ bands, figure: base } = civilianAppearance(skin));
     const extras: Extra[] = base.extras.slice();
     const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot']) =>
       extras.push({ part, at, size, colour: new Color(colour), rot });

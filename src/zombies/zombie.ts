@@ -3,7 +3,7 @@ import type { HitBox } from '../strike/hitbox';
 import { P, PARTS, newAngles, partMatrix, pose, solve } from '../strike/humanoid';
 import type { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
-import { zombieLook } from './look';
+import { zombieLook, type Living } from './look';
 import type { ZombieType } from './types';
 
 const DEG = Math.PI / 180;
@@ -38,6 +38,8 @@ export class Zombie {
   lunge = 0;
   /** Host: the player number it's after (0 = nobody), and seconds with nobody near. */
   prey = 0;
+  /** Host: a townsperson it's going for instead (index), or −1. */
+  victim = -1;
   lonely = 0;
   /** Host: seconds until the next look ahead for walls, and the way round it found. */
   steerIn = Math.random() * 0.3;
@@ -68,8 +70,11 @@ export class Zombie {
     round: number,
     healthGrowth: number,
     speedBonus: number,
+    /** The townsperson it was (index into the strike world's people), or −1 for a stranger. */
+    readonly person = -1,
+    from?: Living,
   ) {
-    const look = zombieLook(seed, type);
+    const look = zombieLook(seed, type, from);
     this.figure = look.figure;
     this.paint = look.paint;
     this.missing = look.missing;

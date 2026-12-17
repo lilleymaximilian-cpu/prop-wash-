@@ -61,6 +61,8 @@ const GREMLIN_SKIN = 0xe8c4a8;
 const HOODIE_SKIN = 0xd8b090;
 const GREMLIN_HAIR = 0xe3c46a;
 const RAINBOW = [0xe0302c, 0xf28a1e, 0xf4d63a, 0x3fae4a, 0x2f6fd0, 0x7a3fb0];
+/** Zombie mode: an infected person's skin goes towards this. */
+const SICK_SKIN = new Color(0x8fa070);
 /** Blast-soaked parts are tinted towards this. */
 const BLOOD = new Color(0x5a0808);
 
@@ -523,6 +525,13 @@ export class Person {
   /** Charva only: they shout "Oi" as they set off, and this is called when they stab. */
   onOi: () => void = () => {};
   onStab: () => void = () => {};
+  /**
+   * Zombie mode: kept out of the world (turned, or taken off as a zombie):
+   * not brought back by the respawn timer until the mode lets go.
+   */
+  held = false;
+  /** Zombie mode: how sick they are, 0 healthy to 1 about to turn (slows them, greys their skin). */
+  sick = 0;
   /** How far down he is (0 standing, 1 kneeling), eased. */
   private down = 0;
   /** What bullets hit (body capsule and head ball), or null for crew. */
@@ -561,6 +570,7 @@ export class Person {
     this.down = 0;
     this.deadFor = 0;
     this.paint.forEach((bands, i) => bands.forEach((c, j) => c.copy(this.basePaint[i]![j]!)));
+    this.sick = 0;
     this.hitbox?.setEnabled(true);
     const p = this.post;
     if (p.kind === 'guard') {
@@ -605,6 +615,26 @@ export class Person {
   get skittish(): boolean {
     const p = this.post;
     return this.alive && (this.side === 'civilian' || this.side === 'vip') && p.kind !== 'crew' && p.y === undefined;
+  }
+
+  /** Zombie mode: show how sick they are (0–1): skin going grey-green, then blotched. */
+  sicken(level: number): void {
+    this.sick = level;
+    const skin = this.basePaint[P.head]![0]!.getHex();
+    const ill = SICK_SKIN;
+    this.paint.forEach((bands, i) =>
+      bands.forEach((c, j) => {
+        const base = this.basePaint[i]![j]!;
+        c.copy(base);
+        if (base.getHex() === skin) c.lerp(ill, Math.min(1, level * 0.85));
+      }),
+    );
+  }
+
+  /** Zombie mode: run to (x, z), a front door to shelter behind. */
+  runTo(x: number, z: number): void {
+    this.fleeFor = 0;
+    this.order = { x, z, face: this.heading, stance: 'run' };
   }
 
   /** Saw someone killed at (x, z): run the other way for a few seconds, then walk back. */
@@ -760,7 +790,9 @@ export class Person {
           this.walkLeft -= dt;
           if (this.walkLeft <= 0) this.startPause();
         }
-        const speed = this.armed ? config.strike.walkSpeed : p.jog ? 3.0 : config.strike.civilianWalkSpeed * this.pace;
+        const speed = (this.armed ? config.strike.walkSpeed : p.jog ? 3.0 : config.strike.civilianWalkSpeed * this.pace) * (1 - 0.5 * this.sick);
+        // Sick: stopping now and then, doubled over.
+        if (casual && this.sick > 0.25 && Math.random() < dt * this.sick * 0.25) this.startPause();
         const step = Math.min(dist, speed * dt);
         this.pos.addScaledVector(tmp.normalize(), step);
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;

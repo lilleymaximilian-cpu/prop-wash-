@@ -321,7 +321,7 @@ Press **M** (or the **View** button on a controller) to open a full map of the t
 
 The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.
 
-## Zombies (early version: phase 1 of 7)
+## Zombies (early version: phase 2 of 7)
 
 Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in a random district and rounds of zombies come for you, alone or with everyone in your co-op room (the host starts and ends the run). Each round has more zombies, with more health and a little more speed, with a short break between rounds. Kills, hits and headshots earn points (spending comes in a later phase).
 
@@ -332,3 +332,7 @@ Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in
 - Balance numbers: `src/zombies/config.ts`; zombie types as data: `src/zombies/types.ts`.
 
 Debug keys while a run is on (solo or host): **F6** skip to the next round, **F7** spawn a Shambler 12 m ahead, **F8** kill every zombie. In the browser console: `zombies.skipRound()`, `zombies.spawn(0)`, `zombies.killAll()`.
+
+**Phase 2: infection.** The outbreak now spreads through the townspeople. A bitten person is *exposed*, then goes pale and sickly (*infected*), slowing down and stumbling, and after about a minute *turns* into a zombie where they stand, still in their own clothes. Zombies go after townspeople close by as well as players. Healthy people flee zombies or run for a front door and hide; some call for help. Each district has an infection level (shown on screen as you move around): it rises with zombies and sick people about, spills into neighbouring districts, and falls as you kill zombies and survive rounds. The spread is capped so the town can't be lost in the first few rounds. People who turn out of sight become the next wave's zombies.
+
+Extra debug keys: **F9** infects the nearest townsperson, **Shift+F9** makes them turn now (console: `zombies.infect()`, `zombies.turn()`).
