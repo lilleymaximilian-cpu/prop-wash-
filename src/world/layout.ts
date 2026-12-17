@@ -18,7 +18,7 @@ export interface GateSpot extends Spot {
 /** Launch pad for the race: just south of the start/finish gate, facing it. */
 export const SPAWN: GateSpot = { x: 0, z: 22, headingDeg: 0 };
 
-export const WAREHOUSE: Spot = { x: 60, z: -110 };
+export const WAREHOUSE: Spot = { x: 68, z: -110 };
 export const BANDO: Spot = { x: 130, z: 60 };
 /** Banjo's house: the big house at the heart of the house cluster. Its back garden (smoking area) faces north. */
 export const BANJOS_HOUSE: GateSpot = { x: -130, z: -38, headingDeg: 180 };
@@ -130,10 +130,10 @@ export const ROADS: Road[] = [
   { width: 7, pavement: 1.8, points: [[230, 150], [198, 150], [170, 128], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
   // House street, in front of Banjo's house.
   { width: 6, pavement: 1.8, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
-  // Warehouse road: from the main road north to the warehouse yard and west door.
-  { width: 7, pavement: 1.8, points: [[20, 44], [22, 0], [26, -50], [28, -95], [20, -110]] },
+  // Warehouse road: from the main road north to the junction by the warehouse's west door.
+  { width: 7, pavement: 1.8, points: [[20, 44], [22, 0], [26, -50], [28, -95]] },
   // East road: warehouse → under the power line → up to the base.
-  { width: 7, pavement: 1.8, points: [[90, -112], [130, -125], [175, -115], [230, -60], [262, 20], [262, 105]] },
+  { width: 7, pavement: 1.8, points: [[104, -111], [130, -125], [175, -115], [230, -60], [262, 20], [262, 105]] },
   // Dirt track into the forest clearing.
   { width: 4, dirt: true, points: [[-60, 22], [-72, 60], [-92, 95], [-100, 115]] },
   // 5: Downtown ring: avenues and the two outer cross streets, one loop.
@@ -182,7 +182,7 @@ export const ROADS: Road[] = [
  */
 export const GATES: GateSpot[] = [
   { x: 0, z: -8, headingDeg: 0 }, // 1  start / finish
-  { x: 60, z: -110, headingDeg: 90 }, // 2  inside the warehouse
+  { x: 68, z: -110, headingDeg: 90 }, // 2  inside the warehouse
   { x: 150, z: -120, headingDeg: 90 }, // 3  under the power line
   { x: 200, z: -25, headingDeg: 180 }, // 4  hill east
   { x: 130, z: 60, headingDeg: 180 }, // 5  bando ground floor
@@ -209,7 +209,7 @@ export const SPAWNS: SpawnSpot[] = [
   { name: 'Base helipad', x: BASE.x - 14, z: BASE.z - 12, headingDeg: 270, raised: 0.15 },
   // Beside the greenhouse at the bottom of Banjo's garden, facing back towards the house.
   { name: "Banjo's garden", x: -138, z: -75, headingDeg: 180, raised: 0 },
-  { name: 'Warehouse roof', x: 60 - 21, z: -110 + 9.75, headingDeg: 90, raised: 15.2 },
+  { name: 'Warehouse roof', x: 68 - 21, z: -110 + 9.75, headingDeg: 90, raised: 15.2 },
   { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
   { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },
   { name: 'Tower roof', x: OFFICE_TOWER.x, z: OFFICE_TOWER.z, headingDeg: 135, raised: OFFICE_TOWER.height + 0.25 },
