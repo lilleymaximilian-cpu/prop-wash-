@@ -48,7 +48,21 @@ export class Sky {
       zenith: { value: new Color(g.zenithColor) },
       sunDir: { value: this.sunDir.clone() },
       night: { value: 0 },
+      cover: { value: 0 },
+      warm: { value: 0 },
+      time: { value: 0 },
     };
+    // A different sky each visit: clear, scattered fair-weather cloud, a big
+    // cloudy sky, or a golden late-afternoon one.
+    const moods = [
+      [0.15, 0.0],
+      [0.45, 0.05],
+      [0.7, 0.0],
+      [0.4, 0.75],
+    ] as const;
+    const m = moods[Math.floor(Math.random() * moods.length)]!;
+    this.uniforms.cover!.value = m[0];
+    this.uniforms.warm!.value = m[1];
 
     this.dome = new Mesh(
       new SphereGeometry(1200, 32, 16),
@@ -67,13 +81,40 @@ export class Sky {
           uniform vec3 zenith;
           uniform vec3 sunDir;
           uniform float night;
+          uniform float cover;
+          uniform float warm;
+          uniform float time;
           varying vec3 vDir;
           float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+          float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float n2(vec2 p) {
+            vec2 i = floor(p), f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
+          }
+          float fbm(vec2 p) {
+            float v = 0.0, a = 0.5;
+            for (int i = 0; i < 5; i++) { v += a * n2(p); p = p * 2.03 + 17.1; a *= 0.5; }
+            return v;
+          }
           void main() {
             vec3 d = normalize(vDir);
             float up = max(d.y, 0.0);
             vec3 col = mix(horizon, zenith, pow(up, 0.6));
             float s = max(dot(d, sunDir), 0.0);
+            // Golden-hour mood: a warm glow low in the sky, strongest towards the sun.
+            col = mix(col, col * vec3(1.25, 0.95, 0.75) + vec3(0.18, 0.07, 0.0) * pow(1.0 - up, 3.0) * (0.4 + s), warm * (1.0 - night));
+            // Clouds, projected onto a flat layer overhead and drifting slowly.
+            if (d.y > 0.0) {
+              vec2 uv = d.xz / (d.y + 0.12) * 1.6 + vec2(time * 0.004, time * 0.0015);
+              float c = fbm(uv);
+              float amt = smoothstep(1.0 - cover - 0.05, 1.0 - cover + 0.35, c) * smoothstep(0.0, 0.18, d.y);
+              float shade = fbm(uv + sunDir.xz * 0.08);
+              vec3 lit = mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.82, 0.62), warm);
+              vec3 cloud = mix(lit, lit * 0.62, smoothstep(0.35, 0.8, shade)) + vec3(1.0, 0.9, 0.7) * pow(s, 8.0) * 0.35;
+              cloud = mix(cloud, vec3(0.09, 0.1, 0.14), night);
+              col = mix(col, cloud, amt * (night > 0.5 ? 0.85 : 0.92));
+            }
             if (night < 0.5) {
               col += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.18);
             } else {
@@ -174,6 +215,7 @@ export class Sky {
 
   /** Keep the dome around the camera and the shadow area around the drone. */
   update(cameraPos: Vector3, focus: Vector3): void {
+    this.uniforms.time!.value = performance.now() / 1000;
     this.dome.position.copy(cameraPos);
     // Snap the focus to the shadow texel grid along the ground to avoid shimmering edges.
     const fx = Math.round(focus.x / this.texel) * this.texel;

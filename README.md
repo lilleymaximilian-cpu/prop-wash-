@@ -298,3 +298,7 @@ Every push to `main` builds the game and publishes it to GitHub Pages (`.github/
 https://lilleymaximilian-cpu.github.io/prop-wash-/
 
 One-off setup: the repository must be public (or on a paid GitHub plan), and Settings → Pages → Build and deployment → Source must be **GitHub Actions**.
+
+**Going on foot from anywhere:** press D-pad → / G while flying the drone and the soldier drops onto the ground (or roof) below, with the drone set down beside them. Press it again to go back to the drone.
+
+**Skies:** each visit picks a sky: clear, scattered cloud, heavy cloud or a golden late-afternoon light. The clouds drift slowly and cover the stars at night.

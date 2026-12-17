@@ -1438,8 +1438,17 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
       getOutOnFoot();
       if (!walking) driving = false;
     } else {
-      osd.flash('GET IN THE CAR FIRST');
-      sound.beep('error');
+      // Anywhere else: drop straight down from the drone onto the ground (or a roof)
+      // below, with the drone set down beside you for later.
+      const at = new Vector3(drone.state.pos.x, drone.state.pos.y, drone.state.pos.z);
+      const face = walker.yaw;
+      driving = false;
+      drone.disarm();
+      landOnFoot(at, face, new Vector3(), new Vector3(1, 0, 0));
+      const g = walker.pilot.pos;
+      drone.reset({ x: g.x + 1.4, y: g.y + 0.3, z: g.z, headingDeg: (face * 180) / Math.PI });
+      prev.copy(drone.state);
+      accumulator = 0;
     }
   }
   if (pressed.tester) tester.toggle();
