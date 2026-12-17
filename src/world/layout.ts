@@ -164,6 +164,15 @@ export const ROADS: Road[] = [
   { width: 6, pavement: 1.8, points: [[140, 92], [175, 72], [215, 63], [262, 60]] },
   // 16: Dirt track from the lane into the woodland combat zone.
   { width: 4, dirt: true, points: [[-6, 150], [-20, 151], [-34, 152]] },
+  // 17–20: New streets that cut the open land into blocks for building on.
+  // 17: East cross street, from the warehouse road over to the east road.
+  { width: 7, pavement: 1.8, points: [[26, -50], [80, -55], [140, -50], [200, -40], [242, -30]] },
+  // 18: North–south link from the cross street up to the warehouse loop.
+  { width: 7, pavement: 1.8, points: [[140, -50], [138, -90], [130, -124]] },
+  // 19: South street, from the main road down to the south ring road.
+  { width: 7, pavement: 1.8, points: [[61, 56], [62, 100], [62, 140], [60, 223]] },
+  // 20: Cross street from the south street over to the base road.
+  { width: 7, pavement: 1.8, points: [[62, 140], [110, 142], [168, 150]] },
 ];
 
 /**
