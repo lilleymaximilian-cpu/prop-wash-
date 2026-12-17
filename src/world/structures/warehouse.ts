@@ -187,6 +187,67 @@ export function buildWarehouse(b: StaticBuilder): void {
   b.box(-4, 0.5, Z1 + 1.3, 2.2, 0.8, 1.4, WALL, { yawDeg: 20, rollDeg: 8, jitter: 0.2 });
   b.box(4, 0.35, Z1 + 1.8, 1.6, 0.6, 1.1, WALL, { yawDeg: -35, jitter: 0.2 });
 
+  // ---- Ramps up to the end doors ------------------------------------------
+  // The roads at each end sit about a metre below the floor: a concrete ramp
+  // out of each big door lets you drive straight in.
+  {
+    const run = 9;
+    const drop = 1.3;
+    const thick = 0.6;
+    const ang = Math.atan2(drop, run);
+    for (const side of [-1, 1]) {
+      const cx = side * (X1 + run / 2);
+      const cy = 0.1 - drop / 2 - thick / 2 / Math.cos(ang);
+      b.box(cx, cy, 0, Math.hypot(run, drop), thick, 9, CONCRETE, { rollDeg: (-side * ang * 180) / Math.PI, jitter: 0.05 });
+      // Yellow-and-black kerb stripes along the ramp edges.
+      for (const z of [-4.6, 4.6]) {
+        b.box(cx, cy + thick / 2 + 0.06, z, Math.hypot(run, drop), 0.12, 0.25, YELLOW, { rollDeg: (-side * ang * 180) / Math.PI, collide: false });
+      }
+    }
+  }
+
+  // ---- Extra detail ---------------------------------------------------------
+  // Pallet racking along the north side of the ground floor (cover with gaps to shoot through).
+  for (const x0 of [-17, 4]) {
+    for (let i = 0; i < 3; i++) {
+      const x = x0 + i * 2.8;
+      for (const z of [-12.2, -10.2]) b.box(x - 1.35, 2, z, 0.12, 4, 0.12, 0x2d4f8a); // uprights
+      for (const y of [1.3, 2.7, 4]) b.box(x, y, -11.2, 2.8, 0.1, 2.1, 0xd4691e, { collide: y > 1.4 }); // orange beams/shelves
+      b.box(x, 1.85, -11.2, 2.2, 0.9, 1.6, CRATE, { jitter: 0.3 }); // boxed stock
+      if (i !== 1) b.box(x, 3.25, -11.2, 2, 0.8, 1.5, 0xb8a07a, { jitter: 0.3 });
+    }
+  }
+  // A forklift by the east door.
+  {
+    const fx = 18;
+    const fz = -2.5;
+    b.box(fx, 0.75, fz, 2.4, 1.1, 1.3, 0xd9a400);
+    b.box(fx + 0.4, 1.9, fz, 1.2, 0.1, 1.2, STEEL); // roof guard
+    for (const dz of [-0.55, 0.55]) for (const dx of [-0.1, 0.9]) b.box(fx + dx, 1.4, fz + dz, 0.08, 1.0, 0.08, STEEL, { collide: false });
+    b.box(fx - 1.35, 1.6, fz, 0.15, 3, 1.1, STEEL); // mast
+    for (const dz of [-0.35, 0.35]) b.box(fx - 2.0, 0.15, fz + dz, 1.2, 0.08, 0.15, STEEL, { collide: false }); // forks
+    for (const dx of [-0.8, 0.8]) for (const dz of [-0.7, 0.7]) b.rod(fx + dx, 0.3, fz + dz, 0.3, 0.25, 0x1a1a1a, { pitchDeg: 90, collide: false });
+  }
+  // Oil drums in clusters.
+  for (const [x, z] of [[-24, 6.5], [-23.2, 7.3], [-24.2, 7.9], [23.5, -11.5], [24.3, -10.7], [-6, 21.5], [-5.2, 21.8]] as const) {
+    b.cylinder(x, 0.1, z, 0.3, 0.9, (x * 13) % 2 > 1 ? 0x3c6e3c : 0x7a2b22);
+  }
+  // Pallets scattered on the floor.
+  for (const [x, z, yaw] of [[-10, -8.5, 10], [9, 3.5, 70], [-18, 20, 25], [16, 21, 0]] as const) {
+    b.box(x, 0.18, z, 1.2, 0.15, 1, BOARD, { jitter: 0.3, yawDeg: yaw, collide: false });
+  }
+  // Pipes and ducting along the walls, and hanging work lights over the hall.
+  for (const z of [Z0 + 0.4, Z1 - 0.4]) b.rod(0, 13.6, z, 0.25, X1 - X0 - 1, 0x6d7378, { rollDeg: 90, collide: false });
+  b.box(0, 14.1, -8, X1 - X0 - 1, 0.9, 0.9, 0x8e959b, { collide: false }); // ductwork
+  for (let x = -20; x <= 20; x += 10) {
+    b.box(x, 13.3, 0, 0.03, 2.8, 0.03, 0x222222, { collide: false });
+    b.box(x, 11.85, 0, 1.2, 0.12, 0.5, 0xfff3c4, { collide: false }); // lamp
+  }
+  // Hazard stripes along the edges of the upper floors over the hall.
+  for (const y of [5, 10]) for (const z of [-HALL + 0.05, HALL - 0.05]) b.box(0, y + 0.02, z, X1 - X0 - 1, 0.03, 0.15, YELLOW, { collide: false });
+  // Office windows into the upper rooms from the corridor side.
+  for (const y of [5, 10]) for (const x of [-14, -4, 4]) b.box(x, y + 1.8, 13 - 0.12, 2, 1, 0.04, 0x6f8fa3, { collide: false });
+
   // ---- Roof ----------------------------------------------------------------
   const missing = new Set(['1,0', '5,1', '6,3']);
   const px = (X1 - X0) / 8;
