@@ -35,8 +35,9 @@ import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Lo
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
 import { Mist } from './zombies/mist';
+import { Rifts } from './zombies/rifts';
 import { BigMap, type BigMapMark } from './ui/bigMap';
-import { ECONOMY } from './zombies/config';
+import { ECONOMY, VICTORY } from './zombies/config';
 import { ZOMBIE_TYPES } from './zombies/types';
 import { Horde, type ZPlayer } from './zombies/horde';
 import { GunFx } from './strike/gunFx';
@@ -510,6 +511,11 @@ let zDamageMul = 1;
 let reviveFor = -1;
 let reviveWho = -1;
 const mist = new Mist(scene);
+const rifts = new Rifts(scene);
+/** The victory cutscene's wave of cure has gone out: the sky clears and the mist lifts. */
+let victoryCleared = false;
+const vicEye = new Vector3();
+const vicAt = new Vector3();
 let zWasOn = false;
 const objectiveDots: { x: number; z: number }[] = [];
 function zLosePerks(): void {
@@ -879,6 +885,8 @@ function frame(now: number): void {
     strike.setCalm(horde.active);
     map.setInfected(horde.active);
     mist.show(horde.active);
+    rifts.show(horde.active);
+    victoryCleared = false;
     osd.setZombie(horde.active);
     zDowned = false;
     zLosePerks();
@@ -900,6 +908,14 @@ function frame(now: number): void {
   // The big map doesn't pause a zombie run (it's a live map); the pause menu does.
   horde.update((horde.active ? menu.isOpen : uiOpen()) && !coop.active ? 0 : dt, rig.camera.position);
   mist.update(dt, rig.camera.position);
+  rifts.update(dt, rig.camera.position);
+  if (horde.victory.active && horde.victory.t >= VICTORY.burst && !victoryCleared) {
+    victoryCleared = true;
+    rifts.show(false);
+    mist.show(false);
+    map.setInfected(false);
+  }
+  document.body.classList.toggle('cutscene', horde.victory.active);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
@@ -1108,6 +1124,11 @@ function frame(now: number): void {
   } else briefing.hide();
   const inHangar = menu.page?.layout === 'hangar';
   // The brightest muzzle flash, explosion or missile motor this frame lights the scene.
+  // The victory cutscene takes the camera.
+  if (horde.victory.active) {
+    const fov = horde.victory.camera(vicEye, vicAt);
+    rig.look(vicEye, vicAt, fov);
+  }
   flashLight.apply();
   // Paused (solo, menu open over the game): the world is frozen, so draw it
   // once and leave it on screen, rather than redrawing the same picture every
@@ -1123,7 +1144,9 @@ function frame(now: number): void {
     hangar.render(renderer, dt);
   } else if (!frozen || !frozenDrawn) {
     viewPass.sync(rig.camera, viewFov);
-    nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => viewPass.render(renderer));
+    nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
+      if (!horde.victory.active) viewPass.render(renderer);
+    });
   }
   frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);

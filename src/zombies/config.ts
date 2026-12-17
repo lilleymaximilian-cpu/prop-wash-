@@ -184,3 +184,22 @@ export const MIST = {
   colour: 0xc4dcb8,
   opacity: 0.65,
 };
+
+/** Rifts torn across the sky during a zombie run (zombies/rifts.ts). */
+export const RIFTS = {
+  count: 11,
+  /** How far out they sit (m; inside the sky dome and the camera's far plane). */
+  distance: 1000,
+  width: [260, 520] as [number, number],
+  opacity: 0.85,
+};
+
+/** The victory cutscene when Patient Zero dies (zombies/victory.ts), in seconds. */
+export const VICTORY = {
+  /** The cure canister bursts this long in, and the wave of cure goes out. */
+  burst: 3.2,
+  /** How fast the wave of cure spreads (m/s). */
+  waveSpeed: 110,
+  /** The whole cutscene; then the results. */
+  length: 10,
+};

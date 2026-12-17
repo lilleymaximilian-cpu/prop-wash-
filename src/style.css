@@ -227,3 +227,20 @@ canvas { display: block; }
 .waypoint-readout { position: fixed; top: 240px; right: 16px; width: 172px; text-align: center; z-index: 5; pointer-events: none; color: #ff8be6; font: bold 12px monospace; text-shadow: 0 1px 2px #000; }
 .waypoint-readout[hidden] { display: none; }
 @media (max-width: 700px), (max-height: 520px) { .waypoint-readout { top: 178px; width: 120px; } }
+
+/* Zombie mode victory cutscene: letterbox bars, a big glowing title, the flash of the cure. */
+.victory-bars { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+.victory-bars div { position: absolute; left: 0; right: 0; height: 0; background: #000; transition: height 0.8s ease; }
+.victory-bars div:first-child { top: 0; }
+.victory-bars div:last-child { bottom: 0; }
+.victory-bars.on div { height: 12vh; }
+.victory-title { position: fixed; left: 0; right: 0; bottom: 15vh; text-align: center; pointer-events: none; z-index: 41;
+  font: 700 clamp(22px, 4.2vw, 56px) ui-monospace, Menlo, monospace; letter-spacing: 0.18em; color: #c8ffb8;
+  text-shadow: 0 0 10px rgba(120,255,90,0.9), 0 0 30px rgba(60,220,40,0.6); opacity: 0; }
+.victory-title.on { animation: victory-title 3s ease forwards; }
+@keyframes victory-title { 0% { opacity: 0; transform: translateY(12px); letter-spacing: 0.5em; } 18% { opacity: 1; transform: none; letter-spacing: 0.18em; } 82% { opacity: 1; } 100% { opacity: 0; } }
+.victory-flash { position: fixed; inset: 0; pointer-events: none; z-index: 39; background: radial-gradient(circle, #f4fff0 0%, #9dff8a 45%, rgba(60,255,90,0) 80%); opacity: 0; }
+.victory-flash.on { animation: victory-flash 1.4s ease-out forwards; }
+@keyframes victory-flash { 0% { opacity: 0.95; } 100% { opacity: 0; } }
+/* During the victory cutscene the HUD gets out of the way. */
+body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cutscene .xh { opacity: 0 !important; transition: opacity 0.5s; }

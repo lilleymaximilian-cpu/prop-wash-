@@ -43,6 +43,8 @@ export interface ObjectiveHooks {
   source(): number;
   /** Host: the cure is out: the run is won. */
   win(): void;
+  /** Patient Zero fell here: the victory cutscene (which releases the cure and ends the run). */
+  victory(at: Vector3): void;
 }
 
 /** The stages, in order. */
@@ -314,8 +316,8 @@ export class Objective {
     }
     if (z.id === this.bossId) {
       this.bossId = -1;
-      this.canister = z.pos.clone();
-      this.tell('PATIENT ZERO IS DOWN · RELEASE THE CURE', 4);
+      this.hooks.reward(OBJECTIVE.points.cure);
+      this.hooks.victory(z.pos.clone());
     }
   }
 
