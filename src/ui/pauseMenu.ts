@@ -394,6 +394,21 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
           changed();
         },
       },
+      {
+        kind: 'choice',
+        label: 'Player appearance',
+        hint: () =>
+          settings.unlocked.scientist
+            ? 'How you look on foot, to you and to other players: the special-ops soldier, or the mad scientist.'
+            : 'How you look on foot. The mad scientist is locked: beat Zombies (kill Patient Zero) to unlock him.',
+        options: ['Special Forces', 'Mad Scientist'],
+        get: () => (settings.look === 'scientist' && settings.unlocked.scientist ? 1 : 0),
+        set: (i) => {
+          if (i === 1 && !settings.unlocked.scientist) return;
+          settings.look = i === 1 ? 'scientist' : 'soldier';
+          changed();
+        },
+      },
       colour('frameColour', 'Frame colour', 'Colour of the frame and rear arms.'),
       colour('accentColour', 'Accent colour', 'Front arms and camera: shows which way the drone faces.'),
       {

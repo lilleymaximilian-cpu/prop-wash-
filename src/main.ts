@@ -358,6 +358,9 @@ const carAt = new Vector3();
  * strike/walker.ts). While dead, `walkerDeadFor` counts up to the respawn.
  */
 const walker = new Walker(collision);
+/** Hangar → Player appearance: the soldier, or the mad scientist once unlocked. */
+const applyLook = () => walker.pilot.setLook(settings.look === 'scientist' && settings.unlocked.scientist ? 'scientist' : 'soldier');
+applyLook();
 let walking = false;
 const spectateList: { player: number; at: Vector3; onFoot: boolean }[] = [];
 const spectateCam = new Vector3();
@@ -562,6 +565,13 @@ const horde = new Horde({
   gore: (at, big) => sound.zombieGore(at.distanceTo(rig.camera.position), big),
   zap: (at) => sound.zombieZap(at.distanceTo(rig.camera.position)),
   cureBurst: () => sound.cureBurst(),
+  wonRun: () => {
+    if (settings.unlocked.scientist) return;
+    settings.unlocked.scientist = true;
+    saveSettings();
+    // Shown once the cutscene's results are up.
+    setTimeout(() => achievement('Total Madness?', 'Character unlocked: the Mad Scientist', 'Equip him in Hangar → Player appearance'), 1500);
+  },
   people: () => strike.people,
   got: (kind) => {
     if (kind === 'ammo') gun.reserve = Math.max(gun.reserve, ECONOMY.ammo.reserve);
@@ -705,6 +715,7 @@ const menuHooks: PauseMenuHooks = {
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
   loadoutChanged: () => {
+    applyLook();
     gun.setLoadout(rifleLoadout());
     applyLoadout();
     if (!driving) parkCar();
@@ -3602,6 +3613,21 @@ function vehicleMax(): number {
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */
+/** An achievement pops up at the top of the screen: icon, name, and what it gave you. */
+function achievement(name: string, line: string, how: string): void {
+  const el = document.createElement('div');
+  el.className = 'achievement';
+  el.innerHTML = `<div class="ach-icon"><svg viewBox="0 0 40 40" width="40" height="40"><circle cx="20" cy="13" r="7" fill="#f4f4f0"/><circle cx="20" cy="14" r="5" fill="#e0ab8a"/><path d="M8 38c0-8 5-13 12-13s12 5 12 13z" fill="#f0f0ea"/><path d="M18 26h4l-2 5z" fill="#b5162a"/><circle cx="17.5" cy="14" r="1.8" fill="none" stroke="#b08a3a" stroke-width=".9"/><circle cx="22.5" cy="14" r="1.8" fill="none" stroke="#b08a3a" stroke-width=".9"/><path d="M11 9l-3-3M29 9l3-3M13 6l-1-4M27 6l1-4" stroke="#f4f4f0" stroke-width="2" stroke-linecap="round"/></svg><span>UNLOCKED</span></div>
+    <div class="ach-text"><div class="ach-tag">ACHIEVEMENT</div><div class="ach-name"></div><div class="ach-line"></div><div class="ach-how"></div></div>`;
+  el.querySelector('.ach-name')!.textContent = name;
+  el.querySelector('.ach-line')!.textContent = line;
+  el.querySelector('.ach-how')!.textContent = how;
+  document.body.append(el);
+  sound.zombieCue('powerup');
+  setTimeout(() => el.classList.add('out'), 7000);
+  setTimeout(() => el.remove(), 8000);
+}
+
 /** A Charva's knife: you don't die, you go down in a heap for a moment and get back up. */
 function stabbedByCharva(from: Vector3): void {
   if (!walking || driving || riding || flying || gunner || walkerDeadFor !== null || tumble) return;

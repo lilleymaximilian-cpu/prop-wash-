@@ -4,6 +4,7 @@ import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Ang
 import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
+import { scientistFigure, scientistPaint } from './scientistLook';
 
 /**
  * The player on foot, kitted out as a special-operations soldier mostly in
@@ -19,6 +20,9 @@ import { leftGrip, RIGHT_GRIP } from './rifle';
  *
  * Used for your own pilot and for other players' pilots in co-op.
  */
+
+/** The player's look: the special-ops soldier, or the mad scientist (unlocked by beating Zombies). */
+export type PlayerLook = 'soldier' | 'scientist';
 
 /** What the legs are doing: standing, walking or running. */
 export type Gait = 0 | 1 | 2;
@@ -340,8 +344,18 @@ export class Pilot {
   sliding = false;
   /** Crouched and still: down on one knee (1); crouched and moving: a low squat walk (0). Eased. */
   private kneel = 1;
-  readonly paint = pilotPaint();
-  readonly figure = pilotFigure();
+  paint = pilotPaint();
+  figure = pilotFigure();
+  /** Which look (Hangar → Player appearance): the soldier, or the unlockable mad scientist. */
+  outfit: PlayerLook = 'soldier';
+
+  /** Change the look; drawn from the next frame. */
+  setLook(look: PlayerLook): void {
+    if (look === this.outfit) return;
+    this.outfit = look;
+    this.paint = look === 'scientist' ? scientistPaint() : pilotPaint();
+    this.figure = look === 'scientist' ? scientistFigure() : pilotFigure();
+  }
   readonly frames = PARTS.map(() => new Matrix4());
   private readonly angles = newAngles();
   private readonly root = new Matrix4();

@@ -811,6 +811,7 @@ export class Coop {
       pc: num(msg.pc),
       v: typeof msg.v === 'number' && Number.isFinite(msg.v) ? msg.v : undefined,
       sl: num(msg.sl),
+      lk: num(msg.lk),
       hp: typeof msg.hp === 'number' && Number.isFinite(msg.hp) ? msg.hp : undefined,
     });
   }
@@ -902,6 +903,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.chute) msg.pc = 1;
   if (p.vault >= 0) msg.v = r3(p.vault);
   if (p.sliding) msg.sl = 1;
+  if (p.outfit === 'scientist') msg.lk = 1;
   if (hp !== undefined) msg.hp = Math.round(Math.max(0, Math.min(100, hp)));
   if (seat) {
     msg.r = seat.car;

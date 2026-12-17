@@ -65,6 +65,8 @@ export interface WalkerMsg {
   v?: number;
   /** 1 while sliding. */
   sl?: number;
+  /** 1: the mad scientist look. */
+  lk?: number;
   /** 1 under an open parachute. */
   pc?: number;
   /** Health left, 0–100. */
@@ -208,6 +210,7 @@ export class RemoteWalker {
     this.pilot.crouched = msg.c === 1;
     this.pilot.chute = msg.pc === 1;
     this.pilot.sliding = msg.sl === 1;
+    this.pilot.setLook(msg.lk === 1 ? 'scientist' : 'soldier');
     // Vaulting: where they are in the climb (carried on smoothly between messages in update).
     const v = Number(msg.v);
     this.pilot.vault = msg.v !== undefined && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : -1;

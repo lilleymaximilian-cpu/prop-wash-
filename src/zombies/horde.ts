@@ -60,6 +60,8 @@ export interface HordeHooks {
   zap(at: Vector3): void;
   /** The cure canister bursting in the victory cutscene. */
   cureBurst(): void;
+  /** A run was won (unlocks the mad scientist). */
+  wonRun(): void;
   /** The strike world's people (the same list, in the same order, on every machine). */
   people(): readonly Person[];
   /** Someone near a player is calling for help. */
@@ -1271,7 +1273,10 @@ export class Horde {
         return;
       }
       case 'zb-res':
-        if (!host) this.results.show(msg.r as RunResults, this.hooks.me());
+        if (!host) {
+          this.results.show(msg.r as RunResults, this.hooks.me());
+          if ((msg.r as RunResults).won) this.hooks.wonRun();
+        }
         return;
       case 'zb-cure':
         if (!host) this.cureWave();
@@ -1563,6 +1568,7 @@ export class Horde {
       lost: won ? counts.turned : counts.turned + counts.sick,
     };
     this.results.show(r, this.hooks.me());
+    if (won) this.hooks.wonRun();
     if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-res', r });
     this.hooks.beep(won ? 'lap' : 'error');
     this.overIn = OBJECTIVE.resultsTime;

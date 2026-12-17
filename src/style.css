@@ -244,3 +244,43 @@ canvas { display: block; }
 @keyframes victory-flash { 0% { opacity: 0.95; } 100% { opacity: 0; } }
 /* During the victory cutscene the HUD gets out of the way. */
 body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cutscene .xh { opacity: 0 !important; transition: opacity 0.5s; }
+
+/* An achievement popping up at the top of the screen (e.g. "Total Madness?"). */
+.achievement {
+  position: fixed;
+  top: 9%;
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px 22px 12px 12px;
+  background: rgba(8, 16, 10, 0.92);
+  border: 1px solid #5dff7a;
+  border-radius: 6px;
+  box-shadow: 0 0 18px rgba(93, 255, 122, 0.45);
+  font-family: inherit;
+  color: #eaffea;
+  transform: translate(-50%, -30px);
+  opacity: 0;
+  animation: ach-in 0.6s ease-out forwards;
+  pointer-events: none;
+}
+.achievement.out { animation: ach-out 0.9s ease-in forwards; }
+@keyframes ach-in { to { transform: translate(-50%, 0); opacity: 1; } }
+@keyframes ach-out { from { transform: translate(-50%, 0); opacity: 1; } to { transform: translate(-50%, -30px); opacity: 0; } }
+.ach-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 7px 4px;
+  background: #18301c;
+  border: 1px solid #5dff7a;
+  border-radius: 5px;
+}
+.ach-icon span { font-size: 8px; letter-spacing: 1px; color: #5dff7a; }
+.ach-tag { font-size: 10px; letter-spacing: 3px; color: #5dff7a; }
+.ach-name { font-size: 22px; font-weight: bold; letter-spacing: 1px; text-shadow: 0 0 8px rgba(93, 255, 122, 0.7); }
+.ach-line { font-size: 13px; margin-top: 2px; }
+.ach-how { font-size: 11px; opacity: 0.7; margin-top: 2px; }

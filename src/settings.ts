@@ -124,6 +124,10 @@ export interface Settings {
   musicTrack: number;
   /** Hot Pursuit: hunt the car with your drone, or drive it and get away. */
   pursuitRole: 'hunter' | 'runner';
+  /** Hangar → Player appearance: 'soldier' or 'scientist' (only once unlocked). */
+  look: string;
+  /** Things earned: the mad scientist look, unlocked by beating Zombies. */
+  unlocked: { scientist: boolean };
 }
 
 const STORAGE_KEY = 'propwash.settings.v1';
@@ -154,6 +158,8 @@ function defaults(): Settings {
     musicInFlight: config.audio.musicInFlight,
     musicTrack: -1,
     pursuitRole: 'hunter',
+    look: 'soldier',
+    unlocked: { scientist: false },
   };
 }
 
