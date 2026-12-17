@@ -874,6 +874,8 @@ function frame(now: number): void {
   if (horde.active !== zWasOn) {
     zWasOn = horde.active;
     strike.setCalm(horde.active);
+    map.setInfected(horde.active);
+    osd.setZombie(horde.active);
     zDowned = false;
     zLosePerks();
     gun.reserve = horde.active ? ECONOMY.startReserve : Infinity;

@@ -361,7 +361,7 @@ Specials are announced on screen when they arrive. Every zombie is a little diff
 3. **Make the cure:** hold the lab (one of the safe houses) for 90 s while the cure is made. Zombies come at it in waves.
 4. **End it:** Patient Zero, the boss, rises in the district where it all started. It spits acid in volleys of three; under 60% health it screams Sprinters out of the ground; under 25% it goes frantic, with an infection burst all round it every few seconds. Its health grows with the number of players. Kill it and pick up the cure canister it drops.
 
-**Winning:** the cure is released, every zombie collapses, the sick recover, and a results screen shows the rounds, time, each player's kills and points, and the townspeople saved and lost. **Losing:** everyone down at once, or the whole town's average infection at 85% or more for 10 seconds. Balance numbers: `OBJECTIVE` in `src/zombies/config.ts`.
+**Winning:** the cure is released, every zombie collapses, the sick recover, and a results screen shows the rounds, time, each player's kills and points, and the townspeople saved and lost. **Losing:** only when every player is down at once. The town can fall to the infection completely and you can still win: releasing the cure takes it back (every infected person recovers). During a run the sky turns a darker, sickly green and announcements glow green. Balance numbers: `OBJECTIVE` in `src/zombies/config.ts`.
 
 Debug: **F10** jumps to the next objective stage (console: `zombies.stage(n)`, 0–3, or 4 to drop the cure canister in front of you).
 

@@ -129,6 +129,11 @@ export class Osd {
   }
 
   /** Show a centred warning for a moment, e.g. "THROTTLE NOT ZERO". */
+  /** Zombie mode: announcements in glowing green. */
+  setZombie(on: boolean): void {
+    this.el.classList.toggle('zombie', on);
+  }
+
   flash(text: string, seconds = FLASH_SEC): void {
     this.flashText = text;
     this.flashUntil = performance.now() / 1000 + seconds;

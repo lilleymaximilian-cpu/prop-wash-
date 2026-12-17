@@ -149,8 +149,6 @@ export const OBJECTIVE = {
   releaseDist: 2,
   /** Points to every player for each objective step. */
   points: { clue: 100, component: 300, lab: 500, cure: 1000 },
-  /** Lose: the town's average infection at or over `level` for `time` s. */
-  critical: { level: 85, time: 10 },
   /** Seconds the results screen shows before the run ends. */
   resultsTime: 12,
 };

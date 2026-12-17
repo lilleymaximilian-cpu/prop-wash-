@@ -26,6 +26,8 @@ const DEG = Math.PI / 180;
  * The shadow camera covers only `shadowRange` metres around the drone and
  * moves with it, snapped to whole shadow-map texels so shadows don't shimmer.
  */
+const tint = new Color();
+
 export class Sky {
   private readonly dome: Mesh;
   private readonly sun: DirectionalLight;
@@ -152,8 +154,19 @@ export class Sky {
     scene.add(this.sun, this.sun.target);
   }
 
+  private night = false;
+  private infected = false;
+
+  /** Zombie mode: a darker sky, fog and light, all tinted a sickly green. */
+  setInfected(on: boolean): void {
+    if (on === this.infected) return;
+    this.infected = on;
+    this.setNight(this.night);
+  }
+
   /** Switch between the day sky and the night sky (see the class comment). */
   setNight(on: boolean): void {
+    this.night = on;
     const g = config.graphics;
     const n = g.night;
     const u = this.uniforms;
@@ -170,6 +183,20 @@ export class Sky {
     if (fog instanceof Fog) {
       fog.color.set(on ? n.fogColor : g.horizonColor);
       fog.far = on ? n.fogFar : g.fogFar;
+    }
+    if (this.infected) {
+      // Pulled toward dark greens (by day: an overcast, poisoned sky).
+      const z = g.zombieSky;
+      (u.horizon!.value as Color).lerp(tint.set(z.horizon), on ? 0.5 : 0.85);
+      (u.zenith!.value as Color).lerp(tint.set(z.zenith), on ? 0.5 : 0.85);
+      this.sun.color.lerp(tint.set(z.light), 0.45);
+      this.sun.intensity *= on ? 1 : 0.5;
+      this.fill.color.lerp(tint.set(z.light), 0.4);
+      this.fill.intensity *= on ? 0.8 : 0.6;
+      if (fog instanceof Fog) {
+        fog.color.lerp(tint.set(z.fog), on ? 0.5 : 0.85);
+        fog.far *= 0.8;
+      }
     }
   }
 

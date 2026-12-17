@@ -141,10 +141,9 @@ export class Horde {
   /** The way to end it: clues, cure parts, the lab, Patient Zero (see objective.ts). */
   readonly objective: Objective;
   private readonly results: ResultsScreen;
-  /** Host: kills per player, seconds into the run, seconds the town has been critical. */
+  /** Host: kills per player and seconds into the run. */
   private readonly kills = new Map<number, number>();
   private runTime = 0;
-  private criticalFor = 0;
   /** Host: zombies sent at a place by the objective (the lab), outside the round's count. */
   private extraN = 0;
   private extraIn = 0;
@@ -224,7 +223,7 @@ export class Horde {
     this.perksOwned.clear();
     this.overIn = -1;
     this.kills.clear();
-    this.runTime = this.criticalFor = 0;
+    this.runTime = 0;
     this.extraN = 0;
     this.objective.start();
     this.results.hide();
@@ -1409,10 +1408,8 @@ export class Horde {
     const survived = `YOU SURVIVED ${Math.max(0, this.round - 1)} ROUND${this.round - 1 === 1 ? '' : 'S'}`;
     if (this.phase !== 'break' && this.round > 0 && players.length > 0 && standing === 0) this.finish(false, `EVERYONE WENT DOWN · ${survived}`);
     else if (players.length === 0 && this.round > 0) this.finish(false, survived);
-    // The whole town too far gone.
-    const c = OBJECTIVE.critical;
-    this.criticalFor = this.outbreak.average() >= c.level ? this.criticalFor + dt : 0;
-    if (this.overIn < 0 && this.criticalFor >= c.time) this.finish(false, `THE INFECTION HAS TAKEN THE TOWN · ${survived}`);
+    // The town falling to the infection doesn't end the run: only the
+    // players going down does. The cure takes the town back.
   }
 
   /** Host: the cure is out. Every zombie drops, the sick recover, and the results come up. */

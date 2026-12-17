@@ -46,6 +46,8 @@ export interface GameMap {
   race: Race;
   /** Day or night: sky, moon, fog and the street lamps. */
   setNight(on: boolean): void;
+  /** Zombie mode: a darker green sky. */
+  setInfected(on: boolean): void;
   /** Sun shadows on or off, and their resolution (Graphics quality). */
   setShadows(on: boolean, mapSize: number): void;
   /** The street lamps a car can knock down. */
@@ -203,6 +205,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     shopGlass,
     diveRings,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
+    setInfected: (on) => sky.setInfected(on),
     setNight(on) {
       sky.setNight(on);
       lamps.setNight(on);

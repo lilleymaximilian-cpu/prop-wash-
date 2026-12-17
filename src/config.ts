@@ -351,6 +351,8 @@ export const config = {
     autoRes: { lowFps: 50, highFps: 57, slowSec: 1.5, fastSec: 6, stepDown: 0.85, minScale: 0.6, settleSec: 2, giveUpSec: 45 },
     /** Sky colour at the horizon (also the fog colour) and straight up. */
     horizonColor: 0xc9dcea,
+    /** Zombie mode: the sky, fog and light are pulled toward these sickly greens. */
+    zombieSky: { horizon: 0x48603e, zenith: 0x13241a, fog: 0x43543a, light: 0xa8d890 },
     zenithColor: 0x4f86c6,
     /** Sun direction: elevation above the horizon and compass bearing (deg, same convention as map headings). */
     sunElevationDeg: 38,
