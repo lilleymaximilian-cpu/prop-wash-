@@ -27,7 +27,7 @@ export class ResultsScreen {
     Object.assign(this.el.style, {
       position: 'absolute',
       inset: '0',
-      display: 'flex',
+      display: 'none',
       alignItems: 'center',
       justifyContent: 'center',
       pointerEvents: 'none',
@@ -36,15 +36,31 @@ export class ResultsScreen {
     } as CSSStyleDeclaration);
     parent.appendChild(this.el);
     const close = () => {
-      if (this.canClose && !this.el.hidden) this.hide();
+      if (this.canClose && !this.el.hidden) this.dismiss();
     };
-    window.addEventListener('keydown', close);
-    window.addEventListener('mousedown', close);
+    // Capture phase, so nothing else in the game can swallow the key first.
+    window.addEventListener('keydown', close, true);
+    window.addEventListener('mousedown', close, true);
+    window.addEventListener('pointerdown', close, true);
+  }
+
+  /** Called when the player closes the results early (the run then ends straight away). */
+  onClose: () => void = () => {};
+  private hideTimer = 0;
+
+  private dismiss(): void {
+    this.hide();
+    this.onClose();
   }
 
   /** The run is over: any key, click or button now closes the results. */
-  closable(): void {
+  closable(autoHide = 0): void {
     if (this.el.hidden) return;
+    if (autoHide > 0) {
+      clearTimeout(this.hideTimer);
+      this.hideTimer = window.setTimeout(() => this.hide(), autoHide * 1000);
+    }
+    if (this.canClose) return;
     this.canClose = true;
     this.padWas = true; // a button already held doesn't count
     const hint = this.el.querySelector('[data-hint]');
@@ -53,7 +69,7 @@ export class ResultsScreen {
       if (this.el.hidden) return;
       const pad = navigator.getGamepads?.().find((p) => p && p.connected);
       const down = !!pad?.buttons.some((b) => b.pressed);
-      if (down && !this.padWas) this.hide();
+      if (down && !this.padWas) this.dismiss();
       else requestAnimationFrame(poll);
       this.padWas = down;
     };
@@ -80,10 +96,17 @@ export class ResultsScreen {
         <div data-hint style="font-size:12px;margin-top:16px;color:#8fa88a;min-height:1em"></div>
       </div>`;
     this.el.hidden = false;
+    this.el.style.display = 'flex';
+    this.canClose = false;
+    clearTimeout(this.hideTimer);
+    // A moment to see it (so a key held mid-fight doesn't skip it), then any key or button closes it.
+    window.setTimeout(() => this.closable(), 1000);
   }
 
   hide(): void {
+    clearTimeout(this.hideTimer);
     this.el.hidden = true;
+    this.el.style.display = 'none';
     this.canClose = false;
   }
 }

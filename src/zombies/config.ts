@@ -152,7 +152,7 @@ export const OBJECTIVE = {
   /** Points to every player for each objective step. */
   points: { clue: 100, component: 300, lab: 500, cure: 1000 },
   /** Seconds the results screen shows before the run ends. */
-  resultsTime: 12,
+  resultsTime: 4,
 };
 
 /** Power-ups dropped by zombies (zombie mode). Original names. */

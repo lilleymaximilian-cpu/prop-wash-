@@ -186,6 +186,13 @@ export class Horde {
     hooks.scene.add(this.renderer.mesh, this.renderer.farMesh);
     this.renderer.mesh.visible = this.renderer.farMesh.visible = false;
     this.results = new ResultsScreen(hooks.ui);
+    // Closing the results early ends the run there and then (solo or host; a guest just closes them).
+    this.results.onClose = () => {
+      if (this.overIn >= 0 && (!this.hooks.inRoom() || this.hooks.isHost())) {
+        this.overIn = -1;
+        this.end(true);
+      }
+    };
     this.powerups = new PowerUps(hooks.scene);
     this.victory = new Victory(hooks.scene, () => this.victoryBurst());
     this.objective = new Objective({
@@ -250,8 +257,8 @@ export class Horde {
     this.victory.stop();
     this.outbreak.reset();
     this.objective.reset();
-    // The results stay up after the run until you close them.
-    this.results.closable();
+    // The results stay up a few seconds more after the run, unless you close them first.
+    this.results.closable(2);
     this.bars.show(false);
     this.phase = 'off';
     this.round = this.shownRound = 0;
