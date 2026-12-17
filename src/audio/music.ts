@@ -222,7 +222,8 @@ export class Music {
       this.played += this.stepSec;
       this.nextTime += this.stepSec;
       if (this.step >= tr.bars * 16) {
-        if (this.playlist && this.played >= PLAYLIST_SEC) this.next();
+        if (tr.once) this.step = 0; // a play-once recording moves on when it ends, not on the clock
+        else if (this.playlist && this.played >= PLAYLIST_SEC) this.next();
         else this.step = tr.loopTo * 16;
       }
     }
@@ -246,7 +247,8 @@ export class Music {
       if (!b || this.fileUrl !== url || this.fileSrc || this.track.file !== url) return;
       const src = ctx.createBufferSource();
       src.buffer = b;
-      src.loop = true;
+      const once = !!this.track.once;
+      src.loop = !once;
       // Loop only the sound itself, not the encoder's silent padding at either end.
       const d = b.getChannelData(0);
       let a = 0;
@@ -260,6 +262,14 @@ export class Music {
       src.connect(g).connect(this.out);
       src.start(Math.max(t, ctx.currentTime + 0.02), src.loopStart);
       this.fileSrc = src;
+      if (once) {
+        src.onended = () => {
+          if (this.fileSrc !== src) return;
+          this.fileSrc = null;
+          // Played through: on to the next track in "All tracks", otherwise it stays quiet.
+          if (this.playlist) this.next();
+        };
+      }
     });
   }
 

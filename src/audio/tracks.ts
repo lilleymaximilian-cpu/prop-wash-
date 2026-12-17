@@ -14,6 +14,8 @@ export interface Track {
   play(m: Music, step: number, t: number): void;
   /** A recorded track: the audio file it plays (looped), instead of notes. */
   file?: string;
+  /** A recording played through once (not looped); when it ends the playlist moves on, or the music stops. */
+  once?: boolean;
 }
 
 interface Section<N extends string> {
@@ -451,7 +453,7 @@ const overclock: Track = {
 // ---- Recordings: the player's own songs, played from audio files and looped ----
 
 /** A recorded track: `file` in public/music, looped; the step clock only paces the playlist. */
-function recorded(name: string, file: string): Track {
+function recorded(name: string, file: string, once = false): Track {
   const url = `${import.meta.env.BASE_URL}music/${file}`;
   return {
     name,
@@ -459,13 +461,14 @@ function recorded(name: string, file: string): Track {
     bars: 1,
     loopTo: 0,
     file: url,
+    once,
     play(m, step, t) {
       if (step === 0) m.playFile(url, t);
     },
   };
 }
 
-const specialForces = recorded('Special Forces', 'special-forces.mp3');
+const specialForces = recorded('Special Forces', 'special-forces.mp3', true);
 const studioSession = recorded('Studio Session', 'studio-session.mp3');
 
 export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession, specialForces];
