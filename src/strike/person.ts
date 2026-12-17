@@ -43,7 +43,7 @@ export type Post =
   | { kind: 'crew'; side: Side };
 
 /** Half-size townspeople: how often, and how big. */
-const SMALL_CHANCE = 0.08;
+const SMALL_CHANCE = 0.14;
 const SMALL_SCALE = 0.5;
 
 const SKIN = [0xe0b896, 0xc69a72, 0x9a6b4a, 0x6b4630];
@@ -223,7 +223,7 @@ function civilianLook(skin: number): Look {
     wide: 0.9 + Math.random() * 0.25,
     tall: old ? 0.9 + Math.random() * 0.06 : 0.93 + Math.random() * 0.14,
   };
-  // About one townsperson in twelve is half the size of everyone else.
+  // About one townsperson in seven is half the size of everyone else.
   if (!old && chance(SMALL_CHANCE)) {
     outfit.tall *= SMALL_SCALE;
     outfit.wide *= SMALL_SCALE;
