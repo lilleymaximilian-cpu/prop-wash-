@@ -16,6 +16,7 @@ import { SAFE_HOUSES } from '../world/layout';
 import { distanceToRoad } from '../world/roads';
 import { terrainHeight } from '../world/terrain';
 import { OBJECTIVE } from './config';
+import { animateScientist, buildScientist } from './scientist';
 import { DISTRICTS } from './districts';
 import type { ZPlayer } from './horde';
 import { CARRIER, CRAWLER, PATIENT_ZERO, SHAMBLER, type ZombieType } from './types';
@@ -125,22 +126,9 @@ export class Objective {
       this.items.push(it);
       this.root.add(b, it);
     }
-    // A scientist in a white coat, crouched by their bag, waving you over.
-    const coat = new MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.8 });
-    const skin = new MeshStandardMaterial({ color: 0xd9a07a, roughness: 0.7 });
     const dark = new MeshStandardMaterial({ color: 0x23252b, roughness: 0.8 });
-    const body = new Mesh(new BoxGeometry(0.46, 0.7, 0.28), coat);
-    body.position.y = 0.95;
-    const head = new Mesh(new SphereGeometry(0.13, 12, 10), skin);
-    head.position.y = 1.45;
-    const legs = new Mesh(new BoxGeometry(0.4, 0.6, 0.24), dark);
-    legs.position.y = 0.3;
-    const arm = new Mesh(new BoxGeometry(0.1, 0.55, 0.1), coat);
-    arm.position.set(0.32, 1.45, 0);
-    arm.name = 'wave';
-    const bag = new Mesh(new BoxGeometry(0.4, 0.25, 0.2), dark);
-    bag.position.set(-0.45, 0.13, 0.1);
-    this.scientist.add(body, head, legs, arm, bag);
+    // The stranded mad scientist (see scientist.ts).
+    this.scientist.add(buildScientist());
     // A clinic's backup generator: a grey box with a hazard stripe and a lamp that lights when it runs.
     const grey = new MeshStandardMaterial({ color: 0x5d646b, roughness: 0.6, metalness: 0.4 });
     const stripe = new MeshStandardMaterial({ color: 0xe8c21a, roughness: 0.6 });
@@ -461,8 +449,8 @@ export class Objective {
       if (q.item === 'scientist') {
         sci = true;
         this.scientist.position.copy(q.at);
-        const arm = this.scientist.getObjectByName('wave');
-        if (arm) arm.rotation.z = 0.4 + Math.sin(this.spin * 6) * 0.5;
+        const man = this.scientist.children[0];
+        if (man) animateScientist(man as Group, this.spin);
       }
       if (q.item === 'generator') {
         gen = true;
