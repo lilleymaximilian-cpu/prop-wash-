@@ -183,8 +183,11 @@ const SOLDIERS: Post[] = [
   // ---- Warehouse: ground floor and the catwalk.
   guard(at(WAREHOUSE, -15, -3), 90),
   guard(at(WAREHOUSE, 15, 6), 300),
-  patrol(at(WAREHOUSE, -12, -11.4), at(WAREHOUSE, 10, -11.4), floorAt(WAREHOUSE, 4.5)),
-  guard(at(WAREHOUSE, 18, -11.4), 180, floorAt(WAREHOUSE, 4.5)),
+  patrol(at(WAREHOUSE, -12, -10.5), at(WAREHOUSE, 10, -10.5), floorAt(WAREHOUSE, 5.1)),
+  guard(at(WAREHOUSE, 18, -10.5), 180, floorAt(WAREHOUSE, 5.1)),
+  guard(at(WAREHOUSE, -16, 10), 20, floorAt(WAREHOUSE, 5.1)),
+  patrol(at(WAREHOUSE, -18, 10.5), at(WAREHOUSE, 16, 10.5), floorAt(WAREHOUSE, 10.1)),
+  guard(at(WAREHOUSE, 4, -9), 160, floorAt(WAREHOUSE, 10.1)),
   // ---- Bando: one on each storey.
   guard(at(BANDO, 2, -2), 180, floorAt(BANDO, 5.2)),
   guard(at(BANDO, -6, 2), 90, floorAt(BANDO, 8.8)),

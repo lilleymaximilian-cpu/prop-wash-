@@ -209,7 +209,7 @@ export const SPAWNS: SpawnSpot[] = [
   { name: 'Base helipad', x: BASE.x - 14, z: BASE.z - 12, headingDeg: 270, raised: 0.15 },
   // Beside the greenhouse at the bottom of Banjo's garden, facing back towards the house.
   { name: "Banjo's garden", x: -138, z: -75, headingDeg: 180, raised: 0 },
-  { name: 'Warehouse roof', x: 60 - 21, z: -110 + 9.75, headingDeg: 90, raised: 10.2 },
+  { name: 'Warehouse roof', x: 60 - 21, z: -110 + 9.75, headingDeg: 90, raised: 15.2 },
   { name: 'Bando roof', x: 130 + 7.5, z: 60 + 6, headingDeg: 270, raised: 12.4 },
   { name: 'Hilltop', x: HILLTOP.x, z: HILLTOP.z, headingDeg: 40, raised: 0 },
   { name: 'Tower roof', x: OFFICE_TOWER.x, z: OFFICE_TOWER.z, headingDeg: 135, raised: OFFICE_TOWER.height + 0.25 },
@@ -226,7 +226,7 @@ export interface FlatZone extends Spot {
 
 export const FLAT_ZONES: FlatZone[] = [
   { ...SPAWN, radius: 40 },
-  { ...WAREHOUSE, radius: 36 },
+  { ...WAREHOUSE, radius: 40 },
   { ...BANDO, radius: 22 },
   { x: -130, z: -62, radius: 55 }, // house cluster
   { x: OFF_LICENCE.x, z: OFF_LICENCE.z, radius: 14 },
