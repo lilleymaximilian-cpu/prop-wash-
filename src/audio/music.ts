@@ -136,14 +136,27 @@ export class Music {
     const ctx = mixer.musicCtx;
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
+    comp.threshold.value = -16;
     comp.ratio.value = 4;
-    comp.connect(mixer.music);
+    // Strip the rumble below hearing that eats speaker headroom, then a hard
+    // limiter so heavy drops can't push the music past full scale and crackle.
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 32;
+    const lim = ctx.createDynamicsCompressor();
+    lim.threshold.value = -4;
+    lim.knee.value = 2;
+    lim.ratio.value = 20;
+    lim.attack.value = 0.002;
+    lim.release.value = 0.15;
+    comp.connect(hp);
+    hp.connect(lim);
+    lim.connect(mixer.music);
     this.out = ctx.createGain();
     this.out.gain.value = 0;
     this.out.connect(comp);
     this.bus = ctx.createGain();
-    this.bus.gain.value = 0.55;
+    this.bus.gain.value = 0.45;
     this.bus.connect(this.out);
 
     this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
@@ -423,8 +436,8 @@ export class Music {
     b.depth.gain.setValueAtTime(perBeat >= 4 ? 2200 : 1600, t);
     b.amp.gain.cancelScheduledValues(t);
     b.amp.gain.setValueAtTime(0.0001, t);
-    b.amp.gain.exponentialRampToValueAtTime(0.5, t + 0.006);
-    b.amp.gain.setValueAtTime(0.5, t + dur - 0.02);
+    b.amp.gain.exponentialRampToValueAtTime(0.32, t + 0.006);
+    b.amp.gain.setValueAtTime(0.32, t + dur - 0.02);
     b.amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   }
 
@@ -440,8 +453,8 @@ export class Music {
     o.frequency.value = midi(note);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.35, t + 0.01);
-    g.gain.setValueAtTime(0.35, t + dur - 0.05);
+    g.gain.exponentialRampToValueAtTime(0.24, t + 0.01);
+    g.gain.setValueAtTime(0.24, t + dur - 0.05);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g).connect(this.bus);
     o.start(t);
