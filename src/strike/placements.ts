@@ -107,6 +107,11 @@ function terraceFolk(): Post[] {
     const half = (t.houses * TERRACE_HOUSE_WIDTH) / 2;
     const wall = -4 - 3 - 0.8;
     out.push(stroll('civilian', rel(t, -half + 1, wall), rel(t, half - 1, wall)));
+    // The newer estates get a lighter crowd (a walker and one at the gate) to keep the frame rate up.
+    if (t.seed >= 200) {
+      out.push(i % 2 ? smoker('civilian', rel(t, 0.5, wall), relHeading(t, -1, 0.3)) : ({ kind: 'guard', side: 'civilian', ...rel(t, 0.5, wall), heading: relHeading(t, 0, -1), act: i % 3 ? 'call' : 'lean' } as Post));
+      return;
+    }
     const gx = ((i % 3) - 1) * TERRACE_HOUSE_WIDTH;
     out.push(stand(i % 3 === 1 ? 'vip' : 'civilian', rel(t, gx - 0.5, wall), relHeading(t, 1, 0.3)));
     out.push(i % 2 ? smoker('civilian', rel(t, gx + 0.5, wall), relHeading(t, -1, 0.3)) : stand('civilian', rel(t, gx + 0.5, wall), relHeading(t, -1, 0.3)));
@@ -306,7 +311,7 @@ function westRoadFolk(): Post[] {
   // The Glutton, at his table in Spoons with his pints.
   out.push({ kind: 'guard', side: 'glutton', ...rel(SPOONS, GLUTTON_SEAT.x, GLUTTON_SEAT.z), y: g0 + SPOONS_UP + 0.02, heading: SPOONS.headingDeg + GLUTTON_SEAT.face, act: 'sit' });
   // Neighbours chatting over the garden walls on the new rows, and someone on the phone at each.
-  TERRACES.slice(-6).forEach((t, i) => {
+  TERRACES.filter((t) => t.seed < 200).slice(-6).forEach((t, i) => {
     const wall = -7.8;
     out.push(...pair('civilian', i % 2 ? 'vip' : 'civilian', rel(t, -3, wall), rel(t, -1.9, wall - 0.6)));
     out.push(act('civilian', rel(t, 4, wall), relHeading(t, 0, -1), i % 2 ? 'call' : 'lean'));

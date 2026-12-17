@@ -63,6 +63,35 @@ export const TERRACES: (GateSpot & { houses: number; seed: number; style?: Terra
   { x: -215.7, z: -132.9, headingDeg: 109, houses: 2, seed: 106 },
   { x: -207.4, z: -150.4, headingDeg: 122, houses: 4, seed: 104, style: 'bay' },
   { x: -170.9, z: -141.6, headingDeg: 302, houses: 4, seed: 105 },
+  // The new streets east and south-east of town (seeds 200+), placed clear of every road and plot.
+  { x: 97.7, z: -71.3, headingDeg: 183, houses: 3, seed: 201, style: 'plain' },
+  { x: 119.8, z: -69.3, headingDeg: 186, houses: 3, seed: 202, style: 'render' },
+  { x: 168.5, z: -62.8, headingDeg: 189, houses: 3, seed: 203, style: 'bay' },
+  { x: 189.9, z: -59.1, headingDeg: 191, houses: 3, seed: 204, style: 'plain' },
+  { x: 40.4, z: -34.7, headingDeg: 353, houses: 3, seed: 205, style: 'render' },
+  { x: 62.7, z: -37.2, headingDeg: 355, houses: 3, seed: 206, style: 'plain' },
+  { x: 85, z: -38.2, headingDeg: 1, houses: 3, seed: 207, style: 'render' },
+  { x: 108, z: -36.8, headingDeg: 5, houses: 3, seed: 208, style: 'bay' },
+  { x: 130.2, z: -34.3, headingDeg: 7, houses: 3, seed: 209, style: 'plain' },
+  { x: 169.8, z: -28.6, headingDeg: 10, houses: 3, seed: 210, style: 'render' },
+  { x: 221.7, z: -17.7, headingDeg: 14, houses: 3, seed: 211, style: 'plain' },
+  { x: 122.6, z: -93.9, headingDeg: 79, houses: 3, seed: 212, style: 'render' },
+  { x: 76.2, z: 83.1, headingDeg: 269, houses: 3, seed: 213, style: 'bay' },
+  { x: 76.5, z: 104.6, headingDeg: 269, houses: 3, seed: 214, style: 'plain' },
+  { x: 76.6, z: 126.1, headingDeg: 270, houses: 3, seed: 215, style: 'render' },
+  { x: 76.2, z: 155.2, headingDeg: 271, houses: 3, seed: 216, style: 'plain' },
+  { x: 75.7, z: 176.6, headingDeg: 271, houses: 3, seed: 217, style: 'render' },
+  { x: 75.2, z: 197.9, headingDeg: 272, houses: 3, seed: 218, style: 'bay' },
+  { x: 46.8, z: 67.4, headingDeg: 89, houses: 3, seed: 219, style: 'plain' },
+  { x: 47.3, z: 90.1, headingDeg: 89, houses: 3, seed: 220, style: 'render' },
+  { x: 47.6, z: 134.9, headingDeg: 91, houses: 3, seed: 221, style: 'plain' },
+  { x: 47.2, z: 157.6, headingDeg: 91, houses: 3, seed: 222, style: 'render' },
+  { x: 46.6, z: 180.3, headingDeg: 92, houses: 3, seed: 223, style: 'bay' },
+  { x: 46, z: 203.1, headingDeg: 92, houses: 3, seed: 224, style: 'plain' },
+  { x: 100.8, z: 126.8, headingDeg: 183, houses: 3, seed: 225, style: 'render' },
+  { x: 123, z: 128.8, headingDeg: 187, houses: 3, seed: 226, style: 'plain' },
+  { x: 100.6, z: 155.8, headingDeg: 4, houses: 3, seed: 227, style: 'render' },
+  { x: 122.3, z: 158, headingDeg: 7, houses: 3, seed: 228, style: 'bay' },
 ];
 /** Terrace looks: plain brick, rendered fronts in pale colours, or brick with bay windows downstairs. */
 export type TerraceStyle = 'plain' | 'render' | 'bay';
@@ -166,7 +195,7 @@ export const ROADS: Road[] = [
   { width: 4, dirt: true, points: [[-6, 150], [-20, 151], [-34, 152]] },
   // 17–20: New streets that cut the open land into blocks for building on.
   // 17: East cross street, from the warehouse road over to the east road.
-  { width: 7, pavement: 1.8, points: [[26, -50], [80, -55], [140, -50], [200, -40], [242, -30]] },
+  { width: 10, pavement: 2.6, points: [[26, -50], [80, -55], [140, -50], [200, -40], [242, -30]] },
   // 18: North–south link from the cross street up to the warehouse loop.
   { width: 7, pavement: 1.8, points: [[140, -50], [138, -90], [130, -124]] },
   // 19: South street, from the main road down to the south ring road.
