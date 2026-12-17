@@ -6,7 +6,8 @@ import { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
-import { ZOMBIES } from './config';
+import { BARRICADES, ZOMBIES } from './config';
+import { Barricades } from './barricades';
 import { NState, Outbreak } from './infection';
 import { DISTRICTS } from './districts';
 import { ZOMBIE_TYPES, SHAMBLER, type ZombieType } from './types';
@@ -91,9 +92,22 @@ export class Horde {
 
   /** The townspeople's infection (see infection.ts). */
   readonly outbreak: Outbreak;
+  /** Boards over the safe houses' doors and windows. */
+  readonly bars: Barricades;
+  private repairIn = 0;
+  private readonly paidRepairs = new Map<number, number>();
+  private readonly lastRepair = new Map<number, number>();
   private infIn = 0;
 
   constructor(private readonly hooks: HordeHooks) {
+    this.bars = new Barricades(hooks.scene);
+    this.bars.onBreak = (o) => {
+      const me = hooks.players().find((q) => q.player === hooks.me());
+      if (me && me.at.distanceTo(o.at) < BARRICADES.warnDist) {
+        hooks.flash(o.door ? 'THE DOOR IS DOWN!' : 'BARRICADE BROKEN!', 2);
+        hooks.beep('error');
+      }
+    };
     this.outbreak = new Outbreak({
       people: () => hooks.people(),
       authority: () => !hooks.inRoom() || hooks.isHost(),
@@ -126,6 +140,8 @@ export class Horde {
     this.phase = 'break';
     this.breakLeft = ZOMBIES.firstBreak;
     this.outbreak.start(this.district);
+    this.bars.reset();
+    this.bars.show(true);
     this.showRenderer(true);
     this.hooks.flash(`OUTBREAK IN ${DISTRICTS[this.district]!.name.toUpperCase()}`, 4);
     this.broadcast();
@@ -137,6 +153,7 @@ export class Horde {
     if (tell && this.hooks.inRoom() && this.hooks.isHost()) this.hooks.send({ t: 'zb-end' });
     this.clear();
     this.outbreak.reset();
+    this.bars.show(false);
     this.phase = 'off';
     this.round = this.shownRound = 0;
     this.showRenderer(false);
@@ -205,6 +222,7 @@ export class Horde {
       this.breakLeft = ZOMBIES.roundBreak;
       this.hooks.flash(`ROUND ${this.round} SURVIVED`, 3);
       this.outbreak.onRoundSurvived();
+      this.paidRepairs.clear();
       this.hooks.beep('gate');
     }
   }
@@ -313,6 +331,7 @@ export class Horde {
       if (this.active) this.draw(viewer);
       return;
     }
+    this.repairIn = Math.max(0, this.repairIn - dt);
     const host = !this.hooks.inRoom() || this.hooks.isHost();
     const players = this.hooks.players();
     if (host) {
@@ -365,11 +384,47 @@ export class Horde {
     }
     let moving = 0;
     z.biteIn = Math.max(0, z.biteIn - dt);
+    // Into or out of a safe house: by a door or window, tearing the boards off first.
+    const route = best && z.victim < 0 ? this.route(z, best.at, dt) : null;
+    if (route === 'hold') {
+      // At the boards: clawing at them, facing in.
+      z.lunge = 0.5 + 0.5 * Math.sin(performance.now() / 160 + z.id);
+      if (best) {
+        const bd = Math.hypot(best.at.x - z.pos.x, best.at.z - z.pos.z);
+        if (best.onFoot && bd < z.type.reach && z.biteIn <= 0 && Math.abs(best.at.y - z.pos.y) < 2) {
+          this.bite(best.player, z.type.damage, z);
+          z.biteIn = z.type.biteGap;
+        }
+      }
+      this.settle(z, dt);
+      z.animate(dt, 0);
+      return;
+    }
     if (best) {
       const dx = best.at.x - z.pos.x;
       const dz = best.at.z - z.pos.z;
       const d = Math.hypot(dx, dz);
       const want = (Math.atan2(dx, -dz) * 180) / Math.PI;
+      if (route) {
+        // Heading for (or through) an opening.
+        const gx = route.p.x - z.pos.x;
+        const gz = route.p.z - z.pos.z;
+        const go0 = (Math.atan2(gx, -gz) * 180) / Math.PI;
+        if (!route.direct) {
+          z.steerIn -= dt;
+          if (z.steerIn <= 0) {
+            z.steerIn = 0.25;
+            z.detour = this.wayRound(z, go0);
+          }
+        } else z.detour = 0;
+        z.heading = turnTowards(z.heading, go0 + z.detour, 200 * dt);
+        const step = z.speed * dt * (route.direct ? 0.7 : 1);
+        z.pos.x += Math.sin((z.heading * Math.PI) / 180) * step;
+        z.pos.z -= Math.cos((z.heading * Math.PI) / 180) * step;
+        this.settle(z, dt);
+        z.animate(dt, 1);
+        return;
+      }
       // The lunge: a short wind-up, then the bite lands if they're still in reach.
       if (z.state === ZState.Lunge) {
         z.lunge = Math.min(1, z.lunge + dt / t.windup);
@@ -402,6 +457,39 @@ export class Horde {
     }
     this.settle(z, dt);
     z.animate(dt, moving);
+  }
+
+  /**
+   * Where to walk when zombie and target are on different sides of a safe
+   * house's walls: to the nearest opening, then through it ('hold' while
+   * tearing boards off). Null when they're on the same side.
+   */
+  private route(z: Zombie, target: Vector3, dt: number): { p: Vector3; direct: boolean } | 'hold' | null {
+    const hz = this.bars.inside(z.pos);
+    const ht = this.bars.inside(target);
+    if (hz === ht) return null;
+    const house = ht >= 0 ? ht : hz;
+    const i = this.bars.nearest(house, hz >= 0 ? target : z.pos);
+    const o = this.bars.openings[i];
+    if (!o) return null;
+    const flat = (p: Vector3) => Math.hypot(p.x - z.pos.x, p.z - z.pos.z);
+    if (hz < 0) {
+      // Outside: get to the opening, break in, climb through.
+      const atBoards = flat(o.out) < 0.8 || flat(o.at) < 0.9;
+      if (!atBoards && flat(o.at) > 1.15) return { p: o.out, direct: flat(o.out) < 3 };
+      if (this.bars.boards[i]! > 0) {
+        z.heading = turnTowards(z.heading, (Math.atan2(-o.nx, o.nz) * 180) / Math.PI, 300 * dt);
+        z.tearIn -= dt;
+        if (z.tearIn <= 0) {
+          z.tearIn = BARRICADES.tearGap;
+          this.bars.tear(i);
+        }
+        return 'hold';
+      }
+      return { p: o.in, direct: true };
+    }
+    // Inside, target outside: out the nearest opening (boards or not: they push through from inside).
+    return flat(o.in) > 0.7 && flat(o.at) > 0.5 ? { p: o.in, direct: true } : { p: o.out, direct: true };
   }
 
   /** Degrees to bear off the direct line to get past a wall, 0 when the way is clear. */
@@ -558,6 +646,7 @@ export class Horde {
       pts: [...this.points],
       z: zs,
       inf,
+      bb: this.bars.snapshot(),
     });
   }
 
@@ -583,6 +672,7 @@ export class Horde {
         if (Array.isArray(msg.pts)) for (const e of msg.pts as [number, number][]) this.points.set(Number(e[0]), Number(e[1]));
         const zs = Array.isArray(msg.z) ? (msg.z as number[]) : [];
         const seen = new Set<number>();
+        if (Array.isArray(msg.bb)) this.bars.apply(msg.bb as number[]);
         const inf = msg.inf as { sick?: number[]; lv?: number[] } | undefined;
         if (inf && Array.isArray(inf.sick) && Array.isArray(inf.lv)) this.outbreak.apply(inf.sick, inf.lv);
         for (let i = 0; i + 8 < zs.length; i += 9) {
@@ -625,6 +715,16 @@ export class Horde {
         this.outbreak.markTurned(pi);
         return;
       }
+      case 'zb-r': {
+        // A guest nailing a board back: only if they're really standing at it.
+        if (!host) return;
+        const i = Number(msg.o);
+        const o = this.bars.openings[i];
+        const p = this.hooks.players().find((q) => q.player === from);
+        if (!o || !p || !p.onFoot || p.at.distanceTo(o.at) > BARRICADES.repairDist + 1) return;
+        this.repairBy(from, i);
+        return;
+      }
       case 'zb-end':
         if (!host) this.end(false);
         return;
@@ -657,7 +757,10 @@ export class Horde {
     const pts = this.points.get(this.hooks.me()) ?? 0;
     const head = this.phase === 'break' ? `ROUND ${this.round + 1} IN ${Math.ceil(this.breakLeft)}` : `ROUND ${this.round} · ${left} LEFT`;
     const d = this.outbreak.here(this.hooks.players().find((q) => q.player === this.hooks.me())?.at ?? new Vector3());
-    return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%`;
+    const me = this.hooks.players().find((q) => q.player === this.hooks.me());
+    const fix = me ? this.repairSpot(me.at) : -1;
+    const tip = fix >= 0 ? `\nF / D-PAD ↑: REPAIR BARRICADE (${this.bars.boards[fix]}/${BARRICADES.boards})` : '';
+    return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%${tip}`;
   }
 
   /** For the mini map: every zombie's position. */
@@ -686,6 +789,39 @@ export class Horde {
     spot.y = this.hooks.floorBelow(tmp.set(spot.x, at.y + 1.5, spot.z));
     const z = this.spawn(type, this.hooks.players(), spot);
     if (z) z.heading = facing + 180;
+  }
+
+  /** The opening next to the local player that could take a board, or −1 (for the prompt). */
+  repairSpot(at: Vector3): number {
+    return this.active ? this.bars.repairable(at) : -1;
+  }
+
+  /**
+   * The local player pressed repair at `at`. Returns true if there was a
+   * barricade to repair (so the button does nothing else).
+   */
+  tryRepair(at: Vector3): boolean {
+    const i = this.repairSpot(at);
+    if (i < 0) return false;
+    if (this.repairIn > 0) return true;
+    this.repairIn = BARRICADES.repairGap;
+    this.hooks.beep('gate');
+    if (this.hooks.inRoom() && !this.hooks.isHost()) this.hooks.send({ t: 'zb-r', o: i });
+    else this.repairBy(this.hooks.me(), i);
+    return true;
+  }
+
+  /** Host: player `player` nails a board onto opening `i`. */
+  private repairBy(player: number, i: number): void {
+    const now = performance.now();
+    if (now - (this.lastRepair.get(player) ?? 0) < BARRICADES.repairGap * 900) return;
+    this.lastRepair.set(player, now);
+    if (!this.bars.repair(i)) return;
+    const paid = this.paidRepairs.get(player) ?? 0;
+    if (paid < BARRICADES.paidRepairsPerRound) {
+      this.paidRepairs.set(player, paid + 1);
+      this.addPoints(player, ZOMBIES.points.repair);
+    }
   }
 
   /** Expose the townsperson nearest `at` (debug); with `turn`, make them turn now. */

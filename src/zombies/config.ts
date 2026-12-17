@@ -29,7 +29,7 @@ export const ZOMBIES = {
   /** A zombie with no player within this distance for `leashTime` s is recycled closer in. */
   leash: { dist: 160, time: 12 },
   /** Points (shown only for now; spent from phase 4). */
-  points: { hit: 10, kill: 60, headshot: 40 },
+  points: { hit: 10, kill: 60, headshot: 40, repair: 10 },
   /** Hits a player can land per second, at most (the host drops the rest). */
   maxHitsPerSecond: 22,
   /** Largest damage one hit can claim (a bolt rifle headshot with hollow points). */
@@ -76,3 +76,19 @@ export const INFECTION = {
   helpChance: 0.3,
   helpGap: 20,
 } as const;
+
+/** Safe-house barricades (see barricades.ts). */
+export const BARRICADES = {
+  /** Boards on a full barricade (every opening starts the run fully boarded). */
+  boards: 6,
+  /** Seconds a zombie needs to tear off one board. */
+  tearGap: 1.1,
+  /** Seconds between boards when a player repairs (holding the button). */
+  repairGap: 0.7,
+  /** How close a player must stand to an opening to repair it (m). */
+  repairDist: 2.4,
+  /** Repairs that pay points, per round per player (stops board-farming). */
+  paidRepairsPerRound: 30,
+  /** Warn players this close when a barricade is broken (m). */
+  warnDist: 30,
+};

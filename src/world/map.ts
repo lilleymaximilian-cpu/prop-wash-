@@ -3,7 +3,7 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
 import { buildParade } from './structures/parade';
@@ -24,6 +24,7 @@ import { baseLights, buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildTunnel } from './structures/tunnel';
 import { buildWarehouse } from './structures/warehouse';
+import { buildSafeHouse } from './structures/safeHouse';
 import { buildSniperArena, sniperStart } from './structures/sniperArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
@@ -69,6 +70,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
 
   b.setFrame(WAREHOUSE.x, ground(WAREHOUSE.x, WAREHOUSE.z), WAREHOUSE.z);
   buildWarehouse(b);
+
+  for (const h of SAFE_HOUSES) {
+    b.setFrame(h.x, ground(h.x, h.z), h.z, h.headingDeg);
+    buildSafeHouse(b);
+  }
 
   b.setFrame(BANDO.x, ground(BANDO.x, BANDO.z), BANDO.z);
   buildBando(b);

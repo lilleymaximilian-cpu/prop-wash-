@@ -1565,7 +1565,9 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   else if ((flying || gunner) && (pressed.vehicle || pressed.onFoot)) exitHeli();
   else if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
   else if ((pressed.vehicle || pressed.onFoot) && sniper.fighting) osd.flash('NOT IN SNIPER BATTLE');
-  else if (pressed.vehicle) {
+  else if (pressed.vehicle && walking && horde.tryRepair(walker.pos)) {
+    // Nailing a board back onto a safe house's door or window (zombie mode).
+  } else if (pressed.vehicle) {
     if (driving) getOutOfCar();
     else getInCar();
   } else if (pressed.onFoot) {

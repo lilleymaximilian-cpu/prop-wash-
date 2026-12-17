@@ -40,6 +40,8 @@ export class Zombie {
   prey = 0;
   /** Host: a townsperson it's going for instead (index), or −1. */
   victim = -1;
+  /** Host: seconds until it tears the next board off a barricade. */
+  tearIn = 0;
   lonely = 0;
   /** Host: seconds until the next look ahead for walls, and the way round it found. */
   steerIn = Math.random() * 0.3;

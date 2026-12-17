@@ -273,3 +273,17 @@ export const FLAT_ZONES: FlatZone[] = [
   { ...COMBAT_ZONE },
   { x: -10, z: 156, radius: 6 },
 ];
+
+/**
+ * Safe houses: small detached bungalows you can walk into, one per district,
+ * with a door and five windows that zombie mode lets you board up. Front
+ * (the door) faces the nearest road.
+ */
+export const SAFE_HOUSES: (Spot & { headingDeg: number })[] = [
+  { x: -61.1, z: -238, headingDeg: 90 }, // Downtown
+  { x: -80.5, z: -210, headingDeg: 180 }, // Spoons
+  { x: -231.6, z: -7.6, headingDeg: 120 }, // Banjo's estate
+  { x: -56.6, z: 143.6, headingDeg: 110 }, // The woods
+  { x: 51.2, z: -148.5, headingDeg: 290 }, // The warehouse
+  { x: 24, z: 138.5, headingDeg: 280 }, // The new estates
+];
