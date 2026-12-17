@@ -3608,7 +3608,13 @@ function stabbedByCharva(from: Vector3): void {
   const away = footDir.set(walker.pos.x - from.x, 0, walker.pos.z - from.z);
   if (away.lengthSq() < 1e-4) away.set(Math.sin(walker.yaw), 0, -Math.cos(walker.yaw));
   away.normalize();
-  tumbleVel.set(away.x * 2.2, 1.4, away.z * 2.2);
+  knockFlat(tumbleVel.set(away.x * 2.2, 1.4, away.z * 2.2), 0.6);
+  osd.flash('STABBED BY A CHARVA', 2);
+}
+
+/** Thrown down in a heap (a ragdoll) at `vel`, then back up on your feet: not dead. */
+function knockFlat(vel: Vector3, loud: number): void {
+  if (vel !== tumbleVel) tumbleVel.copy(vel);
   walker.pilot.gait = 0;
   walker.pilot.air = true;
   walker.pilot.hideHead = false;
@@ -3618,9 +3624,8 @@ function stabbedByCharva(from: Vector3): void {
   tumbleFor = 0;
   tumbleCam.copy(rig.camera.position);
   walkerSafeFor = 0;
-  sound.impact(0.6);
+  sound.impact(loud);
   rumble(controls.state.pad, 1, 1, 300);
-  osd.flash('STABBED BY A CHARVA', 2);
 }
 
 function shotBySoldier(damage: number, from: Vector3): void {
@@ -3667,16 +3672,19 @@ function hurtByCars(dt: number, pad: Gamepad | null): void {
   const v = Math.hypot(hit.velocity.x, hit.velocity.z);
   if (v < 1.5) return;
   const dir = footDir.set(hit.velocity.x / v, 0, hit.velocity.z / v);
-  const damage = Math.round((v - 1.5) * 15);
+  // A car hit never kills you: it hurts, and anything quicker than a crawl
+  // throws you over the bonnet in a heap, then you get back up.
+  const damage = Math.min(Math.round((v - 1.5) * 6), Math.max(0, Math.floor(walkerHp) - 10));
   walkerHp -= damage;
   walkerSafeFor = 0;
   carHitWait = 0.8;
   rumble(pad, 1, 1, 300);
-  if (walkerHp <= 0) {
-    // Thrown from behind and below, up over the bonnet like anyone else a car hits.
-    const from = walker.pilot.chest(new Vector3()).addScaledVector(dir, -1.2);
-    from.y -= 0.9;
-    walkerKilled(hit.player ? `RUN OVER BY P${hit.player}` : 'HIT BY A CAR', from, v * 0.9 + 2, hit.player);
+  if (v >= 4 && !tumble && walkerDeadFor === null) {
+    const up = Math.min(5, 1.2 + v * 0.18);
+    const fling = Math.min(14, v * 0.75 + 1.5);
+    knockFlat(tumbleVel.set(dir.x * fling, up, dir.z * fling), Math.min(1, 0.3 + v / 15));
+    carHitWait = 2.5;
+    osd.flash(hit.player ? `HIT BY P${hit.player}'S CAR  −${damage}` : `HIT BY A CAR  −${damage}`, 1.5);
     return;
   }
   walker.knock(dir, v * 0.8 + 1);
