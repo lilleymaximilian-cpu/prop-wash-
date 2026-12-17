@@ -32,7 +32,7 @@ export class Zombie {
   readonly pos = new Vector3();
   heading = 0;
   hp: number;
-  readonly maxHp: number;
+  maxHp: number;
   readonly speed: number;
   state = ZState.Walk;
   /** Seconds until it can bite again, and how far through the lunge it is. */
@@ -49,6 +49,9 @@ export class Zombie {
   /** Host: seconds until it can spit / scream again. */
   spitIn = 3;
   screamIn = 2;
+  /** The boss: seconds to its next infection burst, and which phase of the fight it's in (0–2). */
+  novaIn = 3;
+  bossPhase = 0;
   /** Doing its special (spitting, screaming): 0–1 through it, −1 when not. */
   act = -1;
   /** Which side a flanker swings round to (±1), seeded. */

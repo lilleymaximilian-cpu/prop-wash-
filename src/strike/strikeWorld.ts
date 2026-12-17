@@ -554,7 +554,7 @@ export class StrikeWorld {
     chest.setFromMatrixPosition(frames[1]!);
     dir.copy(chest).sub(from).normalize();
     this.fx.blood(chest, dir, this.floorBelow(chest), gore === 'extra' ? 150 : 50);
-    this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.8) });
+    this.timers.push({ t: 2.5, run: () => ragdoll.alive && this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.8) });
   }
 
   /**
@@ -1287,12 +1287,12 @@ export class StrikeWorld {
       this.fx.splatter(chest, floor, gib ? 9 : 5, 2.5 + 3 * falloff);
       // The body keeps bleeding in pulses as it tumbles.
       for (const t of [0.35, 0.8, 1.3, 1.9]) {
-        this.timers.push({ t, run: () => this.fx.blood(ragdoll.torso(tmp), dir.set(0, 1, 0), this.floorBelow(tmp), 22) });
+        this.timers.push({ t, run: () => ragdoll.alive && this.fx.blood(ragdoll.torso(tmp), dir.set(0, 1, 0), this.floorBelow(tmp), 22) });
       }
     }
     // Once the body has come to rest, a pool spreads under it.
     const pool = (extra ? 1.6 : 1) * (0.6 + Math.random() * 0.4);
-    this.timers.push({ t: 2.5, run: () => this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), pool) });
+    this.timers.push({ t: 2.5, run: () => ragdoll.alive && this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), pool) });
   }
 
   /**

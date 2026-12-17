@@ -405,6 +405,23 @@ export class Outbreak {
       }
   }
 
+  /** The cure: everyone sick gets better, and every district clears. */
+  cureAll(): void {
+    const people = this.hooks.people();
+    for (let i = 0; i < this.stage.length; i++)
+      if (this.stage[i] === NState.Exposed || this.stage[i] === NState.Infected) {
+        this.stage[i] = NState.Cured;
+        people[i]?.sicken(0);
+      }
+    this.pending.length = 0;
+    this.levels.fill(0);
+  }
+
+  /** The town's average infection level. */
+  average(): number {
+    return this.levels.reduce((a, b) => a + b, 0) / Math.max(1, this.levels.length);
+  }
+
   /** The level where `at` is, and that district's name. */
   here(at: Vector3): { name: string; level: number } {
     const d = this.districtOf(at.x, at.z);

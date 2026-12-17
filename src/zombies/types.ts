@@ -51,6 +51,10 @@ export interface ZombieType {
   explode?: { radius: number; damage: number; expose: number };
   /** Hit-box size (height, width) times normal. */
   box: [number, number];
+  /** Extra look on top of its gait's (the objective's special zombies). */
+  skin?: 'carrier' | 'boss';
+  /** The boss: fights in phases as its health drops (see horde.ts). */
+  boss?: { calls: number; nova: { gap: number; radius: number; damage: number; expose: number } };
 }
 
 export const SHAMBLER: ZombieType = {
@@ -120,12 +124,33 @@ export const BLOATER: ZombieType = {
   explode: { radius: 4.5, damage: 45, expose: 7 }, box: [1, 1.5],
 };
 
-/** Every type, by id (Patient Zero, the boss, comes in phase 6). */
-export const ZOMBIE_TYPES: readonly ZombieType[] = [SHAMBLER, SPRINTER, BRUTE, SPITTER, SCREAMER, CRAWLER, BLOATER];
+/** The objective's Carrier: a big infected one with a sample sac worth cutting out. Never spawns at random. */
+export const CARRIER: ZombieType = {
+  id: 7, name: 'Carrier', health: 700, headMultiplier: 1.5, speed: 1.4, speedJitter: 0, reach: 1.7, damage: 35, biteGap: 1.4,
+  sight: 150, windup: 0.5, build: [1.22, 1.15, 1.22], growth: 0.9, gait: 'brute', firstRound: 999, weight: 0, maxAlive: 1, bounty: 300,
+  callout: 'THE CARRIER · KILL IT FOR A LIVE SAMPLE', skin: 'carrier', box: [1.15, 1.25],
+};
+
+/**
+ * Patient Zero, the boss. Phase 1: walks you down and spits acid volleys.
+ * Phase 2 (under 60%): screams, calling Sprinters to it. Phase 3 (under 25%):
+ * fast and frantic, with an infection burst all round it every few seconds.
+ */
+export const PATIENT_ZERO: ZombieType = {
+  id: 8, name: 'Patient Zero', health: 5000, headMultiplier: 1.3, speed: 1.6, speedJitter: 0, reach: 2.1, damage: 40, biteGap: 1.2,
+  sight: 200, windup: 0.5, build: [1.3, 1.36, 1.3], growth: 1, gait: 'brute', firstRound: 999, weight: 0, maxAlive: 1, bounty: 2000,
+  callout: 'PATIENT ZERO HAS RISEN', skin: 'boss', box: [1.36, 1.4],
+  ranged: { min: 5, range: 30, gap: 4, windup: 0.8, damage: 18, puddle: { radius: 2, time: 7, dps: 12 } },
+  scream: { sight: 60, radius: 40, boost: 1.6, time: 6, gap: 10, calls: 3 },
+  boss: { calls: 3, nova: { gap: 6, radius: 6, damage: 30, expose: 16 } },
+};
+
+/** Every type, by id. */
+export const ZOMBIE_TYPES: readonly ZombieType[] = [SHAMBLER, SPRINTER, BRUTE, SPITTER, SCREAMER, CRAWLER, BLOATER, CARRIER, PATIENT_ZERO];
 
 /** Pick a type for a new zombie in `round`, given how many of each are alive. */
 export function pickType(round: number, alive: (t: ZombieType) => number, rand = Math.random): ZombieType {
-  const ok = ZOMBIE_TYPES.filter((t) => t.firstRound <= round && alive(t) < t.maxAlive + Math.floor((round - t.firstRound) / 5));
+  const ok = ZOMBIE_TYPES.filter((t) => t.weight > 0 && t.firstRound <= round && alive(t) < t.maxAlive + Math.floor((round - t.firstRound) / 5));
   // Specials grow more common as the rounds go on.
   const w = (t: ZombieType) => (t === SHAMBLER ? t.weight : t.weight * (1 + (round - t.firstRound) * 0.15));
   let r = rand() * ok.reduce((a, t) => a + w(t), 0);

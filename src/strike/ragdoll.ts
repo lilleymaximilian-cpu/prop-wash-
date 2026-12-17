@@ -183,8 +183,15 @@ export class Ragdoll {
 
   /** Centre of the torso, for blood pools and camera framing. */
   torso(out: Vector3): Vector3 {
-    const t = this.bodies[1]!.translation();
+    const b = this.bodies[1];
+    if (!b) return out; // already cleared away (too many bodies at once): leave `out` as it was
+    const t = b.translation();
     return out.set(t.x, t.y, t.z);
+  }
+
+  /** Still in the world (not yet cleared away)? */
+  get alive(): boolean {
+    return this.bodies.length > 0;
   }
 
   /** How fast the torso is moving (m/s): near 0 once the body has come to rest. */

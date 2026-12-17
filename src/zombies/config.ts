@@ -120,3 +120,35 @@ export const ECONOMY = {
 export type PerkId = keyof typeof ECONOMY.perks;
 /** Which perk each safe house's cabinet sells (by house index). */
 export const HOUSE_PERKS: PerkId[] = ['thickSkin', 'fastHands', 'deadeye', 'thickSkin', 'fastHands', 'deadeye'];
+
+/** Ending the outbreak: the four-stage objective, the boss and the endings. */
+export const OBJECTIVE = {
+  /** Clues: how close you must get to pick one up, and when its house's nest wakes (m). */
+  clueDist: 1.6,
+  nestDist: 25,
+  nestZombies: 2,
+  /** Cure components: stand this close to a scientist / generator, for this long (s). */
+  holdDist: 3,
+  scientistTime: 8,
+  generatorTime: 12,
+  /** The Carrier appears when a player is this close to its spot; its sample is picked up this close. */
+  carrierWake: 70,
+  pickDist: 1.6,
+  /** The lab: stay within `labDist` for `labTime` s; zombies come in `labWave` at a time every `labGap` s. */
+  labDist: 12,
+  labTime: 90,
+  labGap: 20,
+  labWave: 3,
+  /** Patient Zero rises when a player is this close to the source district's centre. */
+  bossWake: 45,
+  /** Its health per extra player, times its base. */
+  bossPerExtraPlayer: 0.6,
+  /** The cure canister it drops: walk this close to release the cure. */
+  releaseDist: 2,
+  /** Points to every player for each objective step. */
+  points: { clue: 100, component: 300, lab: 500, cure: 1000 },
+  /** Lose: the town's average infection at or over `level` for `time` s. */
+  critical: { level: 85, time: 10 },
+  /** Seconds the results screen shows before the run ends. */
+  resultsTime: 12,
+};

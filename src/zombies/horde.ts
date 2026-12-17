@@ -6,11 +6,13 @@ import { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
-import { BARRICADES, ECONOMY, ZOMBIES, type PerkId } from './config';
+import { BARRICADES, ECONOMY, OBJECTIVE, ZOMBIES, type PerkId } from './config';
+import { Objective } from './objective';
+import { ResultsScreen, type RunResults } from './results';
 import { Barricades } from './barricades';
 import { NState, Outbreak } from './infection';
 import { DISTRICTS } from './districts';
-import { ZOMBIE_TYPES, SHAMBLER, pickType, type ZombieType } from './types';
+import { ZOMBIE_TYPES, SHAMBLER, SPRINTER, pickType, type ZombieType } from './types';
 import { Hazards } from './hazards';
 import { Zombie, ZState } from './zombie';
 
@@ -24,6 +26,8 @@ export interface ZPlayer {
 
 export interface HordeHooks {
   scene: Scene;
+  /** Where the results screen goes. */
+  ui: HTMLElement;
   world: RAPIER.World;
   /** Distance to the first wall or floor along a ray, or null. */
   rayStatic(from: Vector3, dir: Vector3, max: number): number | null;
@@ -118,6 +122,17 @@ export class Horde {
   private readonly paidRepairs = new Map<number, number>();
   private readonly lastRepair = new Map<number, number>();
   private infIn = 0;
+  /** The way to end it: clues, cure parts, the lab, Patient Zero (see objective.ts). */
+  readonly objective: Objective;
+  private readonly results: ResultsScreen;
+  /** Host: kills per player, seconds into the run, seconds the town has been critical. */
+  private readonly kills = new Map<number, number>();
+  private runTime = 0;
+  private criticalFor = 0;
+  /** Host: zombies sent at a place by the objective (the lab), outside the round's count. */
+  private extraN = 0;
+  private extraIn = 0;
+  private readonly extraNear = new Vector3();
 
   constructor(private readonly hooks: HordeHooks) {
     this.bars = new Barricades(hooks.scene);
@@ -143,6 +158,27 @@ export class Horde {
     });
     hooks.scene.add(this.renderer.mesh, this.renderer.farMesh);
     this.renderer.mesh.visible = this.renderer.farMesh.visible = false;
+    this.results = new ResultsScreen(hooks.ui);
+    this.objective = new Objective({
+      scene: hooks.scene,
+      players: () => hooks.players(),
+      floorBelow: (at) => hooks.floorBelow(at),
+      authority: () => !hooks.inRoom() || hooks.isHost(),
+      inRoom: () => hooks.inRoom(),
+      send: (m) => hooks.send(m),
+      flash: (t, sec) => hooks.flash(t, sec),
+      beep: (k) => hooks.beep(k),
+      spawnAt: (type, at) => this.spawnAt(type, at),
+      extra: (n, near) => {
+        this.extraN += n;
+        this.extraNear.copy(near);
+      },
+      reward: (n) => {
+        for (const p of hooks.players()) this.addPoints(p.player, n);
+      },
+      source: () => this.district,
+      win: () => this.win(),
+    });
   }
 
   get active(): boolean {
@@ -166,6 +202,11 @@ export class Horde {
     this.downed.clear();
     this.perksOwned.clear();
     this.overIn = -1;
+    this.kills.clear();
+    this.runTime = this.criticalFor = 0;
+    this.extraN = 0;
+    this.objective.start();
+    this.results.hide();
     this.showRenderer(true);
     this.hooks.flash(`OUTBREAK IN ${DISTRICTS[this.district]!.name.toUpperCase()}`, 4);
     this.broadcast();
@@ -177,6 +218,8 @@ export class Horde {
     if (tell && this.hooks.inRoom() && this.hooks.isHost()) this.hooks.send({ t: 'zb-end' });
     this.clear();
     this.outbreak.reset();
+    this.objective.reset();
+    this.results.hide();
     this.bars.show(false);
     this.phase = 'off';
     this.round = this.shownRound = 0;
@@ -226,6 +269,15 @@ export class Horde {
   }
 
   private hostTick(dt: number, players: ZPlayer[]): void {
+    if (this.overIn >= 0) return; // the results are up: nothing more comes
+    this.runTime += dt;
+    // The objective's own zombies (at the lab), whatever the round is doing.
+    this.extraIn -= dt;
+    if (this.extraN > 0 && this.extraIn <= 0 && this.zombies.size < ZOMBIES.maxActive) {
+      this.extraIn = 1.2;
+      const spot = this.spotNear(this.extraNear, players);
+      if (spot && this.spawn(this.nextType(), players, spot)) this.extraN--;
+    }
     if (this.phase === 'break') {
       this.breakLeft -= dt;
       if (this.breakLeft <= 0) this.startRound();
@@ -303,6 +355,33 @@ export class Horde {
     z.heading = Math.random() * 360;
     this.announce(type);
     return z;
+  }
+
+  /** Host: a zombie of `type` right at `at` (the objective's: nests, the Carrier, Patient Zero). */
+  spawnAt(type: ZombieType, at: Vector3): Zombie | null {
+    if (this.hooks.inRoom() && !this.hooks.isHost()) return null;
+    const z = this.spawn(type, this.hooks.players(), at.clone());
+    if (z) z.floor = at.y;
+    return z;
+  }
+
+  /** Host: somewhere 20–40 m from `at`, on open ground, out of sight of every player. */
+  private spotNear(at: Vector3, players: ZPlayer[]): Vector3 | null {
+    const out = new Vector3();
+    for (let k = 0; k < 16; k++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = 20 + Math.random() * 20;
+      out.set(at.x + Math.sin(a) * r, 0, at.z + Math.cos(a) * r);
+      const ground = terrainHeight(out.x, out.z);
+      tmp.set(out.x, ground + 40, out.z);
+      const hit = this.hooks.rayStatic(tmp, DOWN, 60);
+      const floor = hit === null ? ground : tmp.y - hit;
+      if (floor > ground + 1.2) continue;
+      out.y = floor;
+      if (!this.spotSeen(out, players)) return out;
+    }
+    // Nowhere hidden: the usual spawn rules instead.
+    return this.spawnSpot(players, out);
   }
 
   /** Host: what the next zombie should be, given the round and who's about. */
@@ -393,6 +472,7 @@ export class Horde {
               this.bite(p.player, Math.round(pd.dps * 0.5), pd.at, 'acid');
       }
       this.hostTick(dt, players);
+      if (this.overIn < 0) this.objective.hostTick(dt, players);
       this.downTick(dt, players);
       this.outbreak.update(dt);
       for (const z of this.zombies.values()) this.think(z, dt, players);
@@ -407,12 +487,14 @@ export class Horde {
       if (this.phase === 'break') this.breakLeft = Math.max(0, this.breakLeft - dt);
       for (const z of this.zombies.values()) this.follow(z, dt);
     }
+    this.objective.draw(dt);
     this.draw(viewer);
   }
 
   /** Host: chase the nearest player, bite when close, find a way round walls. */
   private think(z: Zombie, dt: number, players: ZPlayer[]): void {
     const t = z.type;
+    this.bossTick(z, dt);
     // Nearest player, preferring people on foot (cars are only followed).
     let best: ZPlayer | null = null;
     let bestD = Infinity;
@@ -532,6 +614,7 @@ export class Horde {
   private special(z: Zombie, best: ZPlayer, bestD: number, dt: number): boolean {
     const sp = z.type.ranged;
     const sc = z.type.scream;
+    const boss = z.type.boss;
     z.spitIn -= dt;
     z.screamIn -= dt;
     if (z.act >= 0) {
@@ -548,9 +631,15 @@ export class Horde {
         to.x += (Math.random() - 0.5) * 1.6;
         to.z += (Math.random() - 0.5) * 1.6;
         to.y = this.hooks.floorBelow(to);
-        const flight = 0.5 + from.distanceTo(to) / 30;
-        this.hazards.spit(from, to, flight, sp.puddle, sp.damage);
-        if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-sp', x: from.x, y: from.y, z: from.z, tx: to.x, ty: to.y, tz: to.z, f: flight });
+        // Patient Zero spits a volley of three, fanned out.
+        const n = boss ? 3 : 1;
+        for (let k = 0; k < n; k++) {
+          const t = k === 0 ? to : to.clone().add(dir.set((Math.random() - 0.5) * 7, 0, (Math.random() - 0.5) * 7));
+          t.y = this.hooks.floorBelow(t);
+          const flight = 0.5 + from.distanceTo(t) / 30;
+          this.hazards.spit(from, t, flight, sp.puddle, sp.damage);
+          if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-sp', x: from.x, y: from.y, z: from.z, tx: t.x, ty: t.y, tz: t.z, f: flight });
+        }
       }
       if (z.act >= 1) z.act = -1;
       return true;
@@ -560,9 +649,22 @@ export class Horde {
       z.act = 0;
       return true;
     }
-    if (sc && z.screamIn <= 0 && bestD < sc.sight && this.canSee(z, best.at)) {
+    if (sc && (!boss || z.bossPhase >= 1) && z.screamIn <= 0 && bestD < sc.sight && this.canSee(z, best.at)) {
       z.screamIn = sc.gap;
       z.act = 0;
+      if (boss) {
+        // It calls Sprinters out of the ground around it.
+        for (let k = 0; k < boss.calls && this.zombies.size < ZOMBIES.maxActive; k++) {
+          const a = Math.random() * Math.PI * 2;
+          const at = new Vector3(z.pos.x + Math.sin(a) * 5, 0, z.pos.z + Math.cos(a) * 5);
+          at.y = this.hooks.floorBelow(tmp.set(at.x, z.pos.y + 1.5, at.z));
+          this.spawnAt(SPRINTER, at);
+        }
+        const msg = 'PATIENT ZERO SCREAMS · SPRINTERS INCOMING';
+        this.hooks.flash(msg, 2);
+        if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-sc', i: z.id }), this.hooks.send({ t: 'zb-fl', m: msg, s: 2 });
+        return true;
+      }
       // Every zombie near it speeds up, and the horde sends more.
       for (const o of this.zombies.values()) if (o.pos.distanceTo(z.pos) < sc.radius) o.boostFor = sc.time;
       if (this.phase === 'wave') this.toSpawn = Math.min(this.toSpawn + sc.calls, ZOMBIES.count.cap);
@@ -572,6 +674,40 @@ export class Horde {
       return true;
     }
     return false;
+  }
+
+  /** Host: Patient Zero's phases (every frame, whatever it's chasing). */
+  private bossTick(z: Zombie, dt: number): void {
+    const boss = z.type.boss;
+    if (!boss) return;
+    // Patient Zero fights in phases as its health drops.
+    const f = z.hp / z.maxHp;
+    const phase = f < 0.25 ? 2 : f < 0.6 ? 1 : 0;
+    if (phase > z.bossPhase) {
+      z.bossPhase = phase;
+      const msg = phase === 1 ? 'PATIENT ZERO IS CALLING ITS CHILDREN' : 'PATIENT ZERO IS FRANTIC · GET BACK FROM IT';
+      this.hooks.flash(msg, 3);
+      this.hooks.beep('error');
+      if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 3 });
+    }
+    if (phase === 2) {
+      z.boostFor = Math.max(z.boostFor, 0.5);
+      z.novaIn -= dt;
+      if (z.novaIn <= 0) {
+        // An infection burst all round it: hurts players close by, exposes townspeople further out.
+        z.novaIn = boss.nova.gap;
+        const at = z.chest(new Vector3());
+        this.hooks.burst(at);
+        if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-nv', x: at.x, y: at.y, z: at.z });
+        for (const p of this.hooks.players()) {
+          const d = Math.hypot(p.at.x - z.pos.x, p.at.z - z.pos.z);
+          if (p.onFoot && d < boss.nova.radius) this.bite(p.player, Math.round(boss.nova.damage * (1 - d / boss.nova.radius) + 10), at, 'burst');
+        }
+        this.hooks.people().forEach((q, i) => {
+          if (q.alive && q.at.distanceTo(z.pos) < boss.nova.expose) this.outbreak.expose(i, z.pos);
+        });
+      }
+    }
   }
 
   /** A clear line from its head to `at` (chest height)? */
@@ -744,6 +880,7 @@ export class Horde {
       return false;
     }
     this.addPoints(player, pts.kill + (isHead ? pts.headshot : 0) + z.type.bounty);
+    this.kills.set(player, (this.kills.get(player) ?? 0) + 1);
     if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-d', i: z.id, h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z, p: player });
     this.die(z, isHead, from);
     return true;
@@ -756,6 +893,7 @@ export class Horde {
   private die(z: Zombie, isHead: boolean, from: Vector3): void {
     this.zombies.delete(z.id);
     this.outbreak.onKill(z.pos);
+    this.objective.died(z);
     const ex = z.type.explode;
     if (ex) {
       const at = z.chest(new Vector3());
@@ -801,6 +939,7 @@ export class Horde {
       inf,
       bb: this.bars.snapshot(),
       dn: [...this.downed.keys()],
+      ob: this.objective.snapshot(),
     });
   }
 
@@ -833,6 +972,7 @@ export class Horde {
         }
         const inf = msg.inf as { sick?: number[]; lv?: number[] } | undefined;
         if (inf && Array.isArray(inf.sick) && Array.isArray(inf.lv)) this.outbreak.apply(inf.sick, inf.lv);
+        this.objective.apply(msg.ob);
         for (let i = 0; i + 8 < zs.length; i += 9) {
           const id = zs[i]!;
           seen.add(id);
@@ -922,6 +1062,15 @@ export class Horde {
       case 'zb-end':
         if (!host) this.end(false);
         return;
+      case 'zb-res':
+        if (!host) this.results.show(msg.r as RunResults, this.hooks.me());
+        return;
+      case 'zb-cure':
+        if (!host) this.cureWave();
+        return;
+      case 'zb-nv':
+        if (!host) this.hooks.burst(new Vector3(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0));
+        return;
       case 'zb-h': {
         // A guest's hit: the host checks it and decides.
         if (!host) return;
@@ -963,7 +1112,10 @@ export class Horde {
     if (this.downed.has(this.hooks.me())) tip = `\nYOU'RE DOWN${this.hooks.inRoom() ? ' · WAIT FOR A TEAMMATE' : ''}`;
     else if (this.reviving >= 0) tip = `\nREVIVING ${Math.round(this.reviving * 100)}%`;
     else if (me && this.reviveTarget(me.at) >= 0) tip = `\nF / D-PAD ↑: REVIVE P${this.reviveTarget(me.at)}`;
-    return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%${tip}`;
+    const obj = this.objective.line(me?.at ?? new Vector3());
+    const boss = this.zombies.get(this.objective.bossId);
+    const bossLine = boss && boss.type.boss ? `\nPATIENT ZERO ${Math.max(1, Math.round((boss.hp / boss.maxHp) * 100))}%` : '';
+    return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%${obj ? `\n${obj}` : ''}${bossLine}${tip}`;
   }
 
   /** For the mini map: every zombie's position. */
@@ -972,7 +1124,26 @@ export class Horde {
     for (const z of this.zombies.values()) out.push({ x: z.pos.x, z: z.pos.z });
   }
 
+  /** For the maps: where the objective wants you. */
+  objectiveSpots(out: { x: number; z: number }[]): void {
+    out.length = 0;
+    if (!this.active) return;
+    for (const t of this.objective.targets()) out.push({ x: t.at.x, z: t.at.z });
+    const boss = this.zombies.get(this.objective.bossId);
+    if (boss) out.push({ x: boss.pos.x, z: boss.pos.z });
+  }
+
   // ---- Debug (host or solo) --------------------------------------------------
+
+  /** Jump the objective to stage `n` (0 investigate … 3 end it, 4 the cure canister at your feet). */
+  debugStage(n: number, at: Vector3, facing: number): void {
+    if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    const a = (facing * Math.PI) / 180;
+    const near = new Vector3(at.x + Math.sin(a) * 4, 0, at.z - Math.cos(a) * 4);
+    near.y = this.hooks.floorBelow(tmp.set(near.x, at.y + 1.5, near.z));
+    this.objective.debugStage(n, near);
+    this.broadcast();
+  }
 
   /** End this round now: clear the horde and go to the break. */
   debugSkipRound(): void {
@@ -1014,15 +1185,51 @@ export class Horde {
       else this.hooks.send({ t: 'zb-bo', p });
     }
     const standing = players.filter((p) => !this.downed.has(p.player)).length;
-    if (this.phase !== 'break' && this.round > 0 && players.length > 0 && standing === 0) this.lose(players);
-    if (players.length === 0 && this.round > 0) this.lose(players);
+    const survived = `YOU SURVIVED ${Math.max(0, this.round - 1)} ROUND${this.round - 1 === 1 ? '' : 'S'}`;
+    if (this.phase !== 'break' && this.round > 0 && players.length > 0 && standing === 0) this.finish(false, `EVERYONE WENT DOWN · ${survived}`);
+    else if (players.length === 0 && this.round > 0) this.finish(false, survived);
+    // The whole town too far gone.
+    const c = OBJECTIVE.critical;
+    this.criticalFor = this.outbreak.average() >= c.level ? this.criticalFor + dt : 0;
+    if (this.overIn < 0 && this.criticalFor >= c.time) this.finish(false, `THE INFECTION HAS TAKEN THE TOWN · ${survived}`);
   }
 
-  private lose(_players: ZPlayer[]): void {
-    const msg = `THE TOWN HAS FALLEN · YOU SURVIVED ${Math.max(0, this.round - 1)} ROUND${this.round - 1 === 1 ? '' : 'S'}`;
-    this.hooks.flash(msg, 5);
-    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 5 });
-    this.overIn = 5;
+  /** Host: the cure is out. Every zombie drops, the sick recover, and the results come up. */
+  private win(): void {
+    if (this.overIn >= 0) return;
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-cure' });
+    const c = this.outbreak.counts();
+    this.cureWave();
+    this.finish(true, 'THE CURE HAS SPREAD THROUGH THE TOWN', c);
+  }
+
+  /** The cure washing over the town (every machine): zombies collapse where they stand, the sick get better. */
+  private cureWave(): void {
+    for (const z of [...this.zombies.values()]) this.die(z, false, z.pos.clone().add(tmp.set(0, 3, 0)));
+    this.toSpawn = this.extraN = 0;
+    this.hazards.clear();
+    if (!this.hooks.inRoom() || this.hooks.isHost()) this.outbreak.cureAll();
+    this.hooks.flash('THE CURE IS RELEASED', 4);
+    this.hooks.beep('lap');
+  }
+
+  /** Host: the run is over (won or lost): the results for everyone, then back to normal play. */
+  private finish(won: boolean, reason: string, counts = this.outbreak.counts()): void {
+    if (this.overIn >= 0) return;
+    const r: RunResults = {
+      won,
+      reason,
+      rounds: this.round,
+      seconds: Math.round(this.runTime),
+      players: [...this.points.keys()].sort((a, b) => a - b).map((p) => [p, this.kills.get(p) ?? 0, this.points.get(p) ?? 0]),
+      // Won: the sick were cured too. Lost: they're gone with everyone who turned.
+      saved: won ? counts.healthy + counts.sick : counts.healthy,
+      lost: won ? counts.turned : counts.turned + counts.sick,
+    };
+    this.results.show(r, this.hooks.me());
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-res', r });
+    this.hooks.beep(won ? 'lap' : 'error');
+    this.overIn = OBJECTIVE.resultsTime;
   }
 
   /** The local player went down (health ran out in zombie mode). */
@@ -1192,7 +1399,11 @@ export class Horde {
   /** Kill every zombie now. */
   debugKillAll(): void {
     if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
-    for (const z of [...this.zombies.values()]) this.hit(this.hooks.me(), z, 1e6, false, z.pos.clone().add(tmp.set(0, 1, 2)));
+    for (const z of [...this.zombies.values()])
+      for (let k = 0; k < 60 && this.zombies.has(z.id); k++) {
+        this.hitBudget.clear();
+        this.hit(this.hooks.me(), z, 1e6, false, z.pos.clone().add(tmp.set(0, 1, 2)));
+      }
     this.hitBudget.clear();
   }
 }

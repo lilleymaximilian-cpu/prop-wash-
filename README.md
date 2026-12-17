@@ -321,7 +321,7 @@ Press **M** (or the **View** button on a controller) to open a full map of the t
 
 The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.
 
-## Zombies (early version: phase 5 of 7)
+## Zombies (early version: phase 6 of 7)
 
 Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in a random district and rounds of zombies come for you, alone or with everyone in your co-op room (the host starts and ends the run). Each round has more zombies, with more health and a little more speed, with a short break between rounds. Kills, hits and headshots earn points (spending comes in a later phase).
 
@@ -352,4 +352,15 @@ Extra debug keys: **F9** infects the nearest townsperson, **Shift+F9** makes the
 | Screamer | 4 | Tall, gaping jaw, glowing crown | Screams: nearby zombies speed up and more are sent in | Kill it first |
 | Brute | 5 | Huge, fungal armour plates, glowing sac on its back | Armoured front (30% damage), the back sac takes 2.5×; smashes two boards at a time | Get behind it |
 
-Specials are announced on screen when they arrive. Every zombie is a little different in size and look, built from its seed so all players see the same one. Debug: **Shift+F7** picks which type **F7** spawns (console: `zombies.spawn(typeId)`, 0–6).
+Specials are announced on screen when they arrive. Every zombie is a little different in size and look, built from its seed so all players see the same one. Debug: **Shift+F7** picks which type **F7** spawns (console: `zombies.spawn(typeId)`, 0–8: 7 is the Carrier, 8 is Patient Zero).
+
+**Phase 6: ending the outbreak.** Each run has a four-step objective, shared by the whole team and shown on screen (with the distance) and on the map as **OBJ** marks; glowing beams of light stand over each place. Everything is done by walking up to it, and every step earns the whole team points. Places change every run.
+
+1. **Investigate:** three clues lie in three of the safe houses. Each house has a small nest that wakes as you come near. Find all three and the trail leads to the district where it started.
+2. **Gather the cure,** three parts in three different districts, in any order: **rescue a scientist** (stay with them for 8 s), **restore power** to a clinic generator (stay with it for 12 s) and **kill the Carrier**, a big infected zombie with a gold sample sac, then grab the live sample it drops.
+3. **Make the cure:** hold the lab (one of the safe houses) for 90 s while the cure is made. Zombies come at it in waves.
+4. **End it:** Patient Zero, the boss, rises in the district where it all started. It spits acid in volleys of three; under 60% health it screams Sprinters out of the ground; under 25% it goes frantic, with an infection burst all round it every few seconds. Its health grows with the number of players. Kill it and pick up the cure canister it drops.
+
+**Winning:** the cure is released, every zombie collapses, the sick recover, and a results screen shows the rounds, time, each player's kills and points, and the townspeople saved and lost. **Losing:** everyone down at once, or the whole town's average infection at 85% or more for 10 seconds. Balance numbers: `OBJECTIVE` in `src/zombies/config.ts`.
+
+Debug: **F10** jumps to the next objective stage (console: `zombies.stage(n)`, 0–3, or 4 to drop the cure canister in front of you).

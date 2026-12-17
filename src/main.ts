@@ -506,6 +506,7 @@ let zDamageMul = 1;
 let reviveFor = -1;
 let reviveWho = -1;
 let zWasOn = false;
+const objectiveDots: { x: number; z: number }[] = [];
 function zLosePerks(): void {
   zMaxHp = 100;
   zDamageMul = 1;
@@ -514,6 +515,7 @@ function zLosePerks(): void {
 }
 const horde = new Horde({
   scene,
+  ui: app,
   world: collision.world,
   rayStatic: (from, d, max) => collision.rayStatic(from, d, max),
   floorBelow: (at) => strike.floorBelow(at),
@@ -573,8 +575,9 @@ const horde = new Horde({
   killAll: () => horde.debugKillAll(),
   infect: () => horde.debugInfect(walker.pos),
   turn: () => horde.debugInfect(walker.pos, true),
+  stage: (n = 0) => horde.debugStage(n, walker.pos, (walker.yaw * 180) / Math.PI),
 };
-// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a zombie ahead (Shift+F7 picks which type), F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now).
+// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a zombie ahead (Shift+F7 picks which type), F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now), F10 jump to the next objective stage.
 window.addEventListener('keydown', (e) => {
   if (!horde.active) return;
   if (e.code === 'F6') horde.debugSkipRound();
@@ -584,6 +587,7 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'F7') horde.debugSpawn(horde.debugType, walker.pos, (walker.yaw * 180) / Math.PI);
   else if (e.code === 'F8') horde.debugKillAll();
   else if (e.code === 'F9') horde.debugInfect(walker.pos, e.shiftKey);
+  else if (e.code === 'F10') horde.debugStage(horde.objective.stage + 1, walker.pos, (walker.yaw * 180) / Math.PI);
   else return;
   e.preventDefault();
 });
@@ -1181,6 +1185,8 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   if (horde.active) {
     horde.positions(zombieDots);
     for (const d of zombieDots) if (Math.abs(d.x - at.x) < range && Math.abs(d.z - at.z) < range) blips.push({ x: d.x, z: d.z, kind: 'foe' });
+    horde.objectiveSpots(objectiveDots);
+    for (const d of objectiveDots) blips.push({ x: d.x, z: d.z, kind: 'special', label: 'OBJ' });
   }
   // Your team (not in a sniper battle: the other player there is who you're hunting).
   if (coop.active && !sniper.fighting) {

@@ -180,6 +180,25 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
       }
     }
 
+    if (type.skin === 'carrier') {
+      // A bulging golden sample sac on its back and more on its arms.
+      add(P.torso, [0, 0.4, 0.19], [0.3, 0.34, 0.18], 0xd4ac0d);
+      add(P.torso, [0, 0.42, 0.26], [0.2, 0.24, 0.1], 0xfff27a);
+      for (const a of [P.armUL, P.armUR]) add(a, [0, -0.1, 0.06], [0.12, 0.12, 0.1], 0xd4ac0d);
+    } else if (type.skin === 'boss') {
+      // Patient Zero: a hospital gown and wristband, half eaten by the fungus; a huge glowing growth splitting its head.
+      for (let i = 0; i < paint.length; i++) if (i !== P.head) paint[i] = (paint[i] ?? []).map((_c, k) => (k % 2 ? new Color(0x9fb8c8) : new Color(0x7d96a6)));
+      add(P.armLL, [0, -0.22, 0], [0.11, 0.04, 0.11], 0xffffff);
+      add(P.head, [0, 0.28, 0.02], [0.3, 0.2, 0.3], CAP);
+      add(P.head, [0.02, 0.34, 0.02], [0.2, 0.16, 0.2], HOT);
+      for (let k = 0; k < 10; k++) {
+        const part = pick([P.torso, P.torso, P.armUL, P.armUR, P.legUL, P.legUR]);
+        const at: Extra['at'] = [(Math.random() - 0.5) * 0.3, 0.1 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3];
+        const sz = 0.08 + Math.random() * 0.1;
+        add(part, at, [sz, sz, sz], k % 2 ? HOT : GLOW);
+      }
+    }
+
     // Each one a little different in size, even within a type.
     const j = 0.94 + Math.random() * 0.12;
     const [bx, by, bz] = type.build.map((v) => v * j) as [number, number, number];
