@@ -5,8 +5,8 @@ import { Keyboard } from './keyboard';
 import { MenuNav, type NavKey } from './menuNav';
 
 /** Discrete actions. Each has a gamepad button and a keyboard key. */
-export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'vehicle' | 'onFoot' | 'nightVision' | 'dayNight';
-export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'vehicle', 'onFoot', 'nightVision', 'dayNight'];
+export type Action = 'arm' | 'reset' | 'camera' | 'angleMode' | 'menu' | 'tester' | 'map' | 'vehicle' | 'onFoot' | 'nightVision' | 'dayNight';
+export const ACTIONS: readonly Action[] = ['arm', 'reset', 'camera', 'angleMode', 'menu', 'tester', 'map', 'vehicle', 'onFoot', 'nightVision', 'dayNight'];
 
 const ACTION_BUTTON: Record<Action, number> = {
   arm: PadButton.B,
@@ -14,7 +14,8 @@ const ACTION_BUTTON: Record<Action, number> = {
   camera: PadButton.Y,
   angleMode: PadButton.X,
   menu: PadButton.Menu,
-  tester: PadButton.View,
+  tester: -1, // keyboard only (T); View opens the map
+  map: PadButton.View,
   vehicle: PadButton.DUp,
   onFoot: PadButton.DRight,
   nightVision: PadButton.DDown,
@@ -27,6 +28,7 @@ export const ACTION_KEY: Record<Action, string> = {
   angleMode: 'KeyE',
   menu: 'Escape',
   tester: 'KeyT',
+  map: 'KeyM',
   vehicle: 'KeyF',
   onFoot: 'KeyG',
   nightVision: 'KeyN',
@@ -118,6 +120,7 @@ const actionRecord = (): Record<Action, boolean> => ({
   angleMode: false,
   menu: false,
   tester: false,
+  map: false,
   vehicle: false,
   onFoot: false,
   nightVision: false,

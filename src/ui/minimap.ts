@@ -5,7 +5,7 @@ export interface Blip {
   x: number;
   z: number;
   /** foe: a soldier; armour: a military vehicle; heli: a helicopter; special: a special target; vip: a VIP; team: another player; car: your car; drone: your drone; place: a landmark (a pub). */
-  kind: 'foe' | 'armour' | 'heli' | 'special' | 'vip' | 'team' | 'car' | 'drone' | 'place';
+  kind: 'foe' | 'armour' | 'heli' | 'special' | 'vip' | 'team' | 'car' | 'drone' | 'place' | 'waypoint';
   /** Short text by the mark (a teammate's player number). */
   label?: string;
 }
@@ -26,7 +26,7 @@ export interface MinimapView {
 /** CSS size of the map, px. */
 const SIZE = 172;
 /** Kinds that sit on the rim when they're out of range, so you can tell which way they are. */
-const PINNED = new Set<Blip['kind']>(['team', 'special', 'car']);
+const PINNED = new Set<Blip['kind']>(['waypoint', 'team', 'special', 'car']);
 
 /**
  * The round mini map at the top right. It's the top-down picture of the
@@ -234,6 +234,17 @@ export class Minimap {
         g.fillStyle = '#5ab8ff';
         g.fillRect(x - 3, y - 4.5, 6, 9);
         g.strokeRect(x - 3, y - 4.5, 6, 9);
+        break;
+      case 'waypoint':
+        g.fillStyle = '#ff4fd8';
+        g.beginPath();
+        g.moveTo(x, y - 6);
+        g.lineTo(x + 5, y);
+        g.lineTo(x, y + 6);
+        g.lineTo(x - 5, y);
+        g.closePath();
+        g.fill();
+        g.stroke();
         break;
       case 'place':
         g.fillStyle = '#d9b45a';

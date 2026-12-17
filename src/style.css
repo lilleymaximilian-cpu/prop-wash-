@@ -219,3 +219,10 @@ canvas { display: block; }
   .minimap { width: 120px; height: 120px; top: 52px; }
   .minimap canvas { width: 120px !important; height: 120px !important; }
 }
+.bigmap { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; background: rgba(4, 8, 4, 0.82); }
+.bigmap[hidden] { display: none; }
+.bigmap canvas { border: 2px solid rgba(200, 240, 190, 0.55); box-shadow: 0 6px 30px rgba(0, 0, 0, 0.6); cursor: crosshair; }
+.bigmap-help { color: #cfe8c8; font: bold 12px monospace; letter-spacing: 0.05em; }
+.waypoint-readout { position: fixed; top: 240px; right: 16px; width: 172px; text-align: center; z-index: 5; pointer-events: none; color: #ff8be6; font: bold 12px monospace; text-shadow: 0 1px 2px #000; }
+.waypoint-readout[hidden] { display: none; }
+@media (max-width: 700px), (max-height: 520px) { .waypoint-readout { top: 178px; width: 120px; } }

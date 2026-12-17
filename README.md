@@ -314,3 +314,9 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 **Driving into the warehouse:** concrete ramps with hazard-striped edges lead up from the roads to both big end doors, so you can drive straight in one end and out the other. Extra detail inside: blue-and-orange pallet racking with stock, a forklift, oil drums, pallets, pipes and ducting, hanging work lights over the hall, hazard stripes on the upper floor edges and office windows into the upstairs rooms.
 
 **New estates:** 28 rows of council houses (plain brick, rendered and bay-fronted) line both sides of the new streets east and south-east of town, each on its own levelled plot with front and back gardens, clear of every road. The east cross street is wider (10 m with 2.6 m pavements). Each new row has residents out front.
+
+## Map and waypoints
+
+Press **M** (or the **View** button on a controller) to open a full map of the town. Click (or press **A**, moving the cursor with the left stick) to set a waypoint; right-click (or **X**) clears it. Press M, View, B or Escape to close. The game pauses while the map is open in single player.
+
+The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.

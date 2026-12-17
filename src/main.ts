@@ -1,5 +1,5 @@
 import './style.css';
-import { Color, Fog, Group, MathUtils, Matrix4, PMREMGenerator, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector3 } from 'three';
 import type { Message } from './net/room';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
@@ -34,6 +34,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
+import { BigMap } from './ui/bigMap';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
@@ -49,7 +50,7 @@ import { CameraRig } from './world/camera';
 import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { buildMap } from './world/map';
-import { BANJOS_HOUSE, BASE, HELI_PARK, SPOONS } from './world/layout';
+import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, SPOONS, WAREHOUSE } from './world/layout';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
 import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
 import { Canopy } from './strike/parachute';
@@ -87,6 +88,16 @@ const controls = new Controls();
 const osd = new Osd(app);
 const weaponBar = new WeaponBar(app);
 const minimap = new Minimap(app, topView);
+const bigMap = new BigMap(app, topView);
+/** The menu or the full map is up: the game takes no input (and, solo, pauses). */
+const uiOpen = (): boolean => menu.isOpen || bigMap.isOpen;
+// The waypoint's beam of light in the world.
+const beacon = new Mesh(
+  new CylinderGeometry(1.4, 1.4, 160, 12, 1, true),
+  new MeshBasicMaterial({ color: 0xff4fd8, transparent: true, opacity: 0.32, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }),
+);
+beacon.visible = false;
+beacon.frustumCulled = false;
 const pointer = new Pointer(app);
 const briefing = new Briefing(app);
 // When the soundtrack moves on to a new track, say which (only while it's audible in flight).
@@ -396,6 +407,7 @@ const footDir = new Vector3();
  * everything else.
  */
 scene.add(rig.camera);
+scene.add(beacon);
 /** The first-person rifle is drawn in its own pass, through a narrower lens. */
 const viewPass = new ViewModelPass(scene);
 let viewFov = VIEW_FOV;
@@ -635,7 +647,10 @@ function frame(now: number): void {
   const input = controls.update(dt);
 
   // While the menu is open the sim is paused: input drives the menu only.
-  if (menu.isOpen) menu.handle(input.nav);
+  if (bigMap.isOpen) {
+    if (bigMap.handle(input.left, dt) || input.pressed.map || input.pressed.menu) bigMap.toggle(mapYou(), mapMarks());
+  } else if (menu.isOpen) menu.handle(input.nav);
+  else if (input.pressed.map && !(menu.root?.layout === 'title')) bigMap.toggle(mapYou(), mapMarks());
   else {
     handleActions(input.pressed, input.throttle, input.foot.jump);
     if (aftermath) {
@@ -696,8 +711,8 @@ function frame(now: number): void {
   }
   // Motors fall silent while crashed, blown up or paused.
   // The car: driven, or parked with the handbrake on. It stops while paused (solo).
-  const carDt = menu.isOpen && !coop.active ? 0 : dt;
-  const carHit = car.update(carDt, driving && !menu.isOpen && !pursuit.carHeld ? input.drive : null);
+  const carDt = uiOpen() && !coop.active ? 0 : dt;
+  const carHit = car.update(carDt, driving && !uiOpen() && !pursuit.carHeld ? input.drive : null);
   pursuit.update(carDt, drone.state.pos);
   sniper.update(carDt);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
@@ -754,19 +769,19 @@ function frame(now: number): void {
       gun.crouched = walker.crouched;
       walker.zoom = aimFov(walker.firstPerson) / FOV;
       walker.shooting = gun.sinceShot < 0.5;
-      if (!menu.isOpen && walker.update(dt, input.foot)) throwPunch(input.pad);
+      if (!uiOpen() && walker.update(dt, input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
     }
   }
   keepRide();
   const ride = rideCar();
-  const silent = crashedFor !== null || aftermath !== null || menu.isOpen || driving || walking || flying || gunner || !!ride;
+  const silent = crashedFor !== null || aftermath !== null || uiOpen() || driving || walking || flying || gunner || !!ride;
   sound.update(silent ? SILENT : drone.motorOutputs, silent ? 0 : drone.state.vel.length());
   if (ride) {
     // Riding: you hear the car you're in, from its speed.
     const v = Math.abs(ride.forwardSpeed);
-    sound.setEngine(menu.isOpen ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
-  } else sound.setEngine(driving && !menu.isOpen ? car.revs : null, car.load, car.speed, car.skid, car.isTank);
+    sound.setEngine(uiOpen() ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
+  } else sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank);
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
   showOffroader();
 
@@ -784,8 +799,8 @@ function frame(now: number): void {
   coop.walkerPositions(strike.threats);
   // People off screen or lost in the fog aren't drawn (last frame's camera is close enough).
   strike.setView(rig.camera, scene.fog instanceof Fog ? scene.fog.far : Infinity);
-  strike.update(coop.active || onTitle ? dt : menu.isOpen ? 0 : dt * strikeTimeScale(), now / 1000);
-  missiles.update(coop.active ? dt : menu.isOpen ? 0 : dt * strikeTimeScale());
+  strike.update(coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale(), now / 1000);
+  missiles.update(coop.active ? dt : uiOpen() ? 0 : dt * strikeTimeScale());
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
@@ -793,7 +808,7 @@ function frame(now: number): void {
   if (heli.spool > 0.02) heliDistance = Math.min(heliDistance, (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool);
   // Your own helicopter's rotor speed when it's the one you hear; the patrols' always spin at full speed.
   const ownHeli = heli.spool > 0.02 && heliDistance === (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool;
-  sound.setHelicopter(menu.isOpen || heliDistance === Infinity ? null : heliDistance, ownHeli ? heli.spool : 1, flying || gunner);
+  sound.setHelicopter(uiOpen() || heliDistance === Infinity ? null : heliDistance, ownHeli ? heli.spool : 1, flying || gunner);
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
@@ -804,16 +819,16 @@ function frame(now: number): void {
   model.quaternion.copy(shown.quat);
   model.visible = rig.mode === 'chase' && aftermath === null && !driving && !walking && !flying && !gunner && !ride;
   updateDriveGun(dt, input.drive);
-  if (ride) rideAim(dt, ride, menu.isOpen ? null : input.foot);
-  else if (driveGun) rideAim(dt, car, menu.isOpen ? null : { lookX: input.drive.lookX, lookY: input.drive.lookY });
+  if (ride) rideAim(dt, ride, uiOpen() ? null : input.foot);
+  else if (driveGun) rideAim(dt, car, uiOpen() ? null : { lookX: input.drive.lookX, lookY: input.drive.lookY });
   seatPilot();
   updateTank(dt, input);
   const tankCam = inTank() ? tankBody() : null;
-  if (flying) heliCamera(dt, menu.isOpen || !heliArmed ? 0 : input.heli.aim);
-  else if (gunner) gunnerCamera(dt, menu.isOpen ? 0 : input.foot.lookX, menu.isOpen ? 0 : input.foot.lookY);
+  if (flying) heliCamera(dt, uiOpen() || !heliArmed ? 0 : input.heli.aim);
+  else if (gunner) gunnerCamera(dt, uiOpen() ? 0 : input.foot.lookX, uiOpen() ? 0 : input.foot.lookY);
   else if (tankCam) tankCamera(dt, tankCam);
   else if (driving && driveGun) rideCamera(car, 0);
-  else if (driving) carCamera(dt, menu.isOpen ? 0 : input.drive.lookX, menu.isOpen ? 0 : input.drive.lookY, !menu.isOpen && input.drive.lookBack, car, null);
+  else if (driving) carCamera(dt, uiOpen() ? 0 : input.drive.lookX, uiOpen() ? 0 : input.drive.lookY, !uiOpen() && input.drive.lookBack, car, null);
   else if (ride && riding) rideCamera(ride, riding.seat);
   else if (walking) {
     car.showBody(true);
@@ -840,7 +855,7 @@ function frame(now: number): void {
   }
   updateDoorGun(dt);
   footGun(dt, tankCam ? { ...input.foot, fire: false, aim: false, gunStep: 0, gunPick: -1 } : driveGun ? { ...input.foot, fire: input.drive.fire, aim: input.drive.aim, gunStep: 0, gunPick: -1 } : input.foot, input.pad);
-  if (tankCam) crosshair.update(dt, !menu.isOpen, 5, false);
+  if (tankCam) crosshair.update(dt, !uiOpen(), 5, false);
   heliWeapons(dt, input);
   // Your parachute, over you while it's open.
   canopyOpen = walking && walker.chute === 'open' ? Math.min(1, canopyOpen + dt * 2.5) : 0;
@@ -850,7 +865,7 @@ function frame(now: number): void {
     canopy.group.rotation.y = -walker.pilot.heading;
   }
   gunFx.update(dt);
-  if (tutorial.active && crashedFor === null && aftermath === null && !menu.isOpen && !walking) {
+  if (tutorial.active && crashedFor === null && aftermath === null && !uiOpen() && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
   }
@@ -892,7 +907,7 @@ function frame(now: number): void {
   // Paused (solo, menu open over the game): the world is frozen, so draw it
   // once and leave it on screen, rather than redrawing the same picture every
   // frame. That leaves the computer free for the menu and the music.
-  const frozen = menu.isOpen && !coop.active && !onTitle && !inHangar;
+  const frozen = uiOpen() && !coop.active && !onTitle && !inHangar;
   // Anything changed in the menu (night, graphics, ...): draw the paused picture again.
   if (menu.version !== frozenMenu) {
     frozenMenu = menu.version;
@@ -907,7 +922,7 @@ function frame(now: number): void {
   }
   frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
-  if (inHangar || aftermath || menu.isOpen) pointer.hide();
+  if (inHangar || aftermath || uiOpen()) pointer.hide();
   else pointer.update(rig.camera, pursuit.pointAt(flying || gunner ? heli.pos : driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
   osd.update({
     drone,
@@ -937,8 +952,8 @@ function frame(now: number): void {
     coop: coop.osdLine,
     switches: switchPanel(),
   });
-  weaponBar.update(menu.isOpen || inHangar || !(walking || riding) || walkerDeadFor !== null);
-  updateMinimap(dt, menu.isOpen || inHangar || onTitle || aftermath !== null || crashedFor !== null, flying || gunner ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
+  weaponBar.update(uiOpen() || inHangar || !(walking || riding) || walkerDeadFor !== null);
+  updateMinimap(dt, uiOpen() || inHangar || onTitle || aftermath !== null || crashedFor !== null, herePos());
   prompt.update(input.pad, !sound.running);
   tester.update(input);
   requestAnimationFrame(frame);
@@ -949,12 +964,43 @@ const radarOut: number[] = [];
 const teamOut: { x: number; z: number; player: number }[] = [];
 const RADAR_KINDS = ['foe', 'armour', 'heli', 'special', 'vip'] as const;
 const lookDir = new Vector3();
+/** Where you are: on foot, in a car (yours or a ride), the helicopter, or the drone. */
+function herePos(): Vector3 {
+  const ride = rideCar();
+  return flying || gunner ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos;
+}
+function mapYou(): { x: number; z: number; heading: number } {
+  const p = herePos();
+  rig.camera.getWorldDirection(lookDir);
+  return { x: p.x, z: p.z, heading: Math.atan2(lookDir.x, -lookDir.z) };
+}
+function mapMarks() {
+  return [
+    { x: car.pos.x, z: car.pos.z, kind: 'car' as const, label: 'CAR' },
+    { x: heli.pos.x, z: heli.pos.z, kind: 'heli' as const, label: 'HELI' },
+    { x: SPOONS.x, z: SPOONS.z, kind: 'place' as const, label: 'SPOONS' },
+    { x: WAREHOUSE.x, z: WAREHOUSE.z, kind: 'place' as const, label: 'WAREHOUSE' },
+    { x: BASE.x, z: BASE.z, kind: 'place' as const, label: 'BASE' },
+    { x: DOWNTOWN.mid, z: DOWNTOWN.south - 35, kind: 'place' as const, label: 'DOWNTOWN' },
+  ];
+}
+
 /** The mini map round `at` (you: on foot, in a car or the drone), turned the way the camera looks. */
 function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
+  // The waypoint: its beam, the distance readout, and cleared once you get there.
+  const wp = bigMap.waypoint;
+  if (wp && Math.hypot(wp.x - at.x, wp.z - at.z) < 12) {
+    bigMap.waypoint = null;
+    osd.flash('WAYPOINT REACHED');
+  }
+  beacon.visible = !!bigMap.waypoint;
+  if (bigMap.waypoint) beacon.position.set(bigMap.waypoint.x, terrainHeight(bigMap.waypoint.x, bigMap.waypoint.z) + 80, bigMap.waypoint.z);
+  bigMap.showReadout(at.x, at.z, !hidden);
   if (hidden || !settings.graphics.minimap) {
     minimap.hide();
     return;
   }
+  if (bigMap.waypoint) blips.push({ x: bigMap.waypoint.x, z: bigMap.waypoint.z, kind: 'waypoint' });
   // Further out the faster you go: on foot, in a car, in the air.
   const range = walking ? 120 : driving || riding ? 200 : flying || gunner ? 340 : 260;
   blips.length = 0;
@@ -1612,7 +1658,7 @@ function gunCar(): GunCar | null {
  * hip if you aren't aiming. The gun goes away a moment after you let go.
  */
 function updateDriveGun(dt: number, d: ControlState['drive']): void {
-  const can = driving && !car.isTank && !menu.isOpen && !pursuit.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
+  const can = driving && !car.isTank && !uiOpen() && !pursuit.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
   const held = can && (d.aim || d.fire);
   driveGunIdle = held ? 0 : driveGunIdle + dt;
   const on = can && (held || (driveGun && (driveGunIdle < 0.8 || gun.ads > 0.05)));
@@ -1654,7 +1700,7 @@ function ammoLine(): string {
  * the view. Rows you can't use yet (too far from the car) are greyed out.
  */
 function switchPanel(): OsdInfo['switches'] {
-  if (!settings.graphics.prompts || menu.isOpen) return null;
+  if (!settings.graphics.prompts || uiOpen()) return null;
   if (crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return null;
   const F = 'D-PAD ↑ / F';
   const G = 'D-PAD → / G';
@@ -2203,7 +2249,7 @@ function updateHeli(dt: number, input: ControlState): void {
     }
   }
   if (gunner && heli.wrecked) heliCrashed();
-  const hit = heli.update(dt, flying && !menu.isOpen ? heliInput(input) : null);
+  const hit = heli.update(dt, flying && !uiOpen() ? heliInput(input) : null);
   if (flying && hit > 3) {
     rumble(input.pad, 0.6, 0.8, 150);
     sound.impact(Math.min(1, hit / 12));
@@ -2311,7 +2357,7 @@ function heliWeapons(dt: number, input: ControlState): void {
   chainFor -= dt;
   rocketFor -= dt;
   doorFiring = false;
-  if (!(flying || gunner) || menu.isOpen || heli.wrecked || (flying && !heliArmed)) return;
+  if (!(flying || gunner) || uiOpen() || heli.wrecked || (flying && !heliArmed)) return;
   const cam = rig.camera;
   cam.updateMatrixWorld();
   cam.getWorldDirection(aimDir);
@@ -2466,7 +2512,7 @@ function updateTank(dt: number, input: ControlState): void {
   }
   if (!seat) return;
   const t = tankBody()!;
-  const live = !menu.isOpen && crashedFor === null && aftermath === null && walkerDeadFor === null;
+  const live = !uiOpen() && crashedFor === null && aftermath === null && walkerDeadFor === null;
   if (seat === 'driver' && live) rideAim(dt, car, { lookX: input.drive.lookX, lookY: input.drive.lookY });
   rideYaw = null;
   const crew = seat === 'driver' && coop.active ? coop.gunnerAim() : null;
@@ -2973,9 +3019,9 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     crosshair.update(dt, false, 0, false);
     return;
   }
-  if (!menu.isOpen && (f.gunStep !== 0 || f.gunPick >= 0)) switchGun(f.gunStep, f.gunPick);
-  const canShoot = !menu.isOpen && !walker.sprinting && p.punch < 0 && !sniper.holdFire;
-  const shots = gun.update(dt, menu.isOpen ? NO_TRIGGER : f, canShoot);
+  if (!uiOpen() && (f.gunStep !== 0 || f.gunPick >= 0)) switchGun(f.gunStep, f.gunPick);
+  const canShoot = !uiOpen() && !walker.sprinting && p.punch < 0 && !sniper.holdFire;
+  const shots = gun.update(dt, uiOpen() ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
   p.rifleKey = loadoutKey(gun.loadout);
   walker.yaw += gun.recoil.yaw;
@@ -2997,17 +3043,17 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     body.updateMatrixWorld();
   } else gun.view.group.updateMatrixWorld(true);
   const ret = RETICLES[gun.loadout.reticle];
-  scopeView.update(first && gun.scoped && !menu.isOpen ? gun.loadout.optic : null, gun.ads, ret.css, ret.glow);
+  scopeView.update(first && gun.scoped && !uiOpen() ? gun.loadout.optic : null, gun.ads, ret.css, ret.glow);
 
   const launcher = gun.loadout.gun === 'launcher';
   // (Firing starts the reload, which stops the seeker: take the lock first.)
   const lock = seeking && seeking.k >= LOCK_SEC ? { ...seeking.t } : null;
-  seek(dt, launcher && canShoot && (gun.reloading === 0 || shots > 0) && gun.ads > 0.5 && !menu.isOpen);
+  seek(dt, launcher && canShoot && (gun.reloading === 0 || shots > 0) && gun.ads > 0.5 && !uiOpen());
   if (launcher) for (let i = 0; i < shots; i++) fireMissile(first, pad, lock);
   else for (let i = 0; i < shots; i++) for (let k = 0; k < gun.pellets; k++) fireRound(first, pad, k === 0);
 
   // The laser, zeroed on whatever's in the middle of the screen.
-  if (gun.laserOn && gun.ads > 0.5 && !walker.sprinting && gun.reloading === 0 && !menu.isOpen && !(first && gun.scoped && gun.ads > 0.9)) {
+  if (gun.laserOn && gun.ads > 0.5 && !walker.sprinting && gun.reloading === 0 && !uiOpen() && !(first && gun.scoped && gun.ads > 0.9)) {
     const hit = ownRay(cam.position, aimDir, RANGE, shotIgnore());
     laserEnd.copy(cam.position).addScaledVector(aimDir, hit ? hit.toi : RANGE);
     if (first) viewPass.toMain(gun.view.laser.getWorldPosition(muzzleAt), cam);
@@ -3020,7 +3066,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   // Crosshair: the spread across the screen, in pixels.
   const half = Math.tan(MathUtils.degToRad(cam.fov / 2));
   const gap = (Math.tan(gun.spread(gunSpeed())) / half) * (window.innerHeight / 2);
-  const show = !menu.isOpen && !walker.sprinting && !(first && gun.ads > 0.6);
+  const show = !uiOpen() && !walker.sprinting && !(first && gun.ads > 0.6);
   crosshair.update(dt, show, gap, !first && gun.ads > 0.6);
 }
 
