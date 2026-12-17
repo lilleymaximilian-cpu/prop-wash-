@@ -6,7 +6,7 @@ import { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
-import { BARRICADES, ZOMBIES } from './config';
+import { BARRICADES, ECONOMY, ZOMBIES, type PerkId } from './config';
 import { Barricades } from './barricades';
 import { NState, Outbreak } from './infection';
 import { DISTRICTS } from './districts';
@@ -45,6 +45,12 @@ export interface HordeHooks {
   people(): readonly Person[];
   /** Someone near a player is calling for help. */
   help(at: Vector3): void;
+  /** You bought something (ammo or a perk): apply it. */
+  got(kind: 'ammo' | PerkId): void;
+  /** The host says you bled out. */
+  bledOut(): void;
+  /** A teammate revived you. */
+  revived(): void;
   /** Ended (by the host, or the menu): back to normal play. */
   finished(): void;
 }
@@ -95,6 +101,12 @@ export class Horde {
   /** Boards over the safe houses' doors and windows. */
   readonly bars: Barricades;
   private repairIn = 0;
+  /** Host: downed players and the seconds each has left. Guests: who's down (from the host). */
+  readonly downed = new Map<number, number>();
+  private readonly perksOwned = new Map<number, Set<string>>();
+  /** Shown on screen: how far through a revive the local player is (0–1), or −1. */
+  reviving = -1;
+  private overIn = -1;
   private readonly paidRepairs = new Map<number, number>();
   private readonly lastRepair = new Map<number, number>();
   private infIn = 0;
@@ -142,6 +154,9 @@ export class Horde {
     this.outbreak.start(this.district);
     this.bars.reset();
     this.bars.show(true);
+    this.downed.clear();
+    this.perksOwned.clear();
+    this.overIn = -1;
     this.showRenderer(true);
     this.hooks.flash(`OUTBREAK IN ${DISTRICTS[this.district]!.name.toUpperCase()}`, 4);
     this.broadcast();
@@ -336,6 +351,7 @@ export class Horde {
     const players = this.hooks.players();
     if (host) {
       this.hostTick(dt, players);
+      this.downTick(dt, players);
       this.outbreak.update(dt);
       for (const z of this.zombies.values()) this.think(z, dt, players);
       this.separate();
@@ -647,6 +663,7 @@ export class Horde {
       z: zs,
       inf,
       bb: this.bars.snapshot(),
+      dn: [...this.downed.keys()],
     });
   }
 
@@ -673,6 +690,10 @@ export class Horde {
         const zs = Array.isArray(msg.z) ? (msg.z as number[]) : [];
         const seen = new Set<number>();
         if (Array.isArray(msg.bb)) this.bars.apply(msg.bb as number[]);
+        if (Array.isArray(msg.dn)) {
+          this.downed.clear();
+          for (const p of msg.dn as number[]) this.downed.set(Number(p), 1);
+        }
         const inf = msg.inf as { sick?: number[]; lv?: number[] } | undefined;
         if (inf && Array.isArray(inf.sick) && Array.isArray(inf.lv)) this.outbreak.apply(inf.sick, inf.lv);
         for (let i = 0; i + 8 < zs.length; i += 9) {
@@ -725,6 +746,29 @@ export class Horde {
         this.repairBy(from, i);
         return;
       }
+      case 'zb-dn':
+        if (host) this.down(from);
+        return;
+      case 'zb-rv':
+        if (host) this.reviveBy(from, Number(msg.p));
+        return;
+      case 'zb-buy':
+        if (host) this.buyBy(from, Number(msg.s));
+        return;
+      case 'zb-got': {
+        const k = String(msg.k) as 'ammo' | PerkId;
+        if (!host && Number(msg.p) === this.hooks.me() && (k === 'ammo' || k in ECONOMY.perks)) this.gotItem(k);
+        return;
+      }
+      case 'zb-up':
+        if (!host && Number(msg.p) === this.hooks.me()) this.hooks.revived();
+        return;
+      case 'zb-bo':
+        if (!host && Number(msg.p) === this.hooks.me()) this.hooks.bledOut();
+        return;
+      case 'zb-fl':
+        if (!host && Number(msg.not) !== this.hooks.me()) this.hooks.flash(String(msg.m).slice(0, 80), Math.min(6, Number(msg.s) || 2));
+        return;
       case 'zb-end':
         if (!host) this.end(false);
         return;
@@ -759,7 +803,13 @@ export class Horde {
     const d = this.outbreak.here(this.hooks.players().find((q) => q.player === this.hooks.me())?.at ?? new Vector3());
     const me = this.hooks.players().find((q) => q.player === this.hooks.me());
     const fix = me ? this.repairSpot(me.at) : -1;
-    const tip = fix >= 0 ? `\nF / D-PAD ↑: REPAIR BARRICADE (${this.bars.boards[fix]}/${BARRICADES.boards})` : '';
+    let tip = fix >= 0 ? `\nF / D-PAD ↑: REPAIR BARRICADE (${this.bars.boards[fix]}/${BARRICADES.boards})` : '';
+    const st = me ? this.stationAt(me.at) : -1;
+    const s = this.bars.stations[st];
+    if (s && !tip) tip = `\nF / D-PAD ↑: BUY ${this.label(s.kind)} (${this.price(s.kind)} PTS)`;
+    if (this.downed.has(this.hooks.me())) tip = `\nYOU'RE DOWN${this.hooks.inRoom() ? ' · WAIT FOR A TEAMMATE' : ''}`;
+    else if (this.reviving >= 0) tip = `\nREVIVING ${Math.round(this.reviving * 100)}%`;
+    else if (me && this.reviveTarget(me.at) >= 0) tip = `\nF / D-PAD ↑: REVIVE P${this.reviveTarget(me.at)}`;
     return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%${tip}`;
   }
 
@@ -789,6 +839,146 @@ export class Horde {
     spot.y = this.hooks.floorBelow(tmp.set(spot.x, at.y + 1.5, spot.z));
     const z = this.spawn(type, this.hooks.players(), spot);
     if (z) z.heading = facing + 180;
+  }
+
+  // ---- Going down, reviving, buying ---------------------------------------
+
+  /** Host: bleed-out timers, and the run is lost when nobody is left standing. */
+  private downTick(dt: number, players: ZPlayer[]): void {
+    if (this.overIn >= 0) {
+      this.overIn -= dt;
+      if (this.overIn < 0) this.end(true);
+      return;
+    }
+    for (const [p, left] of this.downed) {
+      const t = left - dt;
+      if (t > 0) {
+        this.downed.set(p, t);
+        continue;
+      }
+      this.downed.delete(p);
+      if (p === this.hooks.me()) this.hooks.bledOut();
+      else this.hooks.send({ t: 'zb-bo', p });
+    }
+    const standing = players.filter((p) => !this.downed.has(p.player)).length;
+    if (this.phase !== 'break' && this.round > 0 && players.length > 0 && standing === 0) this.lose(players);
+    if (players.length === 0 && this.round > 0) this.lose(players);
+  }
+
+  private lose(_players: ZPlayer[]): void {
+    const msg = `THE TOWN HAS FALLEN · YOU SURVIVED ${Math.max(0, this.round - 1)} ROUND${this.round - 1 === 1 ? '' : 'S'}`;
+    this.hooks.flash(msg, 5);
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 5 });
+    this.overIn = 5;
+  }
+
+  /** The local player went down (health ran out in zombie mode). */
+  goDown(): void {
+    if (!this.active) return;
+    if (this.hooks.inRoom() && !this.hooks.isHost()) this.hooks.send({ t: 'zb-dn' });
+    else this.down(this.hooks.me());
+  }
+
+  private down(p: number): void {
+    if (this.downed.has(p)) return;
+    this.downed.set(p, ECONOMY.bleedOut);
+    this.perksOwned.delete(p);
+    const msg = p === this.hooks.me() ? 'YOU ARE DOWN! A TEAMMATE CAN REVIVE YOU' : `P${p} IS DOWN! GO REVIVE THEM`;
+    this.hooks.flash(msg, 3);
+    this.hooks.beep('error');
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: `P${p} IS DOWN! GO REVIVE THEM`, s: 3, not: p });
+  }
+
+  /** A downed teammate within reach of `at`, or −1. */
+  reviveTarget(at: Vector3): number {
+    if (!this.active) return -1;
+    for (const p of this.hooks.players()) {
+      if (p.player === this.hooks.me() || !this.downed.has(p.player)) continue;
+      if (Math.hypot(p.at.x - at.x, p.at.z - at.z) < ECONOMY.reviveDist && Math.abs(p.at.y - at.y) < 2) return p.player;
+    }
+    return -1;
+  }
+
+  /** The local player finished reviving `p`. */
+  revive(p: number): void {
+    if (this.hooks.inRoom() && !this.hooks.isHost()) this.hooks.send({ t: 'zb-rv', p });
+    else this.reviveBy(this.hooks.me(), p);
+  }
+
+  private reviveBy(by: number, p: number): void {
+    if (!this.downed.has(p)) return;
+    const a = this.hooks.players().find((q) => q.player === by);
+    const b = this.hooks.players().find((q) => q.player === p);
+    if (!a || !b || a.at.distanceTo(b.at) > ECONOMY.reviveDist + 1.5) return;
+    this.downed.delete(p);
+    this.addPoints(by, ECONOMY.revivePoints);
+    if (p === this.hooks.me()) this.hooks.revived();
+    else this.hooks.send({ t: 'zb-up', p });
+    this.hooks.flash(`P${p} IS BACK UP`, 2);
+  }
+
+  /** The station (ammo crate or perk cabinet) next to `at`, or −1. */
+  stationAt(at: Vector3): number {
+    if (!this.active) return -1;
+    return this.bars.stations.findIndex((s) => Math.hypot(s.at.x - at.x, s.at.z - at.z) < ECONOMY.buyDist && Math.abs(s.at.y - at.y) < 2);
+  }
+
+  private price(kind: 'ammo' | PerkId): number {
+    return kind === 'ammo' ? ECONOMY.ammo.cost : ECONOMY.perks[kind].cost;
+  }
+
+  private label(kind: 'ammo' | PerkId): string {
+    return kind === 'ammo' ? 'AMMO' : `${ECONOMY.perks[kind].name} PERK`;
+  }
+
+  /** The local player pressed the use button at `at`: buy from a station there. True if there was one. */
+  tryBuy(at: Vector3): boolean {
+    const i = this.stationAt(at);
+    if (i < 0) return false;
+    const s = this.bars.stations[i]!;
+    const pts = this.points.get(this.hooks.me()) ?? 0;
+    if (pts < this.price(s.kind)) {
+      this.hooks.flash(`NOT ENOUGH POINTS (${this.price(s.kind)})`, 1.5);
+      this.hooks.beep('error');
+      return true;
+    }
+    if (s.kind !== 'ammo' && this.mine.has(s.kind)) {
+      this.hooks.flash('YOU ALREADY HAVE THAT PERK', 1.5);
+      return true;
+    }
+    if (this.hooks.inRoom() && !this.hooks.isHost()) this.hooks.send({ t: 'zb-buy', s: i });
+    else this.buyBy(this.hooks.me(), i);
+    return true;
+  }
+
+  /** Perks the local player holds (kept in step with the host's word). */
+  private readonly mine = new Set<string>();
+
+  /** Host: player `player` buys from station `i`, if they're there and can pay. */
+  private buyBy(player: number, i: number): void {
+    const s = this.bars.stations[i];
+    const p = this.hooks.players().find((q) => q.player === player);
+    if (!s || !p || !p.onFoot || p.at.distanceTo(s.at) > ECONOMY.buyDist + 1.5) return;
+    const cost = this.price(s.kind);
+    const have = this.points.get(player) ?? 0;
+    const owned = this.perksOwned.get(player) ?? new Set<string>();
+    if (have < cost || (s.kind !== 'ammo' && owned.has(s.kind))) return;
+    this.points.set(player, have - cost);
+    if (s.kind !== 'ammo') this.perksOwned.set(player, owned.add(s.kind));
+    if (player === this.hooks.me()) this.gotItem(s.kind);
+    else this.hooks.send({ t: 'zb-got', p: player, k: s.kind });
+  }
+
+  private gotItem(kind: 'ammo' | PerkId): void {
+    if (kind !== 'ammo') this.mine.add(kind);
+    this.hooks.got(kind);
+    this.hooks.flash(kind === 'ammo' ? 'AMMO FILLED UP' : `${this.label(kind)}!`, 2);
+    this.hooks.beep('lap');
+  }
+
+  /** The local player lost their perks (went down). */
+  lostPerks(): void {
+    this.mine.clear();
   }
 
   /** The opening next to the local player that could take a board, or −1 (for the prompt). */

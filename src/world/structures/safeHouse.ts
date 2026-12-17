@@ -34,6 +34,10 @@ export const SAFE_OPENINGS: SafeOpening[] = [
   { x: 0, z: SAFE_D, nx: 0, nz: 1, half: 0.75, y0: 0.9, y1: 2.1, door: false },
 ];
 
+/** Where the ammo crate and the perk cabinet stand (local x, z). */
+export const SAFE_AMMO = { x: 4.25, z: 3.3 };
+export const SAFE_PERK = { x: -4.45, z: -3.35 };
+
 const BRICK = 0x9a5a44;
 const BRICK_IN = 0xd8cfbf;
 const ROOF = 0x4a4c52;
@@ -43,7 +47,7 @@ const WOOD = 0x6b4f36;
 const FABRIC = 0x5a6b7d;
 const T = 0.25;
 
-export function buildSafeHouse(b: StaticBuilder): void {
+export function buildSafeHouse(b: StaticBuilder, perkColour = 0x888888): void {
   b.slab(-SAFE_W, SAFE_W, -SAFE_D, SAFE_D, 0.15, 0.4, FLOOR);
   const holes = (along: 'x' | 'z', side: number) =>
     SAFE_OPENINGS.filter((o) => (along === 'x' ? o.nz === side : o.nx === side)).map((o) => {
@@ -76,6 +80,12 @@ export function buildSafeHouse(b: StaticBuilder): void {
   b.box(2.5, 0.55, 2.6, 1.4, 0.8, 0.9, WOOD);
   b.box(1.6, 0.4, 2.6, 0.45, 0.5, 0.45, WOOD);
   b.box(3.4, 0.4, 2.6, 0.45, 0.5, 0.45, WOOD);
+  // Ammo crate (olive, stencilled lid) and the perk cabinet (a tall fridge with a coloured glowing front).
+  b.box(SAFE_AMMO.x, 0.5, SAFE_AMMO.z, 0.9, 0.7, 0.6, 0x4b5320);
+  b.box(SAFE_AMMO.x, 0.87, SAFE_AMMO.z, 0.95, 0.06, 0.65, 0x3a4019, { collide: false });
+  b.box(SAFE_AMMO.x - 0.465, 0.55, SAFE_AMMO.z, 0.02, 0.18, 0.4, 0xd8c98a, { collide: false });
+  b.box(SAFE_PERK.x, 1.05, SAFE_PERK.z, 0.7, 1.8, 0.6, 0x2a2c30);
+  b.box(SAFE_PERK.x + 0.36, 1.2, SAFE_PERK.z, 0.03, 1.2, 0.48, perkColour, { collide: false });
   // Front path.
   b.box(0, 0.05, -SAFE_D - 1.4, 1.4, 0.1, 2.4, 0x9a978f, { collide: false });
 }

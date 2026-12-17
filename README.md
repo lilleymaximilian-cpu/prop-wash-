@@ -321,7 +321,7 @@ Press **M** (or the **View** button on a controller) to open a full map of the t
 
 The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.
 
-## Zombies (early version: phase 3 of 7)
+## Zombies (early version: phase 4 of 7)
 
 Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in a random district and rounds of zombies come for you, alone or with everyone in your co-op room (the host starts and ends the run). Each round has more zombies, with more health and a little more speed, with a short break between rounds. Kills, hits and headshots earn points (spending comes in a later phase).
 
@@ -338,3 +338,5 @@ Debug keys while a run is on (solo or host): **F6** skip to the next round, **F7
 Extra debug keys: **F9** infects the nearest townsperson, **Shift+F9** makes them turn now (console: `zombies.infect()`, `zombies.turn()`).
 
 **Phase 3: safe houses.** Six small brick bungalows (one in each district: downtown, by Spoons, out west past Banjo's estate, in the woods, by the warehouse and on the new estates) can be walked into. In zombie mode their door and five windows start boarded up. Zombies that want a player inside walk to the nearest opening, tear the boards off one at a time (THE DOOR IS DOWN! / BARRICADE BROKEN! warns anyone near) and climb in; they can still claw you through the gap. Stand by a damaged door or window and press **F / D-pad ↑** to nail a board back (10 points each, up to 30 paid repairs a round). The host keeps the board counts, so everyone, late joiners included, sees the same barricades.
+
+**Phase 4: spending points, going down and reviving.** In zombie mode your spare ammo is limited (shown after the magazine count; you start with 150 rounds). Every safe house has an olive **ammo crate** in the kitchen (250 points: fills you up to 300 rounds) and a glowing **perk cabinet** in the living room. Perks: **Thick Skin** (red, 1500: 175 health), **Fast Hands** (blue, 1200: much quicker reloads) and **Deadeye Rounds** (gold, 2000: 50% more damage to zombies). Stand by one and press **F / D-pad ↑** to buy. When a zombie takes your last health you go **down** instead of dying: you kneel, can't move, but can still shoot, and you lose your perks. A teammate standing over you presses F and stays close for 3 seconds to revive you (150 points for them); after 30 seconds you bleed out and sit out until the round ends. Solo, or with everyone down at once, the run is lost (THE TOWN HAS FALLEN). The host checks every purchase and revive.

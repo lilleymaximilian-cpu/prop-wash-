@@ -92,3 +92,31 @@ export const BARRICADES = {
   /** Warn players this close when a barricade is broken (m). */
   warnDist: 30,
 };
+
+/** Spending points, perks, going down and reviving (zombie mode). */
+export const ECONOMY = {
+  /** Spare rounds you start a run (and every respawn) with. */
+  startReserve: 150,
+  /** Ammo crate: price, and the spare rounds it fills you up to. */
+  ammo: { cost: 250, reserve: 300 },
+  /** How close to a crate or cabinet you must be to buy (m). */
+  buyDist: 1.8,
+  /** Perks (lost when you go down). Original names. */
+  perks: {
+    thickSkin: { name: 'THICK SKIN', cost: 1500, maxHp: 175, colour: 0xc0392b },
+    fastHands: { name: 'FAST HANDS', cost: 1200, reload: 0.55, colour: 0x2e86c1 },
+    deadeye: { name: 'DEADEYE ROUNDS', cost: 2000, damage: 1.5, colour: 0xd4ac0d },
+  },
+  /** Seconds a downed player lasts before bleeding out. */
+  bleedOut: 30,
+  /** Seconds to revive a downed teammate (stay close). */
+  reviveTime: 3,
+  reviveDist: 2.2,
+  /** Health you get back up with. */
+  reviveHp: 50,
+  /** Points for a revive. */
+  revivePoints: 150,
+};
+export type PerkId = keyof typeof ECONOMY.perks;
+/** Which perk each safe house's cabinet sells (by house index). */
+export const HOUSE_PERKS: PerkId[] = ['thickSkin', 'fastHands', 'deadeye', 'thickSkin', 'fastHands', 'deadeye'];

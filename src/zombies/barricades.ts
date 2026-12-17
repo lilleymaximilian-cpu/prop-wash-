@@ -1,8 +1,15 @@
 import { BoxGeometry, InstancedMesh, Matrix4, MeshStandardMaterial, Quaternion, Scene, Vector3 } from 'three';
 import { SAFE_HOUSES } from '../world/layout';
-import { SAFE_D, SAFE_OPENINGS, SAFE_W } from '../world/structures/safeHouse';
+import { SAFE_AMMO, SAFE_D, SAFE_OPENINGS, SAFE_PERK, SAFE_W } from '../world/structures/safeHouse';
 import { terrainHeight } from '../world/terrain';
-import { BARRICADES } from './config';
+import { BARRICADES, HOUSE_PERKS, type PerkId } from './config';
+
+/** Something to buy: a house's ammo crate or its perk cabinet. */
+export interface Station {
+  house: number;
+  kind: 'ammo' | PerkId;
+  at: Vector3;
+}
 
 /** One boardable opening, worked out in world space. */
 interface Opening {
@@ -38,6 +45,7 @@ const FWD = new Vector3(0, 0, 1);
  */
 export class Barricades {
   readonly openings: Opening[] = [];
+  readonly stations: Station[] = [];
   boards: Uint8Array;
   private readonly mesh: InstancedMesh;
   private readonly houseFloor: number[] = [];
@@ -50,6 +58,9 @@ export class Barricades {
       const ax = Math.cos(a), az = -Math.sin(a), bx = Math.sin(a), bz = Math.cos(a);
       const floor = terrainHeight(h.x, h.z) + 0.15;
       this.houseFloor.push(floor);
+      const put = (l: { x: number; z: number }) => new Vector3(h.x + l.x * ax + l.z * bx, floor, h.z + l.x * az + l.z * bz);
+      this.stations.push({ house: hi, kind: 'ammo', at: put(SAFE_AMMO) });
+      this.stations.push({ house: hi, kind: HOUSE_PERKS[hi] ?? 'thickSkin', at: put(SAFE_PERK) });
       for (const o of SAFE_OPENINGS) {
         const wx = h.x + o.x * ax + o.z * bx;
         const wz = h.z + o.x * az + o.z * bz;

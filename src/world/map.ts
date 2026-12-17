@@ -25,6 +25,7 @@ import { buildPowerLines } from './structures/powerLines';
 import { buildTunnel } from './structures/tunnel';
 import { buildWarehouse } from './structures/warehouse';
 import { buildSafeHouse } from './structures/safeHouse';
+import { ECONOMY, HOUSE_PERKS } from '../zombies/config';
 import { buildSniperArena, sniperStart } from './structures/sniperArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
@@ -71,10 +72,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   b.setFrame(WAREHOUSE.x, ground(WAREHOUSE.x, WAREHOUSE.z), WAREHOUSE.z);
   buildWarehouse(b);
 
-  for (const h of SAFE_HOUSES) {
+  SAFE_HOUSES.forEach((h, i) => {
     b.setFrame(h.x, ground(h.x, h.z), h.z, h.headingDeg);
-    buildSafeHouse(b);
-  }
+    buildSafeHouse(b, ECONOMY.perks[HOUSE_PERKS[i]!].colour);
+  });
 
   b.setFrame(BANDO.x, ground(BANDO.x, BANDO.z), BANDO.z);
   buildBando(b);

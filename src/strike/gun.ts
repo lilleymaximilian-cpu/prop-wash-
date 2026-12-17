@@ -136,6 +136,10 @@ export interface Trigger {
 export class Gun {
   loadout!: Loadout;
   mag = 30;
+  /** Spare rounds for reloading (shared by every gun). Infinite outside zombie mode. */
+  reserve = Infinity;
+  /** Reload time multiplier (a zombie-mode perk makes it quicker). */
+  reloadMul = 1;
   magSize = 30;
   /** Seconds of reload left, or 0. */
   reloading = 0;
@@ -353,7 +357,11 @@ export class Gun {
       this.reloading = Math.max(0, this.reloading - dt);
       const now = 1 - this.reloading / this.reloadLen;
       for (const c of this.cues) if (c.at > before && c.at <= now) c.run(this);
-      if (this.reloading === 0) this.mag = this.magSize;
+      if (this.reloading === 0) {
+        const take = Math.min(this.magSize - this.mag, this.reserve);
+        this.mag += take;
+        this.reserve -= take;
+      }
       return 0;
     }
     // Still bringing a new gun up.
@@ -361,7 +369,7 @@ export class Gun {
       this.wasFiring = t.fire;
       return 0;
     }
-    if (t.reload && this.mag < this.magSize) {
+    if (t.reload && this.mag < this.magSize && this.reserve > 0) {
       this.startReload();
       return 0;
     }
@@ -395,13 +403,13 @@ export class Gun {
       if (l.gun !== 'launcher') this.sound.rifleShot(0, this.suppressed, w.heavy);
       if (w.bolt) this.boltT = 0;
     }
-    if (this.mag === 0) this.startReload();
+    if (this.mag === 0 && this.reserve > 0) this.startReload();
     return shots;
   }
 
   private startReload(): void {
     this.reloadFull = this.mag === 0;
-    this.reloadLen = MAGS[this.loadout.mag].reload * this.weapon.reload * (this.reloadFull ? 1 : 0.85);
+    this.reloadLen = MAGS[this.loadout.mag].reload * this.weapon.reload * (this.reloadFull ? 1 : 0.85) * this.reloadMul;
     this.boltT = -1;
     this.reloading = this.reloadLen;
     this.ads = Math.min(this.ads, 0.4);

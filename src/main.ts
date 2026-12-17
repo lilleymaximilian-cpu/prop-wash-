@@ -35,6 +35,7 @@ import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Lo
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
 import { BigMap } from './ui/bigMap';
+import { ECONOMY } from './zombies/config';
 import { Horde, type ZPlayer } from './zombies/horde';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
@@ -497,6 +498,19 @@ const sniper = new SniperBattle({
 
 /** Zombie mode (see src/zombies/): off unless started from the menu. */
 const zPlayers: ZPlayer[] = [];
+/** Zombie mode: down (waiting for a revive), your health cap and gun damage (perks), a revive in progress. */
+let zDowned = false;
+let zMaxHp = 100;
+let zDamageMul = 1;
+let reviveFor = -1;
+let reviveWho = -1;
+let zWasOn = false;
+function zLosePerks(): void {
+  zMaxHp = 100;
+  zDamageMul = 1;
+  gun.reloadMul = 1;
+  horde.lostPerks();
+}
 const horde = new Horde({
   scene,
   world: collision.world,
@@ -508,7 +522,7 @@ const horde = new Horde({
   players: () => {
     zPlayers.length = 0;
     const alive = walkerDeadFor === null;
-    if (alive) zPlayers.push({ player: coop.me || 1, at: herePos(), onFoot: walking && !tumble });
+    if (alive) zPlayers.push({ player: coop.me || 1, at: herePos(), onFoot: walking && !tumble && !zDowned });
     if (coop.active) coop.zombiePlayers(zPlayers);
     return zPlayers;
   },
@@ -521,6 +535,24 @@ const horde = new Horde({
   flash: (text, seconds) => osd.flash(text, seconds),
   beep: (kind) => sound.beep(kind),
   people: () => strike.people,
+  got: (kind) => {
+    if (kind === 'ammo') gun.reserve = Math.max(gun.reserve, ECONOMY.ammo.reserve);
+    else if (kind === 'thickSkin') walkerHp = zMaxHp = ECONOMY.perks.thickSkin.maxHp;
+    else if (kind === 'fastHands') gun.reloadMul = ECONOMY.perks.fastHands.reload;
+    else zDamageMul = ECONOMY.perks.deadeye.damage;
+  },
+  bledOut: () => {
+    if (!zDowned) return;
+    zDowned = false;
+    walkerKilled('YOU BLED OUT', walker.pos.clone(), 1);
+  },
+  revived: () => {
+    if (!zDowned) return;
+    zDowned = false;
+    walkerHp = ECONOMY.reviveHp;
+    walker.pilot.crouched = false;
+    osd.flash('REVIVED!', 2);
+  },
   help: (at) => {
     osd.flash(`SOMEONE'S CALLING FOR HELP · ${Math.round(at.distanceTo(walker.pos))} M`, 2.5);
   },
@@ -546,12 +578,22 @@ window.addEventListener('keydown', (e) => {
 
 /** A zombie bit you (on foot). */
 function bittenByZombie(damage: number, from: Vector3): void {
-  if (!walking || walkerDeadFor !== null || tumble) return;
+  if (!walking || walkerDeadFor !== null || tumble || zDowned) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 140);
   sound.impact(0.45);
   if (walkerHp <= 0) {
+    if (horde.active) {
+      // Down, not dead: a teammate has a while to get you up.
+      walkerHp = 0;
+      if (!zDowned) {
+        zDowned = true;
+        zLosePerks();
+        horde.goDown();
+      }
+      return;
+    }
     walkerKilled('KILLED BY A ZOMBIE', from, 3);
     return;
   }
@@ -802,6 +844,26 @@ function frame(now: number): void {
   const carHit = car.update(carDt, driving && !uiOpen() && !pursuit.carHeld ? input.drive : null);
   pursuit.update(carDt, drone.state.pos);
   sniper.update(carDt);
+  // Zombie mode switching on or off: spare ammo and perks start fresh either way.
+  if (horde.active !== zWasOn) {
+    zWasOn = horde.active;
+    zDowned = false;
+    zLosePerks();
+    gun.reserve = horde.active ? ECONOMY.startReserve : Infinity;
+    if (walkerHp > 100) walkerHp = 100;
+  }
+  // A revive in progress: stay close to finish it.
+  if (reviveFor >= 0) {
+    if (!walking || zDowned || horde.reviveTarget(walker.pos) !== reviveWho) reviveFor = -1;
+    else {
+      reviveFor += dt;
+      if (reviveFor >= ECONOMY.reviveTime) {
+        horde.revive(reviveWho);
+        reviveFor = -1;
+      }
+    }
+  }
+  horde.reviving = reviveFor >= 0 ? reviveFor / ECONOMY.reviveTime : -1;
   horde.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
@@ -845,7 +907,8 @@ function frame(now: number): void {
   if (walking) {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
-      if (walkerDeadFor >= WALKER_RESPAWN_SEC) respawn();
+      // In a co-op zombie run you're back when the round ends (or the run does).
+      if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave')) respawn();
     } else if (tumble) {
       tumbleFor += dt;
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
@@ -857,6 +920,12 @@ function frame(now: number): void {
       gun.crouched = walker.crouched;
       walker.zoom = aimFov(walker.firstPerson) / FOV;
       walker.shooting = gun.sinceShot < 0.5;
+      if (zDowned) {
+        // Down: on your knees, can't move, can still shoot.
+        input.foot.moveX = input.foot.moveY = 0;
+        input.foot.jump = input.foot.sprint = false;
+        walker.pilot.crouched = true;
+      }
       if (!uiOpen() && walker.update(dt, input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
     }
@@ -1565,7 +1634,14 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   else if ((flying || gunner) && (pressed.vehicle || pressed.onFoot)) exitHeli();
   else if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
   else if ((pressed.vehicle || pressed.onFoot) && sniper.fighting) osd.flash('NOT IN SNIPER BATTLE');
-  else if (pressed.vehicle && walking && horde.tryRepair(walker.pos)) {
+  else if (pressed.vehicle && zDowned) {
+    // Down: nothing to do but wait (or shoot).
+  } else if (pressed.vehicle && walking && horde.reviveTarget(walker.pos) >= 0) {
+    reviveWho = horde.reviveTarget(walker.pos);
+    reviveFor = 0;
+  } else if (pressed.vehicle && walking && horde.tryBuy(walker.pos)) {
+    // Bought ammo or a perk at a safe house (zombie mode).
+  } else if (pressed.vehicle && walking && horde.tryRepair(walker.pos)) {
     // Nailing a board back onto a safe house's door or window (zombie mode).
   } else if (pressed.vehicle) {
     if (driving) getOutOfCar();
@@ -1786,7 +1862,7 @@ function rideNear(): number {
 
 /** The rifle's magazine for the OSD. */
 function ammoLine(): string {
-  return gun.reloading > 0 ? `${gun.weapon.short}  RELOADING` : `${gun.weapon.short}  ${String(gun.mag).padStart(2, '0')} / ∞`;
+  return gun.reloading > 0 ? `${gun.weapon.short}  RELOADING` : `${gun.weapon.short}  ${String(gun.mag).padStart(2, '0')} / ${Number.isFinite(gun.reserve) ? gun.reserve : '∞'}`;
 }
 
 /**
@@ -2967,7 +3043,9 @@ function setWalking(on: boolean): void {
   walking = on;
   gun.reset();
   walkerDeadFor = null;
-  walkerHp = 100;
+  zDowned = false;
+  walkerHp = horde.active ? zMaxHp : 100;
+  if (horde.active) gun.reserve = Math.max(gun.reserve, ECONOMY.startReserve);
   walkerSafeFor = 0;
   if (on) strike.figures.add(walker.pilot);
   else strike.figures.delete(walker.pilot);
@@ -3304,7 +3382,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     // A zombie: the host keeps its health; blood and the hit marker here at once.
     const z = horde.byHandle(hit.handle)!;
     const head = z.hitbox.isHead(hit.handle);
-    const damage = (head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player;
+    const damage = (head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player * zDamageMul;
     const killed = horde.shoot(z, damage, head, p.chest(footFist).clone(), shotEnd);
     lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
     crosshair.hit(head || killed);
@@ -3490,7 +3568,7 @@ function droneShotDown(by: number): void {
  */
 function hurtByCars(dt: number, pad: Gamepad | null): void {
   walkerSafeFor += dt;
-  if (walkerSafeFor > 5) walkerHp = Math.min(100, walkerHp + 8 * dt);
+  if (walkerSafeFor > 5 && !zDowned) walkerHp = Math.min(horde.active ? zMaxHp : 100, walkerHp + 8 * dt);
   carHitWait -= dt;
   if (!coop.active || carHitWait > 0) return;
   const hip = footAt.copy(walker.pos);
