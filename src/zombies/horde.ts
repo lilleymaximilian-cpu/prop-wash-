@@ -1259,6 +1259,17 @@ export class Horde {
     for (const z of this.zombies.values()) out.push({ x: z.pos.x, z: z.pos.z });
   }
 
+  /** For the big map: every zombie (specials named), each objective with what it is, and power-ups. */
+  mapMarks(out: { push(m: { x: number; z: number; kind: 'zombie' | 'special' | 'objective' | 'drop'; label?: string }): unknown }): void {
+    if (!this.active) return;
+    for (const z of this.zombies.values()) {
+      const special = z.type.id !== SHAMBLER.id;
+      out.push({ x: z.pos.x, z: z.pos.z, kind: special ? 'special' : 'zombie', label: special ? z.type.name.toUpperCase() : undefined });
+    }
+    for (const t of this.objective.targets()) out.push({ x: t.at.x, z: t.at.z, kind: 'objective', label: mapLabel(t.label) });
+    for (const d of this.powerups.drops) out.push({ x: d.at.x, z: d.at.z, kind: 'drop', label: POWERUPS.kinds[d.kind].name });
+  }
+
   /** For the maps: where the objective wants you. */
   objectiveSpots(out: { x: number; z: number }[]): void {
     out.length = 0;
@@ -1625,4 +1636,21 @@ export class Horde {
 function turnTowards(from: number, to: number, maxStep: number): number {
   const diff = ((to - from + 540) % 360) - 180;
   return from + Math.max(-maxStep, Math.min(maxStep, diff));
+}
+
+/** A short name for an objective on the big map (the full sentence is on screen). */
+function mapLabel(label: string): string {
+  const pick: [string, string][] = [
+    ['FIND CLUES', 'CLUE'],
+    ['RESCU', 'SCIENTIST'],
+    ['RESTOR', 'GENERATOR'],
+    ['RESTART', 'GENERATOR'],
+    ['GRAB THE LIVE', 'SAMPLE'],
+    ['HUNT THE CARRIER', 'CARRIER'],
+    ['HOLD THE LAB', 'LAB'],
+    ['TAKE THE PARTS', 'LAB'],
+    ['RELEASE', 'CURE'],
+    ['FIND PATIENT', 'PATIENT ZERO?'],
+  ];
+  return pick.find(([k]) => label.startsWith(k))?.[1] ?? label;
 }

@@ -34,7 +34,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
-import { BigMap } from './ui/bigMap';
+import { BigMap, type BigMapMark } from './ui/bigMap';
 import { ECONOMY } from './zombies/config';
 import { ZOMBIE_TYPES } from './zombies/types';
 import { Horde, type ZPlayer } from './zombies/horde';
@@ -804,6 +804,7 @@ function frame(now: number): void {
   // While the menu is open the sim is paused: input drives the menu only.
   if (bigMap.isOpen) {
     if (bigMap.handle(input.left, dt) || input.pressed.map || input.pressed.menu) bigMap.toggle(mapYou(), mapMarks());
+    else bigMap.refresh(mapYou(), mapMarks());
   } else if (menu.isOpen) menu.handle(input.nav);
   else if (input.pressed.map && !(menu.root?.layout === 'title')) bigMap.toggle(mapYou(), mapMarks());
   else {
@@ -893,7 +894,8 @@ function frame(now: number): void {
     }
   }
   horde.reviving = reviveFor >= 0 ? reviveFor / ECONOMY.reviveTime : -1;
-  horde.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
+  // The big map doesn't pause a zombie run (it's a live map); the pause menu does.
+  horde.update((horde.active ? menu.isOpen : uiOpen()) && !coop.active ? 0 : dt, rig.camera.position);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
@@ -1174,8 +1176,8 @@ function mapYou(): { x: number; z: number; heading: number } {
   rig.camera.getWorldDirection(lookDir);
   return { x: p.x, z: p.z, heading: Math.atan2(lookDir.x, -lookDir.z) };
 }
-function mapMarks() {
-  return [
+function mapMarks(): BigMapMark[] {
+  const out: BigMapMark[] = [
     { x: car.pos.x, z: car.pos.z, kind: 'car' as const, label: 'CAR' },
     { x: heli.pos.x, z: heli.pos.z, kind: 'heli' as const, label: 'HELI' },
     { x: SPOONS.x, z: SPOONS.z, kind: 'place' as const, label: 'SPOONS' },
@@ -1183,6 +1185,13 @@ function mapMarks() {
     { x: BASE.x, z: BASE.z, kind: 'place' as const, label: 'BASE' },
     { x: DOWNTOWN.mid, z: DOWNTOWN.south - 35, kind: 'place' as const, label: 'DOWNTOWN' },
   ];
+  // Live: zombies, objectives and power-ups in a run, and your team.
+  horde.mapMarks(out);
+  if (coop.active && !sniper.fighting) {
+    coop.teamBlips(teamOut);
+    for (const t of teamOut) out.push({ x: t.x, z: t.z, kind: 'team', label: `P${t.player}` });
+  }
+  return out;
 }
 
 /** The mini map round `at` (you: on foot, in a car or the drone), turned the way the camera looks. */

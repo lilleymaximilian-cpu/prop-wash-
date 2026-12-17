@@ -317,7 +317,11 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 
 ## Map and waypoints
 
-Press **M** (or the **View** button on a controller) to open a full map of the town. Click (or press **A**, moving the cursor with the left stick) to set a waypoint; right-click (or **X**) clears it. Press M, View, B or Escape to close. The game pauses while the map is open in single player.
+Press **M** (or the **View** button on a controller) to open a full map of the town. Click (or press **A**, moving the cursor with the left stick) to set a waypoint; right-click (or **X**) clears it. Press M, View, B or Escape to close. The game pauses while the map is open in single player, except during a zombie run.
+
+**Zoom:** scroll the mouse wheel (it zooms on the spot under the pointer), press + and −, or hold the triggers on a controller (RT in, LT out), from the whole town up to about 5.5×. Drag with the left mouse button, or use the arrow keys, to move around; on a controller the view follows the cursor to its edges. A quick click (not a drag) still sets the waypoint. The grid drops from 100 m to 25 m squares zoomed in, and the corner shows the zoom.
+
+**Live:** the map updates while it's open. In a zombie run it shows every zombie (red dots, specials as orange dots with their names when zoomed in), each objective as a glowing green diamond (CLUE, SCIENTIST, GENERATOR, CARRIER, SAMPLE, LAB, CURE, PATIENT ZERO?), power-ups as yellow dots, and your teammates. A zombie run keeps going while the map is open, so find a safe spot first.
 
 The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.
 
