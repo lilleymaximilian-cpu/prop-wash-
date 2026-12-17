@@ -3625,14 +3625,20 @@ function droneShotDown(by: number): void {
  * nudges you; faster, it knocks you flying and takes health off (about 15
  * a metre per second over 1.5 m/s), and over about 30 km/h it kills you.
  */
+const trafficVel = new Vector3();
 function hurtByCars(dt: number, pad: Gamepad | null): void {
   walkerSafeFor += dt;
   if (walkerSafeFor > 5 && !zDowned) walkerHp = Math.min(horde.active ? zMaxHp : 100, walkerHp + 8 * dt);
   carHitWait -= dt;
-  if (!coop.active || carHitWait > 0) return;
+  if (carHitWait > 0 || walker.vaulting) return;
   const hip = footAt.copy(walker.pos);
   hip.y += 0.9;
-  const hit = coop.carAt(hip, 0.3);
+  let hit = coop.active ? coop.carAt(hip, 0.3) : null;
+  // Road traffic and the computer's vehicles run you down too.
+  if (!hit) {
+    const v = strike.vehicleHitting(hip, 0.25, trafficVel);
+    if (v) hit = { player: 0, velocity: v };
+  }
   if (!hit) return;
   const v = Math.hypot(hit.velocity.x, hit.velocity.z);
   if (v < 1.5) return;
@@ -3646,12 +3652,12 @@ function hurtByCars(dt: number, pad: Gamepad | null): void {
     // Thrown from behind and below, up over the bonnet like anyone else a car hits.
     const from = walker.pilot.chest(new Vector3()).addScaledVector(dir, -1.2);
     from.y -= 0.9;
-    walkerKilled(`RUN OVER BY P${hit.player}`, from, v * 0.9 + 2, hit.player);
+    walkerKilled(hit.player ? `RUN OVER BY P${hit.player}` : 'HIT BY A CAR', from, v * 0.9 + 2, hit.player);
     return;
   }
   walker.knock(dir, v * 0.8 + 1);
   sound.impact(Math.min(1, 0.3 + v / 15));
-  osd.flash(`HIT BY P${hit.player}'S CAR  −${damage}`, 1.5);
+  osd.flash(hit.player ? `HIT BY P${hit.player}'S CAR  −${damage}` : `HIT BY A CAR  −${damage}`, 1.5);
 }
 
 /** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */

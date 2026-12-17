@@ -90,6 +90,18 @@ export class CollisionWorld {
     return !body || body.isFixed();
   }
 
+  /**
+   * Like rayStatic, but vehicles count too (what you can stand on or climb on
+   * foot): the world, cars, trucks and the rest; not people or loose debris.
+   */
+  raySolid(from: Vector3, dir: Vector3, max: number): number | null {
+    this.updateQueries();
+    this.ray.origin = from;
+    this.ray.dir = dir;
+    const hit = this.world.castRay(this.ray, max, true, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, GROUP.walker);
+    return hit ? hit.timeOfImpact : null;
+  }
+
   rayStatic(from: Vector3, dir: Vector3, max: number): number | null {
     this.updateQueries();
     this.ray.origin = from;

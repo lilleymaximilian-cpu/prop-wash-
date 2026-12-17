@@ -33,6 +33,11 @@ const SHOULDER = 0.5;
 const HEIGHT = 1.75;
 
 const DOWN = new Vector3(0, -1, 0);
+/** Vaulting: the lowest and highest tops you can vault (m above your feet), and how close you must be to it (m). */
+const VAULT_MIN = 0.45;
+const VAULT_MAX = 2.3;
+const VAULT_REACH = 1.0;
+const vaultDir = new Vector3();
 const wish = new Vector3();
 const from = new Vector3();
 const to = new Vector3();
@@ -102,6 +107,8 @@ export class Walker {
     this.pilot.chute = false;
     this.pilot.crouched = false;
     this.pilot.crouch = 0;
+    this.vaultT = -1;
+    this.pilot.vault = -1;
     this.pilot.solve();
   }
 
@@ -129,6 +136,112 @@ export class Walker {
   private slideLeft = 0;
   private readonly slideDir = new Vector3();
   private slideTotal = 0;
+  /** Vaulting or climbing over something: progress (s), how long it takes, and where it goes. */
+  private vaultT = -1;
+  private vaultLen = 0.6;
+  private readonly vaultFrom = new Vector3();
+  private readonly vaultMid = new Vector3();
+  private readonly vaultTo = new Vector3();
+
+  /** Mid-vault (no control). */
+  get vaulting(): boolean {
+    return this.vaultT >= 0;
+  }
+
+  /**
+   * Jump pressed close to something too high to just jump (a fence, wall, car
+   * or crate, up to about 2.3 m): find its top and whether there's room to go
+   * over it (dropping down the far side) or up onto it, and start the climb.
+   * Returns false if there's nothing to vault here.
+   */
+  private tryVault(dir: Vector3, airborne: boolean): boolean {
+    const pos = this.pilot.pos;
+    let d = Infinity;
+    for (const h of [0.4, 0.9, 1.4]) {
+      from.set(pos.x, pos.y + h, pos.z);
+      const hit = this.collision.raySolid(from, dir, VAULT_REACH);
+      if (hit !== null) d = Math.min(d, hit);
+    }
+    if (d === Infinity) return false;
+    // The top of it: feel up its face until nothing's in the way (works for a thin fence as well as a wall).
+    let top = NaN;
+    for (let h = 0.45; h <= VAULT_MAX + 0.15; h += 0.08) {
+      from.set(pos.x, pos.y + h, pos.z);
+      if (this.collision.raySolid(from, dir, d + 0.35) === null) {
+        top = pos.y + h - 0.04;
+        break;
+      }
+    }
+    if (Number.isNaN(top)) return false;
+    const rise = top - pos.y;
+    if (rise > VAULT_MAX || rise < (airborne ? 0.2 : VAULT_MIN)) return false;
+    // Room above it for the body to go over.
+    for (const h of [0.35, 0.85]) {
+      from.set(pos.x, top + h, pos.z);
+      if (this.collision.raySolid(from, dir, d + 1.0) !== null) return false;
+    }
+    // Onto it (a wide top: a car roof, a container, a wall top) or over it (a fence: drop down the far side).
+    let landX = 0;
+    let landZ = 0;
+    let landY = top;
+    let over = false;
+    for (let k = d + 0.45; k <= d + 2.2; k += 0.25) {
+      from.set(pos.x + dir.x * k, top + 0.6, pos.z + dir.z * k);
+      const g = this.collision.raySolid(from, DOWN, 60);
+      const y = g === null ? terrainHeight(from.x, from.z) : from.y - g;
+      if (y < top - 0.3) {
+        // Wide enough to stand on (a car roof, a wall top): climb up onto it instead.
+        if (k - d > 1.25) break;
+        over = true;
+        landX = pos.x + dir.x * (k + 0.35);
+        landZ = pos.z + dir.z * (k + 0.35);
+        break;
+      }
+      if (k <= d + 0.75) {
+        landX = from.x;
+        landZ = from.z;
+        landY = Math.max(top, y);
+      }
+    }
+    if (!over && landX === 0 && landZ === 0) return false;
+    this.vaultFrom.copy(pos);
+    // Up to the edge first (feet just clear of the top), then over or on.
+    this.vaultMid.set(pos.x + dir.x * Math.max(0, d - 0.25), top + 0.12, pos.z + dir.z * Math.max(0, d - 0.25));
+    this.vaultTo.set(landX, over ? top + 0.08 : landY, landZ);
+    this.vaultLen = 0.32 + rise * 0.2;
+    this.vaultT = 0;
+    vaultDir.copy(dir);
+    this.slideLeft = 0;
+    this.pilot.crouched = false;
+    this.pilot.heading = Math.atan2(dir.x, -dir.z);
+    return true;
+  }
+
+  /** One step of a vault: the body follows its path, and lets go (falling, if it went over) at the end. */
+  private vaultStep(dt: number): void {
+    this.vaultT += dt;
+    const t = Math.min(1, this.vaultT / this.vaultLen);
+    const pos = this.pilot.pos;
+    const ease = (x: number) => x * x * (3 - 2 * x);
+    if (t < 0.5) {
+      const u = ease(t / 0.5);
+      pos.lerpVectors(this.vaultFrom, this.vaultMid, u);
+      // Up faster than across: hands on top, then the legs come up.
+      pos.y = this.vaultFrom.y + (this.vaultMid.y - this.vaultFrom.y) * Math.sin((t / 0.5) * Math.PI * 0.5);
+    } else {
+      const u = ease((t - 0.5) / 0.5);
+      pos.lerpVectors(this.vaultMid, this.vaultTo, u);
+      pos.y += Math.sin(u * Math.PI) * 0.12;
+    }
+    this.pilot.vault = t;
+    if (t >= 1) {
+      this.vaultT = -1;
+      this.pilot.vault = -1;
+      // Carry on the way you went; if it went over, gravity takes you down the far side.
+      this.vel.copy(vaultDir).multiplyScalar(2.5);
+      this.vy = 0;
+    }
+  }
 
   /** In the air at `p` (not put down on the ground), facing `heading`, moving at `vel`: falling, about to open the parachute. */
   placeAir(p: Vector3, heading: number, vel: Vector3): void {
@@ -185,6 +298,18 @@ export class Walker {
     this.look(dt, f.lookX, f.lookY);
     fwd.set(Math.sin(this.yaw), 0, -Math.cos(this.yaw));
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
+    if (this.vaultT >= 0) {
+      this.vaultStep(dt);
+      p.gait = 0;
+      p.air = false;
+      p.sliding = false;
+      p.armed = true;
+      p.aiming = false;
+      p.look = this.firstPerson ? this.pitch : this.pitch * 0.5;
+      p.advance(dt, 0);
+      p.solve();
+      return false;
+    }
 
     wish.copy(right).multiplyScalar(f.moveX).addScaledVector(fwd, f.moveY);
     const amount = Math.min(1, wish.length());
@@ -250,8 +375,20 @@ export class Walker {
       this.vel.copy(this.slideDir).multiplyScalar(CROUCH_PACE * WALK + (SLIDE_SPEED - CROUCH_PACE * WALK) * Math.sqrt(k));
       if (!grounded || this.stagger > 0) this.slideLeft = 0;
     } else if (this.stagger <= 0) this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
-    // Jump (A): only from the ground, and not mid-punch.
-    if (jump && grounded && p.punch < 0 && this.stagger <= 0) this.vy = JUMP;
+    // Jump (A): next to something too high to jump, vault it (also pressed again in mid-air);
+    // otherwise jump, only from the ground and not mid-punch.
+    if (jump && p.punch < 0 && this.stagger <= 0 && !this.chute) {
+      // The way you're going (or, standing still, the way you're looking or facing).
+      if (this.speed > 0.5) vaultDir.set(this.vel.x, 0, this.vel.z).normalize();
+      else if (this.firstPerson || gunUp) vaultDir.copy(fwd);
+      else vaultDir.set(Math.sin(p.heading), 0, -Math.cos(p.heading));
+      if (this.tryVault(vaultDir, !grounded)) {
+        this.vaultStep(0);
+        p.solve();
+        return false;
+      }
+      if (grounded) this.vy = JUMP;
+    }
 
     this.move(dt);
 
@@ -259,6 +396,7 @@ export class Walker {
     const speed = this.speed;
     // Sliding, the body takes the still crouch: down on one knee, the other leg out in front.
     p.gait = sliding || speed < 0.25 ? 0 : speed > 4 ? 2 : 1;
+    p.sliding = sliding;
     p.air = this.vy !== 0;
     if (f.punch && p.throwPunch()) p.heading = this.yaw;
     // Turn the body: in first person with your view, in third person towards where you're walking.
@@ -332,7 +470,7 @@ export class Walker {
   /** Height of whatever you'd be standing on at (x, z), looking down from a little above `y`. */
   private ground(x: number, z: number, y: number): number {
     from.set(x, y + STEP + 0.05, z);
-    const d = this.collision.rayStatic(from, DOWN, 60);
+    const d = this.collision.raySolid(from, DOWN, 60);
     return d === null ? terrainHeight(x, z) : from.y - d;
   }
 

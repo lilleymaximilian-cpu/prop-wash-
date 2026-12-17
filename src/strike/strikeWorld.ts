@@ -760,6 +760,25 @@ export class StrikeWorld {
     return v ? v.toWorld([0, 0, 0], new Vector3()) : null;
   }
 
+  /**
+   * A moving vehicle (road traffic, a military truck, anything but a bike)
+   * whose body `at` is inside, give or take `margin`: its velocity (into
+   * `out`), or null if none is. For running over the player on foot.
+   */
+  vehicleHitting(at: Vector3, margin: number, out: Vector3): Vector3 | null {
+    for (const v of this.vehicles) {
+      if (v.kindId === 'bike' || v.destroyed || !v.group.visible) continue;
+      v.velocity(out);
+      if (out.x * out.x + out.z * out.z < 4) continue;
+      const h = v.kind.half;
+      v.group.updateMatrixWorld();
+      probe.copy(at);
+      v.group.worldToLocal(probe);
+      if (Math.abs(probe.x) <= h[0] + margin && Math.abs(probe.z) <= h[2] + margin && probe.y >= -0.3 && probe.y <= h[1] * 2 + 0.3) return out;
+    }
+    return null;
+  }
+
   /** Who the car is hitting right now (people's and bikes' indices), without hurting anyone; null for nobody. */
   runOverHits(car: RunOverCar): { people: number[]; bikes: number[] } | null {
     const speed = Math.abs(car.speed);
