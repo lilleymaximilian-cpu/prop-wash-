@@ -352,7 +352,7 @@ export const config = {
     /** Sky colour at the horizon (also the fog colour) and straight up. */
     horizonColor: 0xc9dcea,
     /** Zombie mode: the sky, fog and light are pulled toward these sickly greens. */
-    zombieSky: { horizon: 0x48603e, zenith: 0x13241a, fog: 0x43543a, light: 0xa8d890 },
+    zombieSky: { horizon: 0x3d6a30, zenith: 0x0e2e14, fog: 0x3a5e30, light: 0x9fe07a },
     zenithColor: 0x4f86c6,
     /** Sun direction: elevation above the horizon and compass bearing (deg, same convention as map headings). */
     sunElevationDeg: 38,

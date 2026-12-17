@@ -187,14 +187,14 @@ export class Sky {
     if (this.infected) {
       // Pulled toward dark greens (by day: an overcast, poisoned sky).
       const z = g.zombieSky;
-      (u.horizon!.value as Color).lerp(tint.set(z.horizon), on ? 0.5 : 0.85);
-      (u.zenith!.value as Color).lerp(tint.set(z.zenith), on ? 0.5 : 0.85);
-      this.sun.color.lerp(tint.set(z.light), 0.45);
+      (u.horizon!.value as Color).lerp(tint.set(z.horizon), on ? 0.6 : 0.9);
+      (u.zenith!.value as Color).lerp(tint.set(z.zenith), on ? 0.6 : 0.9);
+      this.sun.color.lerp(tint.set(z.light), 0.55);
       this.sun.intensity *= on ? 1 : 0.5;
-      this.fill.color.lerp(tint.set(z.light), 0.4);
+      this.fill.color.lerp(tint.set(z.light), 0.5);
       this.fill.intensity *= on ? 0.8 : 0.6;
       if (fog instanceof Fog) {
-        fog.color.lerp(tint.set(z.fog), on ? 0.5 : 0.85);
+        fog.color.lerp(tint.set(z.fog), on ? 0.6 : 0.9);
         fog.far *= 0.8;
       }
     }

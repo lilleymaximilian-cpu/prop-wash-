@@ -389,3 +389,5 @@ Debug: **F10** jumps to the next objective stage (console: `zombies.stage(n)`, 0
 Debug: **Shift+F6** drops a power-up in front of you (console: `zombies.power('fullMags' | 'bloodMoney' | 'cleanse' | 'ironNerve')`).
 
 Still stand-ins, for proper art later: zombie and boss models (built from the game's block bodies), the scientist and generator, the power-up gems, and all zombie sounds (made in the browser, not recorded; real recordings of groans, screams and breathing would be the next step up). Real models would need walk, run, crawl, attack, scream and death animations for each type.
+
+**Polish.** The results screen stays up after a run ends until you press any key or button. The round and objective text at the top glows green during a run, the sky is a deeper poisoned green, and light green mist banks drift here and there round the map. Zombies that end up boxed into a back garden now notice they're getting no closer and scramble over the fence towards open ground.

@@ -57,6 +57,14 @@ export class Zombie {
   steps = 0;
   moving = 0;
   stepped = false;
+  /** Stuck check: distance to its target at the last check, seconds to the next, and seconds left scrambling over whatever's in the way. */
+  lastGap = Infinity;
+  checkIn = 2;
+  scramble = 0;
+  /** The way out it picked when it got stuck (degrees). */
+  escape = 0;
+  /** ...and the spot out past the fences it's making for. */
+  readonly escapeTo = new Vector3();
   bossPhase = 0;
   /** Doing its special (spitting, screaming): 0–1 through it, −1 when not. */
   act = -1;

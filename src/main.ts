@@ -34,6 +34,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
+import { Mist } from './zombies/mist';
 import { BigMap, type BigMapMark } from './ui/bigMap';
 import { ECONOMY } from './zombies/config';
 import { ZOMBIE_TYPES } from './zombies/types';
@@ -508,6 +509,7 @@ let zMaxHp = 100;
 let zDamageMul = 1;
 let reviveFor = -1;
 let reviveWho = -1;
+const mist = new Mist(scene);
 let zWasOn = false;
 const objectiveDots: { x: number; z: number }[] = [];
 function zLosePerks(): void {
@@ -876,6 +878,7 @@ function frame(now: number): void {
     zWasOn = horde.active;
     strike.setCalm(horde.active);
     map.setInfected(horde.active);
+    mist.show(horde.active);
     osd.setZombie(horde.active);
     zDowned = false;
     zLosePerks();
@@ -896,6 +899,7 @@ function frame(now: number): void {
   horde.reviving = reviveFor >= 0 ? reviveFor / ECONOMY.reviveTime : -1;
   // The big map doesn't pause a zombie run (it's a live map); the pause menu does.
   horde.update((horde.active ? menu.isOpen : uiOpen()) && !coop.active ? 0 : dt, rig.camera.position);
+  mist.update(dt, rig.camera.position);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {

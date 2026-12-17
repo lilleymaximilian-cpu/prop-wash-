@@ -13,10 +13,13 @@ export interface RunResults {
 /**
  * The results screen at the end of a zombie run: won or lost, why, how long
  * it took, each player's kills and points, and the townspeople saved and lost.
- * A plain overlay over the game; it goes when the run ends.
+ * A plain overlay over the game. It stays up after the run has ended, until
+ * a key, a click or a controller button closes it.
  */
 export class ResultsScreen {
   private readonly el: HTMLDivElement;
+  private canClose = false;
+  private padWas = true;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
@@ -32,6 +35,29 @@ export class ResultsScreen {
       fontFamily: 'inherit',
     } as CSSStyleDeclaration);
     parent.appendChild(this.el);
+    const close = () => {
+      if (this.canClose && !this.el.hidden) this.hide();
+    };
+    window.addEventListener('keydown', close);
+    window.addEventListener('mousedown', close);
+  }
+
+  /** The run is over: any key, click or button now closes the results. */
+  closable(): void {
+    if (this.el.hidden) return;
+    this.canClose = true;
+    this.padWas = true; // a button already held doesn't count
+    const hint = this.el.querySelector('[data-hint]');
+    if (hint) hint.textContent = 'PRESS ANY KEY OR BUTTON TO CONTINUE';
+    const poll = () => {
+      if (this.el.hidden) return;
+      const pad = navigator.getGamepads?.().find((p) => p && p.connected);
+      const down = !!pad?.buttons.some((b) => b.pressed);
+      if (down && !this.padWas) this.hide();
+      else requestAnimationFrame(poll);
+      this.padWas = down;
+    };
+    requestAnimationFrame(poll);
   }
 
   show(r: RunResults, me: number): void {
@@ -51,12 +77,14 @@ export class ResultsScreen {
         <div style="font-size:14px;margin-bottom:14px">ROUNDS ${r.rounds} · TIME ${mins}:${secs}</div>
         <table style="margin:0 auto 14px;font-size:15px;border-collapse:collapse">${rows}</table>
         <div style="font-size:14px"><span style="color:#9dff3a">${r.saved} TOWNSPEOPLE SAVED</span> · <span style="color:#ff6d6d">${r.lost} LOST</span></div>
+        <div data-hint style="font-size:12px;margin-top:16px;color:#8fa88a;min-height:1em"></div>
       </div>`;
     this.el.hidden = false;
   }
 
   hide(): void {
     this.el.hidden = true;
+    this.canClose = false;
   }
 }
 

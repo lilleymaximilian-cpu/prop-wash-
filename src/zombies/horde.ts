@@ -239,7 +239,8 @@ export class Horde {
     this.clear();
     this.outbreak.reset();
     this.objective.reset();
-    this.results.hide();
+    // The results stay up after the run until you close them.
+    this.results.closable();
     this.bars.show(false);
     this.phase = 'off';
     this.round = this.shownRound = 0;
@@ -610,6 +611,7 @@ export class Horde {
     const route = best && z.victim < 0 ? this.route(z, best.at, dt) : null;
     if (route === 'hold') {
       // At the boards: clawing at them, facing in.
+      z.scramble = 0;
       z.lunge = 0.5 + 0.5 * Math.sin(performance.now() / 160 + z.id);
       if (best) {
         const bd = Math.hypot(best.at.x - z.pos.x, best.at.z - z.pos.z);
@@ -632,14 +634,15 @@ export class Horde {
         const gx = route.p.x - z.pos.x;
         const gz = route.p.z - z.pos.z;
         const go0 = (Math.atan2(gx, -gz) * 180) / Math.PI;
+        this.stuckCheck(z, Math.hypot(gx, gz), go0, dt);
         if (!route.direct) {
           z.steerIn -= dt;
           if (z.steerIn <= 0) {
             z.steerIn = 0.25;
-            z.detour = this.wayRound(z, go0);
+            z.detour = this.wayRound(z, go0, z.scramble > 0 ? ZOMBIES.stuck.climb + 0.2 : 1.15);
           }
         } else z.detour = 0;
-        z.heading = turnTowards(z.heading, go0 + z.detour, 200 * dt);
+        z.heading = turnTowards(z.heading, z.scramble > 0 ? z.escape : go0 + z.detour, 200 * dt);
         const step = z.speed * (z.boostFor > 0 ? 1.6 : 1) * dt * (route.direct ? 0.7 : 1);
         z.pos.x += Math.sin((z.heading * Math.PI) / 180) * step;
         z.pos.z -= Math.cos((z.heading * Math.PI) / 180) * step;
@@ -664,14 +667,15 @@ export class Horde {
       }
       // Walk at it (not into it), steering round anything in the way.
       if (d > t.reach * 0.75 && bestD < t.sight + 25) {
+        this.stuckCheck(z, d, want, dt);
         z.steerIn -= dt;
         if (z.steerIn <= 0) {
           z.steerIn = 0.25;
-          z.detour = this.wayRound(z, want);
+          z.detour = this.wayRound(z, want, z.scramble > 0 ? ZOMBIES.stuck.climb + 0.2 : 1.15);
         }
         // Flankers swing wide and come in from the side.
-        const flank = t.flank && d > 7 ? z.side * Math.min(55, (d - 7) * 4) : 0;
-        const go = want + z.detour + flank;
+        const flank = t.flank && d > 7 && z.scramble <= 0 ? z.side * Math.min(55, (d - 7) * 4) : 0;
+        const go = z.scramble > 0 ? z.escape : want + z.detour + flank;
         z.heading = turnTowards(z.heading, go, (t.flank ? 260 : 160) * dt);
         const step = z.speed * (z.boostFor > 0 ? 1.6 : 1) * dt * (z.state === ZState.Lunge ? 0.4 : 1);
         z.pos.x += Math.sin((z.heading * Math.PI) / 180) * step;
@@ -834,28 +838,92 @@ export class Horde {
   }
 
   /** Degrees to bear off the direct line to get past a wall, 0 when the way is clear. */
-  private wayRound(z: Zombie, want: number): number {
+  private wayRound(z: Zombie, want: number, height = 1.15): number {
     for (const off of [0, 35, -35, 70, -70, 110, -110, 160]) {
       const a = ((want + off) * Math.PI) / 180;
       // Looked for at chest height: garden walls, fences and kerbs below it they clamber over.
-      tmp.set(z.pos.x, z.pos.y + 1.15, z.pos.z);
+      // (Scrambling, only higher: just what's too tall to climb, like a house.)
+      tmp.set(z.pos.x, z.pos.y + height, z.pos.z);
       dir.set(Math.sin(a), 0, -Math.cos(a));
       if (this.hooks.rayStatic(tmp, dir, 1.6) === null) return off;
     }
     return 180;
   }
 
+  /**
+   * Hemmed in (a back garden, a yard): no closer to its target in the last
+   * couple of seconds, so it stops picking its way round and scrambles
+   * straight over the wall or fence for a while.
+   */
+  private stuckCheck(z: Zombie, gap: number, want: number, dt: number): void {
+    z.scramble = Math.max(0, z.scramble - dt);
+    if (z.scramble > 0) {
+      // Heading for the way out: straight at it; done once it's there.
+      const ex = z.escapeTo.x - z.pos.x;
+      const ez = z.escapeTo.z - z.pos.z;
+      z.escape = (Math.atan2(ex, -ez) * 180) / Math.PI;
+      if (ex * ex + ez * ez < 1.5 * 1.5) z.scramble = 0;
+      if (z.scramble <= 0) {
+        z.checkIn = ZOMBIES.stuck.every;
+        z.lastGap = Infinity;
+      }
+      return;
+    }
+    z.checkIn -= dt;
+    if (z.checkIn > 0) return;
+    z.checkIn = ZOMBIES.stuck.every;
+    if (z.scramble <= 0 && gap > z.lastGap - ZOMBIES.stuck.progress) {
+      z.scramble = ZOMBIES.stuck.scramble;
+      // The way out: the most open direction above fence height (over the
+      // garden fences, not through the house), leaning toward the target.
+      let best = want;
+      let bestScore = -Infinity;
+      let bestClear = 0;
+      for (let k = 0; k < 12; k++) {
+        const deg = want + k * 30;
+        const a = (deg * Math.PI) / 180;
+        tmp.set(z.pos.x, z.pos.y + ZOMBIES.stuck.climb + 0.2, z.pos.z);
+        dir.set(Math.sin(a), 0, -Math.cos(a));
+        const clear = this.hooks.rayStatic(tmp, dir, 25) ?? 25;
+        const score = clear + 6 * Math.cos((k * 30 * Math.PI) / 180) + Math.random();
+        if (score > bestScore) {
+          bestScore = score;
+          best = deg;
+          bestClear = clear;
+        }
+      }
+      z.escape = best;
+      // Out to a spot well clear (it keeps scrambling until it gets there).
+      const go = Math.max(4, Math.min(bestClear - 1.5, 14));
+      const a = (best * Math.PI) / 180;
+      z.escapeTo.set(z.pos.x + Math.sin(a) * go, z.pos.y, z.pos.z - Math.cos(a) * go);
+    }
+    z.lastGap = gap;
+  }
+
   /** Keep it on the ground (checking the floor now and then; terrain between). */
   private settle(z: Zombie, dt: number): void {
     z.floorIn -= dt;
-    if (z.floorIn <= 0) {
+    if (z.floorIn <= 0 || z.scramble > 0) {
       z.floorIn = 0.2 + Math.random() * 0.1;
       // Floors it can step or clamber onto (a kerb, a low wall); anything higher it stays below.
-      const f = this.hooks.floorBelow(tmp.set(z.pos.x, z.pos.y + 0.9, z.pos.z));
-      z.floor = f <= z.pos.y + 0.95 ? f : z.pos.y;
+      // Scrambling, it climbs up onto (and over) a garden wall or fence too.
+      // (Never more than a fence's height off the ground: no climbing on up onto a roof.)
+      const reach = z.scramble > 0 ? ZOMBIES.stuck.climb : 0.95;
+      const f = this.hooks.floorBelow(tmp.set(z.pos.x, z.pos.y + reach + 0.05, z.pos.z));
+      const cap = z.scramble > 0 ? terrainHeight(z.pos.x, z.pos.z) + ZOMBIES.stuck.climb : Infinity;
+      if (f <= z.pos.y + reach && f <= cap) z.floor = f;
+      else z.floor = Math.min(z.pos.y, cap);
     }
-    const ground = Math.max(z.floor, terrainHeight(z.pos.x, z.pos.z));
-    z.pos.y += (ground - z.pos.y) * Math.min(1, dt * 12);
+    let ground = Math.max(z.floor, terrainHeight(z.pos.x, z.pos.z));
+    // Scrambling over a fence: up as it reaches it, down the other side.
+    if (z.scramble > 0) {
+      const a = (z.heading * Math.PI) / 180;
+      tmp.set(z.pos.x, ground + 1.0, z.pos.z);
+      dir.set(Math.sin(a), 0, -Math.cos(a));
+      if (this.hooks.rayStatic(tmp, dir, 0.6) !== null) ground += 1.7;
+    }
+    z.pos.y += (ground - z.pos.y) * Math.min(1, dt * (z.scramble > 0 ? 7 : 12));
   }
 
   /** Zombies don't stand inside each other. */

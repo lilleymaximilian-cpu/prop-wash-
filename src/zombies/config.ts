@@ -3,6 +3,8 @@
  * types themselves are in types.ts), so it can be tuned without touching the AI.
  */
 export const ZOMBIES = {
+  /** Hemmed in: checked every `every` s; under `progress` m closer means stuck, so it scrambles straight over walls and fences (up to `climb` m) for `scramble` s. */
+  stuck: { every: 1.5, progress: 1, scramble: 10, climb: 2.4 },
   /** Beyond this many metres from every player, a zombie's AI runs every other frame. */
   farThink: 60,
   /**
@@ -170,3 +172,15 @@ export const POWERUPS = {
   },
 };
 export type PowerKind = keyof typeof POWERUPS.kinds;
+
+/** Zombie mode: banks of light fog scattered round the town. */
+export const MIST = {
+  banks: 46,
+  /** Where they're scattered: a square this far either side of the middle of town. */
+  centre: { x: -20, z: -55 },
+  spread: 300,
+  /** Width of a bank (m); each is about a quarter as tall. */
+  width: [28, 60] as [number, number],
+  colour: 0xc4dcb8,
+  opacity: 0.65,
+};

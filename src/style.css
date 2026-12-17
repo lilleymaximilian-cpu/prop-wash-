@@ -91,7 +91,7 @@ canvas { display: block; }
 .osd-br { bottom: 14px; right: 18px; text-align: right; }
 .osd-centre { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 22px; text-align: center; white-space: pre; }
 .osd-warn { color: #ffd24a; }
-.osd.zombie .osd-centre { color: #8dff6e; text-shadow: 0 0 6px rgba(110, 255, 80, 0.75), 0 0 16px rgba(60, 220, 40, 0.45); }
+.osd.zombie .osd-centre, .osd.zombie .osd-tc { color: #8dff6e; text-shadow: 0 0 6px rgba(110, 255, 80, 0.75), 0 0 16px rgba(60, 220, 40, 0.45); }
 .osd-switch { position: absolute; top: 50%; left: 14px; transform: translateY(-50%); background: #000a; border: 1px solid #ffffff30; border-radius: 6px; padding: 7px 10px; font-size: 12.5px; line-height: 1.75; white-space: nowrap; }
 .osd-switch[hidden] { display: none; }
 .osd-switch-now { color: #7fe08a; font-weight: bold; letter-spacing: 0.06em; border-bottom: 1px solid #ffffff25; margin-bottom: 3px; }
