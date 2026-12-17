@@ -25,7 +25,8 @@ const out = new Vector3();
  * kit (an open bag, a rack of test tubes and scattered notes) at his feet.
  * Facing +Z (towards you, once turned); his feet at y = 0.
  */
-export function buildScientist(): Group {
+/** `pint`: a pint of lager in his hand instead of the flask (the victory cutscene). */
+export function buildScientist(pint = false): Group {
   const g = new Group();
   const mat = (color: number, roughness = 0.8, metalness = 0) => new MeshStandardMaterial({ color, roughness, metalness });
   const coat = mat(0xf0f0ea, 0.85);
@@ -101,12 +102,21 @@ export function buildScientist(): Group {
   flask.position.set(0, -0.6, 0.02);
   flask.rotation.x = 0.9;
   armL.add(flask);
-  add(flask, new SphereGeometry(0.07, 14, 10), glass, 0, 0.0, 0);
-  add(flask, new SphereGeometry(0.06, 14, 10), glow, 0, -0.01, 0).scale.y = 0.75;
-  add(flask, new CylinderGeometry(0.02, 0.025, 0.1, 10), glass, 0, 0.1, 0);
-  add(flask, new CylinderGeometry(0.024, 0.024, 0.03, 10), mat(0x8a5a2a), 0, 0.16, 0);
   const bubbles: Mesh[] = [];
-  for (let i = 0; i < 4; i++) bubbles.push(add(flask, new SphereGeometry(0.012 + i * 0.004, 6, 5), glow, 0, 0.17, 0));
+  if (pint) {
+    // A pint of golden lager with a creamy head.
+    const lager = new MeshStandardMaterial({ color: 0xe0a024, emissive: 0x6a3a00, emissiveIntensity: 0.35, roughness: 0.2, transparent: true, opacity: 0.9 });
+    const pintGlass = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.05, transparent: true, opacity: 0.25 });
+    add(flask, new CylinderGeometry(0.046, 0.038, 0.15, 16), lager, 0, 0.0, 0);
+    add(flask, new CylinderGeometry(0.048, 0.046, 0.025, 16), mat(0xfff4dc, 0.9), 0, 0.085, 0);
+    add(flask, new CylinderGeometry(0.052, 0.042, 0.17, 16, 1, true), pintGlass, 0, 0.01, 0);
+  } else {
+    add(flask, new SphereGeometry(0.07, 14, 10), glass, 0, 0.0, 0);
+    add(flask, new SphereGeometry(0.06, 14, 10), glow, 0, -0.01, 0).scale.y = 0.75;
+    add(flask, new CylinderGeometry(0.02, 0.025, 0.1, 10), glass, 0, 0.1, 0);
+    add(flask, new CylinderGeometry(0.024, 0.024, 0.03, 10), mat(0x8a5a2a), 0, 0.16, 0);
+    for (let i = 0; i < 4; i++) bubbles.push(add(flask, new SphereGeometry(0.012 + i * 0.004, 6, 5), glow, 0, 0.17, 0));
+  }
 
   // Right arm: raised high, waving you over (a pivot at the shoulder, named for the game to swing).
   const wave = new Group();

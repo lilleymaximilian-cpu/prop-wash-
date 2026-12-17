@@ -200,6 +200,8 @@ export const VICTORY = {
   burst: 3.2,
   /** How fast the wave of cure spreads (m/s). */
   waveSpeed: 110,
+  /** Cut to the scientist with a pint outside the Coach and Horses. */
+  pub: 10,
   /** The whole cutscene; then the results. */
-  length: 10,
+  length: 14.5,
 };

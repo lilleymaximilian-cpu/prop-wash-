@@ -10,7 +10,18 @@ import {
   Vector3,
 } from 'three';
 import { terrainHeight } from '../world/terrain';
+import { PARADE } from '../world/layout';
+import { PUB_AT } from '../world/structures/pub';
 import { VICTORY } from './config';
+import { animateScientist, buildScientist } from './scientist';
+
+const DEG = Math.PI / 180;
+/** Pub-local spot (x along the frontage, z out from the door) to world, as the pub is built. */
+function pubSpot(lx: number, lz: number, out: Vector3): Vector3 {
+  const a = -PARADE.headingDeg * DEG;
+  const x = PUB_AT + lx;
+  return out.set(PARADE.x + x * Math.cos(a) + lz * Math.sin(a), 0, PARADE.z - x * Math.sin(a) + lz * Math.cos(a));
+}
 
 /**
  * Zombie mode: the victory cutscene when Patient Zero dies. Letterbox bars
@@ -38,6 +49,10 @@ export class Victory {
   /** Runs on the clock, not frame time, so a slow machine keeps pace with everyone else. */
   private startMs = 0;
   private burstDone = false;
+  /** The ending: the mad scientist with a well-earned pint outside the Coach and Horses. */
+  private readonly scientist = buildScientist(true);
+  private readonly sciAt = new Vector3();
+  private readonly sciCam = new Vector3();
 
   constructor(scene: Scene, private readonly onBurst: () => void) {
     const glow = new MeshBasicMaterial({ color: 0xb8ffb0, blending: AdditiveBlending, transparent: true, depthWrite: false });
@@ -58,6 +73,15 @@ export class Victory {
     this.root.add(this.canister, this.wave, this.ring);
     this.root.visible = false;
     scene.add(this.root);
+    pubSpot(2.6, -7.2, this.sciAt);
+    this.sciAt.y = terrainHeight(this.sciAt.x, this.sciAt.z);
+    pubSpot(1.2, -11.5, this.sciCam);
+    this.sciCam.y = this.sciAt.y + 1.55;
+    this.scientist.position.copy(this.sciAt);
+    // Facing out of the porch toward the street (and the camera).
+    this.scientist.rotation.y = Math.atan2(this.sciCam.x - this.sciAt.x, this.sciCam.z - this.sciAt.z);
+    this.scientist.visible = false;
+    scene.add(this.scientist);
 
     this.bars = document.createElement('div');
     this.bars.className = 'victory-bars';
@@ -89,6 +113,7 @@ export class Victory {
   stop(): void {
     this.active = false;
     this.root.visible = false;
+    this.scientist.visible = false;
     this.bars.classList.remove('on');
     this.title.classList.remove('on');
     this.flash.classList.remove('on');
@@ -124,11 +149,15 @@ export class Victory {
       this.waveMat.opacity = 0.32 * fade;
       this.ringMat.opacity = 0.9 * fade;
     }
+    // The ending shot: the scientist raising his pint outside the pub.
+    const P = VICTORY.pub;
+    this.scientist.visible = t >= P - 0.2;
+    if (this.scientist.visible) animateScientist(this.scientist, t);
     // The titles.
-    const line = t < B ? 0 : t < B + 3.2 ? 1 : 2;
+    const line = t < B ? 0 : t < B + 3.2 ? 1 : t < P ? 2 : 3;
     if (line !== this.said && t > 0.4) {
       this.said = line;
-      this.title.textContent = ['PATIENT ZERO IS DEAD', 'THE CURE IS RELEASED', 'THE TOWN IS SAVED'][line]!;
+      this.title.textContent = ['PATIENT ZERO IS DEAD', 'THE CURE IS RELEASED', 'THE TOWN IS SAVED', 'CHEERS'][line]!;
       this.title.classList.remove('on');
       void this.title.offsetWidth;
       this.title.classList.add('on');
@@ -150,6 +179,14 @@ export class Victory {
       eye.set(this.at.x + Math.sin(a) * r, this.at.y + 1.6 + t * 0.25, this.at.z + Math.cos(a) * r);
       target.set(this.at.x, this.at.y + 0.8 + Math.min(1, t / B) * 2.2, this.at.z);
       return 50;
+    }
+    if (t >= VICTORY.pub) {
+      // A slow push in on the scientist, toasting with his pint in the porch.
+      const k = Math.min(1, (t - VICTORY.pub) / (VICTORY.length - VICTORY.pub));
+      eye.lerpVectors(this.sciCam, this.sciAt, k * 0.35);
+      eye.y = this.sciCam.y - k * 0.1;
+      target.set(this.sciAt.x, this.sciAt.y + 1.45, this.sciAt.z);
+      return 45;
     }
     const k = Math.min(1, (t - B) / 4.5);
     const e = k * k * (3 - 2 * k);

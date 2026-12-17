@@ -58,6 +58,8 @@ export interface HordeHooks {
   step(kind: Step, at: Vector3): void;
   gore(at: Vector3, big: boolean): void;
   zap(at: Vector3): void;
+  /** The cure canister bursting in the victory cutscene. */
+  cureBurst(): void;
   /** The strike world's people (the same list, in the same order, on every machine). */
   people(): readonly Person[];
   /** Someone near a player is calling for help. */
@@ -1521,6 +1523,7 @@ export class Horde {
 
   /** The cutscene's canister bursts: the wave of cure (every machine); the host notes who was saved. */
   private victoryBurst(): void {
+    this.hooks.cureBurst();
     if (!this.hooks.inRoom() || this.hooks.isHost()) this.victoryCounts = this.outbreak.counts();
     this.cureWave(false);
     this.hooks.beep('lap');

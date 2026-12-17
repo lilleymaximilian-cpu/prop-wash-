@@ -561,6 +561,7 @@ const horde = new Horde({
   step: (kind, at) => sound.zombieStep(kind, at.distanceTo(rig.camera.position)),
   gore: (at, big) => sound.zombieGore(at.distanceTo(rig.camera.position), big),
   zap: (at) => sound.zombieZap(at.distanceTo(rig.camera.position)),
+  cureBurst: () => sound.cureBurst(),
   people: () => strike.people,
   got: (kind) => {
     if (kind === 'ammo') gun.reserve = Math.max(gun.reserve, ECONOMY.ammo.reserve);

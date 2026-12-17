@@ -1094,6 +1094,76 @@ export class DroneSound {
   }
 
   /** An electric crackle and buzz: a zombie fried (Cleanse). */
+  /**
+   * The cure canister bursting in the victory cutscene: a deep thump and
+   * rumble, a rushing whoosh sweeping up, and a bright, hopeful chord that
+   * swells out and rings away.
+   */
+  cureBurst(): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.02;
+    // The thump: a low sine dropping away, with filtered rumble under it.
+    const thump = ctx.createOscillator();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(70, t);
+    thump.frequency.exponentialRampToValueAtTime(32, t + 1.2);
+    const tg = gain(ctx, 0, this.master);
+    tg.gain.setValueAtTime(0.0001, t);
+    tg.gain.exponentialRampToValueAtTime(0.42, t + 0.02);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    thump.connect(tg);
+    thump.start(t);
+    thump.stop(t + 1.7);
+    const rumble = this.noiseSource();
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(260, t);
+    lp.frequency.exponentialRampToValueAtTime(60, t + 2.2);
+    const rg = gain(ctx, 0, this.master);
+    rg.gain.setValueAtTime(0.0001, t);
+    rg.gain.exponentialRampToValueAtTime(0.3, t + 0.03);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+    rumble.connect(lp).connect(rg);
+    rumble.start(t, Math.random());
+    rumble.stop(t + 2.5);
+    // The whoosh: noise through a band that sweeps up as the wave goes out.
+    const air = this.noiseSource();
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.Q.value = 1.4;
+    bp.frequency.setValueAtTime(300, t);
+    bp.frequency.exponentialRampToValueAtTime(3200, t + 1.6);
+    const ag = gain(ctx, 0, this.master);
+    ag.gain.setValueAtTime(0.0001, t);
+    ag.gain.exponentialRampToValueAtTime(0.16, t + 0.25);
+    ag.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    air.connect(bp).connect(ag);
+    air.start(t, Math.random());
+    air.stop(t + 2.3);
+    // The chord: a bright major chord, swelling in and ringing out with a slow shimmer.
+    [220, 277.2, 329.6, 440, 554.4, 659.3].forEach((f, i) => {
+      const o = ctx.createOscillator();
+      o.type = i < 3 ? 'triangle' : 'sine';
+      o.frequency.value = f;
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 4.5 + i * 0.4;
+      const depth = ctx.createGain();
+      depth.gain.value = f * 0.004;
+      lfo.connect(depth).connect(o.frequency);
+      const g = gain(ctx, 0, this.master);
+      const at = t + 0.08 + i * 0.05;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.055, at + 0.5);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 4.2);
+      o.connect(g);
+      o.start(at);
+      lfo.start(at);
+      o.stop(at + 4.3);
+      lfo.stop(at + 4.3);
+    });
+  }
+
   zombieZap(distance: number): void {
     if (!this.started || distance > 60) return;
     const ctx = this.ctx;
