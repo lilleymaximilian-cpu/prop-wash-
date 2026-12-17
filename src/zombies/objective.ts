@@ -451,6 +451,21 @@ export class Objective {
         this.scientist.position.copy(q.at);
         const man = this.scientist.children[0];
         if (man) animateScientist(man as Group, this.spin);
+        // He turns (shuffling round, not snapping) to face whoever's nearest.
+        let best = Infinity;
+        let want = this.scientist.rotation.y;
+        for (const pl of this.hooks.players()) {
+          const dx = pl.at.x - q.at.x;
+          const dz = pl.at.z - q.at.z;
+          const d = dx * dx + dz * dz;
+          if (d < best && d > 0.01) {
+            best = d;
+            want = Math.atan2(dx, dz);
+          }
+        }
+        let turn = want - this.scientist.rotation.y;
+        turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+        this.scientist.rotation.y += turn * Math.min(1, dt * 3);
       }
       if (q.item === 'generator') {
         gen = true;
