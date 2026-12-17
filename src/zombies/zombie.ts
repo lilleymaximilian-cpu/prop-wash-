@@ -113,7 +113,9 @@ export class Zombie {
     const r = ((seed * 2654435761) >>> 0) / 4294967296;
     this.speed = type.speed + (r * 2 - 1) * type.speedJitter + speedBonus;
     this.side = r > 0.5 ? 1 : -1;
-    hitbox.shape(type.box[0], type.box[1]);
+    // A turned half-size townsperson stays half size, target and all.
+    const small = from && from.figure.build.y < 0.7 ? from.figure.build.y : 1;
+    hitbox.shape(type.box[0] * small, type.box[1] * small, small);
     hitbox.setEnabled(true);
   }
 

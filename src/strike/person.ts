@@ -42,6 +42,10 @@ export type Post =
   | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean; jog?: boolean }
   | { kind: 'crew'; side: Side };
 
+/** Half-size townspeople: how often, and how big. */
+const SMALL_CHANCE = 0.08;
+const SMALL_SCALE = 0.5;
+
 const SKIN = [0xe0b896, 0xc69a72, 0x9a6b4a, 0x6b4630];
 const UNIFORM: Record<PartColour, number> = {
   uniform: 0x59603a,
@@ -219,6 +223,11 @@ function civilianLook(skin: number): Look {
     wide: 0.9 + Math.random() * 0.25,
     tall: old ? 0.9 + Math.random() * 0.06 : 0.93 + Math.random() * 0.14,
   };
+  // About one townsperson in twelve is half the size of everyone else.
+  if (!old && chance(SMALL_CHANCE)) {
+    outfit.tall *= SMALL_SCALE;
+    outfit.wide *= SMALL_SCALE;
+  }
   if (TALL_HAIR.includes(outfit.hair)) outfit.hat = 'none';
   if (old) {
     outfit.hat = chance(0.5) ? 'cap' : 'none';
@@ -555,6 +564,9 @@ export class Person {
     if (post.kind !== 'crew') {
       this.hitbox = new HitBox(world);
       this.handle = this.hitbox.handle;
+      // A half-size person gets a half-size target.
+      const k = this.figure.build.y;
+      if (k < 0.7) this.hitbox.shape(k, this.figure.build.x, k);
     } else this.handle = -1;
     this.revive();
   }
@@ -815,9 +827,9 @@ export class Person {
     this.down += (crouch - this.down) * Math.min(1, dt * 9);
     pose(this.angles, this.down > 0.5 ? 'kneel' : kind === 'kneel' ? 'stand' : kind, this.phase, look, kind === 'swagger' ? this.smoke : this.elevation);
     tmp.copy(this.pos);
-    tmp.y -= KNEEL_DROP * (this.down > 0.5 ? this.down : 0);
+    tmp.y -= KNEEL_DROP * this.figure.build.y * (this.down > 0.5 ? this.down : 0);
     // Sat on a chair, stool or bench: the hips come down onto the seat.
-    if (kind === 'sit') tmp.y -= SIT_DROP;
+    if (kind === 'sit') tmp.y -= Math.max(0, SIT_DROP - HIP * (1 - this.figure.build.y)); // a small person sits up on the seat, legs dangling
     this.root.compose(tmp, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
     solve(this.root, this.angles, this.frames);
     // The hit capsule comes down with him when he kneels; the head ball follows his head.

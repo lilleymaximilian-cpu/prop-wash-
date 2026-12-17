@@ -38,6 +38,7 @@ export class HitBox {
   private readonly torso: RAPIER.Collider;
   private readonly head: RAPIER.Collider;
   private headR = HEAD_R;
+  private headScale = 1;
 
   constructor(world: RAPIER.World) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -100, 0));
@@ -65,7 +66,10 @@ export class HitBox {
   }
 
   /** Size the body capsule for a bigger or smaller frame (1, 1 is normal). */
-  shape(height: number, width: number): void {
+  shape(height: number, width: number, head = 1): void {
+    this.headScale = head;
+    this.headR = HEAD_R * head;
+    this.head.setRadius(this.headR);
     this.torso.setHalfHeight(BODY_HALF * height);
     this.torso.setRadius(BODY_R * width);
     this.torso.setTranslationWrtParent({ x: 0, y: (BODY_HALF * height + BODY_R * width - 0.02), z: 0 });
@@ -86,7 +90,7 @@ export class HitBox {
     at.copy(HEAD_AT).applyMatrix4(head).sub(feet).applyQuaternion(inv.copy(turn).invert());
     this.head.setTranslationWrtParent(at);
     const far = at.applyQuaternion(turn).add(feet).distanceTo(HitBox.viewer);
-    const r = HEAD_R * (1 + Math.min(GROW_MAX, Math.max(0, (far - GROW_FROM) / GROW_OVER)));
+    const r = HEAD_R * this.headScale * (1 + Math.min(GROW_MAX, Math.max(0, (far - GROW_FROM) / GROW_OVER)));
     if (Math.abs(r - this.headR) > 0.004) {
       this.headR = r;
       this.head.setRadius(r);
