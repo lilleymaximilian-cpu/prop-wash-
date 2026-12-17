@@ -53,6 +53,10 @@ export class Zombie {
   novaIn = 3;
   /** Seconds until it next makes a noise (every machine, its own). */
   groanIn = 1 + Math.random() * 8;
+  /** Footfalls so far (one per half walk cycle), and whether it's moving: for footstep sounds. */
+  steps = 0;
+  moving = 0;
+  stepped = false;
   bossPhase = 0;
   /** Doing its special (spitting, screaming): 0–1 through it, −1 when not. */
   act = -1;
@@ -114,6 +118,10 @@ export class Zombie {
     const g = this.type.gait;
     const rate = g === 'sprint' ? 3.6 : g === 'brute' ? 1.3 : g === 'crawl' ? 2.2 : g === 'bloat' ? 1.4 : 1.9;
     this.phase += dt * (0.8 + moving * rate);
+    this.moving = moving;
+    const n = Math.floor(this.phase / Math.PI);
+    if (n !== this.steps) this.stepped = true;
+    this.steps = n;
     const a = this.angles;
     pose(a, moving > 0.15 ? (g === 'sprint' ? 'run' : 'walk') : 'stand', this.phase, 0);
     const t = this.phase;

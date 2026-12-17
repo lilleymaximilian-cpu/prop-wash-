@@ -550,6 +550,9 @@ const horde = new Horde({
   beep: (kind) => sound.beep(kind),
   cue: (kind) => (kind === 'board' ? sound.crunch(0.45) : sound.zombieCue(kind)),
   voice: (kind, at) => sound.zombieVoice(kind, at.distanceTo(rig.camera.position)),
+  step: (kind, at) => sound.zombieStep(kind, at.distanceTo(rig.camera.position)),
+  gore: (at, big) => sound.zombieGore(at.distanceTo(rig.camera.position), big),
+  zap: (at) => sound.zombieZap(at.distanceTo(rig.camera.position)),
   people: () => strike.people,
   got: (kind) => {
     if (kind === 'ammo') gun.reserve = Math.max(gun.reserve, ECONOMY.ammo.reserve);

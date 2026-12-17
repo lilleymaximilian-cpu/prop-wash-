@@ -369,7 +369,8 @@ Debug: **F10** jumps to the next objective stage (console: `zombies.stage(n)`, 0
 ### Sounds, alerts, power-ups and the quiet town
 
 - **The quiet town:** while a run is on, soldiers, military vehicles, helicopters and traffic are put away, so it's just you, the townspeople and the infected. They all come back when the run ends.
-- **Zombie voices:** each type has its own low voice: Shamblers groan, Sprinters rasp, Brutes growl, Spitters hiss, Screamers howl, Bloaters gurgle and Patient Zero roars. Voices fade out beyond 60 m.
+- **Zombie voices:** each type has its own low voice: Shamblers groan, Sprinters pant and rasp, Brutes growl, Spitters hiss, Screamers howl, Bloaters gurgle and Patient Zero roars. No two are the same: each one gets a random vowel, pitch, length and shape (a long moan, two broken syllables or a choked stutter), with breath and a rough throat. Voices fade and muffle with distance and are silent beyond 60 m.
+- **Zombie sound effects:** a snarl when one bites, a falling choke when one dies, a wet hit and spatter on every kill (bigger for headshots and big types), an electric crackle for each zombie Cleanse fries, footsteps close by (a drag for shamblers, quick pads for Sprinters, heavy thuds for Brutes, a scrape for Crawlers), and a breath in your ear when one is right on you. Death cries, gore and warnings are spaced out so a crowd dying at once doesn't pile up into distortion.
 - **Alert cues:** a short sound plays with the on-screen message when a round starts, a special arrives, someone turns near you, a barricade breaks, a teammate goes down or a power-up is grabbed.
 - **Power-ups:** a killed zombie sometimes drops a glowing gem (never more than 2 on the ground; each lasts 25 s, blinking near the end). Walk over it and the whole team gets it:
   - **Full Mags:** everyone's spare ammo refilled.
@@ -383,4 +384,4 @@ Debug: **F10** jumps to the next objective stage (console: `zombies.stage(n)`, 0
 
 Debug: **Shift+F6** drops a power-up in front of you (console: `zombies.power('fullMags' | 'bloodMoney' | 'cleanse' | 'ironNerve')`).
 
-Still stand-ins, for proper art later: zombie and boss models (built from the game's block bodies), the scientist and generator, the power-up gems, and all zombie sounds (made in the browser, not recorded). Real models would need walk, run, crawl, attack, scream and death animations for each type.
+Still stand-ins, for proper art later: zombie and boss models (built from the game's block bodies), the scientist and generator, the power-up gems, and all zombie sounds (made in the browser, not recorded; real recordings of groans, screams and breathing would be the next step up). Real models would need walk, run, crawl, attack, scream and death animations for each type.

@@ -53,6 +53,10 @@ export interface HordeHooks {
   cue(kind: Cue): void;
   /** A zombie's voice at `at` (the listener's distance decides how loud). */
   voice(kind: Voice, at: Vector3): void;
+  /** Zombie footstep, gore (a kill) and an electric zap (Cleanse). */
+  step(kind: Step, at: Vector3): void;
+  gore(at: Vector3, big: boolean): void;
+  zap(at: Vector3): void;
   /** The strike world's people (the same list, in the same order, on every machine). */
   people(): readonly Person[];
   /** Someone near a player is calling for help. */
@@ -69,7 +73,9 @@ export interface HordeHooks {
 
 type Phase = 'off' | 'break' | 'wave';
 export type Cue = 'round' | 'special' | 'turn' | 'down' | 'powerup' | 'board';
-export type Voice = 'groan' | 'rasp' | 'growl' | 'hiss' | 'howl' | 'gurgle' | 'roar';
+export type Voice = 'groan' | 'rasp' | 'growl' | 'hiss' | 'howl' | 'gurgle' | 'roar' | 'snarl' | 'death' | 'breath';
+export type Step = 'drag' | 'pad' | 'thud' | 'scrape';
+const GAIT_STEP: Record<ZombieType['gait'], Step> = { shamble: 'drag', sprint: 'pad', brute: 'thud', crawl: 'scrape', bloat: 'drag', spit: 'drag', scream: 'drag' };
 const CUES = new Set<string>(['round', 'special', 'turn', 'down', 'powerup', 'board']);
 /** What each gait sounds like (a type can name its own voice in types.ts). */
 const GAIT_VOICE: Record<ZombieType['gait'], Voice> = { shamble: 'groan', sprint: 'rasp', brute: 'growl', crawl: 'hiss', bloat: 'gurgle', spit: 'groan', scream: 'howl' };
@@ -534,7 +540,22 @@ export class Horde {
       const d = z.pos.distanceTo(viewer);
       if (d < 50) this.hooks.voice(this.voiceOf(z.type), z.pos);
     }
+    // Footsteps (close by only) and a breath in your ear when one's on you.
+    this.breathIn -= dt;
+    for (const z of this.zombies.values()) {
+      const d = z.pos.distanceTo(viewer);
+      if (z.stepped) {
+        z.stepped = false;
+        if (z.moving > 0.15 && d < 16) this.hooks.step(GAIT_STEP[z.type.gait], z.pos);
+      }
+      if (d < 2.8 && this.breathIn <= 0) {
+        this.breathIn = 3 + Math.random() * 2;
+        this.hooks.voice('breath', z.pos);
+      }
+    }
   }
+
+  private breathIn = 0;
 
   private voiceOf(t: ZombieType): Voice {
     return t.voice ?? GAIT_VOICE[t.gait];
@@ -880,6 +901,7 @@ export class Horde {
   private bite(player: number, damage: number, from: Zombie | Vector3, kind: 'bite' | 'acid' | 'burst' = 'bite'): void {
     if (this.ironFor > 0) return; // Iron Nerve: nothing gets through
     const at = from instanceof Vector3 ? from : from.pos;
+    if (kind === 'bite') this.hooks.voice('snarl', at);
     if (player === this.hooks.me()) this.hooks.bitten(damage, at, kind);
     else this.hooks.send({ t: 'zb-b', p: player, d: damage, x: at.x, y: at.y, z: at.z, k: kind });
   }
@@ -952,6 +974,9 @@ export class Horde {
 
   private die(z: Zombie, isHead: boolean, from: Vector3): void {
     this.zombies.delete(z.id);
+    // Its last sound, and the wet hit (bigger for a headshot or a big one).
+    if (!z.type.explode) this.hooks.voice(z.type.boss ? 'roar' : 'death', z.pos);
+    this.hooks.gore(z.pos, isHead || (z.type.box?.[0] ?? 1) > 1.2);
     this.outbreak.onKill(z.pos);
     this.objective.died(z);
     if ((!this.hooks.inRoom() || this.hooks.isHost()) && this.overIn < 0 && !z.type.skin) {
@@ -1128,6 +1153,10 @@ export class Horde {
         if (!host && Number(msg.not) !== this.hooks.me()) {
           this.hooks.flash(String(msg.m).slice(0, 80), Math.min(6, Number(msg.s) || 2));
           if (typeof msg.c === 'string' && CUES.has(msg.c)) this.hooks.cue(msg.c as Cue);
+          // Cleanse: everything near the player who grabbed it fries.
+          const by = this.hooks.players().find((q) => q.player === Number(String(msg.m).match(/^P(\d+)/)?.[1]));
+          if (by && String(msg.m).includes('CLEANSE'))
+            for (const z of this.zombies.values()) if (!z.type.skin && z.pos.distanceTo(by.at) < POWERUPS.kinds.cleanse.radius) this.hooks.zap(z.pos);
         }
         return;
       case 'zb-sp':
@@ -1183,6 +1212,7 @@ export class Horde {
       case 'zb-b':
         if (Number(msg.p) === this.hooks.me()) {
           const k = msg.k === 'acid' || msg.k === 'burst' ? msg.k : 'bite';
+          if (k === 'bite') this.hooks.voice('snarl', tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0));
           this.hooks.bitten(Number(msg.d) || 0, tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0), k);
         }
         return;
@@ -1254,7 +1284,10 @@ export class Horde {
     } else {
       // Cleanse: every ordinary zombie near it drops (the objective's big ones shrug it off).
       for (const z of [...this.zombies.values()])
-        if (!z.type.skin && z.pos.distanceTo(at) < POWERUPS.kinds.cleanse.radius) this.kill(by, z, z.pos.clone().add(tmp.set(0, 4, 0)));
+        if (!z.type.skin && z.pos.distanceTo(at) < POWERUPS.kinds.cleanse.radius) {
+          this.hooks.zap(z.pos);
+          this.kill(by, z, z.pos.clone().add(tmp.set(0, 4, 0)));
+        }
     }
     const msg = `P${by}: ${k.name}! ${k.about.toUpperCase()}`;
     this.hooks.flash(msg, 3);

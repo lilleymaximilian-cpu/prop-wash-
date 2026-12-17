@@ -854,82 +854,281 @@ export class DroneSound {
    */
   /** Context time before which no other zombie voice starts (keeps a crowd from turning into a wall of noise). */
   private zombieNext = 0;
+  private stepNext = 0;
+  private readonly cueNext: Record<string, number> = {};
+  private readonly burstNext = { death: 0, snarl: 0, gore: 0, zap: 0 };
+  private grit: WaveShaperNode | null = null;
+
+  /** A soft-clipping stage that gives voices a torn, wet throat. Shared. */
+  private gritStage(): WaveShaperNode {
+    if (this.grit) return this.grit;
+    const ws = this.ctx.createWaveShaper();
+    const n = 1024;
+    const curve = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = (i / (n - 1)) * 2 - 1;
+      curve[i] = Math.tanh(x * 3.2) * 0.8;
+    }
+    ws.curve = curve;
+    ws.oversample = '2x';
+    ws.connect(this.master);
+    this.grit = ws;
+    return ws;
+  }
 
   /**
    * A zombie's voice, `distance` m away: kept low and short (a crowd should
-   * murmur, not shriek). groan: a Shambler's moan; rasp: a Sprinter's breath;
-   * growl: a Brute's rumble; hiss: a Crawler or a spit; howl: a Screamer's
-   * call (low, not shrill); gurgle: a Bloater; roar: Patient Zero.
+   * murmur, not shriek). Every call is different: a random vowel, length,
+   * pitch and shape (a long moan, two broken syllables, or a choked stutter),
+   * with breath mixed through it.
+   * groan: a Shambler; rasp: a Sprinter's panting; growl: a Brute; hiss: a
+   * Crawler or a spit; howl: a Screamer (low, not shrill); gurgle: a Bloater;
+   * roar: Patient Zero; snarl: an attack; death: the last choke as it drops;
+   * breath: right up close, in your ear.
    */
-  zombieVoice(kind: 'groan' | 'rasp' | 'growl' | 'hiss' | 'howl' | 'gurgle' | 'roar', distance: number): void {
+  zombieVoice(kind: 'groan' | 'rasp' | 'growl' | 'hiss' | 'howl' | 'gurgle' | 'roar' | 'snarl' | 'death' | 'breath', distance: number): void {
     if (!this.started || distance > 60) return;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const loud = kind === 'howl' || kind === 'roar';
-    if (!loud && now < this.zombieNext) return;
-    this.zombieNext = now + 0.3;
+    const urgent = kind === 'howl' || kind === 'roar' || kind === 'snarl' || kind === 'death';
+    if (!urgent && now < this.zombieNext) return;
+    if (!urgent) this.zombieNext = now + 0.3;
+    // Many dying at once (Cleanse, the cure): only a few death cries, spaced out.
+    if (kind === 'death' || kind === 'snarl') {
+      if (now < this.burstNext[kind]) return;
+      this.burstNext[kind] = now + (kind === 'snarl' ? 0.35 : 0.15);
+    }
     const t = now + 0.02;
-    const near = 1 / (1 + distance / 12);
-    const v = (Math.random() - 0.5) * 0.25; // every voice a little different
-    const out = gain(ctx, 0, this.master);
+    const near = 0.8 / (1 + distance / 12); // headroom: a crowd stacks up
+    const r = (a: number, b: number) => a + Math.random() * (b - a);
+    // Muffled with distance.
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.connect(out);
-    if (kind === 'hiss' || kind === 'rasp') {
-      // Breath through teeth: filtered noise.
-      const len = kind === 'hiss' ? 0.45 : 0.28;
+    // Enveloped, then part of it through the gritty throat stage.
+    const out = gain(ctx, 0, this.master, lp);
+    gain(ctx, 0.35, this.gritStage(), out);
+    const env = (len: number, lvl: number, attack = 0.08) => {
+      out.gain.setValueAtTime(0.0001, t);
+      out.gain.exponentialRampToValueAtTime(lvl, t + attack);
+      out.gain.setValueAtTime(lvl, t + len * 0.55);
+      out.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    };
+    const breath = (len: number, centre: number, lvl: number, at = t, inhale = false) => {
       const src = this.noiseSource();
       const bp = ctx.createBiquadFilter();
       bp.type = 'bandpass';
-      bp.frequency.value = kind === 'hiss' ? 2600 : 1300;
-      bp.Q.value = 1.2;
-      lp.frequency.value = 5000;
-      src.connect(bp).connect(lp);
-      const lvl = (kind === 'hiss' ? 0.16 : 0.12) * near;
-      out.gain.setValueAtTime(0.0001, t);
-      out.gain.exponentialRampToValueAtTime(lvl, t + 0.05);
-      out.gain.exponentialRampToValueAtTime(0.0001, t + len);
-      src.start(t, Math.random());
-      src.stop(t + len + 0.05);
+      bp.frequency.setValueAtTime(centre * (inhale ? 1.3 : 1), at);
+      bp.frequency.linearRampToValueAtTime(centre * (inhale ? 1.6 : 0.8), at + len);
+      bp.Q.value = 1.4;
+      const g = gain(ctx, 0, lp);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(lvl, at + len * (inhale ? 0.6 : 0.25));
+      g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+      src.connect(bp).connect(g);
+      src.start(at, Math.random() * 1.5);
+      src.stop(at + len + 0.05);
+    };
+    if (kind === 'hiss') {
+      lp.frequency.value = 6000 * near + 1500;
+      breath(r(0.35, 0.6), r(2200, 3000), 0.5);
+      env(0.6, 0.18 * near, 0.04);
       return;
     }
-    // Voiced: a low buzzy throat with a slow wobble, through a dark mouth.
+    if (kind === 'rasp' || kind === 'breath') {
+      // Ragged panting: two or three in-out breaths, the last one voiced.
+      lp.frequency.value = kind === 'breath' ? 4000 : 2600 * near + 900;
+      const n = kind === 'breath' ? 2 : 2 + Math.floor(Math.random() * 2);
+      const gap = r(0.22, 0.32);
+      for (let i = 0; i < n; i++) breath(gap * 0.9, r(1000, 1500), 0.5, t + i * gap, i % 2 === 0);
+      env(n * gap + 0.1, (kind === 'breath' ? 0.22 : 0.13) * near, 0.03);
+      return;
+    }
+    // Voiced kinds: a throat (sawtooth) through two vowel formants.
     const spec = {
-      groan: { f: 95, to: 72, len: 1.1, lp: 650, lvl: 0.2 },
-      growl: { f: 58, to: 46, len: 0.9, lp: 420, lvl: 0.3 },
-      howl: { f: 165, to: 105, len: 1.1, lp: 1100, lvl: 0.24 },
-      gurgle: { f: 80, to: 62, len: 0.9, lp: 520, lvl: 0.22 },
-      roar: { f: 52, to: 38, len: 1.6, lp: 700, lvl: 0.42 },
+      groan: { f: 95, len: 1.1, lp: 700, lvl: 0.2 },
+      growl: { f: 58, len: 0.9, lp: 450, lvl: 0.3 },
+      howl: { f: 165, len: 1.1, lp: 1200, lvl: 0.24 },
+      gurgle: { f: 80, len: 0.9, lp: 550, lvl: 0.22 },
+      roar: { f: 52, len: 1.6, lp: 800, lvl: 0.36 },
+      snarl: { f: 120, len: 0.45, lp: 1600, lvl: 0.2 },
+      death: { f: 105, len: 0.8, lp: 800, lvl: 0.26 },
     }[kind];
-    const f = spec.f * (1 + v);
+    const len = spec.len * r(0.75, 1.3);
+    const f = spec.f * r(0.82, 1.18);
+    lp.frequency.value = spec.lp * (0.55 + 0.45 * near) * r(0.85, 1.15);
     const voice = ctx.createOscillator();
     voice.type = 'sawtooth';
+    // Pitch shape: moan (rise then sag), broken (two syllables), stutter, or a falling choke.
+    const shape = kind === 'death' ? 3 : kind === 'snarl' ? 2 : Math.floor(Math.random() * 3);
     voice.frequency.setValueAtTime(f, t);
-    voice.frequency.linearRampToValueAtTime(f * 1.08, t + spec.len * 0.3);
-    voice.frequency.exponentialRampToValueAtTime(spec.to * (1 + v), t + spec.len);
-    // A slow wobble (a wet bubble for a Bloater).
+    const amp = gain(ctx, 1, lp);
+    if (shape === 0) {
+      voice.frequency.linearRampToValueAtTime(f * r(1.05, 1.15), t + len * 0.3);
+      voice.frequency.exponentialRampToValueAtTime(f * r(0.65, 0.8), t + len);
+    } else if (shape === 1) {
+      voice.frequency.linearRampToValueAtTime(f * 1.1, t + len * 0.2);
+      voice.frequency.setValueAtTime(f * 0.92, t + len * 0.45);
+      voice.frequency.exponentialRampToValueAtTime(f * 0.7, t + len);
+      amp.gain.setValueAtTime(1, t + len * 0.36);
+      amp.gain.linearRampToValueAtTime(0.15, t + len * 0.42);
+      amp.gain.linearRampToValueAtTime(1, t + len * 0.5);
+    } else if (shape === 2) {
+      // Choppy: the throat catching, several times a second.
+      const chop = ctx.createOscillator();
+      chop.type = 'square';
+      chop.frequency.value = r(9, 15);
+      const depth = ctx.createGain();
+      depth.gain.value = 0.45;
+      chop.connect(depth).connect(amp.gain);
+      amp.gain.value = 0.6;
+      voice.frequency.linearRampToValueAtTime(f * 1.2, t + len * 0.5);
+      voice.frequency.exponentialRampToValueAtTime(f * 0.85, t + len);
+      chop.start(t);
+      chop.stop(t + len + 0.05);
+    } else {
+      // A falling choke that cuts off with a wet click.
+      voice.frequency.exponentialRampToValueAtTime(f * 0.45, t + len);
+      breath(0.25, 900, 0.6, t + len * 0.7);
+    }
+    // Slow wobble (fast and wet for a Bloater or a death gurgle).
     const wob = ctx.createOscillator();
-    wob.frequency.value = kind === 'gurgle' ? 11 : 5 + Math.random() * 2;
+    wob.frequency.value = kind === 'gurgle' || kind === 'death' ? r(9, 14) : r(4, 7);
     const wobble = ctx.createGain();
-    wobble.gain.value = f * (kind === 'gurgle' ? 0.12 : 0.04);
+    wobble.gain.value = f * (kind === 'gurgle' || kind === 'death' ? 0.12 : 0.05);
     wob.connect(wobble).connect(voice.frequency);
-    const mouth = ctx.createBiquadFilter();
-    mouth.type = 'bandpass';
-    mouth.frequency.setValueAtTime(kind === 'howl' ? 700 : 380, t);
-    mouth.frequency.linearRampToValueAtTime(kind === 'howl' ? 480 : 300, t + spec.len);
-    mouth.Q.value = 2.2;
-    lp.frequency.value = spec.lp;
-    voice.connect(mouth).connect(lp);
-    gain(ctx, 0.5, lp, voice); // some of the raw throat too, for weight
-    const lvl = spec.lvl * near;
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.exponentialRampToValueAtTime(lvl, t + 0.12);
-    out.gain.setValueAtTime(lvl, t + spec.len * 0.6);
-    out.gain.exponentialRampToValueAtTime(0.0001, t + spec.len);
+    // Two formants for a vowel: "uh", "oh", "aa" or "eh", each a little off.
+    const vowels: [number, number][] = [[520, 1200], [430, 850], [700, 1150], [480, 1700]];
+    const [f1, f2] = vowels[Math.floor(Math.random() * vowels.length)]!;
+    const dark = kind === 'growl' || kind === 'roar' ? 0.7 : 1;
+    for (const [fc, q, g] of [[f1 * dark, 3, 1], [f2 * dark, 4, 0.5]] as const) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(fc * r(0.9, 1.1), t);
+      bp.frequency.linearRampToValueAtTime(fc * r(0.75, 0.95), t + len);
+      bp.Q.value = q;
+      voice.connect(bp);
+      bp.connect(gain(ctx, g * 2.2, amp));
+    }
+    gain(ctx, 0.35, amp, voice); // some raw throat, for weight
+    // Breath through it all.
+    breath(len, 1100, kind === 'snarl' ? 0.6 : 0.3);
+    env(len, spec.lvl * near * r(0.8, 1.1), kind === 'snarl' ? 0.02 : 0.1);
     voice.start(t);
     wob.start(t);
-    voice.stop(t + spec.len + 0.05);
-    wob.stop(t + spec.len + 0.05);
+    voice.stop(t + len + 0.05);
+    wob.stop(t + len + 0.05);
+  }
+
+  /** A zombie's footstep: drag (shuffle), pad (sprint), thud (Brute), scrape (crawl). */
+  zombieStep(kind: 'drag' | 'pad' | 'thud' | 'scrape', distance: number): void {
+    if (!this.started || distance > 18) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    if (now < this.stepNext) return;
+    this.stepNext = now + 0.08;
+    const t = now + 0.01;
+    const near = 1 / (1 + distance / 5);
+    const src = this.noiseSource();
+    const f = ctx.createBiquadFilter();
+    f.type = kind === 'thud' ? 'lowpass' : 'bandpass';
+    f.frequency.value = { drag: 900, pad: 1400, thud: 180, scrape: 2600 }[kind] * (0.85 + Math.random() * 0.3);
+    f.Q.value = 0.8;
+    const len = { drag: 0.32, pad: 0.07, thud: 0.18, scrape: 0.45 }[kind];
+    const lvl = { drag: 0.09, pad: 0.11, thud: 0.4, scrape: 0.07 }[kind] * near;
+    const g = gain(ctx, 0, this.master);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(lvl, t + (kind === 'drag' || kind === 'scrape' ? len * 0.4 : 0.008));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    src.connect(f).connect(g);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + len + 0.05);
+    if (kind === 'thud') {
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(70, t);
+      o.frequency.exponentialRampToValueAtTime(38, t + 0.16);
+      const og = gain(ctx, 0, this.master, o);
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.exponentialRampToValueAtTime(0.5 * near, t + 0.01);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.start(t);
+      o.stop(t + 0.25);
+    }
+  }
+
+  /** A wet hit and spatter: a zombie torn apart, `distance` m away. */
+  zombieGore(distance: number, big = false): void {
+    if (!this.started || distance > 40) return;
+    const ctx = this.ctx;
+    if (ctx.currentTime < this.burstNext.gore) return;
+    this.burstNext.gore = ctx.currentTime + 0.07;
+    const t = ctx.currentTime + 0.01;
+    const near = 1 / (1 + distance / 10);
+    // The hit: a low thump.
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(big ? 90 : 130, t);
+    o.frequency.exponentialRampToValueAtTime(45, t + 0.12);
+    const og = gain(ctx, 0, this.master, o);
+    og.gain.setValueAtTime(0.0001, t);
+    og.gain.exponentialRampToValueAtTime((big ? 0.5 : 0.3) * near, t + 0.005);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.15);
+    o.start(t);
+    o.stop(t + 0.2);
+    // The squelch and spatter: a few short wet bursts.
+    const n = big ? 6 : 3 + Math.floor(Math.random() * 2);
+    for (let i = 0; i < n; i++) {
+      const at = t + 0.02 + i * (0.035 + Math.random() * 0.05);
+      const src = this.noiseSource();
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(600 + Math.random() * 900, at);
+      bp.frequency.exponentialRampToValueAtTime(250, at + 0.08);
+      bp.Q.value = 3;
+      const g = gain(ctx, 0, this.master);
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime((0.25 - i * 0.03) * near, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.09);
+      src.connect(bp).connect(g);
+      src.start(at, Math.random() * 1.5);
+      src.stop(at + 0.12);
+    }
+  }
+
+  /** An electric crackle and buzz: a zombie fried (Cleanse). */
+  zombieZap(distance: number): void {
+    if (!this.started || distance > 60) return;
+    const ctx = this.ctx;
+    if (ctx.currentTime < this.burstNext.zap) return;
+    this.burstNext.zap = ctx.currentTime + 0.12;
+    const t = ctx.currentTime + 0.01;
+    const near = 1 / (1 + distance / 15);
+    const buzz = ctx.createOscillator();
+    buzz.type = 'sawtooth';
+    buzz.frequency.setValueAtTime(110, t);
+    buzz.frequency.linearRampToValueAtTime(95, t + 0.6);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 400;
+    const g = gain(ctx, 0, this.master);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.14 * near, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+    buzz.connect(hp).connect(g);
+    buzz.start(t);
+    buzz.stop(t + 0.65);
+    for (let i = 0; i < 8; i++) {
+      const at = t + Math.random() * 0.5;
+      const src = this.noiseSource();
+      const f = ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 2500;
+      const cg = gain(ctx, 0, this.master);
+      cg.gain.setValueAtTime(0.0001, at);
+      cg.gain.exponentialRampToValueAtTime(0.18 * near, at + 0.002);
+      cg.gain.exponentialRampToValueAtTime(0.0001, at + 0.03);
+      src.connect(f).connect(cg);
+      src.start(at, Math.random() * 1.5);
+      src.stop(at + 0.05);
+    }
   }
 
   /**
@@ -941,6 +1140,9 @@ export class DroneSound {
   zombieCue(kind: 'round' | 'special' | 'turn' | 'down' | 'powerup'): void {
     if (!this.started) return;
     const ctx = this.ctx;
+    // The same warning twice at once (several specials arriving together) plays once.
+    if (ctx.currentTime < (this.cueNext[kind] ?? 0)) return;
+    this.cueNext[kind] = ctx.currentTime + 1.5;
     const t = ctx.currentTime + 0.02;
     const tone = (freq: number, at: number, len: number, lvl: number, type: OscillatorType = 'triangle', to?: number) => {
       const o = ctx.createOscillator();
