@@ -1541,9 +1541,11 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
     carAt.y += lookPitch * 30;
     carCam.copy(carFrom);
   } else {
-    // Behind the car, swung round it by the right stick.
+    // Behind the car, swung round it by the right stick. Pulling the stick
+    // down lifts the camera up over the car into a near top-down view.
+    const top = Math.max(0, Math.min(1, -lookPitch / 0.45));
     v.local(0, v.height * 0.7, carCentre);
-    v.local(-d.chaseBack, d.chaseUp + v.height * 0.5, carFrom);
+    v.local(-d.chaseBack * (1 - 0.75 * top), d.chaseUp + v.height * 0.5 + top * 16, carFrom);
     carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
     // Never behind a wall: pulled in towards the car if something's between them.
@@ -1562,9 +1564,9 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
       const wall = collision.rayStatic(carCentre, trail.divideScalar(far), far);
       if (wall !== null) carCam.copy(carCentre).addScaledVector(trail, Math.max(0.8, wall - 0.4));
     }
-    v.local(4, v.height * 0.7, carAt);
+    v.local(4 * (1 - top) + 1.5 * top, v.height * 0.7, carAt);
     carAt.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
-    carAt.y += lookPitch * 8;
+    carAt.y += Math.max(0, lookPitch) * 8;
   }
   carCamReady = true;
   if (carShake > 0.002) {

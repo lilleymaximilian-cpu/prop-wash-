@@ -306,3 +306,5 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 **Controller on foot:** B crouches (and slides when sprinting). While aiming, hold the left stick click to lean left and the right stick click to lean right. Punch is a right stick click when not aiming. Slides are quick and short: about a second.
 
 **New streets:** four new roads with pavements cut the open land east and south-east of town into blocks ready for buildings: an east cross street from the warehouse road to the east road, a link north to the warehouse loop, a south street from the main road to the ring road, and a cross street from there over to the base road.
+
+**Top-down driving view:** in the chase camera, pull the right stick down and the camera rises up over the car into a near top-down view. Let go and it drops back behind the car.
