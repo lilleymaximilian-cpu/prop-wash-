@@ -44,7 +44,7 @@ export type Post =
 
 /** Half-size townspeople: how often, and how big. */
 const SMALL_CHANCE = 0.14;
-const SMALL_SCALE = 0.5;
+const SMALL_SCALE = 0.62;
 
 const SKIN = [0xe0b896, 0xc69a72, 0x9a6b4a, 0x6b4630];
 const UNIFORM: Record<PartColour, number> = {

@@ -1,7 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   BoxGeometry,
-  CanvasTexture,
   CatmullRomCurve3,
   Color,
   CylinderGeometry,
@@ -16,6 +15,7 @@ import {
   Vector3,
   type Object3D,
   type Scene,
+  Texture,
 } from 'three';
 import { GROUP } from '../physics/collision';
 import { DOWNTOWN } from '../world/layout';
@@ -327,14 +327,18 @@ export class Blimp {
  * the envelope, the waist runs nose to tail, so lettering along it reads along
  * the blimp. u = 0.5 is the right-hand side (+X), u = 0 (and 1) the left.
  */
-function envelopeTexture(): CanvasTexture {
+function envelopeTexture(): Texture {
   const W = 4096;
   const H = 1024;
+  // Drawn at half resolution (plenty at blimp distances) and handed to WebGL as
+  // plain pixels rather than as a canvas: Safari could show the envelope black
+  // or with the wrong picture on it when given the big canvas itself.
   const cv = document.createElement('canvas');
-  cv.width = W;
-  cv.height = H;
+  cv.width = W / 2;
+  cv.height = H / 2;
   const g = cv.getContext('2d');
   if (!g) throw new Error('2D canvas unavailable');
+  g.scale(0.5, 0.5);
   g.fillStyle = '#e9e7e1';
   g.fillRect(0, 0, W, H);
   // Panel seams running nose to tail, and a darker belly.
@@ -364,8 +368,10 @@ function envelopeTexture(): CanvasTexture {
     g.fillText(word, 0, 0);
     g.restore();
   }
-  const tex = new CanvasTexture(cv);
+  const tex = new Texture(g.getImageData(0, 0, W / 2, H / 2) as unknown as HTMLImageElement);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  cv.width = cv.height = 0; // let the browser have the canvas's memory back
   return tex;
 }

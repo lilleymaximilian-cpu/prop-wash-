@@ -91,7 +91,7 @@ class FootballTv {
   readonly material: MeshBasicMaterial;
   private readonly g: CanvasRenderingContext2D;
   private readonly tex: CanvasTexture;
-  private readonly back: HTMLCanvasElement;
+  private readonly back: ImageData;
   private readonly players: Footballer[] = [];
   private ball = { x: 128, y: 82, vx: 0, vy: 0 };
   private owner = -1;
@@ -128,11 +128,11 @@ class FootballTv {
   }
 
   /** The stand, the pitch stripes and its markings: drawn once. */
-  private drawBack(): HTMLCanvasElement {
-    const cv = document.createElement('canvas');
-    cv.width = TV_W;
-    cv.height = TV_H;
-    const g = cv.getContext('2d')!;
+  private drawBack(): ImageData {
+    // Drawn straight onto the screen's own canvas and kept as pixels: copying
+    // one canvas onto another failed on some Macs (Safari), leaving a black
+    // screen with the players smearing trails across it.
+    const g = this.g;
     g.fillStyle = '#2a2a3a';
     g.fillRect(0, 0, TV_W, PT - 4);
     for (let i = 0; i < 420; i++) {
@@ -165,7 +165,7 @@ class FootballTv {
     g.fillStyle = '#f4f4f4';
     g.fillRect(PL - 4, my - 8, 3, 16); // goals
     g.fillRect(PR + 1, my - 8, 3, 16);
-    return cv;
+    return g.getImageData(0, 0, TV_W, TV_H);
   }
 
   /** Move the match on and redraw, if the screen is shown and you're near enough to watch it. */
@@ -294,7 +294,7 @@ class FootballTv {
 
   private draw(): void {
     const g = this.g;
-    g.drawImage(this.back, 0, 0);
+    g.putImageData(this.back, 0, 0);
     for (const p of this.players) {
       g.fillStyle = 'rgba(0,0,0,0.25)';
       g.fillRect(p.x - 2, p.y + 1, 5, 2);
