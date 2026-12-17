@@ -177,7 +177,7 @@ Other players see your gun as you've built it, hear it as it is (a suppressed on
 | Look around | Right stick | Arrow keys |
 | Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
 | Crouch / stand up | Click the right stick in | X |
-- **Slide:** press crouch (X, or click the right stick) while sprinting and you drop onto one knee and slide along the ground, slowing into a crouch. Steer it a little with the stick, or jump to spring out of it.
+- **Slide:** press crouch (X, or click the right stick) while sprinting and you drop onto one knee and slide along the ground (about 6 m on the flat), slowing into a crouch. Sliding downhill keeps you going much further, the steeper the better. Steer it a little with the stick, or jump to spring out of it.
 - **Inspect your gun:** press **I**, or reload (X / Q) with a full magazine. A four-second routine: the gun comes up to show its left side, tips up so you look down the rail and sight, rolls over to show the other side, then the magazine is popped out, checked and slapped home, with small sounds along the way. Aiming, firing or a real reload breaks it off.
 - **Lean:** while aiming, hold **Z** (left) or **E** (right) on the keyboard, or **LB** / **RB** on a controller, to lean out round cover. Your view tilts and slides sideways (it stops short of walls), and your shots come from where your head is, so you can fire round corners.
 | Next gun | RB | Mouse wheel (either way) |

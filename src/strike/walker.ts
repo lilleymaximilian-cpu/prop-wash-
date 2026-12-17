@@ -11,8 +11,10 @@ const SPRINT = 6.8;
 /** How far your head goes out sideways leaning (m). */
 const LEAN_OUT = 0.38;
 /** The slide: how long it lasts (s) and how fast it starts (m/s). */
-const SLIDE_TIME = 0.85;
-const SLIDE_SPEED = 8.5;
+const SLIDE_TIME = 1.3;
+const SLIDE_SPEED = 9.5;
+/** Longest a slide can be kept going down a slope (s). */
+const SLIDE_MAX = 4;
 /** Crouched, you move at this much of walking pace. */
 const CROUCH_PACE = 0.55;
 /** Take-off speed of a jump (m/s): about 0.8 m up. */
@@ -126,6 +128,7 @@ export class Walker {
   /** Sliding (crouch pressed mid-sprint): seconds left, and the direction you're going. */
   private slideLeft = 0;
   private readonly slideDir = new Vector3();
+  private slideTotal = 0;
 
   /** In the air at `p` (not put down on the ground), facing `heading`, moving at `vel`: falling, about to open the parachute. */
   placeAir(p: Vector3, heading: number, vel: Vector3): void {
@@ -194,6 +197,7 @@ export class Walker {
     // Crouch at a sprint on the ground: a slide, low on one knee, that carries you on and slows to a crouch.
     if (f.crouch && this.slideLeft <= 0 && this.sprinting && this.vy === 0 && !this.chute && this.speed > SPRINT * 0.8) {
       this.slideLeft = SLIDE_TIME;
+      this.slideTotal = 0;
       this.slideDir.set(this.vel.x, 0, this.vel.z).normalize();
       p.crouched = true;
     } else if (f.crouch) p.crouched = !p.crouched;
@@ -233,9 +237,17 @@ export class Walker {
     if (this.slideLeft > 0) {
       // The slide: fast at first, easing off; you can steer it a little.
       this.slideLeft -= dt;
+      // Downhill keeps it going: the steeper the slope ahead, the less it slows (and it can even speed up).
+      const here = this.pilot.pos;
+      const ahead = this.ground(here.x + this.slideDir.x * 0.8, here.z + this.slideDir.z * 0.8, here.y + 1);
+      const slope = (here.y - ahead) / 0.8;
+      if (slope > 0.04) {
+        this.slideTotal += dt;
+        if (this.slideTotal < SLIDE_MAX) this.slideLeft = Math.min(SLIDE_TIME, this.slideLeft + dt * Math.min(1.6, slope * 6));
+      }
       const k = Math.max(0, this.slideLeft / SLIDE_TIME);
       this.slideDir.addScaledVector(right, f.moveX * dt * 0.8).normalize();
-      this.vel.copy(this.slideDir).multiplyScalar(CROUCH_PACE * WALK + (SLIDE_SPEED - CROUCH_PACE * WALK) * k);
+      this.vel.copy(this.slideDir).multiplyScalar(CROUCH_PACE * WALK + (SLIDE_SPEED - CROUCH_PACE * WALK) * Math.sqrt(k));
       if (!grounded || this.stagger > 0) this.slideLeft = 0;
     } else if (this.stagger <= 0) this.vel.lerp(wish, Math.min(1, dt * (grounded ? 10 : 1.5)));
     // Jump (A): only from the ground, and not mid-punch.
