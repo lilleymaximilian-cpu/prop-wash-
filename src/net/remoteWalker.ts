@@ -61,6 +61,10 @@ export interface WalkerMsg {
   st?: number;
   /** 1 while crouched. */
   c?: number;
+  /** Mid-vault: how far through the climb (0–1). */
+  v?: number;
+  /** 1 while sliding. */
+  sl?: number;
   /** 1 under an open parachute. */
   pc?: number;
   /** Health left, 0–100. */
@@ -203,6 +207,10 @@ export class RemoteWalker {
     this.pilot.aimPitch = Number(msg.e) || 0;
     this.pilot.crouched = msg.c === 1;
     this.pilot.chute = msg.pc === 1;
+    this.pilot.sliding = msg.sl === 1;
+    // Vaulting: where they are in the climb (carried on smoothly between messages in update).
+    const v = Number(msg.v);
+    this.pilot.vault = msg.v !== undefined && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : -1;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();
   }
@@ -281,7 +289,9 @@ export class RemoteWalker {
     }
     // Keep the legs and the punch moving between updates.
     const speed = a ? a.pos.distanceTo(b.pos) / Math.max(0.01, b.t - a.t) : 0;
-    p.advance(dt, speed);
+    // Mid-vault: keep the climb moving between messages (a vault lasts about 0.7 s).
+    if (p.vault >= 0) p.vault = Math.min(1, p.vault + dt / 0.7);
+    p.advance(dt, p.vault >= 0 ? 0 : speed);
     p.solve();
     this.group.position.copy(p.pos);
     this.chuteOpen = p.chute ? Math.min(1, this.chuteOpen + dt * 2.5) : 0;
