@@ -54,6 +54,7 @@ import { Tutorial } from './ui/tutorial';
 import { CameraRig } from './world/camera';
 import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
+import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
 import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, SPOONS, WAREHOUSE } from './world/layout';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
@@ -79,6 +80,9 @@ const map = buildMap(scene, renderer, collision);
 // The mini map's picture of the whole map from above, taken before anyone is out on it.
 const topView = map.topDown();
 map.setNight(settings.graphics.night);
+/** If the map picture came out empty (some browsers can't take it before the game is running), try again a few times. */
+let mapRetries = blankCanvas(topView) ? 3 : 0;
+let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 /** The guns' reflections, dimmed at night. */
 function gunLight(): void {
@@ -812,6 +816,17 @@ function frame(now: number): void {
   last = now;
   HitBox.viewer.copy(rig.camera.position);
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
+  if (mapRetries > 0 && --mapRetryIn <= 0) {
+    mapRetries--;
+    mapRetryIn = 120;
+    const again = map.topDown();
+    map.setNight(settings.graphics.night);
+    if (!blankCanvas(again)) {
+      topView.getContext('2d')!.drawImage(again, 0, 0);
+      mapRetries = 0;
+    }
+    if (horde.active) map.setInfected(true);
+  }
   // Draw fewer pixels while the framerate is struggling (Graphics → Auto resolution).
   if (settings.graphics.autoRes && autoRes.update(dt)) {
     renderer.setPixelRatio(pixelRatio());
@@ -898,6 +913,7 @@ function frame(now: number): void {
     map.setInfected(horde.active);
     mist.show(horde.active);
     rifts.show(horde.active);
+    strike.blimp.setAway(horde.active);
     victoryCleared = false;
     osd.setZombie(horde.active);
     zDowned = false;

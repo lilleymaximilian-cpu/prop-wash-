@@ -198,8 +198,6 @@ const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
 const tmpAngles = newAngles();
 /** How far the hips come down crouch-walking (m); kneeling (still) they come down by KNEEL_DROP. */
 const SQUAT_DROP = 0.3;
-/** Crouched and still, a proper low squat on both feet: the hips come down this far (m). */
-const STILL_DROP = 0.4;
 const LEG_JOINTS = [P.legUL, P.legLL, P.legUR, P.legLR];
 const lowered = new Vector3();
 /** Carrying (not aimed): the rifle at the low ready, muzzle down and across the body (rad). */
@@ -508,7 +506,7 @@ export class Pilot {
   /** How far the hips are down from standing now (m): the body is drawn that much lower. */
   get drop(): number {
     const c = this.air ? 0 : this.crouch;
-    return c * (SQUAT_DROP + ((this.sliding ? KNEEL_DROP : STILL_DROP) - SQUAT_DROP) * this.kneel);
+    return c * (SQUAT_DROP + (KNEEL_DROP - SQUAT_DROP) * this.kneel);
   }
 
   /**
@@ -529,16 +527,16 @@ export class Pilot {
       set(tmpAngles, P.legLL, -1.45);
       set(tmpAngles, P.legLR, -1.75);
     } else {
-      // A real crouch: thighs well up, knees deep, shins leaning forward so both feet stay flat
-      // under the knees (still: a low squat, knees a little apart; moving: short, low steps).
-      set(tmpAngles, P.legUL, mix(1.1 + 0.32 * s, 1.42), 0, mix(0.08, 0.2));
-      set(tmpAngles, P.legUR, mix(1.1 - 0.32 * s, 1.42), 0, mix(-0.08, -0.2));
-      set(tmpAngles, P.legLL, mix(-1.62 + 0.35 * Math.max(0, s), -1.8));
-      set(tmpAngles, P.legLR, mix(-1.62 + 0.35 * Math.max(0, -s), -1.8));
+      // Still: down on the right knee, the left foot planted in front. Moving: a low squat
+      // walk with short steps, thighs well up and both feet flat under the knees.
+      set(tmpAngles, P.legUL, mix(1.1 + 0.32 * s, 1.45), 0, mix(0.08, 0.12));
+      set(tmpAngles, P.legUR, mix(1.1 - 0.32 * s, 0.2), 0, -0.08);
+      set(tmpAngles, P.legLL, mix(-1.62 + 0.35 * Math.max(0, s), -1.45));
+      set(tmpAngles, P.legLR, mix(-1.62 + 0.35 * Math.max(0, -s), -1.75));
     }
     for (const j of LEG_JOINTS) for (let i = 0; i < 3; i++) a[j * 3 + i] = (a[j * 3 + i] ?? 0) * (1 - c) + tmpAngles[j * 3 + i]! * c;
     // Weight forward over the knees, head up; aimed, the chest stays square so the rifle points where you look.
-    const lean = this.sliding ? 0.3 : mix(0.38, 0.5);
+    const lean = this.sliding ? 0.3 : mix(0.38, 0.22);
     if (!aimed) {
       a[P.torso * 3] = (a[P.torso * 3] ?? 0) + lean * c;
       a[P.head * 3] = (a[P.head * 3] ?? 0) - lean * 0.6 * c;

@@ -159,6 +159,13 @@ export class Blimp {
     if (du * this.length > 4) this.u = u;
   }
 
+  /** Grounded during a zombie run: not drawn and can't be hit; back as it was afterwards. */
+  setAway(away: boolean): void {
+    const here = !away && this.state !== 'gone';
+    this.group.visible = here;
+    this.collider.setEnabled(here);
+  }
+
   /** First hit: holed, it starts losing gas and sinking. */
   puncture(): void {
     this.state = 'sinking';

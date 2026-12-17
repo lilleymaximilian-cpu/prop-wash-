@@ -101,6 +101,8 @@ export class ResultsScreen {
     clearTimeout(this.hideTimer);
     // A moment to see it (so a key held mid-fight doesn't skip it), then any key or button closes it.
     window.setTimeout(() => this.closable(), 1000);
+    // Gone after a few seconds whatever happens (even with the game paused under the menu).
+    this.hideTimer = window.setTimeout(() => this.dismiss(), 7000);
   }
 
   hide(): void {
