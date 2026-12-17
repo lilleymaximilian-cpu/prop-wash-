@@ -302,3 +302,5 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 **Going on foot from anywhere:** press D-pad → / G while flying the drone and the soldier drops onto the ground (or roof) below, with the drone set down beside them. Press it again to go back to the drone.
 
 **Skies:** each visit picks a sky: clear, scattered cloud, heavy cloud or a golden late-afternoon light. The clouds drift slowly and cover the stars at night.
+
+**Controller on foot:** B crouches (and slides when sprinting). While aiming, hold the left stick click to lean left and the right stick click to lean right. Punch is a right stick click when not aiming. Slides are quick and short: about a second.

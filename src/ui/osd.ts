@@ -162,7 +162,7 @@ export class Osd {
         'bl',
         i.foot.dead
           ? ''
-          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nRB / 1–7 / WHEEL: SWITCH GUN · B / SPACE: PUNCH\nA / J: JUMP · L3 / SHIFT: SPRINT · R3 / X: CROUCH\nY / C: VIEW · D-PAD → / G: BACK TO DRONE',
+          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nRB / 1–7 / WHEEL: SWITCH GUN · R3 / SPACE: PUNCH\nA / J: JUMP · L3 / SHIFT: SPRINT · B / X: CROUCH · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE',
       );
       this.set('br', `${i.foot.ammo}\n${pad(Math.round(i.foot.kmh), 3)} KM/H`);
       this.setHealth(i.foot.dead ? 0 : i.foot.hp, performance.now() / 1000);

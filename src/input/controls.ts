@@ -261,14 +261,16 @@ export class Controls {
       f.lookX = s.right.x;
       f.lookY = s.right.y;
       const ls = pad.buttons[PadButton.LS]?.pressed ?? false;
-      if (ls && !this.prevLS) this.sprintLatch = !this.sprintLatch;
+      const rs = pad.buttons[PadButton.RS]?.pressed ?? false;
+      // Aiming, the stick clicks lean you out: left stick left, right stick right.
+      const aimingNow = (pad.buttons[PadButton.LT]?.value ?? 0) > 0.3;
+      f.lean = aimingNow ? (rs ? 1 : 0) - (ls ? 1 : 0) : 0;
+      if (ls && !this.prevLS && !aimingNow) this.sprintLatch = !this.sprintLatch;
       this.prevLS = ls;
       if (Math.hypot(s.left.x, s.left.y) < 0.2) this.sprintLatch = false;
       f.sprint = this.sprintLatch || (pad.buttons[PadButton.LB]?.pressed ?? false);
-      // Aiming, the bumpers lean you out left and right instead.
-      const aimingNow = (pad.buttons[PadButton.LT]?.value ?? 0) > 0.3;
-      f.lean = aimingNow ? (pad.buttons[PadButton.RB]?.pressed ? 1 : 0) - (pad.buttons[PadButton.LB]?.pressed ? 1 : 0) : 0;
-      const punch = pad.buttons[PadButton.B]?.pressed ?? false;
+      // Punch moves to a right-stick click (when not aiming); B crouches.
+      const punch = rs && !aimingNow;
       f.punch = punch && !this.prevPunch;
       this.prevPunch = punch;
       const jump = pad.buttons[PadButton.A]?.pressed ?? false;
@@ -279,13 +281,13 @@ export class Controls {
       const reload = pad.buttons[PadButton.X]?.pressed ?? false;
       f.reload = reload && !this.prevReload;
       this.prevReload = reload;
-      const crouch = pad.buttons[PadButton.RS]?.pressed ?? false;
+      const crouch = pad.buttons[PadButton.B]?.pressed ?? false;
       f.crouch = crouch && !this.prevCrouch;
       this.prevCrouch = crouch;
       s.heli.gun = pad.buttons[PadButton.RB]?.pressed ?? false;
       s.heli.rockets = pad.buttons[PadButton.LB]?.pressed ?? false;
       s.heli.aim = s.right.y;
-      const nextGun = (pad.buttons[PadButton.RB]?.pressed ?? false) && !(f.lean ?? 0);
+      const nextGun = pad.buttons[PadButton.RB]?.pressed ?? false;
       f.gunStep = nextGun && !this.prevNextGun ? 1 : 0;
       this.prevNextGun = nextGun;
     } else {

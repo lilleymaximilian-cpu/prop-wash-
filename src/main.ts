@@ -1657,7 +1657,7 @@ function switchPanel(): OsdInfo['switches'] {
   const F = 'D-PAD ↑ / F';
   const G = 'D-PAD → / G';
   const Y = 'Y / C';
-  const crouchRow = { keys: 'R-STICK CLICK / X', label: walker.crouched ? 'STAND UP' : 'CROUCH', ok: true };
+  const crouchRow = { keys: 'B / X', label: walker.crouched ? 'STAND UP' : 'CROUCH', ok: true };
   if (pursuit.active) {
     return { now: driving ? 'DRIVING' : 'DRONE', rows: [{ keys: Y, label: driving ? (carView === 'bonnet' ? 'CHASE VIEW' : 'BONNET VIEW') : rig.mode === 'fpv' ? 'CHASE CAM' : 'FPV CAM', ok: true }, { keys: '—', label: 'NO SWITCHING IN HOT PURSUIT', ok: false }] };
   }

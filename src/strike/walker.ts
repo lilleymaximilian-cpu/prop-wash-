@@ -11,10 +11,10 @@ const SPRINT = 6.8;
 /** How far your head goes out sideways leaning (m). */
 const LEAN_OUT = 0.38;
 /** The slide: how long it lasts (s) and how fast it starts (m/s). */
-const SLIDE_TIME = 1.3;
-const SLIDE_SPEED = 9.5;
+const SLIDE_TIME = 0.75;
+const SLIDE_SPEED = 11;
 /** Longest a slide can be kept going down a slope (s). */
-const SLIDE_MAX = 4;
+const SLIDE_MAX = 1.6;
 /** Crouched, you move at this much of walking pace. */
 const CROUCH_PACE = 0.55;
 /** Take-off speed of a jump (m/s): about 0.8 m up. */
