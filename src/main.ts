@@ -36,6 +36,7 @@ import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
 import { BigMap } from './ui/bigMap';
 import { ECONOMY } from './zombies/config';
+import { ZOMBIE_TYPES } from './zombies/types';
 import { Horde, type ZPlayer } from './zombies/horde';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
@@ -527,7 +528,15 @@ const horde = new Horde({
     return zPlayers;
   },
   send: (msg) => coop.sendGame(msg),
-  bitten: (damage, from) => bittenByZombie(damage, from),
+  bitten: (damage, from, kind) => bittenByZombie(damage, from, kind),
+  burst: (at) => {
+    const floor = strike.floorBelow(at);
+    strike.fx.gibs(at, new Vector3(0, 1, 0), floor, 18);
+    strike.fx.splatter(at, floor, 30, 3.5);
+    strike.fx.mist(at, floor, 20);
+    strike.fx.pool(at, floor, 2.2);
+    sound.impact(0.7);
+  },
   bodyDown: (frames, paint, figure, from, speed, head) => strike.bodyDown(frames, paint, figure, from, speed, head),
   blood: (at, d, amount) => {
     if (settings.graphics.gore !== 'low') strike.fx.blood(at, d, strike.floorBelow(at), settings.graphics.gore === 'extra' ? amount * 2 : amount);
@@ -565,11 +574,14 @@ const horde = new Horde({
   infect: () => horde.debugInfect(walker.pos),
   turn: () => horde.debugInfect(walker.pos, true),
 };
-// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a Shambler ahead, F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now).
+// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a zombie ahead (Shift+F7 picks which type), F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now).
 window.addEventListener('keydown', (e) => {
   if (!horde.active) return;
   if (e.code === 'F6') horde.debugSkipRound();
-  else if (e.code === 'F7') horde.debugSpawn(0, walker.pos, (walker.yaw * 180) / Math.PI);
+  else if (e.code === 'F7' && e.shiftKey) {
+    horde.debugType = (horde.debugType + 1) % ZOMBIE_TYPES.length;
+    osd.flash(`F7 NOW SPAWNS: ${ZOMBIE_TYPES[horde.debugType]!.name.toUpperCase()}`, 1.5);
+  } else if (e.code === 'F7') horde.debugSpawn(horde.debugType, walker.pos, (walker.yaw * 180) / Math.PI);
   else if (e.code === 'F8') horde.debugKillAll();
   else if (e.code === 'F9') horde.debugInfect(walker.pos, e.shiftKey);
   else return;
@@ -577,7 +589,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 /** A zombie bit you (on foot). */
-function bittenByZombie(damage: number, from: Vector3): void {
+function bittenByZombie(damage: number, from: Vector3, kind: 'bite' | 'acid' | 'burst' = 'bite'): void {
   if (!walking || walkerDeadFor !== null || tumble || zDowned) return;
   walkerHp -= damage;
   walkerSafeFor = 0;
@@ -597,7 +609,7 @@ function bittenByZombie(damage: number, from: Vector3): void {
     walkerKilled('KILLED BY A ZOMBIE', from, 3);
     return;
   }
-  osd.flash(`BITTEN  −${damage}`, 1);
+  osd.flash(`${kind === 'acid' ? 'ACID' : kind === 'burst' ? 'CAUGHT IN THE BURST' : 'BITTEN'}  −${damage}`, 1);
 }
 
 /** The drone flying in the world; rebuilt whenever the Hangar loadout changes. */

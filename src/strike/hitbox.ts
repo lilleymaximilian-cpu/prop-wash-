@@ -64,6 +64,13 @@ export class HitBox {
     return handle === this.head.handle;
   }
 
+  /** Size the body capsule for a bigger or smaller frame (1, 1 is normal). */
+  shape(height: number, width: number): void {
+    this.torso.setHalfHeight(BODY_HALF * height);
+    this.torso.setRadius(BODY_R * width);
+    this.torso.setTranslationWrtParent({ x: 0, y: (BODY_HALF * height + BODY_R * width - 0.02), z: 0 });
+  }
+
   setEnabled(on: boolean): void {
     this.torso.setEnabled(on);
     this.head.setEnabled(on);

@@ -126,7 +126,63 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
       if (chance(0.6)) add(part, [at[0] + s * 0.6, at[1] - s * 0.3, at[2]], [s * 0.6, s * 0.4, s * 0.6], CAP, rot);
     }
 
-    const [bx, by, bz] = type.build;
+    // ---- Each type's own silhouette, built from extra parts -------------------
+    const HOT = 0xc8ff3a; // the fungus at its worst: brighter, yellower
+    const missingLegs = () => {
+      for (const l of [P.legLL, P.legLR]) missing.add(l);
+      for (const u of [P.legUL, P.legUR]) {
+        add(u, [0, -0.36, 0], [0.13, 0.06, 0.13], BLOOD);
+        add(u, [0, -0.4, 0], [0.05, 0.05, 0.05], BONE);
+      }
+    };
+    switch (type.gait) {
+      case 'sprint':
+        // Stripped to the ribs, glowing veins down the arms.
+        for (let r = 0; r < 5; r++) add(P.torso, [0, 0.2 + r * 0.06, -0.15], [0.24, 0.016, 0.014], BONE);
+        for (const a of [P.armUL, P.armUR, P.armLL, P.armLR]) add(a, [0, -0.14, -0.05], [0.025, 0.22, 0.02], GLOW);
+        break;
+      case 'brute': {
+        // Fungal armour plates over the shoulders and chest; a big glowing sac on the back (the weak spot).
+        const PLATE = 0x6d7a52;
+        for (const sx of [-1, 1]) add(P.torso, [sx * 0.2, 0.56, 0], [0.2, 0.12, 0.3], PLATE, [0, 0, sx * 0.3]);
+        add(P.torso, [0, 0.38, -0.15], [0.36, 0.3, 0.06], PLATE);
+        add(P.torso, [0, 0.15, -0.14], [0.3, 0.14, 0.06], PLATE);
+        add(P.head, [0, 0.27, 0], [0.24, 0.08, 0.26], PLATE);
+        add(P.torso, [0, 0.42, 0.18], [0.32, 0.34, 0.16], CAP);
+        add(P.torso, [0, 0.44, 0.24], [0.24, 0.26, 0.12], HOT);
+        for (const a of [P.armLL, P.armLR]) add(a, [0, -0.3, 0], [0.16, 0.16, 0.16], PLATE);
+        break;
+      }
+      case 'spit':
+        // A swollen, glowing throat and a dripping chin.
+        add(P.head, [0, -0.04, -0.1], [0.2, 0.15, 0.13], CAP);
+        add(P.head, [0, -0.04, -0.15], [0.14, 0.1, 0.06], HOT);
+        add(P.head, [0, 0.02, -0.135], [0.05, 0.08, 0.02], GLOW);
+        break;
+      case 'scream':
+        // A huge gaping jaw and a crown of glowing growths.
+        add(P.head, [0, 0.02, -0.12], [0.13, 0.16, 0.05], BLOOD_DARK);
+        add(P.head, [0, -0.06, -0.12], [0.11, 0.04, 0.06], BONE);
+        for (let k = 0; k < 5; k++) add(P.head, [-0.1 + k * 0.05, 0.3 + (k % 2) * 0.04, 0.02], [0.04, 0.12, 0.04], HOT, [0.2, 0, (k - 2) * 0.2]);
+        break;
+      case 'crawl':
+        missingLegs();
+        add(P.torso, [0, 0.1, 0.14], [0.2, 0.12, 0.08], CAP);
+        break;
+      case 'bloat': {
+        // A swollen gut covered in glowing pustules.
+        add(P.torso, [0, 0.25, -0.12], [0.46, 0.42, 0.28], skin);
+        for (let k = 0; k < 9; k++) {
+          const a = (k / 9) * Math.PI * 2;
+          add(P.torso, [Math.cos(a) * 0.2, 0.25 + Math.sin(a * 2) * 0.12, -0.24 + Math.abs(Math.sin(a)) * 0.06], [0.07, 0.07, 0.05], k % 3 ? GLOW : HOT);
+        }
+        break;
+      }
+    }
+
+    // Each one a little different in size, even within a type.
+    const j = 0.94 + Math.random() * 0.12;
+    const [bx, by, bz] = type.build.map((v) => v * j) as [number, number, number];
     const figure: Figure = {
       build: base.build.clone().multiply(new Vector3(bx, by, bz)),
       bulk: base.bulk.map((v) => v.clone()),

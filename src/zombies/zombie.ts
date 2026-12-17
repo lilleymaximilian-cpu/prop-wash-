@@ -7,6 +7,8 @@ import { zombieLook, type Living } from './look';
 import type { ZombieType } from './types';
 
 const DEG = Math.PI / 180;
+const SIDE = new Vector3(1, 0, 0);
+const qp = new Quaternion();
 const UP = new Vector3(0, 1, 0);
 const q = new Quaternion();
 const m = new Matrix4();
@@ -42,6 +44,15 @@ export class Zombie {
   victim = -1;
   /** Host: seconds until it tears the next board off a barricade. */
   tearIn = 0;
+  /** Seconds left moving faster (a Screamer's scream). */
+  boostFor = 0;
+  /** Host: seconds until it can spit / scream again. */
+  spitIn = 3;
+  screamIn = 2;
+  /** Doing its special (spitting, screaming): 0–1 through it, −1 when not. */
+  act = -1;
+  /** Which side a flanker swings round to (±1), seeded. */
+  readonly side: number;
   lonely = 0;
   /** Host: seconds until the next look ahead for walls, and the way round it found. */
   steerIn = Math.random() * 0.3;
@@ -84,6 +95,8 @@ export class Zombie {
     // Seeded too, so a guest's copy shuffles at the same pace.
     const r = ((seed * 2654435761) >>> 0) / 4294967296;
     this.speed = type.speed + (r * 2 - 1) * type.speedJitter + speedBonus;
+    this.side = r > 0.5 ? 1 : -1;
+    hitbox.shape(type.box[0], type.box[1]);
     hitbox.setEnabled(true);
   }
 
@@ -93,29 +106,94 @@ export class Zombie {
 
   /** Pose it for this frame (after it has been moved) and put its hit capsule on it. */
   animate(dt: number, moving: number): void {
-    this.phase += dt * (0.8 + moving * 1.9);
+    const g = this.type.gait;
+    const rate = g === 'sprint' ? 3.6 : g === 'brute' ? 1.3 : g === 'crawl' ? 2.2 : g === 'bloat' ? 1.4 : 1.9;
+    this.phase += dt * (0.8 + moving * rate);
     const a = this.angles;
-    pose(a, moving > 0.15 ? 'walk' : 'stand', this.phase, 0);
+    pose(a, moving > 0.15 ? (g === 'sprint' ? 'run' : 'walk') : 'stand', this.phase, 0);
     const t = this.phase;
     const sway = Math.sin(t * 0.5 + this.quirk * 6);
-    // Arms reaching out in front, out of step with each other; higher in a lunge.
-    const reach = 1.25 + this.lunge * 0.4;
-    a[P.armUL * 3] = reach + 0.15 * Math.sin(t + 1.3);
-    a[P.armUL * 3 + 2] = -0.12;
-    a[P.armUR * 3] = reach + 0.15 * Math.sin(t * 1.1 + this.quirk * 3);
-    a[P.armUR * 3 + 2] = 0.12;
-    a[P.armLL * 3] = 0.25 + 0.15 * Math.sin(t * 0.7);
-    a[P.armLR * 3] = 0.3 + 0.15 * Math.sin(t * 0.8 + 2);
-    // Hunched forward, lurching side to side, head lolling.
-    a[P.torso * 3] = -0.22 - this.lunge * 0.25;
-    a[P.torso * 3 + 2] = 0.12 * sway;
-    a[P.head * 3] = 0.25 + 0.1 * Math.sin(t * 0.6);
-    a[P.head * 3 + 2] = 0.3 * Math.sin(t * 0.35 + this.quirk * 5);
-    // A dragged leg: one stride shorter and stiffer.
-    a[P.legUR * 3] = a[P.legUR * 3]! * 0.55;
-    a[P.legLR * 3] = a[P.legLR * 3]! * 0.4;
+    const set = (part: number, x: number, z = 0) => {
+      a[part * 3] = x;
+      a[part * 3 + 2] = z;
+    };
+    let pitch = 0;
+    let lift = 0;
+    switch (g) {
+      case 'sprint':
+        // Bent low, arms pumping, head thrust forward.
+        a[P.torso * 3] = -0.5 - this.lunge * 0.2;
+        a[P.head * 3] = 0.45;
+        a[P.armUL * 3] = (a[P.armUL * 3] ?? 0) * 1.4 + 0.3 + this.lunge;
+        a[P.armUR * 3] = (a[P.armUR * 3] ?? 0) * 1.4 + 0.3 + this.lunge;
+        a[P.armLL * 3] = 1.1;
+        a[P.armLR * 3] = 1.1;
+        break;
+      case 'brute':
+        // Hunched, huge arms hanging wide and swinging; a heavy stride.
+        set(P.armUL, 0.25 + 0.3 * Math.sin(t) + this.lunge * 1.4, -0.45);
+        set(P.armUR, 0.25 - 0.3 * Math.sin(t) + this.lunge * 1.4, 0.45);
+        set(P.armLL, 0.5);
+        set(P.armLR, 0.5);
+        a[P.torso * 3] = -0.35 - this.lunge * 0.3;
+        a[P.torso * 3 + 2] = 0.08 * Math.sin(t);
+        a[P.head * 3] = 0.35;
+        break;
+      case 'crawl':
+        // Flat on the ground, hauling itself along on its arms.
+        pitch = -1.4;
+        lift = 0.32;
+        set(P.armUL, 2.4 + 0.6 * Math.sin(t * 1.2), -0.25);
+        set(P.armUR, 2.4 - 0.6 * Math.sin(t * 1.2), 0.25);
+        set(P.armLL, 0.4 + 0.3 * Math.cos(t * 1.2));
+        set(P.armLR, 0.4 - 0.3 * Math.cos(t * 1.2));
+        a[P.head * 3] = -1.1;
+        a[P.legUL * 3] = 0.1;
+        a[P.legUR * 3] = -0.1;
+        break;
+      case 'bloat':
+        // A rolling waddle, short arms out to the sides.
+        set(P.armUL, 0.7 + this.lunge, -0.7);
+        set(P.armUR, 0.7 + this.lunge, 0.7);
+        set(P.armLL, 0.4);
+        set(P.armLR, 0.4);
+        a[P.torso * 3] = 0.12;
+        a[P.torso * 3 + 2] = 0.25 * Math.sin(t);
+        a[P.head * 3] = 0.1;
+        break;
+      default: {
+        // Shambler (and Spitter, Screamer): arms reaching out in front, out of step; hunched; a dragged leg.
+        const reach = 1.25 + this.lunge * 0.4;
+        a[P.armUL * 3] = reach + 0.15 * Math.sin(t + 1.3);
+        a[P.armUL * 3 + 2] = -0.12;
+        a[P.armUR * 3] = reach + 0.15 * Math.sin(t * 1.1 + this.quirk * 3);
+        a[P.armUR * 3 + 2] = 0.12;
+        a[P.armLL * 3] = 0.25 + 0.15 * Math.sin(t * 0.7);
+        a[P.armLR * 3] = 0.3 + 0.15 * Math.sin(t * 0.8 + 2);
+        a[P.torso * 3] = -0.22 - this.lunge * 0.25;
+        a[P.torso * 3 + 2] = 0.12 * sway;
+        a[P.head * 3] = 0.25 + 0.1 * Math.sin(t * 0.6);
+        a[P.head * 3 + 2] = 0.3 * Math.sin(t * 0.35 + this.quirk * 5);
+        a[P.legUR * 3] = a[P.legUR * 3]! * 0.55;
+        a[P.legLR * 3] = a[P.legLR * 3]! * 0.4;
+      }
+    }
+    // Specials: a Screamer throws its arms wide and its head back; a Spitter rears back, then lurches forward.
+    if (this.act >= 0 && g === 'scream') {
+      set(P.armUL, 0.6, -1.3);
+      set(P.armUR, 0.6, 1.3);
+      a[P.head * 3] = -0.7;
+      a[P.torso * 3] = 0.2;
+    } else if (this.act >= 0 && g === 'spit') {
+      const k = this.act < 0.75 ? this.act / 0.75 : 1 - (this.act - 0.75) * 4;
+      a[P.torso * 3] = 0.3 * k - 0.5 * (1 - k) * (this.act > 0.75 ? 1 : 0);
+      a[P.head * 3] = -0.6 * k;
+    }
     tmp.copy(this.pos);
-    this.root.compose(tmp, q.setFromAxisAngle(UP, -this.heading * DEG), this.figure.build);
+    tmp.y += lift;
+    q.setFromAxisAngle(UP, -this.heading * DEG);
+    if (pitch) q.multiply(qp.setFromAxisAngle(SIDE, pitch));
+    this.root.compose(tmp, q, this.figure.build);
     solve(this.root, a, this.frames);
     this.hitbox.place(tmp, q, this.frames[P.head]!);
   }
