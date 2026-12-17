@@ -3,6 +3,8 @@
  * types themselves are in types.ts), so it can be tuned without touching the AI.
  */
 export const ZOMBIES = {
+  /** Beyond this many metres from every player, a zombie's AI runs every other frame. */
+  farThink: 60,
   /**
    * Most zombies alive at once. Each one is posed, drawn (about 30 boxes, in
    * the same instanced draw calls as everyone else), steered and given a hit
@@ -152,3 +154,21 @@ export const OBJECTIVE = {
   /** Seconds the results screen shows before the run ends. */
   resultsTime: 12,
 };
+
+/** Power-ups dropped by zombies (zombie mode). Original names. */
+export const POWERUPS = {
+  /** Chance a kill drops one, the least time between drops (s), and how many can lie about at once. */
+  chance: 0.045,
+  gap: 20,
+  maxOnGround: 2,
+  /** Seconds one lies there before it fades (it blinks for the last 5), and how close you must walk to take it. */
+  life: 25,
+  pickDist: 1.6,
+  kinds: {
+    fullMags: { name: 'FULL MAGS', colour: 0x3fa9ff, about: 'everyone topped up with spare ammo' },
+    bloodMoney: { name: 'BLOOD MONEY', colour: 0xffd23f, about: 'double points for everyone', time: 20 },
+    cleanse: { name: 'CLEANSE', colour: 0xffffff, about: 'every zombie close by drops', radius: 40 },
+    ironNerve: { name: 'IRON NERVE', colour: 0x9dff3a, about: 'no zombie can hurt the team', time: 10 },
+  },
+};
+export type PowerKind = keyof typeof POWERUPS.kinds;

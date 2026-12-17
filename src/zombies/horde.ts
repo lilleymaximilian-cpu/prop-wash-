@@ -6,7 +6,8 @@ import { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
-import { BARRICADES, ECONOMY, OBJECTIVE, ZOMBIES, type PerkId } from './config';
+import { BARRICADES, ECONOMY, OBJECTIVE, POWERUPS, ZOMBIES, type PerkId, type PowerKind } from './config';
+import { PowerUps } from './powerups';
 import { Objective } from './objective';
 import { ResultsScreen, type RunResults } from './results';
 import { Barricades } from './barricades';
@@ -48,6 +49,10 @@ export interface HordeHooks {
   blood(at: Vector3, dir: Vector3, amount: number): void;
   flash(text: string, seconds?: number): void;
   beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void;
+  /** A zombie-mode cue (round start, a special, someone turning, a teammate down, a power-up, boards breaking). */
+  cue(kind: Cue): void;
+  /** A zombie's voice at `at` (the listener's distance decides how loud). */
+  voice(kind: Voice, at: Vector3): void;
   /** The strike world's people (the same list, in the same order, on every machine). */
   people(): readonly Person[];
   /** Someone near a player is calling for help. */
@@ -63,6 +68,11 @@ export interface HordeHooks {
 }
 
 type Phase = 'off' | 'break' | 'wave';
+export type Cue = 'round' | 'special' | 'turn' | 'down' | 'powerup' | 'board';
+export type Voice = 'groan' | 'rasp' | 'growl' | 'hiss' | 'howl' | 'gurgle' | 'roar';
+const CUES = new Set<string>(['round', 'special', 'turn', 'down', 'powerup', 'board']);
+/** What each gait sounds like (a type can name its own voice in types.ts). */
+const GAIT_VOICE: Record<ZombieType['gait'], Voice> = { shamble: 'groan', sprint: 'rasp', brute: 'growl', crawl: 'hiss', bloat: 'gurgle', spit: 'groan', scream: 'howl' };
 
 const tmp = new Vector3();
 const dir = new Vector3();
@@ -133,6 +143,10 @@ export class Horde {
   private extraN = 0;
   private extraIn = 0;
   private readonly extraNear = new Vector3();
+  /** Power-ups on the ground, and how long each team effect has left (s). */
+  readonly powerups: PowerUps;
+  private doubleFor = 0;
+  private ironFor = 0;
 
   constructor(private readonly hooks: HordeHooks) {
     this.bars = new Barricades(hooks.scene);
@@ -141,7 +155,7 @@ export class Horde {
       const me = hooks.players().find((q) => q.player === hooks.me());
       if (me && me.at.distanceTo(o.at) < BARRICADES.warnDist) {
         hooks.flash(o.door ? 'THE DOOR IS DOWN!' : 'BARRICADE BROKEN!', 2);
-        hooks.beep('error');
+        hooks.cue('board');
       }
     };
     this.outbreak = new Outbreak({
@@ -153,12 +167,13 @@ export class Horde {
       help: (at) => hooks.help(at),
       turnedNearby: () => {
         hooks.flash('SOMEONE HAS TURNED!', 2.5);
-        hooks.beep('error');
+        hooks.cue('turn');
       },
     });
     hooks.scene.add(this.renderer.mesh, this.renderer.farMesh);
     this.renderer.mesh.visible = this.renderer.farMesh.visible = false;
     this.results = new ResultsScreen(hooks.ui);
+    this.powerups = new PowerUps(hooks.scene);
     this.objective = new Objective({
       scene: hooks.scene,
       players: () => hooks.players(),
@@ -228,6 +243,8 @@ export class Horde {
   }
 
   private clear(): void {
+    this.powerups.clear();
+    this.doubleFor = this.ironFor = 0;
     for (const z of this.zombies.values()) this.release(z);
     this.zombies.clear();
     this.toSpawn = 0;
@@ -261,7 +278,7 @@ export class Horde {
   private announceRound(): void {
     this.shownRound = this.round;
     this.hooks.flash(`ROUND ${this.round}`, 3);
-    this.hooks.beep('lap');
+    this.hooks.cue('round');
   }
 
   private get speedBonus(): number {
@@ -398,8 +415,8 @@ export class Horde {
   private announce(type: ZombieType): void {
     if (!type.callout) return;
     this.hooks.flash(type.callout, 3);
-    this.hooks.beep('error');
-    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: type.callout, s: 3 });
+    this.hooks.cue('special');
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: type.callout, s: 3, c: 'special' });
   }
 
   private make(id: number, seed: number, type: ZombieType, at: Vector3): Zombie {
@@ -473,9 +490,19 @@ export class Horde {
       }
       this.hostTick(dt, players);
       if (this.overIn < 0) this.objective.hostTick(dt, players);
+      this.doubleFor = Math.max(0, this.doubleFor - dt);
+      this.ironFor = Math.max(0, this.ironFor - dt);
+      const got = this.powerups.tick(dt, players);
+      if (got) this.power(got.drop.kind, got.by, got.drop.at);
       this.downTick(dt, players);
       this.outbreak.update(dt);
-      for (const z of this.zombies.values()) this.think(z, dt, players);
+      // Staggered AI: zombies far from every player think every other frame,
+      // with twice the time step, so a full horde costs less.
+      this.frameNo++;
+      for (const z of this.zombies.values()) {
+        if (z.type.boss || this.nearAny(z, players, ZOMBIES.farThink)) this.think(z, dt, players);
+        else if ((z.id + this.frameNo) % 2 === 0) this.think(z, dt * 2, players);
+      }
       this.separate();
       for (const [p, n] of this.hitBudget) this.hitBudget.set(p, Math.max(0, n - ZOMBIES.maxHitsPerSecond * dt));
       this.sendIn -= dt;
@@ -488,10 +515,39 @@ export class Horde {
       for (const z of this.zombies.values()) this.follow(z, dt);
     }
     this.objective.draw(dt);
+    this.powerups.draw(dt);
+    if (!host) {
+      this.doubleFor = Math.max(0, this.doubleFor - dt);
+      this.ironFor = Math.max(0, this.ironFor - dt);
+    }
+    this.voices(dt, viewer);
     this.draw(viewer);
   }
 
+  /** Every machine: zombies near the listener groan, rasp or growl now and then (louder ones more often). */
+  private voices(dt: number, viewer: Vector3): void {
+    for (const z of this.zombies.values()) {
+      z.groanIn -= dt;
+      if (z.groanIn > 0) continue;
+      const fast = z.type.gait === 'sprint' || z.type.boss;
+      z.groanIn = fast ? 2.5 + Math.random() * 3 : 5 + Math.random() * 7;
+      const d = z.pos.distanceTo(viewer);
+      if (d < 50) this.hooks.voice(this.voiceOf(z.type), z.pos);
+    }
+  }
+
+  private voiceOf(t: ZombieType): Voice {
+    return t.voice ?? GAIT_VOICE[t.gait];
+  }
+
   /** Host: chase the nearest player, bite when close, find a way round walls. */
+  private frameNo = 0;
+
+  private nearAny(z: Zombie, players: ZPlayer[], dist: number): boolean {
+    for (const p of players) if (Math.abs(p.at.x - z.pos.x) < dist && Math.abs(p.at.z - z.pos.z) < dist) return true;
+    return false;
+  }
+
   private think(z: Zombie, dt: number, players: ZPlayer[]): void {
     const t = z.type;
     this.bossTick(z, dt);
@@ -631,6 +687,7 @@ export class Horde {
         to.x += (Math.random() - 0.5) * 1.6;
         to.z += (Math.random() - 0.5) * 1.6;
         to.y = this.hooks.floorBelow(to);
+        this.hooks.voice('hiss', z.pos);
         // Patient Zero spits a volley of three, fanned out.
         const n = boss ? 3 : 1;
         for (let k = 0; k < n; k++) {
@@ -652,6 +709,7 @@ export class Horde {
     if (sc && (!boss || z.bossPhase >= 1) && z.screamIn <= 0 && bestD < sc.sight && this.canSee(z, best.at)) {
       z.screamIn = sc.gap;
       z.act = 0;
+      this.hooks.voice(this.voiceOf(z.type) === 'roar' ? 'roar' : 'howl', z.pos);
       if (boss) {
         // It calls Sprinters out of the ground around it.
         for (let k = 0; k < boss.calls && this.zombies.size < ZOMBIES.maxActive; k++) {
@@ -687,8 +745,8 @@ export class Horde {
       z.bossPhase = phase;
       const msg = phase === 1 ? 'PATIENT ZERO IS CALLING ITS CHILDREN' : 'PATIENT ZERO IS FRANTIC · GET BACK FROM IT';
       this.hooks.flash(msg, 3);
-      this.hooks.beep('error');
-      if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 3 });
+      this.hooks.voice('roar', z.pos);
+      if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 3, c: 'special' });
     }
     if (phase === 2) {
       z.boostFor = Math.max(z.boostFor, 0.5);
@@ -820,6 +878,7 @@ export class Horde {
   }
 
   private bite(player: number, damage: number, from: Zombie | Vector3, kind: 'bite' | 'acid' | 'burst' = 'bite'): void {
+    if (this.ironFor > 0) return; // Iron Nerve: nothing gets through
     const at = from instanceof Vector3 ? from : from.pos;
     if (player === this.hooks.me()) this.hooks.bitten(damage, at, kind);
     else this.hooks.send({ t: 'zb-b', p: player, d: damage, x: at.x, y: at.y, z: at.z, k: kind });
@@ -887,6 +946,7 @@ export class Horde {
   }
 
   private addPoints(player: number, n: number): void {
+    if (this.doubleFor > 0) n *= 2; // Blood Money
     this.points.set(player, (this.points.get(player) ?? 0) + n);
   }
 
@@ -894,6 +954,14 @@ export class Horde {
     this.zombies.delete(z.id);
     this.outbreak.onKill(z.pos);
     this.objective.died(z);
+    if ((!this.hooks.inRoom() || this.hooks.isHost()) && this.overIn < 0 && !z.type.skin) {
+      const d = this.powerups.maybeDrop(z.pos, z.floor);
+      if (d) {
+        const msg = `${POWERUPS.kinds[d.kind].name} DROPPED`;
+        this.hooks.flash(msg, 2);
+        if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 2 });
+      }
+    }
     const ex = z.type.explode;
     if (ex) {
       const at = z.chest(new Vector3());
@@ -938,8 +1006,10 @@ export class Horde {
       z: zs,
       inf,
       bb: this.bars.snapshot(),
-      dn: [...this.downed.keys()],
+      dn: [...this.downed].flatMap(([p, left]) => [p, Math.round(left)]),
       ob: this.objective.snapshot(),
+      pu: this.powerups.snapshot(),
+      pe: [Math.round(this.doubleFor * 10) / 10, Math.round(this.ironFor * 10) / 10],
     });
   }
 
@@ -968,7 +1038,13 @@ export class Horde {
         if (Array.isArray(msg.bb)) this.bars.apply(msg.bb as number[]);
         if (Array.isArray(msg.dn)) {
           this.downed.clear();
-          for (const p of msg.dn as number[]) this.downed.set(Number(p), 1);
+          const dn = msg.dn as number[];
+          for (let k = 0; k + 1 < dn.length; k += 2) this.downed.set(Number(dn[k]), Number(dn[k + 1]) || 1);
+        }
+        this.powerups.apply(msg.pu);
+        if (Array.isArray(msg.pe)) {
+          this.doubleFor = Number(msg.pe[0]) || 0;
+          this.ironFor = Number(msg.pe[1]) || 0;
         }
         const inf = msg.inf as { sick?: number[]; lv?: number[] } | undefined;
         if (inf && Array.isArray(inf.sick) && Array.isArray(inf.lv)) this.outbreak.apply(inf.sick, inf.lv);
@@ -1010,6 +1086,11 @@ export class Horde {
         if (!person || this.zombies.has(id)) return;
         const z = this.fromPerson(id, Number(msg.s) | 0, pi, person, ZOMBIE_TYPES[Number(msg.ty)] ?? SHAMBLER);
         z.netPos.set(Number(msg.x) || z.pos.x, 0, Number(msg.z) || z.pos.z);
+        const me = this.hooks.players().find((q) => q.player === this.hooks.me());
+        if (me && me.at.distanceTo(z.pos) < 30) {
+          this.hooks.flash('SOMEONE HAS TURNED!', 2.5);
+          this.hooks.cue('turn');
+        }
         this.outbreak.markTurned(pi);
         return;
       }
@@ -1044,24 +1125,38 @@ export class Horde {
         if (!host && Number(msg.p) === this.hooks.me()) this.hooks.bledOut();
         return;
       case 'zb-fl':
-        if (!host && Number(msg.not) !== this.hooks.me()) this.hooks.flash(String(msg.m).slice(0, 80), Math.min(6, Number(msg.s) || 2));
+        if (!host && Number(msg.not) !== this.hooks.me()) {
+          this.hooks.flash(String(msg.m).slice(0, 80), Math.min(6, Number(msg.s) || 2));
+          if (typeof msg.c === 'string' && CUES.has(msg.c)) this.hooks.cue(msg.c as Cue);
+        }
         return;
       case 'zb-sp':
         // A Spitter's glob (drawn here; the host does the damage).
         if (!host) {
           const t = ZOMBIE_TYPES[3]!.ranged!;
+          this.hooks.voice('hiss', new Vector3(Number(msg.x), Number(msg.y), Number(msg.z)));
           this.hazards.spit(new Vector3(Number(msg.x), Number(msg.y), Number(msg.z)), new Vector3(Number(msg.tx), Number(msg.ty), Number(msg.tz)), Number(msg.f) || 1, t.puddle, 0);
         }
         return;
       case 'zb-sc': {
         // A Screamer screaming: it rears up on everyone's screen.
         const z = this.zombies.get(Number(msg.i));
-        if (z && !host) z.act = 0;
+        if (z && !host) {
+          z.act = 0;
+          this.hooks.voice(this.voiceOf(z.type) === 'roar' ? 'roar' : 'howl', z.pos);
+        }
         return;
       }
       case 'zb-end':
         if (!host) this.end(false);
         return;
+      case 'zb-ro': {
+        // A guest's car going through zombies: where the host has them, at the speed they say (capped).
+        if (!host) return;
+        const p = this.hooks.players().find((q) => q.player === from);
+        if (p && !p.onFoot) this.rammed(from, p.at, Math.min(40, Number(msg.v) || 0));
+        return;
+      }
       case 'zb-res':
         if (!host) this.results.show(msg.r as RunResults, this.hooks.me());
         return;
@@ -1112,6 +1207,17 @@ export class Horde {
     if (this.downed.has(this.hooks.me())) tip = `\nYOU'RE DOWN${this.hooks.inRoom() ? ' · WAIT FOR A TEAMMATE' : ''}`;
     else if (this.reviving >= 0) tip = `\nREVIVING ${Math.round(this.reviving * 100)}%`;
     else if (me && this.reviveTarget(me.at) >= 0) tip = `\nF / D-PAD ↑: REVIVE P${this.reviveTarget(me.at)}`;
+    const fx: string[] = [];
+    if (this.doubleFor > 0) fx.push(`BLOOD MONEY ${Math.ceil(this.doubleFor)}S`);
+    if (this.ironFor > 0) fx.push(`IRON NERVE ${Math.ceil(this.ironFor)}S`);
+    if (fx.length) tip = `\n${fx.join(' · ')}${tip}`;
+    if (this.hooks.inRoom()) {
+      const team = this.hooks
+        .players()
+        .filter((q) => q.player !== this.hooks.me())
+        .map((q) => `P${q.player} ${this.downed.has(q.player) ? `DOWN ${Math.ceil(this.downed.get(q.player)!)}S` : 'OK'}`);
+      if (team.length) tip = `\nTEAM ${team.join(' · ')}${tip}`;
+    }
     const obj = this.objective.line(me?.at ?? new Vector3());
     const boss = this.zombies.get(this.objective.bossId);
     const bossLine = boss && boss.type.boss ? `\nPATIENT ZERO ${Math.max(1, Math.round((boss.hp / boss.maxHp) * 100))}%` : '';
@@ -1133,7 +1239,89 @@ export class Horde {
     if (boss) out.push({ x: boss.pos.x, z: boss.pos.z });
   }
 
+  // ---- Power-ups, explosions and cars ---------------------------------------------
+
+  /** Host: player `by` took a power-up: the whole team gets it. */
+  private power(kind: PowerKind, by: number, at: Vector3): void {
+    const k = POWERUPS.kinds[kind];
+    if (kind === 'bloodMoney') this.doubleFor = POWERUPS.kinds.bloodMoney.time;
+    else if (kind === 'ironNerve') this.ironFor = POWERUPS.kinds.ironNerve.time;
+    else if (kind === 'fullMags') {
+      for (const p of this.hooks.players()) {
+        if (p.player === this.hooks.me()) this.hooks.got('ammo');
+        else this.hooks.send({ t: 'zb-got', p: p.player, k: 'ammo' });
+      }
+    } else {
+      // Cleanse: every ordinary zombie near it drops (the objective's big ones shrug it off).
+      for (const z of [...this.zombies.values()])
+        if (!z.type.skin && z.pos.distanceTo(at) < POWERUPS.kinds.cleanse.radius) this.kill(by, z, z.pos.clone().add(tmp.set(0, 4, 0)));
+    }
+    const msg = `P${by}: ${k.name}! ${k.about.toUpperCase()}`;
+    this.hooks.flash(msg, 3);
+    this.hooks.cue('powerup');
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: msg, s: 3, c: 'powerup' });
+  }
+
+  /** Host: hit `z` until it's dead (explosions, Cleanse, debug). */
+  private kill(player: number, z: Zombie, from: Vector3, cap = 60): void {
+    for (let k = 0; k < cap && this.zombies.has(z.id); k++) {
+      this.hitBudget.set(player, 0);
+      this.hit(player, z, ZOMBIES.maxHitDamage, false, from);
+    }
+  }
+
+  /**
+   * A blast at `at` (a missile, a bomb) by `player`: zombies within `radius`
+   * take damage, full at the middle, none at the edge. Host only (a guest's
+   * blast reaches the host as their strike).
+   */
+  blast(at: Vector3, radius: number, player: number): void {
+    if (!this.active || radius <= 0 || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    for (const z of [...this.zombies.values()]) {
+      const d = z.pos.distanceTo(at);
+      if (d >= radius) continue;
+      const dmg = 900 * (1 - d / radius) + 60;
+      for (let left = dmg; left > 0 && this.zombies.has(z.id); left -= ZOMBIES.maxHitDamage) {
+        this.hitBudget.set(player, 0);
+        this.hit(player, z, Math.min(left, ZOMBIES.maxHitDamage), false, at);
+      }
+    }
+  }
+
+  /** The local player's car at `at`, going `speed` m/s: zombies in the way go down. */
+  ram(at: Vector3, speed: number): void {
+    if (!this.active || speed < 4) return;
+    if (this.hooks.inRoom() && !this.hooks.isHost()) {
+      // Only worth telling the host when there's a zombie in the way here.
+      for (const z of this.zombies.values())
+        if (Math.hypot(z.pos.x - at.x, z.pos.z - at.z) < 3) return void this.hooks.send({ t: 'zb-ro', v: Math.round(speed) });
+      return;
+    }
+    this.rammed(this.hooks.me(), at, speed);
+  }
+
+  private rammed(player: number, at: Vector3, speed: number): void {
+    for (const z of [...this.zombies.values()]) {
+      if (Math.hypot(z.pos.x - at.x, z.pos.z - at.z) > 2.6 || Math.abs(z.pos.y - at.y) > 2.5) continue;
+      this.hitBudget.set(player, 0);
+      this.hit(player, z, Math.min(ZOMBIES.maxHitDamage, speed * 22), false, at);
+    }
+  }
+
   // ---- Debug (host or solo) --------------------------------------------------
+
+  /** Drop a power-up (random, or `kind`) 3 m ahead. */
+  debugPower(at: Vector3, facing: number, kind?: PowerKind): void {
+    if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
+    const kinds = Object.keys(POWERUPS.kinds) as PowerKind[];
+    const k = kind && kinds.includes(kind) ? kind : kinds[Math.floor(Math.random() * kinds.length)]!;
+    const a = (facing * Math.PI) / 180;
+    const spot = new Vector3(at.x + Math.sin(a) * 3, 0, at.z - Math.cos(a) * 3);
+    spot.y = this.hooks.floorBelow(tmp.set(spot.x, at.y + 1.5, spot.z));
+    this.powerups.dropAt(k, spot);
+    this.hooks.flash(`DEBUG: ${POWERUPS.kinds[k].name}`, 1.5);
+  }
+
 
   /** Jump the objective to stage `n` (0 investigate … 3 end it, 4 the cure canister at your feet). */
   debugStage(n: number, at: Vector3, facing: number): void {
@@ -1245,8 +1433,8 @@ export class Horde {
     this.perksOwned.delete(p);
     const msg = p === this.hooks.me() ? 'YOU ARE DOWN! A TEAMMATE CAN REVIVE YOU' : `P${p} IS DOWN! GO REVIVE THEM`;
     this.hooks.flash(msg, 3);
-    this.hooks.beep('error');
-    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: `P${p} IS DOWN! GO REVIVE THEM`, s: 3, not: p });
+    this.hooks.cue('down');
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-fl', m: `P${p} IS DOWN! GO REVIVE THEM`, s: 3, not: p, c: 'down' });
   }
 
   /** A downed teammate within reach of `at`, or −1. */
@@ -1399,11 +1587,7 @@ export class Horde {
   /** Kill every zombie now. */
   debugKillAll(): void {
     if (!this.active || (this.hooks.inRoom() && !this.hooks.isHost())) return;
-    for (const z of [...this.zombies.values()])
-      for (let k = 0; k < 60 && this.zombies.has(z.id); k++) {
-        this.hitBudget.clear();
-        this.hit(this.hooks.me(), z, 1e6, false, z.pos.clone().add(tmp.set(0, 1, 2)));
-      }
+    for (const z of [...this.zombies.values()]) this.kill(this.hooks.me(), z, z.pos.clone().add(tmp.set(0, 1, 2)));
     this.hitBudget.clear();
   }
 }

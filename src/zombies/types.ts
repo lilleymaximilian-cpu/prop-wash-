@@ -51,6 +51,8 @@ export interface ZombieType {
   explode?: { radius: number; damage: number; expose: number };
   /** Hit-box size (height, width) times normal. */
   box: [number, number];
+  /** Its voice, if not its gait's usual one (see horde.ts GAIT_VOICE). */
+  voice?: 'groan' | 'rasp' | 'growl' | 'hiss' | 'howl' | 'gurgle' | 'roar';
   /** Extra look on top of its gait's (the objective's special zombies). */
   skin?: 'carrier' | 'boss';
   /** The boss: fights in phases as its health drops (see horde.ts). */
@@ -139,7 +141,7 @@ export const CARRIER: ZombieType = {
 export const PATIENT_ZERO: ZombieType = {
   id: 8, name: 'Patient Zero', health: 5000, headMultiplier: 1.3, speed: 1.6, speedJitter: 0, reach: 2.1, damage: 40, biteGap: 1.2,
   sight: 200, windup: 0.5, build: [1.3, 1.36, 1.3], growth: 1, gait: 'brute', firstRound: 999, weight: 0, maxAlive: 1, bounty: 2000,
-  callout: 'PATIENT ZERO HAS RISEN', skin: 'boss', box: [1.36, 1.4],
+  callout: 'PATIENT ZERO HAS RISEN', skin: 'boss', voice: 'roar', box: [1.36, 1.4],
   ranged: { min: 5, range: 30, gap: 4, windup: 0.8, damage: 18, puddle: { radius: 2, time: 7, dps: 12 } },
   scream: { sight: 60, radius: 40, boost: 1.6, time: 6, gap: 10, calls: 3 },
   boss: { calls: 3, nova: { gap: 6, radius: 6, damage: 30, expose: 16 } },

@@ -357,6 +357,8 @@ const carAt = new Vector3();
  */
 const walker = new Walker(collision);
 let walking = false;
+const spectateList: { player: number; at: Vector3; onFoot: boolean }[] = [];
+const spectateCam = new Vector3();
 let walkerDeadFor: number | null = null;
 /** When each person or bike (p3, b12) was last hit by your car (ms), so a hit counts once. */
 const rammedAt = new Map<string, number>();
@@ -435,6 +437,7 @@ const missiles = new Missiles(scene, collision, (t, out) => strike.machineCentre
     walkerKilled('KILLED BY YOUR OWN MISSILE', at, config.strike.throwSpeed);
   }
   vehicleBlast(at, config.bombs.missile, 'KILLED BY YOUR OWN MISSILE');
+  horde.blast(at, config.bombs.missile.radius, coop.me || 1);
 });
 const NO_TRIGGER = { fire: false, aim: false, reload: false };
 /** How far a round carries (m). */
@@ -545,6 +548,8 @@ const horde = new Horde({
   },
   flash: (text, seconds) => osd.flash(text, seconds),
   beep: (kind) => sound.beep(kind),
+  cue: (kind) => (kind === 'board' ? sound.crunch(0.45) : sound.zombieCue(kind)),
+  voice: (kind, at) => sound.zombieVoice(kind, at.distanceTo(rig.camera.position)),
   people: () => strike.people,
   got: (kind) => {
     if (kind === 'ammo') gun.reserve = Math.max(gun.reserve, ECONOMY.ammo.reserve);
@@ -576,11 +581,13 @@ const horde = new Horde({
   infect: () => horde.debugInfect(walker.pos),
   turn: () => horde.debugInfect(walker.pos, true),
   stage: (n = 0) => horde.debugStage(n, walker.pos, (walker.yaw * 180) / Math.PI),
+  power: (kind?: string) => horde.debugPower(walker.pos, (walker.yaw * 180) / Math.PI, kind as never),
 };
-// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a zombie ahead (Shift+F7 picks which type), F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now), F10 jump to the next objective stage.
+// Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a zombie ahead (Shift+F7 picks which type), F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now), F10 jump to the next objective stage, Shift+F6 drop a power-up.
 window.addEventListener('keydown', (e) => {
   if (!horde.active) return;
-  if (e.code === 'F6') horde.debugSkipRound();
+  if (e.code === 'F6' && e.shiftKey) horde.debugPower(walker.pos, (walker.yaw * 180) / Math.PI);
+  else if (e.code === 'F6') horde.debugSkipRound();
   else if (e.code === 'F7' && e.shiftKey) {
     horde.debugType = (horde.debugType + 1) % ZOMBIE_TYPES.length;
     osd.flash(`F7 NOW SPAWNS: ${ZOMBIE_TYPES[horde.debugType]!.name.toUpperCase()}`, 1.5);
@@ -863,6 +870,7 @@ function frame(now: number): void {
   // Zombie mode switching on or off: spare ammo and perks start fresh either way.
   if (horde.active !== zWasOn) {
     zWasOn = horde.active;
+    strike.setCalm(horde.active);
     zDowned = false;
     zLosePerks();
     gun.reserve = horde.active ? ECONOMY.startReserve : Infinity;
@@ -884,6 +892,7 @@ function frame(now: number): void {
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
+    horde.ram(car.pos, Math.abs(car.speed));
     const hits = strike.runOverHits(car);
     const now = performance.now();
     const fresh = (key: string) => {
@@ -1016,10 +1025,22 @@ function frame(now: number): void {
       footEye.copy(tumbleCam);
     } else if (walkerDeadFor === null) walker.camera(dt, footEye, footAt);
     else {
-      // Dead: the camera stays put, looking down at where you fell.
+      // Dead: the camera stays put, looking down at where you fell, or in a
+      // zombie run follows a teammate who's still up, from behind and above.
       walker.pilot.hideHead = false;
       footEye.copy(walker.cam);
       footAt.copy(walker.pos);
+      if (horde.active && coop.active) {
+        spectateList.length = 0;
+        coop.zombiePlayers(spectateList);
+        const mate = spectateList[0];
+        if (mate) {
+          footAt.copy(mate.at);
+          footAt.y += 1.2;
+          spectateCam.set(mate.at.x - 5, mate.at.y + 4.5, mate.at.z - 5);
+          footEye.copy(spectateCam);
+        }
+      }
     }
     rig.look(footEye, footAt, aimFov(walker.firstPerson), -walker.lean * 0.16);
   } else {
@@ -1271,6 +1292,7 @@ function detonate(pad: Gamepad | null): void {
 
   const bomb = currentBomb();
   const { result, n } = coop.detonate(at, bombId());
+  horde.blast(at, bomb.radius, coop.me || 1);
   sound.explosion(bomb.fireball);
   rumble(pad, 1, 1, 700);
   accumulator = 0;
@@ -1324,6 +1346,7 @@ function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: 
     walkerKilled(`KILLED BY P${player}`, at, config.strike.throwSpeed, player);
   }
   vehicleBlast(at, bomb, `KILLED BY P${player}`, player);
+  horde.blast(at, bomb.radius, player);
   if (result.blimp === 'destroyed') blimpDown();
   else if (hitAnything(result)) osd.flash(`P${player} STRIKE  ${strikeSummary(result)}`, 3);
 }

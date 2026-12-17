@@ -51,6 +51,8 @@ export class Zombie {
   screamIn = 2;
   /** The boss: seconds to its next infection burst, and which phase of the fight it's in (0–2). */
   novaIn = 3;
+  /** Seconds until it next makes a noise (every machine, its own). */
+  groanIn = 1 + Math.random() * 8;
   bossPhase = 0;
   /** Doing its special (spitting, screaming): 0–1 through it, −1 when not. */
   act = -1;

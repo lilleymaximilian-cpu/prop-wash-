@@ -321,7 +321,7 @@ Press **M** (or the **View** button on a controller) to open a full map of the t
 
 The waypoint shows as a pink diamond on the mini map, a pink beam of light in the world, and a distance readout under the mini map. It clears itself with WAYPOINT REACHED once you're within 12 m. The controller test screen is now on the T key only.
 
-## Zombies (early version: phase 6 of 7)
+## Zombies
 
 Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in a random district and rounds of zombies come for you, alone or with everyone in your co-op room (the host starts and ends the run). Each round has more zombies, with more health and a little more speed, with a short break between rounds. Kills, hits and headshots earn points (spending comes in a later phase).
 
@@ -364,3 +364,23 @@ Specials are announced on screen when they arrive. Every zombie is a little diff
 **Winning:** the cure is released, every zombie collapses, the sick recover, and a results screen shows the rounds, time, each player's kills and points, and the townspeople saved and lost. **Losing:** everyone down at once, or the whole town's average infection at 85% or more for 10 seconds. Balance numbers: `OBJECTIVE` in `src/zombies/config.ts`.
 
 Debug: **F10** jumps to the next objective stage (console: `zombies.stage(n)`, 0–3, or 4 to drop the cure canister in front of you).
+
+
+### Sounds, alerts, power-ups and the quiet town
+
+- **The quiet town:** while a run is on, soldiers, military vehicles, helicopters and traffic are put away, so it's just you, the townspeople and the infected. They all come back when the run ends.
+- **Zombie voices:** each type has its own low voice: Shamblers groan, Sprinters rasp, Brutes growl, Spitters hiss, Screamers howl, Bloaters gurgle and Patient Zero roars. Voices fade out beyond 60 m.
+- **Alert cues:** a short sound plays with the on-screen message when a round starts, a special arrives, someone turns near you, a barricade breaks, a teammate goes down or a power-up is grabbed.
+- **Power-ups:** a killed zombie sometimes drops a glowing gem (never more than 2 on the ground; each lasts 25 s, blinking near the end). Walk over it and the whole team gets it:
+  - **Full Mags:** everyone's spare ammo refilled.
+  - **Blood Money:** double points for 20 s.
+  - **Cleanse:** every ordinary zombie within 40 m drops dead.
+  - **Iron Nerve:** no bites for 10 s.
+- **Explosions and cars:** missiles, drone bombs and car rams now kill zombies.
+- **Team line:** under the objective, e.g. "TEAM P2 OK · P3 DOWN 21S".
+- **Spectating:** if you die in co-op, your camera follows a teammate who's still up until the next round.
+- **Speed:** zombies more than 60 m from every player think every other frame, so a full horde of 40 costs less.
+
+Debug: **Shift+F6** drops a power-up in front of you (console: `zombies.power('fullMags' | 'bloodMoney' | 'cleanse' | 'ironNerve')`).
+
+Still stand-ins, for proper art later: zombie and boss models (built from the game's block bodies), the scientist and generator, the power-up gems, and all zombie sounds (made in the browser, not recorded). Real models would need walk, run, crawl, attack, scream and death animations for each type.

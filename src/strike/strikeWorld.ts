@@ -228,6 +228,9 @@ export class StrikeWorld {
    * the blimp coming down itself: the host's snapshots and messages do that.
    */
   authority = true;
+  /** Zombie mode: no soldiers, military vehicles, helicopters or road traffic (see setCalm). */
+  private calmOn = false;
+  private readonly calmHeld = new Set<Person>();
 
   constructor(
     scene: Scene,
@@ -339,7 +342,7 @@ export class StrikeWorld {
 
   /** The helicopter (index) whose collider is `handle`, or −1. */
   heliByHandle(handle: number): number {
-    return this.helicopters.findIndex((h) => h.handle === handle && !h.destroyed);
+    return this.calmOn ? -1 : this.helicopters.findIndex((h) => h.handle === handle && !h.destroyed);
   }
 
   /**
@@ -377,6 +380,42 @@ export class StrikeWorld {
     return h && !h.destroyed ? h.toWorld([0, 2, 0], out) : null;
   }
 
+  /**
+   * Zombie mode on (`on`): every soldier, crew member, vehicle and helicopter
+   * leaves the map, so only townspeople and the horde are about. Off: they
+   * all come back as they were.
+   */
+  setCalm(on: boolean): void {
+    if (on === this.calmOn) return;
+    this.calmOn = on;
+    if (on) {
+      for (const p of this.people) {
+        if (p.held || (p.side !== 'enemy' && p.post.kind !== 'crew')) continue;
+        if (p.alive) p.stow();
+        p.held = true;
+        this.calmHeld.add(p);
+      }
+      for (const v of this.vehicles) if (!v.taken) v.take();
+      for (const h of this.helicopters) h.group.visible = false;
+      return;
+    }
+    for (const p of this.calmHeld) {
+      p.held = false;
+      if (this.authority) p.revive();
+    }
+    this.calmHeld.clear();
+    for (const v of this.vehicles) {
+      if (!this.authority || !v.taken) continue;
+      v.restore();
+      this.squadHome(v);
+    }
+    for (const h of this.helicopters) h.group.visible = true;
+  }
+
+  get calm(): boolean {
+    return this.calmOn;
+  }
+
   /** Everything a launcher can lock on to (enemy and civilian vehicles, helicopters), alive. */
   /**
    * Blips for the mini map within `range` m of `at` (special targets
@@ -401,7 +440,7 @@ export class StrikeWorld {
     for (const v of this.vehicles) {
       if (!v.destroyed && !v.taken && !v.kind.civilian) add(v.group.position.x, v.group.position.z, 1);
     }
-    for (const h of this.helicopters) if (!h.destroyed) add(h.position.x, h.position.z, 2);
+    if (!this.calmOn) for (const h of this.helicopters) if (!h.destroyed) add(h.position.x, h.position.z, 2);
     return out;
   }
 
@@ -411,7 +450,7 @@ export class StrikeWorld {
       if (!v.destroyed && !v.taken && v.kindId !== 'bike') out.push({ m: 'v', i });
     });
     this.helicopters.forEach((h, i) => {
-      if (!h.destroyed) out.push({ m: 'h', i });
+      if (!h.destroyed && !this.calmOn) out.push({ m: 'h', i });
     });
     return out;
   }
@@ -986,7 +1025,7 @@ export class StrikeWorld {
     for (const v of this.vehicles) {
       v.update(dt);
       // A taken vehicle comes back (a new one, on its route) after a while.
-      if (this.authority && v.taken && (v.deadFor += dt) >= cfg.respawnSec) {
+      if (this.authority && v.taken && !this.calmOn && (v.deadFor += dt) >= cfg.respawnSec) {
         v.restore();
         this.squadHome(v);
         continue;
@@ -999,6 +1038,7 @@ export class StrikeWorld {
       }
     }
     for (const heli of this.helicopters) {
+      if (this.calmOn) continue;
       heli.update(dt, (p) => this.floorBelow(p), (at) => {
         const floor = this.floorBelow(at);
         this.fx.explode(at, 6, floor);
@@ -1018,7 +1058,7 @@ export class StrikeWorld {
     // Crew killed in a vehicle that survived (an open jeep) return on the usual timer;
     // a wrecked vehicle brings its whole crew back when it respawns.
     for (const v of this.vehicles) {
-      if (v.destroyed || !this.authority) continue;
+      if (v.destroyed || !this.authority || this.calmOn) continue;
       for (const c of v.crew) if (!c.alive && (c.deadFor += dt) >= cfg.respawnSec) c.revive();
     }
 
