@@ -3372,6 +3372,13 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     p.placeRifle(body);
     body.updateMatrixWorld();
   } else gun.view.group.updateMatrixWorld(true);
+  // Third person: the light sits on the rifle and shines down its barrel, wherever it points.
+  if (!first && weaponLightOn && torch.power > 0) {
+    weaponLight.position.copy(gun.body.laser).applyMatrix4(body.matrixWorld);
+    lightSide.set(0, 0, -1).transformDirection(body.matrixWorld);
+    weaponLight.target.position.copy(weaponLight.position).addScaledVector(lightSide, 20);
+    weaponLight.target.updateMatrixWorld();
+  }
   const ret = RETICLES[gun.loadout.reticle];
   scopeView.update(first && gun.scoped && !uiOpen() ? gun.loadout.optic : null, gun.ads, ret.css, ret.glow);
 
