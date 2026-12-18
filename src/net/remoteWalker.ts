@@ -1,6 +1,6 @@
 import { Canopy } from '../strike/parachute';
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CanvasTexture, Group, Matrix4, Quaternion, Sprite, SpriteMaterial, Vector3, type Scene } from 'three';
+import { CanvasTexture, Group, Matrix4, Quaternion, Sprite, SpriteMaterial, Vector3, type Scene, SpotLight } from 'three';
 import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
 import { parseLoadoutKey } from '../strike/loadout';
@@ -65,6 +65,8 @@ export interface WalkerMsg {
   v?: number;
   /** 1 while sliding. */
   sl?: number;
+  /** 1 with the weapon light on. */
+  tl?: number;
   /** 1: the mad scientist look. */
   lk?: number;
   /** 1 under an open parachute. */
@@ -100,6 +102,27 @@ export class RemoteWalker {
   /** Their parachute, when they've bailed out of the helicopter. */
   private readonly canopy = new Canopy();
   private chuteOpen = 0;
+  /** Their weapon light (made the first time they switch it on). */
+  private torch: SpotLight | null = null;
+
+  private placeTorch(on: boolean): void {
+    if (!on) {
+      if (this.torch) this.torch.intensity = 0;
+      return;
+    }
+    if (!this.torch) {
+      this.torch = new SpotLight(0xfff1dc, 0, 50, 0.32, 0.45, 1);
+      this.group.parent?.add(this.torch, this.torch.target);
+    }
+    const p = this.pilot;
+    const fx = Math.sin(p.heading), fz = -Math.cos(p.heading);
+    const pitch = p.aimPitch || 0;
+    const t = this.torch;
+    t.position.set(p.pos.x + fx * 0.7 - fz * 0.15, p.pos.y + 1.35, p.pos.z + fz * 0.7 + fx * 0.15);
+    t.target.position.set(t.position.x + fx * 20 * Math.cos(pitch), t.position.y + 20 * Math.sin(pitch), t.position.z + fz * 20 * Math.cos(pitch));
+    t.target.updateMatrixWorld();
+    t.intensity = 70;
+  }
 
   /** The P tag over their head. */
   private readonly label: Sprite;
@@ -210,6 +233,7 @@ export class RemoteWalker {
     this.pilot.crouched = msg.c === 1;
     this.pilot.chute = msg.pc === 1;
     this.pilot.sliding = msg.sl === 1;
+    this.pilot.torch = msg.tl === 1;
     this.pilot.setLook(msg.lk === 1 ? 'scientist' : 'soldier');
     // Vaulting: where they are in the climb (carried on smoothly between messages in update).
     const v = Number(msg.v);
@@ -273,6 +297,7 @@ export class RemoteWalker {
     }
     this.group.visible = this.visible;
     this.rifle.visible = this.visible;
+    this.placeTorch(false);
     if (!this.visible) return;
     const s = this.samples;
     if (!s.length) return;
@@ -297,6 +322,7 @@ export class RemoteWalker {
     p.advance(dt, p.vault >= 0 ? 0 : speed);
     p.solve();
     this.group.position.copy(p.pos);
+    this.placeTorch(p.torch);
     this.chuteOpen = p.chute ? Math.min(1, this.chuteOpen + dt * 2.5) : 0;
     this.canopy.open(this.chuteOpen);
     this.canopy.group.rotation.y = -p.heading;

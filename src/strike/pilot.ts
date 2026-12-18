@@ -340,6 +340,8 @@ export class Pilot {
   vault = -1;
   /** Sliding: the crouch is the one-knee slide pose rather than a squat. */
   sliding = false;
+  /** Weapon light switched on (shown to other players). */
+  torch = false;
   /** Crouched and still: down on one knee (1); crouched and moving: a low squat walk (0). Eased. */
   private kneel = 1;
   paint = pilotPaint();

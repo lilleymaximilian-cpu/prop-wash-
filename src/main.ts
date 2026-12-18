@@ -3310,6 +3310,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const p = walker.pilot;
   const first = ride ? carView === 'bonnet' : walker.firstPerson;
   weaponLight.intensity = 0;
+  walker.pilot.torch = false;
   if (!alive) {
     gun.view.group.visible = false;
     gun.body.group.visible = false;
@@ -3349,6 +3350,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     weaponLight.distance = torch.range;
     weaponLight.angle = torch.cone;
     weaponLight.intensity = 70 * torch.power;
+    walker.pilot.torch = !ride;
   }
   const room = first ? (collision.rayStatic(cam.position, aimDir, 1.2) ?? 1.2) : 1.2;
   // The rifle's own lens: narrower than the world's at the hip, about the sight's when aimed.
