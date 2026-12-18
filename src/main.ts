@@ -482,7 +482,8 @@ const pursuit = new Pursuit({
     clearFeed();
     // Hot Pursuit is always run in the supercar (your Hangar car comes back after).
     carBack();
-    if (forceCar('supercar')) car.setLook();
+    forceCar('supercar');
+    car.setLook(); // rebuilt as the concept car (Hot Pursuit only)
     car.park(x, z, headingDeg);
     drone.disarm();
     setWalking(false);

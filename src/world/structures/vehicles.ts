@@ -46,7 +46,7 @@ export function collectWheels<T>(build: () => T, take: (x: number, y: number, z:
   }
 }
 
-function placeWheel(b: StaticBuilder, x: number, y: number, z: number, draw: WheelDraw): void {
+export function placeWheel(b: StaticBuilder, x: number, y: number, z: number, draw: WheelDraw): void {
   if (wheelSink) wheelSink(x, y, z, draw);
   else draw(b, x, y, z);
 }

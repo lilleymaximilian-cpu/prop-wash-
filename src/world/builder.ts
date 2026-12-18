@@ -13,7 +13,7 @@ import {
   Vector3,
   type ColorRepresentation,
 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from './terrain';
 
@@ -190,6 +190,72 @@ export class StaticBuilder {
     const geo = new CylinderGeometry(radius, radius, length, 12).applyMatrix4(new Matrix4().compose(center, rot, ONE));
     this.add(geo, color, opts.jitter);
     if (opts.collide !== false) this.collision?.addCylinderAt(center, rot, length, radius);
+    return this;
+  }
+
+  /**
+   * A smooth body lofted through cross-sections along local Z (car bodies,
+   * canopies). Each section is a rounded box: half-width `w`, bottom `y0`,
+   * top `y1`, squareness `n` (2 = ellipse, higher = boxier), and `top`, how
+   * much narrower the top is than the bottom (0 = straight sides, 0.3 = the
+   * roof 30% narrower: tumblehome). Ends are capped. No collider.
+   */
+  loft(
+    sections: { z: number; w: number; y0: number; y1: number; n?: number; top?: number }[],
+    color: ColorRepresentation,
+    ring = 40,
+  ): this {
+    const pos: number[] = [];
+    const rings: Vector3[][] = sections.map((sec) => {
+      const n = sec.n ?? 3;
+      const hh = (sec.y1 - sec.y0) / 2;
+      const my = (sec.y0 + sec.y1) / 2;
+      const pts: Vector3[] = [];
+      for (let i = 0; i < ring; i++) {
+        const a = (i / ring) * Math.PI * 2;
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        const ex = 2 / n;
+        const u = Math.sign(sn) * Math.abs(sn) ** ex; // -1 bottom .. 1 top
+        const narrow = 1 - (sec.top ?? 0) * Math.max(0, (u - 0.3) / 0.7) ** 2; // upright sides, curving in near the top
+        const x = Math.sign(c) * Math.abs(c) ** ex * sec.w * narrow;
+        pts.push(new Vector3(x, my + u * hh, sec.z).applyMatrix4(this.frame));
+      }
+      return pts;
+    });
+    const tri = (a: Vector3, b: Vector3, c: Vector3) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    for (let k = 0; k < rings.length - 1; k++) {
+      const r0 = rings[k]!;
+      const r1 = rings[k + 1]!;
+      const front = sections[k + 1]!.z < sections[k]!.z;
+      for (let i = 0; i < ring; i++) {
+        const j = (i + 1) % ring;
+        if (front) {
+          tri(r0[i]!, r0[j]!, r1[j]!);
+          tri(r0[i]!, r1[j]!, r1[i]!);
+        } else {
+          tri(r0[i]!, r1[j]!, r0[j]!);
+          tri(r0[i]!, r1[i]!, r1[j]!);
+        }
+      }
+    }
+    // Caps: fan from each end ring's middle.
+    for (const [k, flip] of [[0, true], [rings.length - 1, false]] as const) {
+      const r = rings[k]!;
+      const mid = r.reduce((m, v) => m.add(v), new Vector3()).multiplyScalar(1 / r.length);
+      const back = sections[rings.length - 1]!.z > sections[0]!.z;
+      for (let i = 0; i < ring; i++) {
+        const j = (i + 1) % ring;
+        if (flip === back) tri(mid, r[i]!, r[j]!);
+        else tri(mid, r[j]!, r[i]!);
+      }
+    }
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    // Smooth normals across the body: merge shared vertices, compute, then unpack.
+    const smooth = mergeVertices(geo, 1e-4);
+    smooth.computeVertexNormals();
+    this.add(smooth.toNonIndexed(), color);
     return this;
   }
 

@@ -91,6 +91,15 @@ export async function loadSupercarModel(env: Texture): Promise<void> {
   }
 }
 
+let concept = false;
+/** The concept car is only used in Hot Pursuit; everywhere else the supercar is the Prototype. */
+export function setConceptOn(on: boolean): void {
+  concept = on;
+}
+export function conceptOn(): boolean {
+  return concept && body !== null;
+}
+
 export function supercarReady(): boolean {
   return body !== null;
 }

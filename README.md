@@ -424,4 +424,4 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 
 ## Credits
 
-- Supercar model: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets (logo plate blanked, slimmed for the game). A framed credit hangs on the warehouse's east wall.
+- Hot Pursuit getaway car: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets (logo plate blanked, slimmed for the game). A framed credit hangs on the warehouse's east wall.

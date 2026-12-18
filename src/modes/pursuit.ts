@@ -1,4 +1,5 @@
 import { CanvasTexture, Sprite, SpriteMaterial, Vector3, type Scene } from 'three';
+import { conceptOn, setConceptOn } from '../strike/supercarModel';
 import { config } from '../config';
 import type { Message } from '../net/room';
 import { RemoteCar } from '../net/remoteCar';
@@ -173,6 +174,7 @@ export class Pursuit {
   /** Single player: start a round against the computer, as `role`. */
   startSolo(role: PursuitRole): void {
     this.stop();
+    setConceptOn(true);
     this.net = false;
     this.role = role;
     const [car, hunter] = this.pickStarts();
@@ -221,7 +223,9 @@ export class Pursuit {
     this.fire?.stop();
     this.fire = null;
     this.marker.visible = false;
-    if (forceCar(null) || this.ownCarBurnt) this.hooks.car.setLook();
+    const wasConcept = conceptOn();
+    setConceptOn(false);
+    if (forceCar(null) || this.ownCarBurnt || wasConcept) this.hooks.car.setLook();
     this.ownCarBurnt = false;
   }
 
@@ -339,6 +343,7 @@ export class Pursuit {
   fromRoom(msg: Message, from: number): void {
     switch (msg.t) {
       case 'hp-start': {
+        setConceptOn(true);
         const car = toStart(msg.c);
         const hunter = toStart(msg.d);
         if (!car || !hunter) return;
