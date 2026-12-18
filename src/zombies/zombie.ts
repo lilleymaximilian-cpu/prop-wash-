@@ -82,8 +82,6 @@ export class Zombie {
   netHeading = 0;
 
   readonly figure: Figure;
-  /** Drawn as the Hollow (see hollow.ts) instead of the townspeople's parts: stranger Shamblers. */
-  readonly hollow: boolean;
   readonly paint: Color[][];
   readonly frames = PARTS.map(() => new Matrix4());
   private readonly missing: Set<number>;
@@ -106,7 +104,6 @@ export class Zombie {
     readonly person = -1,
     from?: Living,
   ) {
-    this.hollow = type.id === 0 && !from;
     const look = zombieLook(seed, type, from);
     this.figure = look.figure;
     this.paint = look.paint;

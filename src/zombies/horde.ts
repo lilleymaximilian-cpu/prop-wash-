@@ -1,4 +1,3 @@
-import { HollowRenderer } from './hollow';
 import { BoxGeometry, Color as Colour, InstancedMesh, MeshBasicMaterial, Vector3, type Color, type Matrix4, type Scene } from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Message } from '../net/room';
@@ -121,7 +120,6 @@ export class Horde {
   private sendIn = 0;
   private readonly pool: HitBox[] = [];
   private readonly renderer = new PartRenderer(7000, 7000);
-  private readonly hollowR: HollowRenderer;
   /** The fungus and eyes, unlit so they glow at night (one draw call). */
   private readonly glowMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ toneMapped: false }), 4000);
   private glowN = 0;
@@ -199,8 +197,6 @@ export class Horde {
     this.glowMesh.setColorAt(0, new Colour());
     this.glowMesh.count = 0;
     hooks.scene.add(this.renderer.mesh, this.renderer.farMesh, this.glowMesh);
-    this.hollowR = new HollowRenderer(hooks.scene);
-    this.hollowR.visible = false;
     this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = false;
     this.results = new ResultsScreen(hooks.ui);
     // Closing the results early ends the run there and then (solo or host; a guest just closes them).
@@ -294,7 +290,6 @@ export class Horde {
 
   private showRenderer(on: boolean): void {
     this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = on;
-    this.hollowR.visible = on;
   }
 
   // ---- The round loop (host) ---------------------------------------------
@@ -1020,17 +1015,13 @@ export class Horde {
   private draw(viewer: Vector3): void {
     const r = this.renderer;
     r.begin();
-    this.hollowR.begin();
     this.glowN = 0;
     for (const z of this.zombies.values()) {
-      // The Hollow up close (it's heavy); further off, the same zombie in the lighter parts.
-      if (z.hollow && z.pos.distanceToSquared(viewer) < 50 * 50 && this.hollowR.push(z.frames)) continue;
       r.far = z.pos.distanceTo(viewer) > 70;
       z.draw(r, this.glowPush);
     }
     r.far = false;
     r.end();
-    this.hollowR.end();
     const g = this.glowMesh;
     g.count = this.glowN;
     if (this.glowN) {
