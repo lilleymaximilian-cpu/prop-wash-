@@ -26,6 +26,10 @@ export const BLOOD = 0x5a0a0a;
 const BLOOD_DARK = 0x2e0505;
 const BONE = 0xd8cdb0;
 const WOUND = 0x7a1616;
+const SOCKET = 0x0d0907;
+const VEIN = 0x3a2446;
+const TOOTH = 0xc9b98a;
+const ROT_TOOTH = 0x6b5a32;
 /** The fungus: pale caps and a bright glowing core. */
 export const GLOW = 0x9dff5c;
 const CAP = 0xd8f2b8;
@@ -85,10 +89,42 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
     // Some torsos get a band of fresh blood down the front.
     if (chance(0.5)) paint[P.torso] = [...paint[P.torso]!, new Color(BLOOD_DARK)];
 
-    // Eyes glow; the mouth is a dark bloody gash.
-    for (const sx of [-1, 1]) add(P.head, [sx * 0.05, 0.145, -0.131], [0.05, 0.028, 0.012], GLOW);
-    add(P.head, [0, 0.055, -0.13], [0.09, 0.035, 0.014], BLOOD_DARK);
-    add(P.head, [0, 0.035, -0.128], [0.07, 0.03, 0.012], BLOOD);
+    // Face: sunken black sockets with small glowing pupils under a heavy brow,
+    // hollow cheeks, and a slack jaw full of rotten teeth with blood running off the chin.
+    const shade = new Color(skin).multiplyScalar(0.6).getHex();
+    const look = (Math.random() - 0.5) * 0.012;
+    for (const sx of [-1, 1]) {
+      add(P.head, [sx * 0.05, 0.145, -0.131], [0.066, 0.05, 0.012], SOCKET);
+      add(P.head, [sx * 0.05 + look, 0.142, -0.138], [0.02, 0.018, 0.008], GLOW);
+      add(P.head, [sx * 0.07, 0.085, -0.129], [0.05, 0.05, 0.012], shade, [0, 0, sx * 0.3]);
+    }
+    add(P.head, [0, 0.18, -0.134], [0.2, 0.026, 0.03], shade, [0.15, 0, (Math.random() - 0.5) * 0.2]);
+    add(P.head, [0, 0.11, -0.14], [0.03, 0.035, 0.02], SOCKET); // rotted-in nose
+    const gape = 0.05 + Math.random() * 0.03;
+    add(P.head, [0, 0.07 - gape / 2, -0.131], [0.11, gape + 0.02, 0.014], SOCKET);
+    for (let k = 0; k < 5; k++) {
+      if (chance(0.2)) continue; // gaps where teeth are gone
+      const tx = -0.04 + k * 0.02;
+      add(P.head, [tx, 0.072, -0.137], [0.014, 0.022 + Math.random() * 0.01, 0.01], chance(0.4) ? ROT_TOOTH : TOOTH);
+      add(P.head, [tx + 0.006, 0.07 - gape, -0.137], [0.013, 0.02, 0.01], chance(0.4) ? ROT_TOOTH : TOOTH);
+    }
+    add(P.head, [0, 0.06 - gape, -0.1], [0.13, 0.04, 0.08], skin); // hanging jaw
+    for (const sx of [-1, 1]) if (chance(0.7)) add(P.head, [sx * 0.035, 0.01 - gape, -0.142], [0.012, 0.07 + Math.random() * 0.06, 0.008], BLOOD);
+    add(P.torso, [0, 0.58, -0.148], [0.1, 0.06, 0.01], BLOOD_DARK);
+    // Veins and bruising on the temples and forearms.
+    for (const sx of [-1, 1]) add(P.head, [sx * 0.125, 0.15, -0.06], [0.01, 0.09, 0.012], VEIN, [0.4, 0, sx * 0.3]);
+    for (const a of [P.armLL, P.armLR]) add(a, [0, -0.12, -0.055], [0.014, 0.2, 0.01], VEIN, [0, 0, 0.15]);
+    // Claws: long cracked nails on each hand.
+    for (const a of [P.armLL, P.armLR])
+      for (let k = 0; k < 4; k++) add(a, [-0.03 + k * 0.02, -0.34, -0.02], [0.011, 0.05 + Math.random() * 0.03, 0.011], k % 2 ? TOOTH : ROT_TOOTH, [0.3, 0, (k - 1.5) * 0.12]);
+    // Shredded shirt hem and trouser cuffs hanging in strips.
+    const cloth = paint[P.torso]![paint[P.torso]!.length - 1] ?? new Color(0x333333);
+    for (let k = 0; k < 5; k++) {
+      const z = chance(0.5) ? -0.135 : 0.135;
+      add(P.torso, [-0.16 + k * 0.08, -0.02, z], [0.06, 0.08 + Math.random() * 0.08, 0.012], cloth.getHex(), [0, 0, (Math.random() - 0.5) * 0.5]);
+    }
+    const leg = paint[P.legLL]?.[0] ?? new Color(0x333333);
+    for (const l of [P.legLL, P.legLR]) add(l, [0, -0.36, 0], [0.13, 0.06, 0.13], leg.getHex(), [0.2, 0, (Math.random() - 0.5) * 0.4]);
 
     // Wounds: torn flesh on the neck or face, bites on the arms, exposed ribs.
     if (chance(0.6)) add(P.head, [pick([-0.08, 0.08]), 0.02, -0.06], [0.06, 0.07, 0.1], WOUND);
@@ -143,8 +179,12 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
     switch (type.gait) {
       case 'sprint':
         // Stripped to the ribs, glowing veins down the arms.
-        for (let r = 0; r < 5; r++) add(P.torso, [0, 0.2 + r * 0.06, -0.15], [0.24, 0.016, 0.014], BONE);
+        add(P.torso, [0, 0.32, -0.146], [0.26, 0.34, 0.012], SOCKET);
+        for (let r = 0; r < 6; r++) add(P.torso, [0, 0.18 + r * 0.055, -0.155], [0.26 - r * 0.012, 0.018, 0.016], BONE, [0, 0, (r % 2 - 0.5) * 0.08]);
+        add(P.torso, [0, 0.32, -0.158], [0.025, 0.3, 0.014], BONE); // sternum
+        for (let r = 0; r < 7; r++) add(P.torso, [0, 0.08 + r * 0.075, 0.15], [0.04, 0.04, 0.04], BONE); // spine through the back
         for (const a of [P.armUL, P.armUR, P.armLL, P.armLR]) add(a, [0, -0.14, -0.05], [0.025, 0.22, 0.02], GLOW);
+        for (const a of [P.armLL, P.armLR]) for (let k = 0; k < 3; k++) add(a, [-0.025 + k * 0.025, -0.38, -0.02], [0.012, 0.1, 0.012], TOOTH, [0.5, 0, (k - 1) * 0.15]);
         break;
       case 'brute': {
         // Fungal armour plates over the shoulders and chest; a big glowing sac on the back (the weak spot).
@@ -156,6 +196,11 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
         add(P.torso, [0, 0.42, 0.18], [0.32, 0.34, 0.16], CAP);
         add(P.torso, [0, 0.44, 0.24], [0.24, 0.26, 0.12], HOT);
         for (const a of [P.armLL, P.armLR]) add(a, [0, -0.3, 0], [0.16, 0.16, 0.16], PLATE);
+        // Bone spikes breaking through the plates, and tusks from the jaw.
+        for (const sx of [-1, 1]) for (let k = 0; k < 3; k++) add(P.torso, [sx * (0.16 + k * 0.05), 0.64 + (k % 2) * 0.03, 0.02], [0.035, 0.14, 0.035], BONE, [0, 0, sx * (0.5 + k * 0.25)]);
+        for (let k = 0; k < 4; k++) add(P.torso, [0, 0.2 + k * 0.1, 0.12], [0.04, 0.12, 0.04], BONE, [-0.7, 0, 0]);
+        for (const sx of [-1, 1]) add(P.head, [sx * 0.045, 0.06, -0.14], [0.018, 0.07, 0.018], TOOTH, [0, 0, -sx * 0.25]);
+        for (const a of [P.armLL, P.armLR]) for (let k = 0; k < 3; k++) add(a, [-0.05 + k * 0.05, -0.39, -0.07], [0.03, 0.03, 0.05], BONE);
         break;
       }
       case 'spit':
@@ -163,16 +208,29 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
         add(P.head, [0, -0.04, -0.1], [0.2, 0.15, 0.13], CAP);
         add(P.head, [0, -0.04, -0.15], [0.14, 0.1, 0.06], HOT);
         add(P.head, [0, 0.02, -0.135], [0.05, 0.08, 0.02], GLOW);
+        for (let k = 0; k < 4; k++) add(P.head, [-0.07 + k * 0.045, -0.04, -0.17], [0.01, 0.13, 0.01], VEIN, [0, 0, (k - 1.5) * 0.2]);
+        for (let k = 0; k < 3; k++) add(P.torso, [-0.04 + k * 0.04, 0.45 - k * 0.04, -0.15], [0.02, 0.16 + k * 0.05, 0.01], HOT); // acid drool
+        for (let k = 0; k < 4; k++) add(P.torso, [(Math.random() - 0.5) * 0.25, 0.2 + Math.random() * 0.3, -0.148], [0.05, 0.05, 0.01], 0x3f5a10); // burns
         break;
       case 'scream':
         // A huge gaping jaw and a crown of glowing growths.
-        add(P.head, [0, 0.02, -0.12], [0.13, 0.16, 0.05], BLOOD_DARK);
-        add(P.head, [0, -0.06, -0.12], [0.11, 0.04, 0.06], BONE);
+        // The jaw split and hanging down to the chest, tongue lolling.
+        add(P.head, [0, -0.02, -0.125], [0.13, 0.24, 0.05], SOCKET);
+        add(P.head, [0, -0.15, -0.11], [0.12, 0.05, 0.08], skin);
+        for (let k = 0; k < 6; k++) {
+          add(P.head, [-0.05 + k * 0.02, 0.085, -0.152], [0.012, 0.04, 0.01], TOOTH);
+          add(P.head, [-0.05 + k * 0.02, -0.12, -0.152], [0.012, 0.04, 0.01], ROT_TOOTH);
+        }
+        add(P.head, [0, -0.1, -0.15], [0.05, 0.14, 0.02], 0x8a2a3a, [0.3, 0, 0]);
+        for (const sx of [-1, 1]) add(P.head, [sx * 0.07, -0.02, -0.13], [0.02, 0.2, 0.02], BLOOD, [0, 0, sx * 0.1]);
         for (let k = 0; k < 5; k++) add(P.head, [-0.1 + k * 0.05, 0.3 + (k % 2) * 0.04, 0.02], [0.04, 0.12, 0.04], HOT, [0.2, 0, (k - 2) * 0.2]);
         break;
       case 'crawl':
         missingLegs();
         add(P.torso, [0, 0.1, 0.14], [0.2, 0.12, 0.08], CAP);
+        for (let r = 0; r < 8; r++) add(P.torso, [0, 0.05 + r * 0.07, 0.15], [0.045, 0.04, 0.045], BONE);
+        // Guts dragging from the torn waist.
+        for (let k = 0; k < 4; k++) add(P.torso, [-0.08 + k * 0.05, -0.08 - (k % 2) * 0.06, -0.02], [0.05, 0.16, 0.05], k % 2 ? 0x7a2a30 : 0x5e1b20, [0.6 + k * 0.2, 0, (k - 1.5) * 0.3]);
         break;
       case 'bloat': {
         // A swollen gut covered in glowing pustules.
@@ -181,6 +239,10 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
           const a = (k / 9) * Math.PI * 2;
           add(P.torso, [Math.cos(a) * 0.2, 0.25 + Math.sin(a * 2) * 0.12, -0.24 + Math.abs(Math.sin(a)) * 0.06], [0.07, 0.07, 0.05], k % 3 ? GLOW : HOT);
         }
+        // Stretched skin: veins across the gut and splits leaking glow.
+        for (let k = 0; k < 6; k++) add(P.torso, [-0.2 + k * 0.08, 0.25, -0.265], [0.012, 0.36, 0.01], VEIN, [0, 0, (k - 2.5) * 0.25]);
+        for (let k = 0; k < 3; k++) add(P.torso, [-0.12 + k * 0.12, 0.12 + k * 0.08, -0.27], [0.09, 0.015, 0.01], HOT, [0, 0, (k - 1) * 0.4]);
+        for (const sx of [-1, 1]) add(P.head, [sx * 0.1, 0.05, -0.05], [0.09, 0.09, 0.1], skin); // swollen neck
         break;
       }
     }
