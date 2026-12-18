@@ -53,88 +53,91 @@ export class Hangar {
   private readonly dust: Points;
 
   constructor() {
-    // A dark vault that runs off into fog: purple light strips down both walls,
-    // a lit floor, racks along the back, a shaft of light on the turntable and
-    // dust drifting through it.
-    const BG = 0x07060b;
+    // A serious, dark armoury: concrete floor, gun-metal walls with racked rifles,
+    // cold overhead strip lights running off into the gloom, and one hard white
+    // light on the bench.
+    const BG = 0x090a0c;
     this.scene.background = new Color(BG);
-    this.scene.fog = new Fog(BG, 6, 22);
-    this.scene.add(new HemisphereLight(0xc8c0e5, 0x14101c, 1.3));
+    this.scene.fog = new Fog(BG, 5, 17);
+    this.scene.add(new HemisphereLight(0xb8c4d0, 0x0c0d10, 0.9));
     const floorY = PLINTH_TOP - 0.08;
-    const floor = new Mesh(new PlaneGeometry(40, 60), new MeshLambertMaterial({ color: 0x15131c }));
+    const floor = new Mesh(new PlaneGeometry(40, 60), new MeshLambertMaterial({ color: 0x1a1c1f }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, floorY, -12);
     this.scene.add(floor);
-    const PURPLE = 0xa24dff;
-    const glow = new MeshBasicMaterial({ color: PURPLE });
-    const dim = new MeshBasicMaterial({ color: 0x5a2a99 });
-    const strip = new BoxGeometry(0.06, 3.2, 0.06);
-    const line = new BoxGeometry(0.04, 0.02, 1);
-    for (let k = 0; k < 9; k++) {
-      const z = 1.5 - k * 3.2;
-      for (const sx of [-1, 1]) {
-        const x = sx * (3.6 + k * 0.05);
-        const post = new Mesh(strip, k % 2 ? dim : glow);
-        post.position.set(x, floorY + 1.6, z);
-        this.scene.add(post);
-        // A glowing seam along the floor where it meets each wall.
-        const seam = new Mesh(line, glow);
-        seam.scale.z = 3.2;
-        seam.position.set(sx * 3.4, floorY + 0.01, z - 1.6);
-        this.scene.add(seam);
-        // Dark wall panels between the light strips.
-        const panel = new Mesh(new BoxGeometry(0.1, 3.4, 3), new MeshLambertMaterial({ color: 0x1b1824 }));
-        panel.position.set(x + sx * 0.12, floorY + 1.7, z - 1.6);
-        this.scene.add(panel);
-      }
-      // Racks of crates and cases down the hall, fading into the fog.
-      if (k > 1) for (const sx of [-1, 1]) {
-        const crate = new Mesh(new BoxGeometry(0.9, 0.5 + (k % 3) * 0.3, 0.7), new MeshLambertMaterial({ color: k % 2 ? 0x26232f : 0x2e2a36 }));
-        crate.position.set(sx * 2.7, floorY + crate.geometry.parameters.height / 2, z - 0.8);
-        crate.rotation.y = (k * 0.37) % 0.4;
-        this.scene.add(crate);
+    const COLD = 0xcfe0ee;
+    const lamp = new MeshBasicMaterial({ color: COLD });
+    const metal = new MeshLambertMaterial({ color: 0x24272b });
+    const dark = new MeshLambertMaterial({ color: 0x15171a });
+    const gunMat = new MeshLambertMaterial({ color: 0x0e0f11 });
+    // Overhead strip lights receding down the room.
+    const tube = new BoxGeometry(0.05, 0.03, 1.6);
+    for (let k = 0; k < 8; k++) for (const sx of [-1.6, 1.6]) {
+      const t = new Mesh(tube, lamp);
+      t.position.set(sx, floorY + 3.6, 1 - k * 3);
+      this.scene.add(t);
+    }
+    // Side walls of gun lockers: tall steel cabinets with rifles racked upright.
+    const cab = new BoxGeometry(0.5, 2.6, 1.2);
+    const rifle = new BoxGeometry(0.05, 1.0, 0.08);
+    for (let k = 0; k < 8; k++) for (const sx of [-1, 1]) {
+      const z = 0.5 - k * 1.35;
+      const c = new Mesh(cab, k % 3 ? metal : dark);
+      c.position.set(sx * 3.4, floorY + 1.3, z);
+      this.scene.add(c);
+      for (let r = 0; r < 4; r++) {
+        const g = new Mesh(rifle, gunMat);
+        g.position.set(sx * 3.12, floorY + 1.35, z - 0.42 + r * 0.28);
+        g.rotation.z = sx * 0.06;
+        this.scene.add(g);
       }
     }
-    // A glowing doorway at the far end.
-    const door = new Mesh(new PlaneGeometry(2.4, 2.8), new MeshBasicMaterial({ color: 0x3a1a66 }));
-    door.position.set(0, floorY + 1.4, -26);
-    this.scene.add(door);
-    // The shaft of light on the turntable, and a pool of it on the floor.
+    // The back wall: a steel panel with rifles hung in rows, lit from above.
+    const wall = new Mesh(new BoxGeometry(6, 3.2, 0.1), metal);
+    wall.position.set(0, floorY + 1.6, -5.5);
+    this.scene.add(wall);
+    const hung = new BoxGeometry(1.1, 0.07, 0.05);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) {
+      const g = new Mesh(hung, gunMat);
+      g.position.set(-2.1 + i * 1.4, floorY + 1.0 + row * 0.65, -5.42);
+      this.scene.add(g);
+    }
+    const wallLamp = new Mesh(new BoxGeometry(5.6, 0.03, 0.04), lamp);
+    wallLamp.position.set(0, floorY + 3.05, -5.4);
+    this.scene.add(wallLamp);
+    // Hazard stripe on the floor in front of the lockers.
+    for (const sx of [-1, 1]) {
+      const stripe = new Mesh(new BoxGeometry(0.08, 0.005, 14), new MeshBasicMaterial({ color: 0x6b5a1e }));
+      stripe.position.set(sx * 2.95, floorY + 0.005, -5);
+      this.scene.add(stripe);
+    }
+    // A hard white light from above on the bench, with a faint shaft and pool.
     const shaft = new Mesh(
-      new ConeGeometry(1.5, 5, 48, 1, true),
-      new MeshBasicMaterial({ color: 0xc9a6ff, transparent: true, opacity: 0.07, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }),
+      new ConeGeometry(1.4, 5, 48, 1, true),
+      new MeshBasicMaterial({ color: 0xdfe9f2, transparent: true, opacity: 0.035, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }),
     );
     shaft.position.set(0, PLINTH_TOP + 2.5, 0);
     this.scene.add(shaft);
-    const pool = new Mesh(
-      new CylinderGeometry(1.9, 1.9, 0.01, 48),
-      new MeshBasicMaterial({ color: 0x7a3fd0, transparent: true, opacity: 0.25, blending: AdditiveBlending, depthWrite: false }),
-    );
-    pool.position.y = floorY + 0.015;
-    this.scene.add(pool);
-    const spot = new SpotLight(0xe6d6ff, 40, 12, 0.45, 0.6, 1.2);
+    const spot = new SpotLight(0xf2f6fa, 45, 12, 0.42, 0.55, 1.2);
     spot.position.set(0, 4.5, 0.5);
     spot.target.position.set(0, 0, 0);
     this.scene.add(spot, spot.target);
     const dust = new BufferGeometry();
-    const pts = new Float32Array(260 * 3);
-    for (let i = 0; i < 260; i++) {
-      pts[i * 3] = (Math.random() - 0.5) * 3;
+    const pts = new Float32Array(160 * 3);
+    for (let i = 0; i < 160; i++) {
+      pts[i * 3] = (Math.random() - 0.5) * 2.6;
       pts[i * 3 + 1] = PLINTH_TOP + Math.random() * 3.5;
-      pts[i * 3 + 2] = (Math.random() - 0.5) * 3;
+      pts[i * 3 + 2] = (Math.random() - 0.5) * 2.6;
     }
     dust.setAttribute('position', new BufferAttribute(pts, 3));
-    this.dust = new Points(dust, new PointsMaterial({ color: 0xd9c6ff, size: 0.018, transparent: true, opacity: 0.7, blending: AdditiveBlending, depthWrite: false }));
+    this.dust = new Points(dust, new PointsMaterial({ color: 0xe8eef4, size: 0.008, transparent: true, opacity: 0.45, blending: AdditiveBlending, depthWrite: false }));
     this.scene.add(this.dust);
     const key = new DirectionalLight(0xffffff, 2.6);
     key.position.set(-2, 3, 3);
-    const rim = new DirectionalLight(PURPLE, 1.1);
+    const rim = new DirectionalLight(0x9fb8cc, 1.2);
     rim.position.set(2, 1.5, -3);
     this.scene.add(key, rim);
-    const plinth = new Mesh(new CylinderGeometry(1.25, 1.35, 0.08, 64), new MeshLambertMaterial({ color: 0x1e1a26 }));
-    const ring = new Mesh(new CylinderGeometry(1.36, 1.36, 0.02, 64, 1, true), glow);
-    ring.position.y = PLINTH_TOP - 0.04;
-    this.scene.add(ring);
+    const plinth = new Mesh(new CylinderGeometry(1.25, 1.35, 0.08, 64), new MeshLambertMaterial({ color: 0x1d1f22 }));
     plinth.position.y = PLINTH_TOP - 0.04;
     this.scene.add(plinth);
     this.camera.position.set(0, 0.85, 4.2);
