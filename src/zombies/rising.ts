@@ -39,7 +39,7 @@ export class Rising {
   private readonly at = new Vector3();
   private heading = 0;
   private startMs = 0;
-  private readonly hole = new Group();
+  private readonly hole = (() => { const g = new Group(); g.scale.setScalar(1.3); return g; })();
   private readonly glowMat: MeshBasicMaterial;
   private readonly beamMat: MeshBasicMaterial;
   private readonly rimMat: MeshBasicMaterial;
