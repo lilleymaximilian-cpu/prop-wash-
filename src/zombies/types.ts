@@ -139,7 +139,7 @@ export const CARRIER: ZombieType = {
  * fast and frantic, with an infection burst all round it every few seconds.
  */
 export const PATIENT_ZERO: ZombieType = {
-  id: 8, name: 'Patient Zero', health: 5000, headMultiplier: 1.3, speed: 1.6, speedJitter: 0, reach: 2.6, damage: 40, biteGap: 1.2,
+  id: 8, name: 'Patient Zero', health: 6000, headMultiplier: 1.3, speed: 1.6, speedJitter: 0, reach: 2.6, damage: 40, biteGap: 1.2,
   sight: 200, windup: 0.5, build: [1.65, 1.72, 1.65], growth: 1, gait: 'brute', firstRound: 999, weight: 0, maxAlive: 1, bounty: 2000,
   callout: 'PATIENT ZERO HAS RISEN', skin: 'boss', voice: 'roar', box: [1.72, 1.75],
   ranged: { min: 5, range: 30, gap: 4, windup: 0.8, damage: 18, puddle: { radius: 2, time: 7, dps: 12 } },
