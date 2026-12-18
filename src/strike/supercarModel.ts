@@ -40,8 +40,14 @@ export async function loadSupercarModel(env: Texture): Promise<void> {
     for (const name of WHEELS) {
       const w = raw.getObjectByName(name);
       if (!w) continue;
-      const wb = new Box3().setFromObject(w);
-      const hub = wb.getCenter(new Vector3());
+      // The source model has its front wheels steered; straighten every wheel (spin about X only).
+      w.quaternion.identity();
+      w.updateMatrixWorld(true);
+      // Brake calipers don't turn with the wheel: leave them on the body.
+      const pad = w.children.find((c) => /BrakePad/.test(c.name));
+      if (pad) w.parent?.attach(pad);
+      // The wheel node's own origin is its axle (the bounding box isn't centred on it).
+      const hub = w.getWorldPosition(new Vector3());
       const pivot = new Group();
       pivot.position.copy(hub);
       root.add(pivot);
@@ -49,11 +55,12 @@ export async function loadSupercarModel(env: Texture): Promise<void> {
       pivot.attach(w); // keeps its look, now centred on the hub
       root.remove(pivot);
       pivot.position.set(0, 0, 0);
+      pivot.updateMatrixWorld(true);
       wheels.push({ obj: pivot, x: hub.x, y: hub.y, z: hub.z });
     }
     // Tyres exactly on the ground, and the wheels square (left/right mirrored, axles straight).
     if (wheels.length === 4) {
-      const r = wheels.reduce((a, w) => a + new Box3().setFromObject(w.obj).getSize(new Vector3()).y / 2, 0) / 4;
+      const r = wheels.reduce((a, w) => a + new Box3().setFromObject(w.obj).max.y, 0) / 4;
       const lift = wheels.reduce((a, w) => a + w.y, 0) / 4 - r;
       raw.position.y -= lift;
       const fz = (wheels[0]!.z + wheels[1]!.z) / 2;
