@@ -49,14 +49,16 @@ function vnoise(x: number, y: number, z: number): number {
 const fbm = (x: number, y: number, z: number): number => vnoise(x, y, z) * 0.6 + vnoise(x * 2.3, y * 2.3, z * 2.3) * 0.4;
 
 type V3 = [number, number, number];
+/** How much heavier than the starved original: thicker limbs and a fuller body, so it reads at a distance. */
+const BULK = 1.55;
 const UP = new Vector3(0, 1, 0);
 
 // Colours
-const SKIN = new Color(0x6f7660);
-const SKIN_D = new Color(0x4d5244);
-const BRUISE = new Color(0x4a3448);
-const ROT = new Color(0x33281c);
-const PANTS = new Color(0x2a2c33);
+const SKIN = new Color(0xb8bfa4);
+const SKIN_D = new Color(0x8a917a);
+const BRUISE = new Color(0x7a5a72);
+const ROT = new Color(0x6a5a3e);
+const PANTS = new Color(0x56627a);
 const BONE = new Color(0xc9bd98);
 const TOOTH = [new Color(0xa89868), new Color(0x86714a), new Color(0x4e3c22)];
 const GUM = new Color(0x2c090c);
@@ -122,6 +124,8 @@ const tq = new Quaternion();
 const tv = new Vector3();
 /** A tapered, lumpy tube from a to b (plus a ball at a for the joint). */
 function limb(part: Part, a: V3, b: V3, r1: number, r2: number, colour: Color, mottle = 1, lm = 0.2, seg = 7): void {
+  r1 *= BULK;
+  r2 *= BULK;
   const A = new Vector3(...a), B = new Vector3(...b);
   const d = B.clone().sub(A);
   const g = lump(new CylinderGeometry(r2, r1, d.length(), seg, 2), r1 * lm, 9);
@@ -134,7 +138,8 @@ function limb(part: Part, a: V3, b: V3, r1: number, r2: number, colour: Color, m
   j.translate(...a);
   part.add(j, colour, { mottle });
 }
-function blob(part: Part, at: V3, r: number, colour: Color, sc: V3 = [1, 1, 1], lm = 0.2, mottle = 1, rot?: V3, glow = false): void {
+function blob(part: Part, at: V3, r0: number, colour: Color, sc: V3 = [1, 1, 1], lm = 0.2, mottle = 1, rot?: V3, glow = false): void {
+  const r = r0 * BULK;
   const g = lump(new SphereGeometry(r, 11, 8), r * lm, 0.7 / r);
   g.scale(...sc);
   if (rot) {
@@ -251,14 +256,14 @@ function build(): Part[] {
   // bows out of stretched skin and is torn open at the front, fungus erupts from the back.
   const SP: V3[] = [[0, -0.05, 0], [0, 0.1, -0.01], [0, 0.24, -0.04], [0, 0.38, -0.1], [0, 0.5, -0.16], [0, 0.56, -0.18]];
   for (let i = 0; i < SP.length - 1; i++) limb(tor, SP[i]!, SP[i + 1]!, 0.06, 0.058, SKIN, 1, 0.25);
-  blob(tor, [0, 0.06, -0.02], 0.075, SKIN, [1.0, 1.25, 0.75], 0.18);
-  blob(tor, [0, 0.33, -0.05], 0.125, SKIN, [1.0, 1.35, 0.8], 0.1, 1, [0.5, 0, 0]);
+  blob(tor, [0, 0.08, -0.02], 0.09, SKIN, [1.2, 1.3, 0.9], 0.18);
+  blob(tor, [0, 0.31, -0.04], 0.13, SKIN, [1.15, 1.3, 0.95], 0.1, 1, [0.5, 0, 0]);
   for (let i = 0; i < 8; i++) {
-    const y = 0.2 + i * 0.034, rx = 0.128 - Math.abs(i - 4) * 0.006, rz = 0.1 - Math.abs(i - 4) * 0.005;
+    const y = 0.2 + i * 0.034, rx = (0.128 - Math.abs(i - 4) * 0.006) * 1.55, rz = (0.1 - Math.abs(i - 4) * 0.005) * 1.6;
     const open = i < 5 ? 1.15 : 0.25;
     for (const sd of [-1, 1]) {
       // A rib: an arc round one side, from the spine at the back to the gap at the front.
-      const t = new TorusGeometry(1, 0.0095 / Math.max(rx, rz), 4, 10, Math.PI - open / 2);
+      const t = new TorusGeometry(1, 0.012 / Math.max(rx, rz), 4, 10, Math.PI - open / 2);
       t.rotateX(Math.PI / 2);
       t.rotateY(sd > 0 ? Math.PI / 2 - open / 2 : -Math.PI / 2);
       t.scale(rx, Math.max(rx, rz), rz);
@@ -267,9 +272,9 @@ function build(): Part[] {
       tor.add(t, i < 5 ? BONE : SKIN, { mottle: i < 5 ? 0.2 : 1 });
     }
   }
-  blob(tor, [0, 0.26, -0.13], 0.06, VOID, [1.1, 1.2, 0.6], 0.1, 0);
-  blob(tor, [0.015, 0.25, -0.14], 0.04, WET, [1.2, 1, 0.8], 0.45, 0);
-  fungus(tor, [0.02, 0.27, -0.15], 5, 0.045, [0, -0.2, -1], false);
+  blob(tor, [0, 0.26, -0.19], 0.06, VOID, [1.1, 1.2, 0.6], 0.1, 0);
+  blob(tor, [0.015, 0.25, -0.2], 0.04, WET, [1.2, 1, 0.8], 0.45, 0);
+  fungus(tor, [0.02, 0.27, -0.22], 5, 0.045, [0, -0.2, -1], false);
   for (const sd of [-1, 1]) {
     limb(tor, [sd * 0.02, 0.52, -0.18], [sd * 0.25, 0.5, -0.06], 0.016, 0.014, SKIN, 0.6, 0.1, 6);
     blob(tor, [sd * 0.13, 0.42, 0.06], 0.065, SKIN, [1, 1.1, 0.45], 0.2, 1, [0.6, 0, sd * 0.3]);
