@@ -132,24 +132,102 @@ const LOGO = `<div class="tm-logo">
   <div class="tm-sub">FPV SIMULATOR</div>
 </div>`;
 
-/** The main menu after loading: Play at the top, then the modes, then settings. */
-export function titleMenu(hooks: PauseMenuHooks): MenuPage {
+/** The title menu's tabs (LB / RB). */
+const TITLE_TABS = ['PLAY', 'LOADOUT', 'MULTIPLAYER', 'INTEL', 'SETTINGS'] as const;
+
+/** Pictures on the title menu's mode cards (public/menu). */
+const card = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.jpg`;
+
+/**
+ * The main menu after loading. Tabs along the top; Play shows the four modes
+ * as picture cards, the others are lists (loadout, multiplayer, intel, settings).
+ */
+export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
+  const base = { title: LOGO, layout: 'title' as const, locked: true, tabs: TITLE_TABS, tab, toTab: (i: number) => titleMenu(hooks, i) };
+  switch (TITLE_TABS[tab]) {
+    case 'LOADOUT':
+      return {
+        ...base,
+        items: [
+          { kind: 'page', label: 'Hangar', hint: 'Your drone, its paint and bomb; your car; how you look on foot.', page: () => hangarPage(hooks) },
+          { kind: 'page', label: 'Armoury', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
+        ],
+      };
+    case 'MULTIPLAYER':
+      return { ...base, items: multiplayerPage(hooks).items };
+    case 'INTEL':
+      return {
+        ...base,
+        items: [
+          { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
+          { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step, from arming to flips.', page: () => tutorialPage(hooks) },
+        ],
+      };
+    case 'SETTINGS':
+      return { ...base, items: settingsPage(hooks).items };
+  }
+  const lap = () => {
+    const b = hooks.bestLap();
+    return b === null ? '' : `BEST LAP ${formatLap(b)}`;
+  };
   return {
-    title: LOGO,
-    layout: 'title',
-    locked: true,
+    ...base,
     items: [
-      { kind: 'action', label: 'PLAY', hint: 'Free flight: race the gates, strike targets, or take the car.', run: hooks.play },
-      { kind: 'page', label: 'HOT PURSUIT', hint: 'Hunt a getaway car with your drone, or drive it and escape. Solo or with friends.', page: () => pursuitPage(hooks) },
-      { kind: 'page', label: 'SNIPER BATTLE 1V1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
-      { kind: 'page', label: 'ZOMBIES', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
-      { kind: 'page', label: 'MULTIPLAYER', hint: 'Host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
-      { kind: 'page', label: 'FLIGHT TUTORIAL', hint: 'Learn to fly step by step, from arming to flips.', page: () => tutorialPage(hooks) },
-      { kind: 'page', label: 'TARGET DOSSIER', hint: 'Wanted files on the special targets.', page: () => dossierPage(hooks) },
-      { kind: 'page', label: 'HANGAR', hint: 'Your drone, its paint and bomb; your car.', page: () => hangarPage(hooks) },
-      { kind: 'page', label: 'ARMOURY', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
-      { kind: 'page', label: 'SETTINGS', hint: 'Spawn point, rates, camera, physics, controller, graphics and audio.', page: () => settingsPage(hooks) },
+      { kind: 'action', label: 'PLAY', run: hooks.play },
+      { kind: 'page', label: 'ZOMBIES', page: () => zombiesPage(hooks) },
+      { kind: 'page', label: 'SNIPER 1V1', page: () => sniperPage(hooks) },
+      { kind: 'page', label: 'HOT PURSUIT', page: () => pursuitPage(hooks) },
     ],
+    cards: [
+      {
+        image: card('play'),
+        badges: [['FREE ROAM', 'green'], ['SOLO'], ['CO-OP']],
+        blurb: 'The whole town is yours. Fly the drone, drive, steal the heli or the tank, race the gates and hunt special targets.',
+        best: lap,
+        go: 'DEPLOY',
+      },
+      {
+        image: card('zombies'),
+        badges: [['NEW', 'purple'], ['SOLO'], ['CO-OP']],
+        blurb: 'Survive the rounds, find the cure and put down Patient Zero.',
+        best: () => (hooks.zombies.status().startsWith('Off') ? '' : hooks.zombies.status().toUpperCase()),
+        go: 'START RUN',
+        purple: true,
+      },
+      {
+        image: card('sniper'),
+        badges: [['1V1']],
+        blurb: `Two players, one deck in the sky. First to ${SNIPER_FIRST_TO} kills wins.`,
+        go: 'PLAY',
+      },
+      {
+        image: card('pursuit'),
+        badges: [['SOLO'], ['2–4 PLAYERS']],
+        blurb: 'Hunt the getaway supercar with your drone, or drive it and lose them.',
+        go: 'START CHASE',
+      },
+    ],
+    panels: {
+      kit: () => {
+        const l = myLoadout();
+        return [
+          ['OPERATOR', settings.look === 'scientist' && settings.unlocked.scientist ? 'Mad Scientist' : 'Special Forces'],
+          ['PRIMARY', `${WEAPONS[l.gun].label} · ${OPTICS[l.optic].label}`],
+          ['DRONE', config.models[modelId()].label],
+          ['VEHICLE', config.cars[carId()].label],
+        ];
+      },
+      squad: () => (hooks.multiplayer.inRoom() ? hooks.multiplayer.status() : 'P1 · SOLO'),
+      ticker: () =>
+        [
+          'Patient Zero is loose somewhere in town',
+          'Special targets are active downtown',
+          'A tank is parked at the military base',
+          'The helicopter on the base helipad can be stolen',
+          lap() ? `Your best lap: ${lap().slice(9)}` : 'Race the gates to set a best lap',
+          'The Coach and Horses is open',
+        ].join('  ▮  '),
+    },
   };
 }
 

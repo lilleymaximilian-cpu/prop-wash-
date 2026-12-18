@@ -152,6 +152,57 @@ export class Briefing {
     if (g) drawPlatform(g);
   }
 
+  /** The Zombies briefing: what a run is and how to win it. */
+  showZombies(mode: string): void {
+    this.el.hidden = false;
+    const key = `zombies ${mode}`;
+    if (key === this.shownKey) return;
+    this.shownKey = key;
+    const orders = [
+      'An outbreak starts in a random district. Rounds of zombies get bigger and faster.',
+      'Bitten townspeople turn. Kill zombies to push each district’s infection back.',
+      'Board up the windows of the safe houses; buy ammo and perks with your points.',
+      'Find three clues, gather the cure parts, hold the lab while it brews.',
+      'Kill Patient Zero to release the cure and save the town.',
+    ];
+    this.el.innerHTML = `
+      <div class="ds-card">
+        <div class="ds-band">CLASSIFIED // OPERATION OUTBREAK // EYES ONLY</div>
+        <div class="ds-head">
+          <div class="ds-wanted">BRIEFING</div>
+          <div class="ds-ref">ZOMBIES<br>${mode}</div>
+        </div>
+        <div class="bf-objective">
+          <div class="ds-label">OBJECTIVE</div>
+          <div class="bf-goal">CONTAIN THE OUTBREAK. FIND THE CURE. PUT DOWN PATIENT ZERO.</div>
+        </div>
+        <div class="ds-where">
+          <canvas class="ds-map" width="${MAP_PX}" height="${MAP_PX}"></canvas>
+          <div class="ds-loc">
+            <div class="ds-label">ORDERS</div>
+            ${orders.map((o) => `<div class="ds-line">▸ ${o}</div>`).join('')}
+            <div class="ds-row">
+              <div><div class="ds-label">THREAT</div><div class="ds-val ds-alive">EVERY ROUND HARDER</div></div>
+              <div><div class="ds-label">TO WIN</div><div class="ds-val ds-reward">KILL PATIENT ZERO</div></div>
+            </div>
+            <div class="ds-row">
+              <div><div class="ds-label">LOSE IF</div><div class="ds-val">EVERYONE IS DOWN</div></div>
+              <div><div class="ds-label">REWARD</div><div class="ds-val">TOTAL MADNESS?</div></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    this.map ??= drawBaseMap();
+    const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
+    const g = canvas?.getContext('2d');
+    if (g) {
+      g.drawImage(this.map, 0, 0);
+      g.fillStyle = '#b77bff';
+      g.font = 'bold 10px monospace';
+      g.fillText('OUTBREAK ZONE: WHOLE TOWN', 8, MAP_PX - 10);
+    }
+  }
+
   hide(): void {
     this.el.hidden = true;
     this.shownKey = '';

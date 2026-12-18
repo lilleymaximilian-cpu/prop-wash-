@@ -1,7 +1,8 @@
 import { PadAxis, PadButton } from './gamepad';
 
-export type NavKey = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'close';
-export const NAV_KEYS: readonly NavKey[] = ['up', 'down', 'left', 'right', 'confirm', 'back', 'close'];
+/** tabPrev / tabNext: LB / RB (or Q / E) switch the title menu's tabs. */
+export type NavKey = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'close' | 'tabPrev' | 'tabNext';
+export const NAV_KEYS: readonly NavKey[] = ['up', 'down', 'left', 'right', 'confirm', 'back', 'close', 'tabPrev', 'tabNext'];
 
 /** Directions repeat while held: first after REPEAT_DELAY, then every REPEAT_EVERY seconds. */
 const REPEAT_DELAY = 0.35;
@@ -16,7 +17,7 @@ const STICK_THRESHOLD = 0.55;
  */
 export class MenuNav {
   readonly fired: Record<NavKey, boolean> = blank();
-  private readonly heldFor: Record<NavKey, number> = { up: -1, down: -1, left: -1, right: -1, confirm: -1, back: -1, close: -1 };
+  private readonly heldFor: Record<NavKey, number> = { up: -1, down: -1, left: -1, right: -1, confirm: -1, back: -1, close: -1, tabPrev: -1, tabNext: -1 };
 
   update(dt: number, pad: Gamepad | null, keyDown: (code: string) => boolean): void {
     const btn = (i: number) => pad?.buttons[i]?.pressed ?? false;
@@ -30,6 +31,8 @@ export class MenuNav {
       confirm: btn(PadButton.A) || keyDown('Enter'),
       back: btn(PadButton.B) || keyDown('Escape') || keyDown('Backspace'),
       close: btn(PadButton.Menu),
+      tabPrev: btn(PadButton.LB) || keyDown('KeyQ'),
+      tabNext: btn(PadButton.RB) || keyDown('KeyE'),
     };
 
     for (const k of NAV_KEYS) {
@@ -54,5 +57,5 @@ export class MenuNav {
 }
 
 function blank(): Record<NavKey, boolean> {
-  return { up: false, down: false, left: false, right: false, confirm: false, back: false, close: false };
+  return { up: false, down: false, left: false, right: false, confirm: false, back: false, close: false, tabPrev: false, tabNext: false };
 }

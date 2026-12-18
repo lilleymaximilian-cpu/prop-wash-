@@ -408,3 +408,13 @@ Still stand-ins, for proper art later: zombie and boss models (built from the ga
 - Buildings are split into 60 m squares. Small trim (rails, bottles, sills, balusters) is hidden beyond 180 m and medium parts beyond 320 m; big walls and roofs always show.
 - Small trim casts no sun shadow, and only trees near you cast shadows.
 - The sky dome is smaller so it fits inside the shorter far plane.
+
+## Main menu
+
+After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Multiplayer**, **Intel** and **Settings**. Switch with **LB / RB** (or Q / E, or click a tab).
+
+- **Play** shows the four modes as picture cards in this order: Play (free roam), Zombies, Sniper 1v1 and Hot Pursuit. Move with left / right; the selected card widens and shows what the mode is, your best result and its start button. The background is a blurred picture of that mode.
+- Under the cards: your loadout (operator, gun and sight, drone, vehicle), your squad, and an intel strip.
+- **Loadout** holds the Hangar and Armoury, **Intel** the Target dossier and Flight tutorial.
+- The mouse works too: point at a card, tab or row to highlight it, click to choose.
+- The Zombies page now has its own briefing.

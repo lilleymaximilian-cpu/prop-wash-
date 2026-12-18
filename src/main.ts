@@ -1149,6 +1149,8 @@ function frame(now: number): void {
   if (menu.page?.layout === 'briefing' && menu.page.title === 'SNIPER BATTLE 1V1') {
     const inRoom = coop.active && coop.players.length > 1;
     briefing.showSniper(inRoom ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO PRACTICE', inRoom);
+  } else if (menu.page?.layout === 'briefing' && menu.page.title === 'ZOMBIES') {
+    briefing.showZombies(coop.active && coop.players.length > 1 ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO');
   } else if (menu.page?.layout === 'briefing') {
     const inRoom = coop.active && coop.players.length > 1;
     briefing.show({

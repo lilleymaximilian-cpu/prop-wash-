@@ -44,6 +44,38 @@ export interface MenuPage {
   layout?: 'hangar' | 'dossier' | 'briefing' | 'title';
   /** Back and close don't shut the menu from this page (the title menu: choose Play). */
   locked?: boolean;
+  /** Title menu: the tab names along the top, which one this page is, and how to build another. */
+  tabs?: readonly string[];
+  tab?: number;
+  toTab?: (i: number) => MenuPage;
+  /** Title menu, Play tab: the items are shown as big picture cards in a row. */
+  cards?: MenuCard[];
+  /** Title menu, Play tab: the loadout bar, the squad box and the intel strip. */
+  panels?: TitlePanels;
+}
+
+/** A mode card on the title menu. */
+export interface MenuCard {
+  /** Picture on the card (and, blurred, behind the menu while it's selected). */
+  image: string;
+  blurb: string;
+  /** Small badges over the name: [text, 'green' | 'purple' | undefined]. */
+  badges: [string, string?][];
+  /** A record shown on the selected card, e.g. BEST LAP 0:41.2 ('' for none). */
+  best?: () => string;
+  /** The button on the selected card, e.g. DEPLOY. */
+  go: string;
+  /** Purple instead of green when selected (Zombies). */
+  purple?: boolean;
+}
+
+export interface TitlePanels {
+  /** The loadout bar: [label, value] pairs. */
+  kit: () => [string, string][];
+  /** The squad box and the chip in the top corner. */
+  squad: () => string;
+  /** The intel strip. */
+  ticker: () => string;
 }
 
 const SLIDER_CELLS = 16;
@@ -65,6 +97,8 @@ export class Menu {
     this.el.className = 'menu';
     this.el.hidden = true;
     parent.appendChild(this.el);
+    this.el.addEventListener('mousemove', (e) => this.pointer(e, false));
+    this.el.addEventListener('click', (e) => this.pointer(e, true));
   }
 
   get isOpen(): boolean {
@@ -110,26 +144,69 @@ export class Menu {
       return this.render();
     }
 
+    // The title menu's tabs: LB / RB (Q / E) from its top level.
+    const root = this.stack.length === 1 ? top.page : null;
+    if (root?.tabs && root.toTab && (nav.tabPrev || nav.tabNext)) {
+      const n = root.tabs.length;
+      const t = ((root.tab ?? 0) + (nav.tabNext ? 1 : -1) + n) % n;
+      const page = root.toTab(t);
+      this.stack[0] = { page, index: firstSelectable(page, 0, 1) };
+      return this.render();
+    }
+
     const items = top.page.items;
-    if (nav.up) top.index = firstSelectable(top.page, top.index - 1, -1);
-    if (nav.down) top.index = firstSelectable(top.page, top.index + 1, 1);
+    const cards = top.page.cards !== undefined;
+    if (cards) {
+      // Mode cards in a row: left / right between them.
+      const n = items.length;
+      if (nav.left) top.index = (top.index - 1 + n) % n;
+      if (nav.right) top.index = (top.index + 1) % n;
+    } else {
+      if (nav.up) top.index = firstSelectable(top.page, top.index - 1, -1);
+      if (nav.down) top.index = firstSelectable(top.page, top.index + 1, 1);
+    }
 
     const item = items[top.index];
-    if (item?.kind === 'slider' && (nav.left || nav.right)) {
+    if (!cards && item?.kind === 'slider' && (nav.left || nav.right)) {
       const v = item.get() + (nav.right ? item.step : -item.step);
       item.set(roundTo(Math.min(item.max, Math.max(item.min, v)), item.step));
     }
-    if (item?.kind === 'choice' && (nav.left || nav.right)) {
+    if (!cards && item?.kind === 'choice' && (nav.left || nav.right)) {
       const n = item.options.length;
       item.set((item.get() + (nav.right ? 1 : -1) + n) % n);
     }
-    if (nav.confirm && item) {
-      if (item.kind === 'action') item.run();
-      else if (item.kind === 'page') {
-        const page = item.page();
-        this.stack.push({ page, index: firstSelectable(page, 0, 1) });
-      }
+    if (nav.confirm && item) this.activate(item);
+    if (this.isOpen) this.render();
+  }
+
+  private activate(item: MenuItem): void {
+    if (item.kind === 'action') item.run();
+    else if (item.kind === 'page') {
+      const page = item.page();
+      this.stack.push({ page, index: firstSelectable(page, 0, 1) });
+    } else if (item.kind === 'choice') {
+      item.set((item.get() + 1) % item.options.length);
     }
+  }
+
+  /** The mouse: pointing at a row, card or tab highlights it; clicking chooses it. */
+  private pointer(e: MouseEvent, click: boolean): void {
+    const top = this.stack[this.stack.length - 1];
+    if (!top) return;
+    const target = e.target as HTMLElement | null;
+    const tab = target?.closest<HTMLElement>('[data-tab]');
+    if (tab && click && this.stack.length === 1 && top.page.toTab) {
+      const page = top.page.toTab(Number(tab.dataset.tab));
+      this.stack[0] = { page, index: firstSelectable(page, 0, 1) };
+      return this.render();
+    }
+    const hit = target?.closest<HTMLElement>('[data-i]');
+    if (!hit) return;
+    const i = Number(hit.dataset.i);
+    const item = top.page.items[i];
+    if (!item || item.kind === 'info') return;
+    top.index = i;
+    if (click) this.activate(item);
     if (this.isOpen) this.render();
   }
 
@@ -145,14 +222,14 @@ export class Menu {
           const frac = (item.get() - item.min) / (item.max - item.min);
           const filled = Math.round(frac * SLIDER_CELLS);
           const bar = '█'.repeat(filled) + '·'.repeat(SLIDER_CELLS - filled);
-          return `<div class="row${sel}"><span>${item.label}</span><span>‹ ${bar} › ${item.format(item.get())}</span></div>`;
+          return `<div class="row${sel}" data-i="${i}"><span>${item.label}</span><span>‹ ${bar} › ${item.format(item.get())}</span></div>`;
         }
         case 'choice':
-          return `<div class="row${sel}"><span>${item.label}</span><span>‹ ${item.options[item.get()] ?? ''} ›</span></div>`;
+          return `<div class="row${sel}" data-i="${i}"><span>${item.label}</span><span>‹ ${item.options[item.get()] ?? ''} ›</span></div>`;
         case 'page':
-          return `<div class="row${sel}"><span>${item.label}</span><span>›</span></div>`;
+          return `<div class="row${sel}" data-i="${i}"><span>${item.label}</span><span>›</span></div>`;
         case 'action':
-          return `<div class="row${sel}"><span>${item.label}</span><span></span></div>`;
+          return `<div class="row${sel}" data-i="${i}"><span>${item.label}</span><span></span></div>`;
       }
     });
     this.el.classList.toggle('hangar', top.page.layout === 'hangar');
@@ -161,6 +238,10 @@ export class Menu {
     const current = top.page.items[top.index];
     const h = current && current.kind !== 'info' ? current.hint : undefined;
     const hint = typeof h === 'function' ? h() : (h ?? '');
+    if (top.page.layout === 'title' && top.page.tabs) {
+      this.show(titleHtml(top.page, top.index, rows, hint));
+      return;
+    }
     const html = `
       <div class="menu-panel">
         <div class="menu-title">${top.page.title}</div>
@@ -168,8 +249,11 @@ export class Menu {
         <div class="menu-hint">${hint}</div>
         <div class="menu-keys">${top.page.layout === 'title' ? 'D-pad / stick: move · A select' : 'D-pad / stick: move · ‹ › adjust · A select · B back · Start close'}</div>
       </div>`;
-    // Only touch the page when something changed: rebuilding it every frame
-    // makes the browser redo the layout 60 times a second for nothing.
+    this.show(html);
+  }
+
+  /** Only touch the page when something changed: rebuilding it every frame makes the browser redo the layout 60 times a second for nothing. */
+  private show(html: string): void {
     if (html !== this.html) {
       this.html = html;
       this.el.innerHTML = html;
@@ -192,4 +276,60 @@ function firstSelectable(page: MenuPage, from: number, dir: 1 | -1): number {
 function roundTo(v: number, step: number): number {
   const decimals = Math.max(0, -Math.floor(Math.log10(step)) + 1);
   return Number((Math.round(v / step) * step).toFixed(decimals));
+}
+
+/**
+ * The title menu: logo and tabs along the top; on Play, the mode cards with the
+ * loadout bar, squad box and intel strip under them; on the other tabs, a list.
+ */
+function titleHtml(page: MenuPage, index: number, rows: string[], hint: string): string {
+  const tabs = page.tabs ?? [];
+  const p = page.panels;
+  const tabBar = `<div class="tt-bar">
+      <div class="tt-logo"><b>SHIFTERS</b><i>FPV SIMULATOR</i></div>
+      <span class="tt-kb">LB</span>
+      ${tabs.map((t, i) => `<span class="tt-tab${i === (page.tab ?? 0) ? ' on' : ''}" data-tab="${i}">${t}</span>`).join('')}
+      <span class="tt-kb">RB</span>
+      ${p ? `<div class="tt-chip"><span class="tt-dot"></span>${p.squad()}</div>` : ''}
+    </div>`;
+  const foot = (keys: string) => `<div class="tt-foot">${keys}<span class="tt-ready">SYSTEM READY ▮ LINK SECURE ▮ 34N</span></div>`;
+  const key = (k: string, what: string) => `<span><span class="tt-kb">${k}</span>${what}</span>`;
+  const cards = page.cards;
+  if (!cards) {
+    return `${tabBar}
+      <div class="tt-list">
+        <div class="tt-list-title">${tabs[page.tab ?? 0] ?? ''}</div>
+        ${rows.join('')}
+        <div class="menu-hint">${hint}</div>
+      </div>
+      ${foot(key('A', 'Select') + key('▲ ▼', 'Move') + key('‹ ›', 'Adjust') + key('LB RB', 'Tabs'))}`;
+  }
+  const sel = cards[index];
+  const cardHtml = cards.map((c, i) => {
+    const item = page.items[i];
+    const best = c.best?.() ?? '';
+    return `<div class="tt-card${i === index ? ' sel' : ''}${c.purple ? ' purple' : ''}" data-i="${i}">
+      <div class="tt-img" style="background-image:url('${c.image}')"></div>
+      <span class="tt-br tl"></span><span class="tt-br tr"></span><span class="tt-br bl"></span><span class="tt-br br"></span>
+      <span class="tt-num">0${i + 1}</span>
+      <div class="tt-txt">
+        <div class="tt-badges">${c.badges.map(([t, k]) => `<span class="${k ?? ''}">${t}</span>`).join('')}</div>
+        <div class="tt-name">${item?.label ?? ''}</div>
+        <div class="tt-blurb">${c.blurb}</div>
+        ${best ? `<div class="tt-best">${best}</div>` : ''}
+        <div class="tt-go">A · ${c.go}</div>
+      </div>
+    </div>`;
+  });
+  const kit = p ? p.kit().map(([k, v]) => `<div><em>${k}</em><span>${v}</span></div>`).join('') : '';
+  return `<div class="tt-bg" style="background-image:url('${sel?.image ?? ''}')"></div>
+    ${tabBar}
+    <div class="tt-head"><b>SELECT MODE</b><span>${cards.length} MODES · SOLO OR CO-OP</span></div>
+    <div class="tt-cards">${cardHtml.join('')}</div>
+    ${p ? `<div class="tt-ops">
+      <div class="tt-panel tt-kit">${kit}<div class="tt-edit">RB · LOADOUT</div></div>
+      <div class="tt-panel tt-squad"><div><em>SQUAD</em><span>${p.squad()}</span></div><div class="tt-edit">MULTIPLAYER TAB</div></div>
+    </div>
+    <div class="tt-ticker"><b>INTEL</b><div class="tt-scroll"><span>${p.ticker()}</span></div></div>` : ''}
+    ${foot(key('A', 'Select') + key('◀ ▶', 'Mode') + key('LB RB', 'Tabs'))}`;
 }
