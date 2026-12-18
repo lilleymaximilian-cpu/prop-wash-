@@ -538,7 +538,8 @@ export class Pilot {
     }
     for (const j of LEG_JOINTS) for (let i = 0; i < 3; i++) a[j * 3 + i] = (a[j * 3 + i] ?? 0) * (1 - c) + tmpAngles[j * 3 + i]! * c;
     // Weight forward over the knees, head up; aimed, the chest stays square so the rifle points where you look.
-    const lean = this.sliding ? 0.3 : mix(0.58, 0.38);
+    // Negative torso pitch tips the chest forward.
+    const lean = -(this.sliding ? 0.15 : mix(0.5, 0.3));
     if (!aimed) {
       a[P.torso * 3] = (a[P.torso * 3] ?? 0) + lean * c;
       a[P.head * 3] = (a[P.head * 3] ?? 0) - lean * 0.6 * c;
@@ -562,8 +563,8 @@ export class Pilot {
     set(a, P.legLL, mix(-1.9, -2.0));
     set(a, P.legUR, mix(0.25, 1.25), 0, mix(-0.05, 0.3));
     set(a, P.legLR, mix(-0.6, -2.0));
-    set(a, P.torso, mix(0.55, 0.75), 0, 0);
-    set(a, P.head, mix(-0.45, -0.55), 0, 0);
+    set(a, P.torso, mix(-0.55, -0.75), 0, 0);
+    set(a, P.head, mix(0.45, 0.55), 0, 0);
   }
 
   /** Right cross: fist up to guard, twist the shoulders and drive the arm straight out, then back. */

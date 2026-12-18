@@ -135,8 +135,8 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.legLL, -1.45);
     set(a, P.legUR, 0.2, 0, -0.08);
     set(a, P.legLR, -1.75);
-    set(a, P.torso, 0.45);
-    set(a, P.head, -0.25, look * 0.5);
+    set(a, P.torso, -0.45);
+    set(a, P.head, 0.25, look * 0.5);
     return;
   }
   if (kind === 'run') {
@@ -145,8 +145,8 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.legUR, -0.8 * s);
     set(a, P.legLL, -1.2 * Math.max(0, -Math.cos(phase)));
     set(a, P.legLR, -1.2 * Math.max(0, Math.cos(phase)));
-    set(a, P.torso, 0.28);
-    set(a, P.head, -0.2, 0);
+    set(a, P.torso, -0.28);
+    set(a, P.head, 0.2, 0);
     return;
   }
   if (kind === 'flee') {
@@ -160,8 +160,8 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armUR, 0.7 * s, 0, -0.12);
     set(a, P.armLL, 1.35);
     set(a, P.armLR, 1.35);
-    set(a, P.torso, 0.22, 0.12 * s);
-    set(a, P.head, -0.05, look * 0.4);
+    set(a, P.torso, -0.22, 0.12 * s);
+    set(a, P.head, 0.05, look * 0.4);
     return;
   }
   if (kind === 'swagger') {
@@ -172,7 +172,7 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.legUR, -0.42 * s);
     set(a, P.legLL, -0.65 * Math.max(0, -Math.cos(phase)));
     set(a, P.legLR, -0.65 * Math.max(0, Math.cos(phase)));
-    set(a, P.torso, 0.04, 0.06 * s);
+    set(a, P.torso, -0.04, 0.06 * s);
     set(a, P.armUL, 0.2 - 0.12 * s, 0, 0.14);
     set(a, P.armLL, 0.35);
     const drag = Math.max(0, Math.sin(elevation)) ** 2;
@@ -187,7 +187,7 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.legUR, -0.45 * s);
     set(a, P.legLL, -0.7 * Math.max(0, -Math.cos(phase)));
     set(a, P.legLR, -0.7 * Math.max(0, Math.cos(phase)));
-    set(a, P.torso, 0.06);
+    set(a, P.torso, -0.06);
     if (kind === 'stroll') {
       set(a, P.armUL, -0.4 * s, 0, 0.08);
       set(a, P.armUR, 0.4 * s, 0, -0.08);
@@ -218,8 +218,8 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armUR, 0.5 * s, 0, -0.1);
     set(a, P.armLL, 1.4);
     set(a, P.armLR, 1.4);
-    set(a, P.torso, 0.1, 0.06 * s);
-    set(a, P.head, -0.05, look * 0.2);
+    set(a, P.torso, -0.1, 0.06 * s);
+    set(a, P.head, 0.05, look * 0.2);
     return;
   }
   if (kind === 'surrender') {
@@ -291,7 +291,7 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
   } else if (kind === 'cycle') {
     // Pedalling: thighs rise and fall in turn, knees bend most at the top of the stroke.
     const s = Math.sin(phase);
-    set(a, P.torso, 0.4);
+    set(a, P.torso, -0.4);
     set(a, P.legUL, 1.0 + 0.4 * s, 0, -0.05);
     set(a, P.legUR, 1.0 - 0.4 * s, 0, 0.05);
     set(a, P.legLL, -1.1 - 0.5 * s);
