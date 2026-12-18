@@ -111,6 +111,7 @@ export const FINISHES = {
   crimson: { label: 'Crimson', hint: 'Deep red furniture and handguard on black: you won\'t be hiding.', colour: 0x8a1e22, dark: 0x6a1518, metal: 0x1a1a1c, guard: 0x7a1c20 },
   navy: { label: 'Navy blue', hint: 'Dark blue furniture and handguard.', colour: 0x26365a, dark: 0x1c2842, metal: 0x1d1e21, guard: 0x2c3e66 },
   gilded: { label: 'Gilded', hint: 'Black furniture with gold-plated metal and handguard. Showing off.', colour: 0x1c1c1e, dark: 0x121214, metal: 0xb08a3a, guard: 0xc29a45 },
+  silver: { label: 'Silver', hint: 'Bright polished silver metal and handguard with black furniture.', colour: 0x1c1c1e, dark: 0x121214, metal: 0x8f959c, guard: 0x9aa0a7 },
 } as const;
 
 export type WeaponId = keyof typeof WEAPONS;

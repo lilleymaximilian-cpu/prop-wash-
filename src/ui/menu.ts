@@ -50,6 +50,8 @@ export interface MenuPage {
   toTab?: (i: number) => MenuPage;
   /** Title menu, Play tab: the items are shown as big picture cards in a row. */
   cards?: MenuCard[];
+  /** Title tabs without cards: pictures that slowly drift and cross-fade behind the list. */
+  backdrop?: readonly string[];
   /** Title menu, Play tab: the loadout bar, the squad box and the intel strip. */
   panels?: TitlePanels;
 }
@@ -296,7 +298,13 @@ function titleHtml(page: MenuPage, index: number, rows: string[], hint: string):
   const key = (k: string, what: string) => `<span><span class="tt-kb">${k}</span>${what}</span>`;
   const cards = page.cards;
   if (!cards) {
-    return `${tabBar}
+    const shots = page.backdrop ?? [];
+    const show = shots.length
+      ? `<div class="tt-show" style="--n:${shots.length}">${shots
+          .map((src, i) => `<div class="tt-slide" style="background-image:url('${src}');--i:${i}"></div>`)
+          .join('')}</div>`
+      : '';
+    return `${show}${tabBar}
       <div class="tt-list">
         <div class="tt-list-title">${tabs[page.tab ?? 0] ?? ''}</div>
         ${rows.join('')}

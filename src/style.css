@@ -218,6 +218,18 @@ body:has(.menu.title:not([hidden])) .connect-prompt { top: auto; bottom: 3px; pa
 @keyframes tt-tick { to { transform: translateX(-100%); } }
 .tt-foot { position: absolute; left: 0; right: 0; bottom: 0; height: 46px; z-index: 1; background: #000d; display: flex; align-items: center; padding: 0 3vw; gap: 24px; font-size: 11px; color: #8a948a; letter-spacing: 1px; }
 .tt-ready { margin-left: auto; letter-spacing: 3px; color: #3ddc8499; }
+.tt-show { position: absolute; inset: 0; overflow: hidden; background: #000; }
+.tt-show::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, #000e 0%, #000a 30%, #0003 60%, #0000 100%), linear-gradient(#0000 70%, #000c); }
+.tt-slide { position: absolute; inset: 0; background-size: cover; background-position: center; opacity: 0; will-change: transform, opacity;
+  animation: tt-slide calc(var(--n) * 7s) linear infinite both; animation-delay: calc(var(--i) * 7s); }
+.tt-slide:nth-child(odd) { --dx: -2.5%; } .tt-slide:nth-child(even) { --dx: 2.5%; }
+@keyframes tt-slide {
+  0% { opacity: 0; transform: scale(1.05) translate(0, 0); }
+  3% { opacity: 1; }
+  16.7% { opacity: 1; }
+  20% { opacity: 0; transform: scale(1.17) translate(var(--dx), -1.5%); }
+  100% { opacity: 0; transform: scale(1.17) translate(var(--dx), -1.5%); }
+}
 .tt-list { position: absolute; left: 3vw; top: calc(62px + 5vh); width: min(560px, 46vw); z-index: 1; }
 .tt-list-title { font-family: 'DIN Condensed', 'Arial Narrow', Impact, sans-serif; font-size: clamp(26px, 3vw, 40px); letter-spacing: 0.14em; color: #e9ecdf; margin-bottom: 18px; }
 .tt-list .row { font-size: 16px; letter-spacing: 2px; padding: 10px 16px; border-left: 3px solid #ffffff22; margin-bottom: 3px; background: #ffffff08; cursor: pointer; }

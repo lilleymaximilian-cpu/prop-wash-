@@ -415,6 +415,7 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 
 - **Play** shows the four modes as picture cards in this order: Play (free roam), Zombies, Sniper 1v1 and Hot Pursuit. Move with left / right; the selected card widens and shows what the mode is, your best result and its start button. The background is a blurred picture of that mode.
 - Under the cards: your loadout (operator, gun and sight, drone, vehicle), your squad, and an intel strip.
-- **Loadout** holds the Hangar and Armoury, **Intel** the Target dossier and Flight tutorial.
+- **Loadout** holds the Armoury and Hangar (Armoury first). Behind it, close-up studio shots of the guns in All black and Silver slowly zoom, drift and cross-fade, one every 7 seconds. **Intel** holds the Target dossier and Flight tutorial.
+- The Armoury has a **Silver** finish: polished silver metal and handguard with black furniture.
 - The mouse works too: point at a card, tab or row to highlight it, click to choose.
 - The Zombies page now has its own briefing.

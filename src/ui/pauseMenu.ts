@@ -110,8 +110,8 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Zombies', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
-      { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
       { kind: 'page', label: 'Armoury', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
+      { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
       { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
       { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
@@ -148,9 +148,11 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
     case 'LOADOUT':
       return {
         ...base,
+        // Slow-moving studio shots of the guns behind the list.
+        backdrop: [1, 2, 3, 4, 5, 6].map((n) => `${import.meta.env.BASE_URL}menu/loadout/${n}.jpg`),
         items: [
-          { kind: 'page', label: 'Hangar', hint: 'Your drone, its paint and bomb; your car; how you look on foot.', page: () => hangarPage(hooks) },
           { kind: 'page', label: 'Armoury', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
+          { kind: 'page', label: 'Hangar', hint: 'Your drone, its paint and bomb; your car; how you look on foot.', page: () => hangarPage(hooks) },
         ],
       };
     case 'MULTIPLAYER':
