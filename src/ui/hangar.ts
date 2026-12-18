@@ -51,6 +51,8 @@ export class Hangar {
   /** Showing the rifle (Armoury): bigger, turning slowly side-on to side-on. */
   private rifle = false;
   private readonly dust: Points;
+  private readonly armoury = new GroupClass();
+  private readonly bay = new GroupClass();
 
   constructor() {
     // A serious, dark armoury: concrete floor, gun-metal walls with racked rifles,
@@ -70,12 +72,13 @@ export class Hangar {
     const metal = new MeshLambertMaterial({ color: 0x24272b });
     const dark = new MeshLambertMaterial({ color: 0x15171a });
     const gunMat = new MeshLambertMaterial({ color: 0x0e0f11 });
+    const armoury = this.armoury;
     // Overhead strip lights receding down the room.
     const tube = new BoxGeometry(0.05, 0.03, 1.6);
     for (let k = 0; k < 8; k++) for (const sx of [-1.6, 1.6]) {
       const t = new Mesh(tube, lamp);
       t.position.set(sx, floorY + 3.6, 1 - k * 3);
-      this.scene.add(t);
+      armoury.add(t);
     }
     // Side walls of gun lockers: tall steel cabinets with rifles racked upright.
     const cab = new BoxGeometry(0.5, 2.6, 1.2);
@@ -84,33 +87,85 @@ export class Hangar {
       const z = 0.5 - k * 1.35;
       const c = new Mesh(cab, k % 3 ? metal : dark);
       c.position.set(sx * 3.4, floorY + 1.3, z);
-      this.scene.add(c);
+      armoury.add(c);
       for (let r = 0; r < 4; r++) {
         const g = new Mesh(rifle, gunMat);
         g.position.set(sx * 3.12, floorY + 1.35, z - 0.42 + r * 0.28);
         g.rotation.z = sx * 0.06;
-        this.scene.add(g);
+        armoury.add(g);
       }
     }
     // The back wall: a steel panel with rifles hung in rows, lit from above.
     const wall = new Mesh(new BoxGeometry(6, 3.2, 0.1), metal);
     wall.position.set(0, floorY + 1.6, -5.5);
-    this.scene.add(wall);
+    armoury.add(wall);
     const hung = new BoxGeometry(1.1, 0.07, 0.05);
     for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) {
       const g = new Mesh(hung, gunMat);
       g.position.set(-2.1 + i * 1.4, floorY + 1.0 + row * 0.65, -5.42);
-      this.scene.add(g);
+      armoury.add(g);
     }
     const wallLamp = new Mesh(new BoxGeometry(5.6, 0.03, 0.04), lamp);
     wallLamp.position.set(0, floorY + 3.05, -5.4);
-    this.scene.add(wallLamp);
+    armoury.add(wallLamp);
     // Hazard stripe on the floor in front of the lockers.
     for (const sx of [-1, 1]) {
       const stripe = new Mesh(new BoxGeometry(0.08, 0.005, 14), new MeshBasicMaterial({ color: 0x6b5a1e }));
       stripe.position.set(sx * 2.95, floorY + 0.005, -5);
-      this.scene.add(stripe);
+      armoury.add(stripe);
     }
+    // The Hangar: a big aircraft hangar instead, with arched roof ribs, high-bay
+    // lamps, a painted pad under the turntable, tool chests along the walls and
+    // the bay door open on the night airfield.
+    const bay = this.bay;
+    const rib = new BoxGeometry(0.25, 0.25, 0.25);
+    for (let k = 0; k < 7; k++) {
+      const z = 2 - k * 3.4;
+      for (let i = 0; i <= 12; i++) {
+        const a = (i / 12) * Math.PI;
+        const r = new Mesh(rib, metal);
+        r.position.set(Math.cos(a) * 6, floorY + Math.sin(a) * 5.5, z);
+        r.scale.set(2.8, 1, 1);
+        r.rotation.z = a + Math.PI / 2;
+        bay.add(r);
+      }
+      const hb = new Mesh(new CylinderGeometry(0.28, 0.4, 0.18, 16), dark);
+      hb.position.set(0, floorY + 5.1, z);
+      const glowDisc = new Mesh(new CylinderGeometry(0.26, 0.26, 0.02, 16), lamp);
+      glowDisc.position.set(0, floorY + 5.0, z);
+      bay.add(hb, glowDisc);
+    }
+    for (const sx of [-1, 1]) {
+      const side = new Mesh(new BoxGeometry(0.2, 5, 26), new MeshLambertMaterial({ color: 0x1c1f23 }));
+      side.position.set(sx * 6, floorY + 2.5, -9);
+      bay.add(side);
+      for (let k = 0; k < 5; k++) {
+        const chest = new Mesh(new BoxGeometry(0.6, 1 + (k % 2) * 0.3, 1.1), new MeshLambertMaterial({ color: k % 2 ? 0x5a1616 : 0x2a2d31 }));
+        chest.position.set(sx * 5.4, floorY + chest.geometry.parameters.height / 2, 0.5 - k * 3.2);
+        bay.add(chest);
+      }
+    }
+    // Pad markings: a yellow ring and centre lines.
+    const yel = new MeshBasicMaterial({ color: 0x8a7420 });
+    const padRing = new Mesh(new CylinderGeometry(2.3, 2.3, 0.004, 64, 1, true), yel);
+    padRing.position.y = floorY + 0.004;
+    bay.add(padRing);
+    for (const sx of [-1, 1]) {
+      const ln = new Mesh(new BoxGeometry(0.12, 0.004, 20), yel);
+      ln.position.set(sx * 3.2, floorY + 0.004, -8);
+      bay.add(ln);
+    }
+    // The open bay door: night sky and a line of runway lights.
+    const sky = new Mesh(new PlaneGeometry(12, 5.5), new MeshBasicMaterial({ color: 0x0d1724, fog: false }));
+    sky.position.set(0, floorY + 2.75, -21);
+    bay.add(sky);
+    const rl = new BoxGeometry(0.08, 0.08, 0.08);
+    for (let i = 0; i < 14; i++) for (const sx of [-1, 1]) {
+      const l = new Mesh(rl, new MeshBasicMaterial({ color: i % 2 ? 0xffb24a : 0xdfe9f2, fog: false }));
+      l.position.set(sx * (0.6 + i * 0.35), floorY + 0.4, -20.9);
+      bay.add(l);
+    }
+    this.scene.add(armoury, bay);
     // A hard white light from above on the bench, with a faint shaft and pool.
     const shaft = new Mesh(
       new ConeGeometry(1.4, 5, 48, 1, true),
@@ -160,6 +215,8 @@ export class Hangar {
     const bounds = new Box3().setFromObject(model);
     bounds.getSize(this.size);
     this.rifle = rifle;
+    this.armoury.visible = rifle;
+    this.bay.visible = !rifle;
     const scale = (parked ? PARKED_SIZE : rifle ? RIFLE_SIZE : SHOW_SIZE) / Math.max(this.size.x, this.size.z);
     model.scale.setScalar(scale);
     this.parkedY = parked ? PLINTH_TOP - bounds.min.y * scale : null;
