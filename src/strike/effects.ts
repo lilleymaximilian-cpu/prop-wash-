@@ -1,5 +1,6 @@
 import {
   AdditiveBlending,
+  NormalBlending,
   BoxGeometry,
   CanvasTexture,
   CircleGeometry,
@@ -267,7 +268,7 @@ export class Effects {
           color: flame ? 0xff8a2a : 0x262321,
           transparent: true,
           depthWrite: false,
-          blending: flame ? AdditiveBlending : undefined,
+          blending: flame ? AdditiveBlending : NormalBlending,
           toneMapped: !flame,
         }),
       );
