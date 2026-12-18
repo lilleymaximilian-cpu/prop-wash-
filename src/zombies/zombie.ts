@@ -1,4 +1,5 @@
 import { Euler, Matrix4, Quaternion, Vector3, type Color } from 'three';
+import { RISING as RISING_T } from './rising';
 import type { HitBox } from '../strike/hitbox';
 import { P, PARTS, newAngles, partMatrix, pose, solve } from '../strike/humanoid';
 import type { PartRenderer } from '../strike/partRenderer';
@@ -38,6 +39,8 @@ export class Zombie {
   /** Seconds until it can bite again, and how far through the lunge it is. */
   biteIn = 0;
   lunge = 0;
+  /** Climbing out of the ground (Patient Zero's rising cutscene): seconds in, and roaring. */
+  emerging: { t: number; roar: boolean } | null = null;
   /** Host: the player number it's after (0 = nobody), and seconds with nobody near. */
   prey = 0;
   /** Host: a townsperson it's going for instead (index), or −1. */
@@ -212,6 +215,7 @@ export class Zombie {
       a[P.torso * 3] = 0.3 * k - 0.5 * (1 - k) * (this.act > 0.75 ? 1 : 0);
       a[P.head * 3] = -0.6 * k;
     }
+    if (this.emerging) lift = this.emergePose(a);
     tmp.copy(this.pos);
     tmp.y += lift;
     q.setFromAxisAngle(UP, -this.heading * DEG);
@@ -219,6 +223,67 @@ export class Zombie {
     this.root.compose(tmp, q, this.figure.build);
     solve(this.root, a, this.frames);
     this.hitbox.place(tmp, q, this.frames[P.head]!);
+  }
+
+  /** Pose for climbing out of the ground; returns how far below the surface the feet are (negative). */
+  private emergePose(a: Float32Array | number[]): number {
+    const e = this.emerging!;
+    const t = e.t;
+    // Deep enough that the head stays under while only the hands are out.
+    const top = 1.55 * this.figure.build.y + 0.6;
+    const set = (part: number, x: number, z = 0) => {
+      a[part * 3] = x;
+      a[part * 3 + 1] = 0;
+      a[part * 3 + 2] = z;
+    };
+    const ease = (k: number) => {
+      const c = Math.min(1, Math.max(0, k));
+      return c * c * (3 - 2 * c);
+    };
+    for (const part of [P.legUL, P.legUR, P.legLL, P.legLR]) set(part, 0);
+    const grope = (ph: number) => 0.25 * Math.sin(t * 5 + ph);
+    if (t < RISING_T.out) {
+      // Reaching up out of the pit: first the right hand, then the left, clawing at the dirt.
+      const right = ease((t - RISING_T.crack) / 0.8);
+      const left = ease((t - RISING_T.hand) / 0.7);
+      set(P.armUR, 0.2 + right * 2.75 + grope(0) * right, 0.15 + grope(1) * 0.4 * right);
+      set(P.armLR, 0.1 + (0.15 + grope(2) * 0.6) * right);
+      set(P.armUL, 0.2 + left * 2.75 + grope(3) * left, -0.15 - grope(4) * 0.4 * left);
+      set(P.armLL, 0.1 + (0.15 + grope(5) * 0.6) * left);
+      a[P.head * 3] = -0.3;
+      a[P.torso * 3] = 0;
+      if (t < RISING_T.hands) {
+        // Bowed under the ground, head down, so the fungus crown stays hidden behind the hands.
+        a[P.head * 3] = 1.0;
+        a[P.torso * 3] = -0.55;
+        // Only the hands and forearms break the surface.
+        const show = t < RISING_T.crack ? -0.6 : ease((t - RISING_T.crack) / (RISING_T.hand - RISING_T.crack)) * 0.22 + ease((t - RISING_T.hand) / (RISING_T.hands - RISING_T.hand)) * 0.13;
+        return -top - 0.1 + show;
+      }
+      // Hauling itself out: arms come down to push on the rim, body bent forward over them.
+      const k = (t - RISING_T.hands) / (RISING_T.out - RISING_T.hands);
+      const h = ease(k);
+      const armX = 2.95 * (1 - h) + 0.35 * h;
+      set(P.armUR, armX + grope(0) * (1 - h), 0.3 * h);
+      set(P.armUL, armX + grope(3) * (1 - h), -0.3 * h);
+      set(P.armLR, 0.8 * (1 - h) + 0.2);
+      set(P.armLL, 0.8 * (1 - h) + 0.2);
+      a[P.torso * 3] = -0.6 * Math.sin(Math.PI * h);
+      a[P.head * 3] = -0.3 + 0.6 * Math.sin(Math.PI * h);
+      const legs = Math.sin(Math.PI * h) * 0.9;
+      set(P.legUL, legs);
+      set(P.legLL, legs * 0.8);
+      return (-top + 0.5) * (1 - h);
+    }
+    // Free: it throws its arms wide and roars at the sky.
+    const k = ease((t - RISING_T.out) / 0.5);
+    set(P.armUR, 0.6 * k + 0.35 * (1 - k), 1.25 * k);
+    set(P.armUL, 0.6 * k + 0.35 * (1 - k), -1.25 * k);
+    set(P.armLR, 0.5);
+    set(P.armLL, 0.5);
+    a[P.torso * 3] = 0.25 * k;
+    a[P.head * 3] = -0.8 * k + 0.05 * Math.sin(t * 30);
+    return 0;
   }
 
   /** Draw into `r`; the glowing fungus and eyes go to `glow` (unlit) when given. */

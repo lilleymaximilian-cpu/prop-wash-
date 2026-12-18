@@ -8,6 +8,7 @@ import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
 import { BARRICADES, ECONOMY, OBJECTIVE, POWERUPS, ZOMBIES, type PerkId, type PowerKind } from './config';
 import { Victory } from './victory';
+import { Rising } from './rising';
 import { PowerUps } from './powerups';
 import { Objective } from './objective';
 import { ResultsScreen, type RunResults } from './results';
@@ -166,6 +167,10 @@ export class Horde {
   /** Power-ups on the ground, and how long each team effect has left (s). */
   /** The cutscene when Patient Zero dies. */
   readonly victory: Victory;
+  /** The cutscene when Patient Zero climbs out of the ground. */
+  readonly rising: Rising;
+  private risingId = -1;
+  private roared = false;
   private victoryCounts: ReturnType<Outbreak['counts']> | null = null;
   readonly powerups: PowerUps;
   private doubleFor = 0;
@@ -208,6 +213,7 @@ export class Horde {
     };
     this.powerups = new PowerUps(hooks.scene);
     this.victory = new Victory(hooks.scene, () => this.victoryBurst());
+    this.rising = new Rising(hooks.scene);
     this.objective = new Objective({
       scene: hooks.scene,
       players: () => hooks.players(),
@@ -217,7 +223,11 @@ export class Horde {
       send: (m) => hooks.send(m),
       flash: (t, sec) => hooks.flash(t, sec),
       beep: (k) => hooks.beep(k),
-      spawnAt: (type, at) => this.spawnAt(type, at),
+      spawnAt: (type, at) => {
+        const z = this.spawnAt(type, at);
+        if (z && type.boss) this.startRising(z);
+        return z;
+      },
       extra: (n, near) => {
         this.extraN += n;
         this.extraNear.copy(near);
@@ -268,6 +278,8 @@ export class Horde {
     if (tell && this.hooks.inRoom() && this.hooks.isHost()) this.hooks.send({ t: 'zb-end' });
     this.clear();
     this.victory.stop();
+    this.rising.stop();
+    this.risingId = -1;
     this.outbreak.reset();
     this.objective.reset();
     // The results stay up a few seconds more after the run, unless you close them first.
@@ -516,6 +528,7 @@ export class Horde {
       if (this.active) this.draw(viewer);
       return;
     }
+    this.riseTick(dt);
     this.repairIn = Math.max(0, this.repairIn - dt);
     const host = !this.hooks.inRoom() || this.hooks.isHost();
     const players = this.hooks.players();
@@ -532,8 +545,8 @@ export class Horde {
               this.bite(p.player, Math.round(pd.dps * 0.5), pd.at, 'acid');
       }
       // No new waves while the victory cutscene plays.
-      if (!this.victory.active) this.hostTick(dt, players);
-      if (this.overIn < 0 && !this.victory.active) this.objective.hostTick(dt, players);
+      if (!this.victory.active && !this.rising.active) this.hostTick(dt, players);
+      if (this.overIn < 0 && !this.victory.active && !this.rising.active) this.objective.hostTick(dt, players);
       this.doubleFor = Math.max(0, this.doubleFor - dt);
       this.ironFor = Math.max(0, this.ironFor - dt);
       const got = this.powerups.tick(dt, players);
@@ -544,7 +557,7 @@ export class Horde {
       // with twice the time step, so a full horde costs less.
       this.frameNo++;
       // Frozen while the victory cutscene plays (nobody gets bitten as the canister rises).
-      if (!this.victory.active) for (const z of this.zombies.values()) {
+      if (!this.victory.active && !this.rising.active) for (const z of this.zombies.values()) {
         if (z.type.boss || this.nearAny(z, players, ZOMBIES.farThink)) this.think(z, dt, players);
         else if ((z.id + this.frameNo) % 2 === 0) this.think(z, dt * 2, players);
       }
@@ -1308,6 +1321,16 @@ export class Horde {
       case 'zb-cure':
         if (!host) this.cureWave();
         return;
+      case 'zb-rise': {
+        const a = Array.isArray(msg.a) ? (msg.a as unknown[]).map(Number) : [];
+        if (!host && a.length === 3 && a.every(Number.isFinite)) {
+          this.risingId = Number(msg.id);
+          this.roared = false;
+          this.rising.start(new Vector3(a[0], a[1], a[2]), Number(msg.h) || 0);
+          this.hooks.cue('special');
+        }
+        return;
+      }
       case 'zb-vic': {
         const a = Array.isArray(msg.a) ? (msg.a as unknown[]).map(Number) : [];
         if (!host && a.length === 3 && a.every(Number.isFinite)) this.victory.start(new Vector3(a[0], a[1], a[2]));
@@ -1516,6 +1539,7 @@ export class Horde {
     spot.y = this.hooks.floorBelow(tmp.set(spot.x, at.y + 1.5, spot.z));
     const z = this.spawn(type, this.hooks.players(), spot);
     if (z) z.heading = facing + 180;
+    if (z && type.boss) this.startRising(z);
   }
 
   // ---- Going down, reviving, buying ---------------------------------------
@@ -1543,6 +1567,32 @@ export class Horde {
     else if (players.length === 0 && this.round > 0) this.finish(false, survived);
     // The town falling to the infection doesn't end the run: only the
     // players going down does. The cure takes the town back.
+  }
+
+  /** Patient Zero has just spawned (host): everyone watches it climb out of the ground. */
+  private startRising(z: Zombie): void {
+    this.risingId = z.id;
+    this.roared = false;
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-rise', id: z.id, a: [z.pos.x, z.pos.y, z.pos.z], h: z.heading });
+    this.rising.start(z.pos, z.heading);
+    this.hooks.cue('special');
+  }
+
+  /** The rising cutscene: pose the boss climbing out (it can't act until it's out). */
+  private riseTick(dt: number): void {
+    this.rising.update(dt);
+    const boss = this.zombies.get(this.risingId);
+    if (!boss) return;
+    const e = this.rising.emerge();
+    boss.emerging = e ? { t: e.t, roar: e.roar } : null;
+    if (e) {
+      if (e.roar && !this.roared) {
+        this.roared = true;
+        this.hooks.voice('roar', boss.pos);
+      }
+      // The host's AI is paused while it rises, so pose it here.
+      if (!this.hooks.inRoom() || this.hooks.isHost()) boss.animate(dt, 0);
+    }
   }
 
   /** Patient Zero fell at `at` (host): everyone plays the victory cutscene. */

@@ -953,7 +953,7 @@ function frame(now: number): void {
     mist.show(false);
     map.setInfected(false);
   }
-  document.body.classList.toggle('cutscene', horde.victory.active);
+  document.body.classList.toggle('cutscene', horde.victory.active || horde.rising.active);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
@@ -1176,6 +1176,9 @@ function frame(now: number): void {
   if (horde.victory.active) {
     const fov = horde.victory.camera(vicEye, vicAt);
     rig.look(vicEye, vicAt, fov);
+  } else if (horde.rising.active) {
+    const fov = horde.rising.camera(vicEye, vicAt, 2.4);
+    rig.look(vicEye, vicAt, fov);
   }
   flashLight.apply();
   // Paused (solo, menu open over the game): the world is frozen, so draw it
@@ -1193,7 +1196,7 @@ function frame(now: number): void {
   } else if (!frozen || !frozenDrawn) {
     viewPass.sync(rig.camera, viewFov);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
-      if (!horde.victory.active) viewPass.render(renderer);
+      if (!horde.victory.active && !horde.rising.active) viewPass.render(renderer);
     });
   }
   frozenDrawn = frozen;
