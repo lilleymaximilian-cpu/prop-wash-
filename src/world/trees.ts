@@ -7,6 +7,7 @@ import {
   Group,
   IcosahedronGeometry,
   InstancedMesh,
+  LOD,
   Matrix4,
   MeshLambertMaterial,
   Quaternion,
@@ -41,6 +42,8 @@ interface Tree {
  */
 /** Size (m) of the squares the tree shadows are split into. */
 const SHADOW_CELL = 60;
+/** Beyond this distance (m) a square of trees switches to the simple models. */
+const FAR_TREES = 110;
 
 type Kind = 'pine' | 'tallPine' | 'oak' | 'round' | 'birch';
 
@@ -90,7 +93,7 @@ const BARK_DARK = new Color(0x2c2018);
  * One tree model, about 1 m "scale": trunk, branches and canopy merged into one
  * vertex-coloured mesh, with its collider shape. Origin at the trunk's foot.
  */
-function treeModel(kind: Kind, seed: number): BufferGeometry {
+function treeModel(kind: Kind, seed: number, low = false): BufferGeometry {
   const rand = mulberry32(seed);
   const parts: BufferGeometry[] = [];
   const leafTop = new Color();
@@ -102,13 +105,13 @@ function treeModel(kind: Kind, seed: number): BufferGeometry {
     parts.push(tint(new CylinderGeometry(0.12, 0.3, H * 0.75, 7).translate(0, H * 0.375, 0), BARK, BARK_DARK, 0, H * 0.75, rand));
     leafTop.setHSL(0.33, 0.42, 0.27);
     leafBot.setHSL(0.36, 0.5, 0.1);
-    const tiers = tall ? 6 : 5;
+    const tiers = low ? 3 : tall ? 6 : 5;
     for (let i = 0; i < tiers; i++) {
       const f = i / (tiers - 1);
       const r = R * (1 - f * 0.78) * (0.92 + rand() * 0.16);
       const h = (H * 0.34) * (1 - f * 0.35);
       const y = H * 0.2 + f * H * 0.62;
-      const cone = new ConeGeometry(r, h, 9, 1, false).translate(0, y + h / 2, 0);
+      const cone = new ConeGeometry(r * (low ? 1.1 : 1), h * (low ? 1.4 : 1), low ? 6 : 9, 1, false).translate(0, y + h / 2, 0);
       // Droop the tier's rim a little.
       const pos = cone.getAttribute('position');
       for (let k = 0; k < pos.count; k++) if (pos.getY(k) < y + 0.01) pos.setY(k, pos.getY(k) - 0.25 - rand() * 0.25);
@@ -122,20 +125,20 @@ function treeModel(kind: Kind, seed: number): BufferGeometry {
     parts.push(trunk);
     leafTop.setHSL(0.2, 0.55, 0.45);
     leafBot.setHSL(0.24, 0.5, 0.2);
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < (low ? 3 : 6); i++) {
       const a = rand() * Math.PI * 2;
       const y = H * 0.5 + rand() * H * 0.45;
       const r = 0.9 + rand() * 0.6;
       const off = (1 - (y - H * 0.5) / (H * 0.5)) * 1.1;
-      const blob = lumpy(new IcosahedronGeometry(r, 1), 0.25, rand).scale(1, 1.35, 1).translate(Math.cos(a) * off, y, Math.sin(a) * off);
+      const blob = lumpy(new IcosahedronGeometry(r * (low ? 1.2 : 1), low ? 0 : 1), 0.25, rand).scale(1, 1.35, 1).translate(Math.cos(a) * off, y, Math.sin(a) * off);
       parts.push(tint(blob, leafTop, leafBot, y - r * 1.3, y + r * 1.3, rand));
     }
   } else {
     const round = kind === 'round';
     const H = round ? 4 : 4.6;
-    parts.push(tint(new CylinderGeometry(0.22, 0.4, H, 7).translate(0, H / 2, 0), BARK, BARK_DARK, 0, H, rand));
+    parts.push(tint(new CylinderGeometry(0.22, 0.4, H, low ? 5 : 7).translate(0, H / 2, 0), BARK, BARK_DARK, 0, H, rand));
     // Branches into the canopy.
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < (low ? 0 : 3); i++) {
       const a = (i / 3) * Math.PI * 2 + rand();
       const br = new CylinderGeometry(0.07, 0.15, 2.4, 5).translate(0, 1.2, 0).rotateZ(0.7).rotateY(a).translate(0, H * 0.8, 0);
       parts.push(tint(br, BARK, BARK_DARK, H * 0.8, H + 1.5, rand));
@@ -147,14 +150,14 @@ function treeModel(kind: Kind, seed: number): BufferGeometry {
       leafTop.setHSL(0.27, 0.45, 0.34);
       leafBot.setHSL(0.31, 0.5, 0.12);
     }
-    const clumps = round ? 5 : 8;
+    const clumps = low ? 3 : round ? 5 : 8;
     const C = round ? 2.4 : 3;
     for (let i = 0; i < clumps; i++) {
       const a = rand() * Math.PI * 2;
       const d = i === 0 ? 0 : C * (0.45 + rand() * 0.4);
       const y = H + C * 0.5 + (i === 0 ? C * 0.3 : (rand() - 0.3) * C * 0.6);
       const r = C * (i === 0 ? 0.85 : 0.5 + rand() * 0.3);
-      const blob = lumpy(new IcosahedronGeometry(r, 1), r * 0.18, rand).scale(1, 0.85, 1).translate(Math.cos(a) * d, y, Math.sin(a) * d);
+      const blob = lumpy(new IcosahedronGeometry(r * (low ? 1.25 : 1), low ? 0 : 1), r * 0.18, rand).scale(1, 0.85, 1).translate(Math.cos(a) * d, y, Math.sin(a) * d);
       parts.push(tint(blob, leafTop, leafBot, H, H + C * 2.2, rand));
     }
   }
@@ -198,18 +201,19 @@ export function buildTrees(collision: CollisionWorld): Group {
   }
 
   const group = new Group();
-  const meshes: [InstancedMesh, Tree[]][] = [];
   let seed = 7;
   for (const [key, list] of buckets) {
     const kind = key.split(':')[0] as Kind;
-    const geo = treeModel(kind, seed++ * 977);
-    const mesh = new InstancedMesh(geo, material, list.length);
-    list.forEach((t, i) => {
+    const sd = seed++ * 977;
+    const geo = treeModel(kind, sd);
+    const far = treeModel(kind, sd, true);
+    const mats: Matrix4[] = [];
+    const shades: number[] = [];
+    list.forEach((t) => {
       const s = t.scale;
       q.setFromAxisAngle(up, rand() * Math.PI * 2);
-      m.compose(new Vector3(t.x, t.y - 0.15, t.z), q, new Vector3(s, s * (0.9 + rand() * 0.2), s));
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, c.setHSL(0, 0, 0.85 + rand() * 0.3));
+      mats.push(new Matrix4().compose(new Vector3(t.x, t.y - 0.15, t.z), q, new Vector3(s, s * (0.9 + rand() * 0.2), s)));
+      shades.push(0.85 + rand() * 0.3);
       // Colliders: trunk, plus the canopy (cone for pines, ball for the rest).
       collision.addCylinder(new Vector3(t.x, t.y, t.z), 3 * s, 0.25 * s);
       if (kind === 'pine' || kind === 'tallPine') {
@@ -220,14 +224,8 @@ export function buildTrees(collision: CollisionWorld): Group {
         collision.addBall(new Vector3(t.x, t.y + top * s, t.z), (kind === 'birch' ? 1.6 : kind === 'round' ? 2.4 : 3) * 0.85 * s);
       }
     });
-    mesh.computeBoundingSphere();
-    group.add(mesh);
-    meshes.push([mesh, list]);
-  }
-
-  // Shadows come from copies split into SHADOW_CELL squares, on a layer only the
-  // sun's shadow camera sees: it skips the squares outside its reach.
-  for (const [mesh, list] of meshes) {
+    // Split into squares: off-screen squares are skipped, and far ones swap to
+    // the simple model. Shadows use the simple model too.
     const cells = new Map<string, number[]>();
     list.forEach((t, i) => {
       const k = `${Math.floor(t.x / SHADOW_CELL)},${Math.floor(t.z / SHADOW_CELL)}`;
@@ -236,12 +234,26 @@ export function buildTrees(collision: CollisionWorld): Group {
       else cells.set(k, [i]);
     });
     for (const ids of cells.values()) {
-      const caster = new InstancedMesh(mesh.geometry, mesh.material, ids.length);
-      ids.forEach((id, k) => {
-        mesh.getMatrixAt(id, m);
-        caster.setMatrixAt(k, m);
-      });
-      caster.computeBoundingSphere();
+      const cx = ids.reduce((a, i) => a + list[i]!.x, 0) / ids.length;
+      const cz = ids.reduce((a, i) => a + list[i]!.z, 0) / ids.length;
+      const cy = ids.reduce((a, i) => a + list[i]!.y, 0) / ids.length;
+      const lod = new LOD();
+      lod.position.set(cx, cy, cz);
+      const local = new Matrix4().makeTranslation(-cx, -cy, -cz);
+      const make = (g: BufferGeometry) => {
+        const mesh = new InstancedMesh(g, material, ids.length);
+        ids.forEach((id, k) => {
+          mesh.setMatrixAt(k, m.multiplyMatrices(local, mats[id]!));
+          mesh.setColorAt(k, c.setHSL(0, 0, shades[id]!));
+        });
+        mesh.computeBoundingSphere();
+        return mesh;
+      };
+      lod.addLevel(make(geo), 0);
+      lod.addLevel(make(far), FAR_TREES);
+      group.add(lod);
+      const caster = make(far);
+      caster.position.set(cx, cy, cz);
       caster.castShadow = true;
       caster.layers.set(SHADOW_LAYER);
       group.add(caster);
