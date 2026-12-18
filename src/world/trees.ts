@@ -10,11 +10,13 @@ import {
   Quaternion,
   Vector3,
 } from 'three';
+
 import type { CollisionWorld } from '../physics/collision';
 import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
 import { FLAT_ZONES, FOREST, GATES, POWER_LINE, TUNNEL, type Spot } from './layout';
 import { terrainHeight } from './terrain';
+import { SHADOW_LAYER } from './sky';
 
 const FOREST_TREES = 520;
 const SCATTERED_TREES = 180;
@@ -34,6 +36,9 @@ interface Tree {
  * Trees as instanced meshes: one draw call each for trunks, pine canopies and
  * broadleaf canopies. Trunks and canopies all get colliders (cylinder + cone or ball).
  */
+/** Size (m) of the squares the tree shadows are split into. */
+const SHADOW_CELL = 60;
+
 export function buildTrees(collision: CollisionWorld): Group {
   const trees = placeTrees();
   const pines = trees.filter((t) => t.pine);
@@ -79,10 +84,33 @@ export function buildTrees(collision: CollisionWorld): Group {
     collision.addBall(new Vector3(t.x, cy, t.z), r * 0.85);
   });
 
-  // Canopies cast shadows; trunks are thin enough to skip, which saves shadow-pass work.
-  pineMesh.castShadow = broadMesh.castShadow = true;
+  // Canopies cast shadows; trunks are thin enough to skip. The canopies drawn on
+  // screen are one batch each for the whole map, but drawn into the shadow map
+  // that way every tree on the map would be redrawn for shadows each frame. So
+  // the shadows come from copies split into SHADOW_CELL squares, on a layer only
+  // the sun's shadow camera sees: it skips the squares outside its 70 m reach.
   const group = new Group();
   group.add(trunks, pineMesh, broadMesh);
+  for (const [mesh, list] of [[pineMesh, pines], [broadMesh, broad]] as const) {
+    const cells = new Map<string, number[]>();
+    list.forEach((t, i) => {
+      const key = `${Math.floor(t.x / SHADOW_CELL)},${Math.floor(t.z / SHADOW_CELL)}`;
+      const ids = cells.get(key);
+      if (ids) ids.push(i);
+      else cells.set(key, [i]);
+    });
+    for (const ids of cells.values()) {
+      const caster = new InstancedMesh(mesh.geometry, mesh.material, ids.length);
+      ids.forEach((id, k) => {
+        mesh.getMatrixAt(id, m);
+        caster.setMatrixAt(k, m);
+      });
+      caster.computeBoundingSphere();
+      caster.castShadow = true;
+      caster.layers.set(SHADOW_LAYER);
+      group.add(caster);
+    }
+  }
   return group;
 }
 

@@ -39,6 +39,17 @@ export interface Hole {
 }
 
 const DEG = Math.PI / 180;
+/** Parts this small in every direction (m) count as fine trim (see buildChunks). */
+const FINE_MAX = 0.5;
+/** ...and so do thin strips: no thicker than this across, up to FINE_THIN_MAX long. */
+const FINE_THIN = 0.15;
+const FINE_THIN_MAX = 3;
+/** Beyond this distance (m) from the camera, a square's fine trim isn't drawn. */
+export const FINE_RANGE = 180;
+/** Parts under this size (m) that aren't trim (bins, benches, sheds, porches...) count as small... */
+const SMALL_MAX = 2;
+/** ...and aren't drawn beyond this distance (m), deep in the fog. */
+export const SMALL_RANGE = 320;
 const ONE = new Vector3(1, 1, 1);
 
 /**
@@ -295,27 +306,45 @@ export class StaticBuilder {
    */
   buildChunks(cell: number): Group {
     const group = new Group();
-    const cells = new Map<string, BufferGeometry[]>();
+    // Each square gets two meshes: the main shapes, and the fine trim (window
+    // frames, sills, gutters, railings, fence posts, chimney pots...) that's
+    // only a pixel or two across from far off. The trim is listed in
+    // group.userData.fine so the map can stop drawing it beyond FINE_RANGE.
+    const cells = new Map<string, { main: BufferGeometry[]; small: BufferGeometry[]; fine: BufferGeometry[] }>();
     const box = new Vector3();
+    const size = new Vector3();
     for (const part of this.parts) {
       part.computeBoundingBox();
       part.boundingBox!.getCenter(box);
+      part.boundingBox!.getSize(size);
+      const [, b, c] = [size.x, size.y, size.z].sort((p, q) => p - q) as [number, number, number];
+      const fine = c < FINE_MAX || (b < FINE_THIN && c < FINE_THIN_MAX);
       const key = `${Math.floor(box.x / cell)},${Math.floor(box.z / cell)}`;
-      const list = cells.get(key);
-      if (list) list.push(part);
-      else cells.set(key, [part]);
+      let entry = cells.get(key);
+      if (!entry) cells.set(key, (entry = { main: [], small: [], fine: [] }));
+      (fine ? entry.fine : c < SMALL_MAX ? entry.small : entry.main).push(part);
     }
     const material = new MeshLambertMaterial({ vertexColors: true });
-    for (const parts of cells.values()) {
-      const merged = mergeGeometries(parts);
-      if (!merged) continue;
-      merged.computeBoundingSphere();
-      const mesh = new Mesh(merged, material);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      group.add(mesh);
+    const fineMeshes: Mesh[] = [];
+    const smallMeshes: Mesh[] = [];
+    for (const { main, small, fine } of cells.values()) {
+      for (const [parts, isFine, isSmall] of [[main, false, false], [small, false, true], [fine, true, false]] as const) {
+        if (!parts.length) continue;
+        const merged = mergeGeometries(parts);
+        if (!merged) continue;
+        merged.computeBoundingSphere();
+        const mesh = new Mesh(merged, material);
+        // Trim is too small to cast a shadow worth the shadow pass's time.
+        mesh.castShadow = !isFine;
+        mesh.receiveShadow = true;
+        mesh.matrixAutoUpdate = false;
+        group.add(mesh);
+        if (isFine) fineMeshes.push(mesh);
+        if (isSmall) smallMeshes.push(mesh);
+      }
     }
+    group.userData.fine = fineMeshes;
+    group.userData.small = smallMeshes;
     group.matrixAutoUpdate = false;
     return group;
   }

@@ -13,6 +13,11 @@ import {
 import { config } from '../config';
 import { graphicsPreset } from '../settings';
 
+/** Sky dome radius (m): inside the nearest the camera's far plane ever comes (night fog + a margin). */
+export const SKY_RADIUS = 450;
+/** A layer only the sun's shadow camera draws: for shadow-casting copies of things drawn on screen some other way (see trees.ts). */
+export const SHADOW_LAYER = 1;
+
 const DEG = Math.PI / 180;
 
 /**
@@ -67,7 +72,9 @@ export class Sky {
     this.uniforms.warm!.value = m[1];
 
     this.dome = new Mesh(
-      new SphereGeometry(1200, 32, 16),
+      // Small enough to sit inside the camera's far plane, which now stops just past
+      // the fog (the sky is drawn first and behind everything, so its size doesn't show).
+      new SphereGeometry(SKY_RADIUS, 32, 16),
       new ShaderMaterial({
         side: BackSide,
         depthWrite: false,
@@ -147,6 +154,7 @@ export class Sky {
     cam.bottom = -r;
     cam.near = 1;
     cam.far = 600;
+    cam.layers.enable(SHADOW_LAYER);
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.04;
     const preset = graphicsPreset();

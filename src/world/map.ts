@@ -1,7 +1,7 @@
 import { type Mesh, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
-import { StaticBuilder } from './builder';
+import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
 import { buildForumStreet } from './structures/forumStreet';
@@ -188,7 +188,16 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(diveRings.group);
   spawns.push({ name: 'Dive tower', x: diveRings.pad.x, y: diveRings.pad.y + MAX_HALF_HEIGHT + 0.05, z: diveRings.pad.z, headingDeg: 270 });
 
-  scene.add(b.buildChunks(90));
+  // 60 m squares: small enough that the sun's shadow pass (which only reaches
+  // 70 m round you) redraws little beyond what can actually cast a shadow you see.
+  const chunks = b.buildChunks(60);
+  scene.add(chunks);
+  // Fine trim per square, with the centre and reach of each, for hiding it when far off.
+  const lod = (list: Mesh[], range: number) => list.map((mesh) => {
+    const s = mesh.geometry.boundingSphere!;
+    return { mesh, c: s.center.clone(), reach2: (range + s.radius) ** 2 };
+  });
+  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE)];
   scene.add(buildTrees(collision));
 
   const { gates, group } = buildGates(GATES, collision);
@@ -228,6 +237,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       banjo.update(time, dt);
       offLicence.update(dt);
       pubTv.update(dt, cameraPos);
+      for (const f of fine) f.mesh.visible = f.c.distanceToSquared(cameraPos) < f.reach2;
     },
   };
 }

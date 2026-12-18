@@ -189,8 +189,8 @@ export const MIST = {
 export const RIFTS = {
   count: 11,
   /** How far out they sit (m; inside the sky dome and the camera's far plane). */
-  distance: 1000,
-  width: [260, 520] as [number, number],
+  distance: 450,
+  width: [117, 234] as [number, number],
   opacity: 0.85,
 };
 

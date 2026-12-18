@@ -1035,6 +1035,14 @@ function frame(now: number): void {
   if (strike.targetOnFoot) strike.threats.push(walker.pos);
   coop.walkerPositions(strike.threats);
   // People off screen or lost in the fog aren't drawn (last frame's camera is close enough).
+  // Nothing past the fog can be seen, so don't draw it: the far plane stops just beyond it.
+  if (scene.fog instanceof Fog) {
+    const far = scene.fog.far + 60;
+    if (Math.abs(rig.camera.far - far) > 1) {
+      rig.camera.far = far;
+      rig.camera.updateProjectionMatrix();
+    }
+  }
   strike.setView(rig.camera, scene.fog instanceof Fog ? scene.fog.far : Infinity);
   strike.update(coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale(), now / 1000);
   missiles.update(coop.active ? dt : uiOpen() ? 0 : dt * strikeTimeScale());

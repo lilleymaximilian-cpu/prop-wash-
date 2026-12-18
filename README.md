@@ -401,3 +401,10 @@ Still stand-ins, for proper art later: zombie and boss models (built from the ga
 **Half-size townspeople.** About one townsperson in seven is smaller than everyone else (about 60% of normal size): ordinary adults with the same clothes, hair and habits, just shorter and slighter. Their hit area is shrunk to match (body and head), they sit up on chairs with their legs dangling, and if one turns in Zombies the zombie stays small. Both co-op players see the same ones.
 
 **Safari fixes.** The football on the pub telly draws its pitch from stored pixels, so it no longer turns black with the players smearing trails across it on some Macs, and the blimp's SHIFTER envelope is handed to the graphics card as plain pixels at a lighter size, so it no longer comes out black or with the wrong picture on it.
+
+## Performance
+
+- The camera's far plane now stops just past the fog, so nothing hidden in the haze is drawn.
+- Buildings are split into 60 m squares. Small trim (rails, bottles, sills, balusters) is hidden beyond 180 m and medium parts beyond 320 m; big walls and roofs always show.
+- Small trim casts no sun shadow, and only trees near you cast shadows.
+- The sky dome is smaller so it fits inside the shorter far plane.
