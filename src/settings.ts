@@ -64,6 +64,8 @@ export interface DroneSettings {
   model: string;
   frameColour: number;
   accentColour: number;
+  /** Prop colour, indexes config.colours. */
+  propColour: number;
   bomb: string;
 }
 
@@ -143,7 +145,7 @@ function defaults(): Settings {
       lookSpeed: 1,
     },
     physics: defaultPhysics(),
-    drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
+    drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, propColour: 2, bomb: 'frag' },
     car: { model: 'supercar', colour: 6, startInCar: false, startOnFoot: true },
     rifle: { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' },
     rifleSetups: defaultSetups(),

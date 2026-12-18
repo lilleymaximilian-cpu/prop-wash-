@@ -3830,7 +3830,7 @@ function previewVehicle(): void {
   hangarShows = want;
   if (rifle) hangar.setModel(buildRifle(myLoadout()).group, false, true);
   else if (want === 'car') hangar.setModel(vehicleModel(config.cars[carId()].kind, paint(settings.car.colour)), true);
-  else hangar.setModel(createDroneModel(currentLook()));
+  else hangar.setModel(createDroneModel({ ...currentLook(), spin: false }));
 }
 
 /** What the radio says after a strike: the multi-kill, a VIP, or plain confirmation. */
@@ -3877,12 +3877,12 @@ function grounded(): boolean {
 }
 
 /** Your drone's looks, as sent to other co-op pilots. */
-function netLook(): [string, number, number, string] {
-  return [modelId(), settings.drone.frameColour, settings.drone.accentColour, bombId()];
+function netLook(): [string, number, number, string, number] {
+  return [modelId(), settings.drone.frameColour, settings.drone.accentColour, bombId(), settings.drone.propColour];
 }
 
 function currentLook(): DroneLook {
-  return { model: currentModel(), frame: paint(settings.drone.frameColour), accent: paint(settings.drone.accentColour), bomb: bombId() };
+  return { model: currentModel(), frame: paint(settings.drone.frameColour), accent: paint(settings.drone.accentColour), prop: paint(settings.drone.propColour), bomb: bombId(), spin: true };
 }
 
 /** Rebuild the drone (world and Hangar models, collision box) for the current Hangar choices. */
@@ -3890,7 +3890,7 @@ function applyLoadout(): void {
   scene.remove(model);
   model = createDroneModel(currentLook());
   scene.add(model);
-  hangar.setModel(createDroneModel(currentLook()));
+  hangar.setModel(createDroneModel({ ...currentLook(), spin: false }));
   hangarShows = 'drone';
   collision.setDroneSize(config.models[modelId()].half);
   car.setLook();

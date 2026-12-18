@@ -4,7 +4,7 @@ import { BOMB_IDS, MODEL_IDS, paint, type BombId, type ModelId } from '../loadou
 import { createDroneModel } from '../world/droneModel';
 
 /** A drone's looks as sent over the network: [model, frame colour, accent colour, bomb]. */
-export type NetLook = [string, number, number, string];
+export type NetLook = [string, number, number, string, number?];
 
 /** How far behind the newest update other players' drones are drawn (s), so there are two updates to blend between. */
 const DELAY = 0.12;
@@ -90,11 +90,11 @@ export class RemoteDrone {
     const key = look.join('|');
     if (key === this.lookKey) return;
     this.lookKey = key;
-    const [m, frame, accent, b] = look;
+    const [m, frame, accent, b, prop] = look;
     const modelId = (MODEL_IDS as string[]).includes(m) ? (m as ModelId) : MODEL_IDS[0]!;
     const bomb = (BOMB_IDS as string[]).includes(b) ? (b as BombId) : 'none';
     if (this.model) this.group.remove(this.model);
-    this.model = createDroneModel({ model: config.models[modelId], frame: paint(frame), accent: paint(accent), bomb });
+    this.model = createDroneModel({ model: config.models[modelId], frame: paint(frame), accent: paint(accent), prop: paint(typeof prop === 'number' ? prop : 2), bomb, spin: true });
     this.group.add(this.model);
   }
 }

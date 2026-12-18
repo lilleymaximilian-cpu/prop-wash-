@@ -422,7 +422,7 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
     hooks.loadoutChanged();
   };
   const colourNames = config.colours.map((c) => c.name);
-  const colour = (key: 'frameColour' | 'accentColour', label: string, hint: string): MenuItem => ({
+  const colour = (key: 'frameColour' | 'accentColour' | 'propColour', label: string, hint: string): MenuItem => ({
     kind: 'choice',
     label,
     hint,
@@ -489,8 +489,9 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
           changed();
         },
       },
-      colour('frameColour', 'Frame colour', 'Colour of the frame and rear arms.'),
-      colour('accentColour', 'Accent colour', 'Front arms and camera: shows which way the drone faces.'),
+      colour('frameColour', 'Frame colour', 'Tint of the carbon-fibre frame.'),
+      colour('accentColour', 'Accent colour', 'Printed parts: camera cage, front arm guards and antenna mount.'),
+      colour('propColour', 'Prop colour', 'Colour of the three-blade props.'),
       {
         kind: 'choice',
         label: 'Car',

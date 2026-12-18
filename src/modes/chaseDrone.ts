@@ -29,7 +29,7 @@ export class ChaseDrone {
     private readonly collision: CollisionWorld,
   ) {
     const model = config.models.freestyle5;
-    const look = createDroneModel({ model, frame: paint(6), accent: paint(2), bomb: 'frag' });
+    const look = createDroneModel({ model, frame: paint(6), accent: paint(2), prop: paint(6), bomb: 'frag', spin: true });
     // Bigger than life, so the driver can see it coming in the mirrors of their mind.
     look.scale.setScalar(2.2);
     this.group.add(look);
