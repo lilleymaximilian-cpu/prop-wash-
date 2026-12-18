@@ -199,8 +199,8 @@ const SOLDIERS: Post[] = [
   guard(at(BANDO, 7, 5), 0, floorAt(BANDO, 12.4)),
   guard(at(BANDO, -5, -6), 200),
   // ---- Downtown: a squad by the tank in the west plaza, a sniper team on the car park roof.
-  guard(pave(-56, -236), 90),
-  guard(pave(-56, -243), 120),
+  guard(pave(-51.4, -235.4), 90),
+  guard(pave(-51.4, -243.8), 120),
   patrol(pave(-66, -250), pave(-66, -230)),
   guard(pave(58, -214), 300, terrainHeight(62, -208) + 16),
   guard(pave(60, -200), 250, terrainHeight(62, -208) + 16),
@@ -344,7 +344,7 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number; pain
   { kind: 'sam', ...at(BASE, 6, -20), heading: 90 },
   { kind: 'tanker', ...at(BASE, -32, -12), heading: 0 },
   { kind: 'mrap', ...at(BASE, 27, -8), heading: 0 },
-  { kind: 'tank', x: -60, z: -240, heading: 0 },
+  { kind: 'tank', x: -57, z: -258, heading: 0 },
   { kind: 'sam', ...at(HILLTOP, 22, 9), heading: 40 },
 ];
 
