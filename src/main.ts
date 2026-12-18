@@ -366,6 +366,8 @@ const carAt = new Vector3();
  */
 const walker = new Walker(collision);
 /** Hangar → Player appearance: the soldier, or the mad scientist once unlocked. */
+/** Whether the zombie run has forced night on. */
+let zombieNight = false;
 const applyLook = () => walker.pilot.setLook(settings.look === 'scientist' && settings.unlocked.scientist ? 'scientist' : settings.look === 'arctic' ? 'arctic' : 'soldier');
 applyLook();
 let walking = false;
@@ -830,7 +832,7 @@ function frame(now: number): void {
     mapRetries--;
     mapRetryIn = 120;
     const again = map.topDown();
-    map.setNight(settings.graphics.night);
+    map.setNight(settings.graphics.night || zombieNight);
     if (!blankCanvas(again)) {
       topView.getContext('2d')!.drawImage(again, 0, 0);
       mapRetries = 0;
@@ -1807,7 +1809,14 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     osd.flash(nightVision.on ? 'NIGHT VISION ON' : 'NIGHT VISION OFF');
     sound.beep(nightVision.on ? 'arm' : 'disarm');
   }
-  if (pressed.dayNight) {
+  // Zombies always runs at night; the saved day/night choice comes back afterwards.
+  if (horde.active !== zombieNight) {
+    zombieNight = horde.active;
+    map.setNight(zombieNight || settings.graphics.night);
+    gunLight();
+  }
+  if (pressed.dayNight && horde.active) osd.flash('ZOMBIES IS ALWAYS AT NIGHT');
+  else if (pressed.dayNight) {
     settings.graphics.night = !settings.graphics.night;
     saveSettings();
     map.setNight(settings.graphics.night);
@@ -3864,7 +3873,7 @@ function applyGraphics(): void {
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
-  map.setNight(settings.graphics.night);
+  map.setNight(settings.graphics.night || zombieNight);
   gunLight();
 }
 
