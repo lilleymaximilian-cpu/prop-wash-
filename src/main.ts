@@ -1,4 +1,5 @@
 import './style.css';
+import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
 import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector3 } from 'three';
 import type { Message } from './net/room';
 import { config } from './config';
@@ -84,9 +85,11 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-/** The guns' reflections, dimmed at night. */
+await loadSupercarModel(gunEnv);
+/** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
+  setSupercarNight(settings.graphics.night);
 }
 gunLight();
 const nightVision = new NightVision();

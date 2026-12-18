@@ -24,6 +24,7 @@ import { baseLights, buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
 import { buildTunnel } from './structures/tunnel';
 import { buildWarehouse } from './structures/warehouse';
+import { makeCreditFrame } from './creditFrame';
 import { buildSafeHouse } from './structures/safeHouse';
 import { ECONOMY, HOUSE_PERKS } from '../zombies/config';
 import { buildSniperArena, sniperStart } from './structures/sniperArena';
@@ -73,6 +74,13 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
 
   b.setFrame(WAREHOUSE.x, ground(WAREHOUSE.x, WAREHOUSE.z), WAREHOUSE.z);
   buildWarehouse(b);
+  {
+    // The supercar model's credit, framed on the inside of the warehouse's east wall.
+    const f = makeCreditFrame();
+    f.position.set(WAREHOUSE.x + 25.8, ground(WAREHOUSE.x, WAREHOUSE.z) + 1.9, WAREHOUSE.z - 9);
+    f.rotation.y = -Math.PI / 2;
+    scene.add(f);
+  }
 
   SAFE_HOUSES.forEach((h, i) => {
     b.setFrame(h.x, ground(h.x, h.z), h.z, h.headingDeg);

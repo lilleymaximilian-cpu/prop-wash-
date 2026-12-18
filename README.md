@@ -421,3 +421,7 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 - The Armoury has a **Silver** finish: polished silver metal and handguard with black furniture.
 - The mouse works too: point at a card, tab or row to highlight it, click to choose.
 - The Zombies page now has its own briefing.
+
+## Credits
+
+- Supercar model: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets (logo plate blanked, slimmed for the game). A framed credit hangs on the warehouse's east wall.

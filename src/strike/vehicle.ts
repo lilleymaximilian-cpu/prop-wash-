@@ -5,6 +5,7 @@ import {
   Color,
   CylinderGeometry,
   Group,
+  LOD,
   Matrix4,
   type Object3D,
   Mesh,
@@ -13,6 +14,7 @@ import {
   Vector3,
   type Scene,
 } from 'three';
+import { supercarParts, supercarWhole } from './supercarModel';
 import { GROUP } from '../physics/collision';
 import { StaticBuilder } from '../world/builder';
 import { ROADS } from '../world/layout';
@@ -253,6 +255,7 @@ export class Vehicle {
   taken = false;
 
   private readonly hull: Mesh;
+  private lod: LOD | null = null;
   private readonly turret: Mesh | null = null;
   private readonly body: RAPIER.RigidBody;
   private turretBody: RAPIER.RigidBody | null = null;
@@ -309,7 +312,14 @@ export class Vehicle {
     const paints = kind.paints;
     this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : 0x4b5320);
     this.hull = build(kind.hull, this.paint);
-    this.group.add(this.hull);
+    const fancy = kindId === 'supercar' ? supercarWhole(this.paint) : null;
+    if (fancy) {
+      // Detailed model up close, the simple one in the distance (and as the burnt wreck).
+      this.lod = new LOD();
+      this.lod.addLevel(fancy, 0);
+      this.lod.addLevel(this.hull, FANCY_RANGE);
+      this.group.add(this.lod);
+    } else this.group.add(this.hull);
     if (kind.turret) {
       const t = build(kind.turret.draw, this.paint);
       // Re-centre the turret on its own middle so it can tumble when blown off.
@@ -869,6 +879,9 @@ export class Vehicle {
   }
 
   private setTint(c: Color): void {
+    // Charred: show the simple model (which can be blackened) even up close.
+    const lvl = this.lod?.levels[1];
+    if (lvl) lvl.distance = c.equals(WHITE) ? FANCY_RANGE : 0;
     for (const mesh of [this.hull, this.turret]) if (mesh) (mesh.material as MeshLambertMaterial).color.copy(c);
   }
 }
@@ -882,8 +895,10 @@ function build(draw: VehicleDraw, paint: number): Mesh {
 }
 
 /** A wheel as its own part: the mesh (centred on its hub), where it sits on the vehicle, and its radius. */
+const FANCY_RANGE = 90;
+
 export interface LooseWheel {
-  mesh: Mesh;
+  mesh: Object3D;
   x: number;
   y: number;
   z: number;
@@ -894,6 +909,11 @@ export interface LooseWheel {
  * its own part, to turn, steer and ride up and down on the suspension.
  */
 export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group; wheels: LooseWheel[] } {
+  const fancy = kindId === 'supercar' ? supercarParts(paint) : null;
+  if (fancy) {
+    for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
+    return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };
+  }
   const wheels: LooseWheel[] = [];
   const body = collectWheels(
     () => vehicleModel(kindId, paint),
@@ -912,6 +932,8 @@ export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group;
 
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
 export function vehicleModel(kindId: KindId, paint: number): Group {
+  const fancy = kindId === 'supercar' ? supercarWhole(paint) : null;
+  if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];
   const g = new Group();
   g.add(build(kind.hull, paint));
