@@ -74,7 +74,7 @@ class LoadScreen {
       <div class="bl-ret"><i></i></div><div class="bl-lab"></div>
       <div class="bl-rail"><div class="bl-num"></div><div class="bl-op"></div></div>
       <div class="bl-title"><div class="bl-kick">TACTICAL DRONE OPERATIONS</div>
-        <h1><span class="bl-echo">SHIFTERS</span><span class="bl-word">${[...'SHIFTERS'].map((c) => `<span>${c}</span>`).join('')}</span></h1>
+        <h1><span class="bl-word">${[...'SHIFTERS'].map((c) => `<span>${c}</span>`).join('')}</span></h1>
         <div class="bl-sub"><span>FPV SIMULATOR</span><b>CO-OP READY</b></div></div>
       <div class="bl-load"><div class="bl-steps"></div><div class="bl-ring"><svg viewBox="0 0 170 170"></svg><div class="bl-pct"><span>0</span><small>LOADING</small></div></div></div>
       <div class="bl-deploy"><div class="bl-hint">ALL SYSTEMS READY<br>ENTER · CLICK · START</div><div class="bl-btn"><b>A</b>DEPLOY</div></div>

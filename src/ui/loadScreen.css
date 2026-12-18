@@ -68,8 +68,7 @@
 .bl-title { position: absolute; left: 3.2vw; bottom: 13vh; z-index: 3; }
 .bl-kick { font-size: 15px; letter-spacing: 0.62em; color: var(--a); font-weight: 700; margin-bottom: 18px; display: flex; align-items: center; gap: 16px; }
 .bl-kick::before { content: ''; width: 54px; height: 3px; background: var(--a); }
-.bl-title h1 { font-family: 'Bebas', Impact, sans-serif; font-weight: normal; font-size: 23vh; line-height: 0.8; letter-spacing: 0.015em; color: #f2f4ec; position: relative; text-shadow: 0 14px 60px #000; margin: 0; }
-.bl-echo { position: absolute; left: 0; top: 0; color: transparent; -webkit-text-stroke: 1px color-mix(in srgb, var(--a) 55%, transparent); transform: translate(12px, 12px); z-index: -1; }
+.bl-title h1 { font-family: 'Bebas', Impact, sans-serif; font-weight: normal; font-size: 21vh; line-height: 0.8; letter-spacing: 0.03em; color: #f2f4ec; position: relative; text-shadow: 0 0 1px #f2f4ec, 0 10px 40px #000; margin: 0; }
 .bl-word span { display: inline-block; opacity: 0; }
 .bl-word span.on { animation: bl-slam 0.45s cubic-bezier(0.2, 1.6, 0.4, 1) forwards; }
 @keyframes bl-slam { 0% { opacity: 0; transform: scale(2.2) translateY(-10px); filter: blur(12px); } 60% { opacity: 1; filter: blur(0); } 100% { opacity: 1; transform: none; } }
