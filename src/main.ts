@@ -1,5 +1,5 @@
 import './style.css';
-import { AdditiveBlending, Color, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector3 } from 'three';
 import type { Message } from './net/room';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
@@ -31,7 +31,7 @@ import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment } from './strike/rifle';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { LASERS, RETICLES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
+import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
 import { type Blip, Minimap } from './ui/minimap';
 import { Mist } from './zombies/mist';
@@ -455,6 +455,12 @@ const RANGE = 400;
 const BODY_DAMAGE = 34;
 const HEAD_DAMAGE = 100;
 const aimDir = new Vector3();
+/** The weapon light (Armoury → Flashlight): one spotlight, always in the scene, dark when off. */
+const weaponLight = new SpotLight(0xffffff, 0, 45, 0.36, 0.45, 1);
+weaponLight.castShadow = false;
+// Put in the scene the first time it's switched on (an extra light costs every frame, even dark).
+let weaponLightOn = false;
+const lightSide = new Vector3();
 const shotDir = new Vector3();
 const shotFrom = new Vector3();
 const shotEnd = new Vector3();
@@ -3303,6 +3309,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const alive = (walking && walkerDeadFor === null && !tumble) || !!ride;
   const p = walker.pilot;
   const first = ride ? carView === 'bonnet' : walker.firstPerson;
+  weaponLight.intensity = 0;
   if (!alive) {
     gun.view.group.visible = false;
     gun.body.group.visible = false;
@@ -3322,6 +3329,27 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const cam = rig.camera;
   cam.updateMatrixWorld();
   cam.getWorldDirection(aimDir);
+  // The weapon light: H (or hold X) switches it; it shines from the gun's right side where you look.
+  const torch = TORCHES[gun.loadout.torch];
+  if (f.light && !uiOpen()) {
+    if (torch.power > 0) {
+      weaponLightOn = !weaponLightOn;
+      if (!weaponLight.parent) scene.add(weaponLight, weaponLight.target);
+      sound.gunClick(1.5, 0.3);
+    } else osd.flash('NO FLASHLIGHT FITTED · ARMOURY', 1.5);
+  }
+  if (weaponLightOn && torch.power > 0) {
+    const from = first ? cam.position : footEye;
+    lightSide.set(-aimDir.z, 0, aimDir.x).normalize();
+    weaponLight.position.copy(from).addScaledVector(lightSide, 0.16).addScaledVector(aimDir, first ? 0.45 : 0.9);
+    weaponLight.position.y -= 0.1;
+    weaponLight.target.position.copy(from).addScaledVector(aimDir, 20);
+    weaponLight.target.updateMatrixWorld();
+    weaponLight.color.set(torch.colour);
+    weaponLight.distance = torch.range;
+    weaponLight.angle = torch.cone;
+    weaponLight.intensity = 70 * torch.power;
+  }
   const room = first ? (collision.rayStatic(cam.position, aimDir, 1.2) ?? 1.2) : 1.2;
   // The rifle's own lens: narrower than the world's at the hip, about the sight's when aimed.
   viewFov = MathUtils.lerp(VIEW_FOV, MathUtils.clamp(gun.adsFov, 40, 62), gun.ads);

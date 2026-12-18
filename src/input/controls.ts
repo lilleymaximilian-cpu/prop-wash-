@@ -99,6 +99,8 @@ export interface ControlState {
     reload: boolean;
     /** Inspect the gun (keyboard I; on a controller, reload with a full magazine). */
     inspect?: boolean;
+    /** Switch the weapon light on or off (keyboard H; on a controller, hold X). */
+    light?: boolean;
     /** Lean while aiming: -1 left, 1 right, 0 upright. */
     lean?: number;
     crouch: boolean;
@@ -157,6 +159,9 @@ export class Controls {
   private prevLS = false;
   private prevPunch = false;
   private prevJump = false;
+  private prevLight = false;
+  private xDownAt = 0;
+  private xLit = false;
   private prevReload = false;
   private prevCrouch = false;
   private prevInspect = false;
@@ -281,8 +286,14 @@ export class Controls {
       this.prevJump = jump;
       f.fire = (pad.buttons[PadButton.RT]?.value ?? 0) > 0.3;
       f.aim = (pad.buttons[PadButton.LT]?.value ?? 0) > 0.3;
+      // X: tap to reload (on release), hold to switch the weapon light.
       const reload = pad.buttons[PadButton.X]?.pressed ?? false;
-      f.reload = reload && !this.prevReload;
+      const nowMs = performance.now();
+      if (reload && !this.prevReload) this.xDownAt = nowMs;
+      f.light = reload && !this.xLit && nowMs - this.xDownAt > 380;
+      if (f.light) this.xLit = true;
+      f.reload = !reload && this.prevReload && !this.xLit;
+      if (!reload) this.xLit = false;
       this.prevReload = reload;
       const crouch = pad.buttons[PadButton.B]?.pressed ?? false;
       f.crouch = crouch && !this.prevCrouch;
@@ -326,6 +337,9 @@ export class Controls {
       f.reload = reload && !this.prevReload;
       this.prevReload = reload;
       f.lean = key('KeyE') - key('KeyZ');
+      const light = key('KeyH') > 0;
+      f.light = light && !this.prevLight;
+      this.prevLight = light;
       const inspect = key('KeyI') > 0;
       f.inspect = inspect && !this.prevInspect;
       this.prevInspect = inspect;

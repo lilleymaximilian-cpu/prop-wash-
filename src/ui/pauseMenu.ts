@@ -22,7 +22,7 @@ import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
 import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
-import { AMMO, BARRELS, FINISHES, GRIPS, LASERS, MAGS, RETICLES, STOCKS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, selectGun, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
+import { AMMO, BARRELS, FINISHES, TORCHES, GRIPS, LASERS, MAGS, RETICLES, STOCKS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, selectGun, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
 
 export interface PauseMenuHooks {
   resume: () => void;
@@ -602,6 +602,7 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
       row('stock', 'Stock', STOCKS),
       row('ammo', 'Ammo', AMMO),
       row('laser', 'Laser', LASERS),
+      row('torch', 'Flashlight', TORCHES),
       row('finish', 'Finish', FINISHES),
       {
         kind: 'info',

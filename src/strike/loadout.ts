@@ -64,6 +64,13 @@ export const LASERS = {
   off: { label: 'Laser off', hint: 'No laser beam (the unit stays on the rail).', colour: 0, dot: 0 },
 } as const;
 
+/** The weapon light on the right of the handguard: switch it on and off with H (controller: hold X). */
+export const TORCHES = {
+  std: { label: 'Flashlight', hint: 'Weapon light on the right rail: a white beam that lights up about 40 m ahead. Switch it on and off with H, or hold X on a controller.', colour: 0xfff1dc, power: 1, range: 45, cone: 0.36, head: 0.016 },
+  high: { label: 'High-power flashlight', hint: 'A bigger, brighter light with a tighter, longer beam (about 70 m). Switch it on and off with H, or hold X on a controller.', colour: 0xeef3ff, power: 1.9, range: 75, cone: 0.24, head: 0.021 },
+  none: { label: 'No flashlight', hint: 'Take the weapon light off the rail.', colour: 0, power: 0, range: 0, cone: 0, head: 0 },
+} as const;
+
 /** Barrel length: changes how far the rounds carry, how tight they group and how quick the gun is to swing up. */
 export const BARRELS = {
   std: { label: 'Standard barrel', hint: 'The length the gun comes with: balanced.', length: 0, range: 1, spread: 1, aim: 1, recoil: 1 },
@@ -120,6 +127,7 @@ export type MuzzleId = keyof typeof MUZZLES;
 export type MagId = keyof typeof MAGS;
 export type GripId = keyof typeof GRIPS;
 export type LaserId = keyof typeof LASERS;
+export type TorchId = keyof typeof TORCHES;
 export type FinishId = keyof typeof FINISHES;
 export type BarrelId = keyof typeof BARRELS;
 export type StockId = keyof typeof STOCKS;
@@ -138,9 +146,10 @@ export interface Loadout {
   stock: StockId;
   reticle: ReticleId;
   ammo: AmmoId;
+  torch: TorchId;
 }
 
-export const DEFAULT_LOADOUT: Loadout = { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball' };
+export const DEFAULT_LOADOUT: Loadout = { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' };
 
 const pick = <T extends string>(table: Record<T, unknown>, v: unknown, fallback: T): T =>
   typeof v === 'string' && Object.prototype.hasOwnProperty.call(table, v) ? (v as T) : fallback;
@@ -160,6 +169,7 @@ export function sanitise(l: Partial<Record<keyof Loadout, unknown>> | null | und
     stock: pick(STOCKS, l?.stock, d.stock),
     reticle: pick(RETICLES, l?.reticle, d.reticle),
     ammo: pick(AMMO, l?.ammo, d.ammo),
+    torch: pick(TORCHES, l?.torch, d.torch),
   };
 }
 
@@ -188,13 +198,13 @@ export function myLoadout(): Loadout {
 
 /** A short string naming a loadout (cache key, and what's sent to other players). */
 export function loadoutKey(l: Loadout): string {
-  return `${l.optic}.${l.muzzle}.${l.mag}.${l.grip}.${l.laser}.${l.finish}.${l.gun}.${l.barrel}.${l.stock}.${l.reticle}.${l.ammo}`;
+  return `${l.optic}.${l.muzzle}.${l.mag}.${l.grip}.${l.laser}.${l.finish}.${l.gun}.${l.barrel}.${l.stock}.${l.reticle}.${l.ammo}.${l.torch}`;
 }
 
 export function parseLoadoutKey(key: unknown): Loadout {
   if (typeof key !== 'string') return DEFAULT_LOADOUT;
-  const [optic, muzzle, mag, grip, laser, finish, gun, barrel, stock, reticle, ammo] = key.split('.');
-  return sanitise({ optic, muzzle, mag, grip, laser, finish, gun, barrel, stock, reticle, ammo });
+  const [optic, muzzle, mag, grip, laser, finish, gun, barrel, stock, reticle, ammo, torch] = key.split('.');
+  return sanitise({ optic, muzzle, mag, grip, laser, finish, gun, barrel, stock, reticle, ammo, torch });
 }
 
 /** Rounds in a magazine for this gun and magazine. */

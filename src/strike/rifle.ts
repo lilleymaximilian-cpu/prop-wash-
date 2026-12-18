@@ -19,7 +19,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ExtrudeGeometry, Matrix4, Path, Shape } from 'three';
-import { BARRELS, FINISHES, LASERS, RETICLES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishId, type LaserId, type Loadout, type ReticleId, type StockId, type WeaponId } from './loadout';
+import { BARRELS, FINISHES, LASERS, RETICLES, loadoutKey, MAGS, OPTICS, magRounds as roundsIn, type FinishId, type LaserId, type Loadout, type ReticleId, type StockId, type WeaponId, TORCHES } from './loadout';
 
 /*
  * An AR-15-pattern carbine, built to look the business up close, set up as
@@ -1051,10 +1051,15 @@ export function buildRifle(l: Loadout, hands = false): RifleParts {
   disc(g, LASER_LENS[l.laser] ?? slot, 0.004, ...laserAt(l).slice(0, 2) as [number, number], lz - 0.0395, false, 10);
   box(g, slot, 0.008, 0.008, 0.002, lx - 0.004, 0.02, lz - 0.0395); // IR aperture
   const laser = point(g, ...laserAt(l));
-  box(g, black, 0.012, 0.02, 0.03, side - 0.015, 0.03, lz - 0.01);
-  tube(g, black, 0.012, 0.11, side, 0.03, lz - 0.01);
-  tube(g, black, 0.016, 0.022, side, 0.03, lz - 0.075);
-  disc(g, lens, 0.013, side, 0.03, lz - 0.0865, false, 16);
+  const torch = TORCHES[l.torch];
+  if (torch.head > 0) {
+    const hr = torch.head;
+    box(g, black, 0.012, 0.02, 0.03, side - 0.015, 0.03, lz - 0.01);
+    tube(g, black, 0.012, 0.11, side, 0.03, lz - 0.01);
+    tube(g, black, hr, 0.022 + (hr - 0.016) * 2, side, 0.03, lz - 0.075);
+    box(g, p.furnitureDark, 0.008, 0.01, 0.018, side, 0.044, lz + 0.03); // tail switch
+    disc(g, lens, hr - 0.003, side, 0.03, lz - 0.0865 - (hr - 0.016) * 2, false, 16);
+  }
 
   // Foregrip.
   const hz = f.hand;

@@ -103,7 +103,7 @@ export interface Settings {
   drone: DroneSettings;
   car: CarSettings;
   /** Hangar → Armoury: the rifle's set-up (see strike/loadout.ts; checked when used). */
-  rifle: { gun: string; optic: string; muzzle: string; mag: string; grip: string; laser: string; finish: string; barrel: string; stock: string; reticle: string; ammo: string };
+  rifle: { gun: string; optic: string; muzzle: string; mag: string; grip: string; laser: string; finish: string; barrel: string; stock: string; reticle: string; ammo: string; torch: string };
   /** Each gun's own set-up, kept for when you switch back to it (the current gun's is `rifle`). */
   rifleSetups: Record<string, RifleSetup>;
   rates: RateSettings;
@@ -145,7 +145,7 @@ function defaults(): Settings {
     physics: defaultPhysics(),
     drone: { model: 'freestyle5', frameColour: 0, accentColour: 1, bomb: 'frag' },
     car: { model: 'supercar', colour: 6, startInCar: false, startOnFoot: true },
-    rifle: { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball' },
+    rifle: { gun: 'carbine', optic: 'holo', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' },
     rifleSetups: defaultSetups(),
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
@@ -175,13 +175,14 @@ export interface RifleSetup {
   stock: string;
   reticle: string;
   ammo: string;
+  torch: string;
 }
 
 /** Every gun with the sight it comes with (as strike/loadout.ts WEAPONS) and the standard fittings. */
 function defaultSetups(): Record<string, RifleSetup> {
   const optics: Record<string, string> = { carbine: 'holo', smg: 'reddot', shotgun: 'reddot', battle: 'acog', lmg: 'holo', launcher: 'reddot', sniper: 'sniper' };
   const out: Record<string, RifleSetup> = {};
-  for (const [gun, optic] of Object.entries(optics)) out[gun] = { optic, muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball' };
+  for (const [gun, optic] of Object.entries(optics)) out[gun] = { optic, muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' };
   return out;
 }
 
