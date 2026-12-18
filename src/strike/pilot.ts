@@ -538,7 +538,7 @@ export class Pilot {
     }
     for (const j of LEG_JOINTS) for (let i = 0; i < 3; i++) a[j * 3 + i] = (a[j * 3 + i] ?? 0) * (1 - c) + tmpAngles[j * 3 + i]! * c;
     // Weight forward over the knees, head up; aimed, the chest stays square so the rifle points where you look.
-    const lean = this.sliding ? 0.3 : mix(0.38, 0.22);
+    const lean = this.sliding ? 0.3 : mix(0.58, 0.38);
     if (!aimed) {
       a[P.torso * 3] = (a[P.torso * 3] ?? 0) + lean * c;
       a[P.head * 3] = (a[P.head * 3] ?? 0) - lean * 0.6 * c;
