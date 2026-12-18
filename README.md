@@ -329,7 +329,7 @@ The waypoint shows as a pink diamond on the mini map, a pink beam of light in th
 
 Main menu or pause menu → **Zombies** → **Start run**. An outbreak starts in a random district and rounds of zombies come for you, alone or with everyone in your co-op room (the host starts and ends the run). Each round has more zombies, with more health and a little more speed, with a short break between rounds. Kills, hits and headshots earn points (spending comes in a later phase).
 
-- Zombies are townspeople who've turned: their clothes and build stay, with dead skin, glowing eyes, wounds, blood, sometimes a missing forearm, and glowing fungal growths.
+- Zombies are townspeople who've turned: their clothes and build stay, with dead skin, glowing eyes, wounds, blood, sometimes a missing forearm, and glowing fungal growths. The eyes and fungus are drawn unlit, so they glow in the dark; Patient Zero's whole head growth glows.
 - They never appear near you or in plain sight: always out of view, behind buildings or far off.
 - They walk at you, clamber over low walls, steer round buildings and bite when they reach you. They don't bite you in a car.
 - Co-op: the host runs every zombie, decides bites, health and points, and checks every hit guests report. Players joining mid-run get the whole state.

@@ -1,4 +1,4 @@
-import { Vector3, type Color, type Matrix4, type Scene } from 'three';
+import { BoxGeometry, Color as Colour, InstancedMesh, MeshBasicMaterial, Vector3, type Color, type Matrix4, type Scene } from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Message } from '../net/room';
 import { HitBox } from '../strike/hitbox';
@@ -19,6 +19,7 @@ import { Hazards } from './hazards';
 import { Zombie, ZState } from './zombie';
 
 /** One player as the horde sees them. */
+const glowTint = new Colour();
 export interface ZPlayer {
   player: number;
   at: Vector3;
@@ -119,6 +120,15 @@ export class Horde {
   private sendIn = 0;
   private readonly pool: HitBox[] = [];
   private readonly renderer = new PartRenderer(7000, 7000);
+  /** The fungus and eyes, unlit so they glow at night (one draw call). */
+  private readonly glowMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ toneMapped: false }), 4000);
+  private glowN = 0;
+  private readonly glowPush = (m: Matrix4, c: Color): void => {
+    if (this.glowN >= 4000) return;
+    this.glowMesh.setMatrixAt(this.glowN, m);
+    this.glowMesh.setColorAt(this.glowN, glowTint.copy(c).multiplyScalar(1.15));
+    this.glowN++;
+  };
   /** Host: hits counted per player in the last second (rate limit). */
   private readonly hitBudget = new Map<number, number>();
   /** Guest: the round as last announced, to call out a new one. */
@@ -183,8 +193,11 @@ export class Horde {
         hooks.cue('turn');
       },
     });
-    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh);
-    this.renderer.mesh.visible = this.renderer.farMesh.visible = false;
+    this.glowMesh.frustumCulled = false;
+    this.glowMesh.setColorAt(0, new Colour());
+    this.glowMesh.count = 0;
+    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh, this.glowMesh);
+    this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = false;
     this.results = new ResultsScreen(hooks.ui);
     // Closing the results early ends the run there and then (solo or host; a guest just closes them).
     this.results.onClose = () => {
@@ -276,7 +289,7 @@ export class Horde {
   }
 
   private showRenderer(on: boolean): void {
-    this.renderer.mesh.visible = this.renderer.farMesh.visible = on;
+    this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = on;
   }
 
   // ---- The round loop (host) ---------------------------------------------
@@ -1002,12 +1015,19 @@ export class Horde {
   private draw(viewer: Vector3): void {
     const r = this.renderer;
     r.begin();
+    this.glowN = 0;
     for (const z of this.zombies.values()) {
       r.far = z.pos.distanceTo(viewer) > 70;
-      z.draw(r);
+      z.draw(r, this.glowPush);
     }
     r.far = false;
     r.end();
+    const g = this.glowMesh;
+    g.count = this.glowN;
+    if (this.glowN) {
+      g.instanceMatrix.needsUpdate = true;
+      if (g.instanceColor) g.instanceColor.needsUpdate = true;
+    }
   }
 
   // ---- Shooting ------------------------------------------------------------

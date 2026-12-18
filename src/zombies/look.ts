@@ -29,6 +29,12 @@ const WOUND = 0x7a1616;
 /** The fungus: pale caps and a bright glowing core. */
 export const GLOW = 0x9dff5c;
 const CAP = 0xd8f2b8;
+/** The fungus at its worst: brighter, yellower. */
+export const HOT = 0xc8ff3a;
+/** Patient Zero's head growth: the whole thing glows. */
+const BOSS_CAP = 0x86ff4a;
+/** Colours drawn unlit, so they glow in the dark. */
+export const GLOWING = new Set([GLOW, HOT, BOSS_CAP]);
 
 const pick = <T>(l: readonly T[]): T => l[Math.floor(Math.random() * l.length)]!;
 const chance = (p: number) => Math.random() < p;
@@ -127,7 +133,6 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
     }
 
     // ---- Each type's own silhouette, built from extra parts -------------------
-    const HOT = 0xc8ff3a; // the fungus at its worst: brighter, yellower
     const missingLegs = () => {
       for (const l of [P.legLL, P.legLR]) missing.add(l);
       for (const u of [P.legUL, P.legUR]) {
@@ -189,9 +194,9 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
       // Patient Zero: a hospital gown and wristband, half eaten by the fungus; a huge glowing growth splitting its head.
       for (let i = 0; i < paint.length; i++) if (i !== P.head) paint[i] = (paint[i] ?? []).map((_c, k) => (k % 2 ? new Color(0x9fb8c8) : new Color(0x7d96a6)));
       add(P.armLL, [0, -0.22, 0], [0.11, 0.04, 0.11], 0xffffff);
-      add(P.head, [0, 0.28, 0.02], [0.3, 0.2, 0.3], CAP);
+      add(P.head, [0, 0.28, 0.02], [0.3, 0.2, 0.3], BOSS_CAP);
       add(P.head, [0.02, 0.34, 0.02], [0.2, 0.16, 0.2], HOT);
-      for (let k = 0; k < 10; k++) {
+      for (let k = 0; k < 16; k++) {
         const part = pick([P.torso, P.torso, P.armUL, P.armUR, P.legUL, P.legUR]);
         const at: Extra['at'] = [(Math.random() - 0.5) * 0.3, 0.1 + Math.random() * 0.4, (Math.random() - 0.5) * 0.3];
         const sz = 0.08 + Math.random() * 0.1;

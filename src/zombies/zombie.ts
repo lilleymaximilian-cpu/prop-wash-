@@ -3,7 +3,7 @@ import type { HitBox } from '../strike/hitbox';
 import { P, PARTS, newAngles, partMatrix, pose, solve } from '../strike/humanoid';
 import type { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
-import { zombieLook, type Living } from './look';
+import { GLOWING, zombieLook, type Living } from './look';
 import type { ZombieType } from './types';
 
 const DEG = Math.PI / 180;
@@ -221,7 +221,8 @@ export class Zombie {
     this.hitbox.place(tmp, q, this.frames[P.head]!);
   }
 
-  draw(r: PartRenderer): void {
+  /** Draw into `r`; the glowing fungus and eyes go to `glow` (unlit) when given. */
+  draw(r: PartRenderer, glow?: (m: Matrix4, c: Color) => void): void {
     this.frames.forEach((f, i) => {
       if (i === P.rifle || this.missing.has(i)) return;
       partMatrix(i, f, m, this.figure.bulk[i]);
@@ -232,7 +233,9 @@ export class Zombie {
       m.makeTranslation(...e.at);
       if (e.rot) m.multiply(prop.makeRotationFromEuler(eul.set(...e.rot)));
       m.scale(tmp.set(...e.size));
-      r.push(prop.multiplyMatrices(this.frames[e.part]!, m), e.colour);
+      prop.multiplyMatrices(this.frames[e.part]!, m);
+      if (glow && GLOWING.has(e.colour.getHex())) glow(prop, e.colour);
+      else r.push(prop, e.colour);
     }
   }
 
