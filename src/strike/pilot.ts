@@ -5,6 +5,7 @@ import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
 import { scientistFigure, scientistPaint } from './scientistLook';
+import { operatorFigure, operatorPaint, type OperatorKit } from './operatorLooks';
 
 /**
  * The player on foot, kitted out as a special-operations soldier mostly in
@@ -22,7 +23,7 @@ import { scientistFigure, scientistPaint } from './scientistLook';
  */
 
 /** The player's look: the special-ops soldier, or the mad scientist (unlocked by beating Zombies). */
-export type PlayerLook = 'soldier' | 'scientist';
+export type PlayerLook = 'soldier' | 'scientist' | OperatorKit;
 
 /** What the legs are doing: standing, walking or running. */
 export type Gait = 0 | 1 | 2;
@@ -353,8 +354,8 @@ export class Pilot {
   setLook(look: PlayerLook): void {
     if (look === this.outfit) return;
     this.outfit = look;
-    this.paint = look === 'scientist' ? scientistPaint() : pilotPaint();
-    this.figure = look === 'scientist' ? scientistFigure() : pilotFigure();
+    this.paint = look === 'scientist' ? scientistPaint() : look === 'soldier' ? pilotPaint() : operatorPaint(look);
+    this.figure = look === 'scientist' ? scientistFigure() : look === 'soldier' ? pilotFigure() : operatorFigure(look);
   }
   readonly frames = PARTS.map(() => new Matrix4());
   private readonly angles = newAngles();

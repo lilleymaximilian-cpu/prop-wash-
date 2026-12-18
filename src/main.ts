@@ -366,7 +366,7 @@ const carAt = new Vector3();
  */
 const walker = new Walker(collision);
 /** Hangar → Player appearance: the soldier, or the mad scientist once unlocked. */
-const applyLook = () => walker.pilot.setLook(settings.look === 'scientist' && settings.unlocked.scientist ? 'scientist' : 'soldier');
+const applyLook = () => walker.pilot.setLook(settings.look === 'scientist' && settings.unlocked.scientist ? 'scientist' : settings.look === 'arctic' ? 'arctic' : 'soldier');
 applyLook();
 let walking = false;
 const spectateList: { player: number; at: Vector3; onFoot: boolean }[] = [];

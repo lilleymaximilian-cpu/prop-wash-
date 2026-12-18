@@ -906,6 +906,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.sliding) msg.sl = 1;
   if (p.torch) msg.tl = 1;
   if (p.outfit === 'scientist') msg.lk = 1;
+  else if (p.outfit === 'arctic') msg.lk = 2;
   if (hp !== undefined) msg.hp = Math.round(Math.max(0, Math.min(100, hp)));
   if (seat) {
     msg.r = seat.car;

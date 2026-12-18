@@ -213,7 +213,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       kit: () => {
         const l = myLoadout();
         return [
-          ['OPERATOR', settings.look === 'scientist' && settings.unlocked.scientist ? 'Mad Scientist' : 'Special Forces'],
+          ['OPERATOR', settings.look === 'scientist' && settings.unlocked.scientist ? 'Mad Scientist' : settings.look === 'arctic' ? 'Arctic' : 'Special Forces'],
           ['PRIMARY', `${WEAPONS[l.gun].label} · ${OPTICS[l.optic].label}`],
           ['DRONE', config.models[modelId()].label],
           ['VEHICLE', config.cars[carId()].label],
@@ -479,13 +479,13 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
         label: 'Player appearance',
         hint: () =>
           settings.unlocked.scientist
-            ? 'How you look on foot, to you and to other players: the special-ops soldier, or the mad scientist.'
-            : 'How you look on foot. The mad scientist is locked: beat Zombies (kill Patient Zero) to unlock him.',
-        options: ['Special Forces', 'Mad Scientist'],
-        get: () => (settings.look === 'scientist' && settings.unlocked.scientist ? 1 : 0),
+            ? 'How you look on foot, to you and to other players: the special-ops soldier, the arctic operator, or the mad scientist.'
+            : 'How you look on foot: the special-ops soldier or the arctic operator. The mad scientist is locked: beat Zombies (kill Patient Zero) to unlock him.',
+        options: ['Special Forces', 'Arctic', 'Mad Scientist'],
+        get: () => (settings.look === 'arctic' ? 1 : settings.look === 'scientist' && settings.unlocked.scientist ? 2 : 0),
         set: (i) => {
-          if (i === 1 && !settings.unlocked.scientist) return;
-          settings.look = i === 1 ? 'scientist' : 'soldier';
+          if (i === 2 && !settings.unlocked.scientist) return;
+          settings.look = i === 2 ? 'scientist' : i === 1 ? 'arctic' : 'soldier';
           changed();
         },
       },
