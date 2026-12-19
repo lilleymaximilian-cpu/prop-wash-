@@ -192,7 +192,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(...buildSniperArena(b));
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
-  buildRifleArena(b);
+  scene.add(buildRifleArena(b));
   // (After the sniper platform, so saved launch-pad choices keep pointing at the same pads.)
   const diveRings = new DiveRings(collision);
   scene.add(diveRings.group);

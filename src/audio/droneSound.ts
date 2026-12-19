@@ -627,6 +627,119 @@ export class DroneSound {
     eg.gain.exponentialRampToValueAtTime(0.0001, te + 0.45 * heavy);
     echo.start(te, Math.random() * 1.5);
     echo.stop(te + 0.5 * heavy + 0.02);
+    if (this.indoor) this.roomTail(t, (0.2 + 0.25 * near) * deep * level, heavy);
+  }
+
+  /** Indoors (the Warehouse): shots ring round the hall, a run of quick, dull reflections and a metallic tail. */
+  indoor = false;
+  private roomTail(t: number, level: number, heavy: number): void {
+    const ctx = this.ctx;
+    for (const [d, k, f] of [[0.035, 0.55, 2400], [0.071, 0.42, 1800], [0.118, 0.32, 1300], [0.19, 0.22, 1000], [0.29, 0.14, 800]] as const) {
+      const src = this.noiseSource();
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'bandpass';
+      lp.frequency.value = f / Math.sqrt(heavy);
+      lp.Q.value = 0.7;
+      src.connect(lp);
+      const g = gain(ctx, 0, this.master, lp);
+      const ts = t + d + Math.random() * 0.01;
+      g.gain.setValueAtTime(0.0001, ts);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level * k), ts + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, ts + 0.22 * heavy + d);
+      src.start(ts, Math.random() * 1.5);
+      src.stop(ts + 0.3 * heavy + d + 0.02);
+    }
+    // The steel roof answering: a faint ringing tone that dies away.
+    const o = ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.value = 180 + Math.random() * 40;
+    const og = gain(ctx, 0, this.master, o);
+    og.gain.setValueAtTime(0.0001, t + 0.02);
+    og.gain.exponentialRampToValueAtTime(Math.max(0.0002, level * 0.05), t + 0.04);
+    og.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+    o.start(t + 0.02);
+    o.stop(t + 0.95);
+  }
+
+  /**
+   * A footstep: boots on concrete (a soft scuff and heel) or on steel grating
+   * and stairs (a hollow clank). `distance` m away, `pan` −1 (left) to 1
+   * (right), `level` louder for running. Other people's steps carry ~25 m.
+   */
+  footstep(metal: boolean, distance = 0, pan = 0, level = 1): void {
+    if (!this.started || distance > 26) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime + 0.005;
+    const near = 1 / (1 + distance / 4);
+    const out = ctx.createStereoPanner();
+    out.pan.value = Math.max(-1, Math.min(1, pan));
+    out.connect(this.master);
+    const src = this.noiseSource();
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.value = (metal ? 1900 : 1100) * (0.85 + Math.random() * 0.3);
+    f.Q.value = metal ? 2.2 : 0.9;
+    const g = gain(ctx, 0, out);
+    const lvl = (metal ? 0.16 : 0.1) * near * level;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, lvl), t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + (metal ? 0.16 : 0.09));
+    src.connect(f).connect(g);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + 0.2);
+    if (metal) {
+      // The grating rings for a moment.
+      const o = ctx.createOscillator();
+      o.type = 'square';
+      o.frequency.value = 340 + Math.random() * 90;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 900;
+      o.connect(bp);
+      const og = gain(ctx, 0, out, bp);
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.05 * near * level), t + 0.004);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.14);
+      o.start(t);
+      o.stop(t + 0.16);
+    } else {
+      // Heel thud.
+      const o = ctx.createOscillator();
+      o.frequency.setValueAtTime(110, t);
+      o.frequency.exponentialRampToValueAtTime(55, t + 0.06);
+      const og = gain(ctx, 0, out, o);
+      og.gain.setValueAtTime(0.0001, t);
+      og.gain.exponentialRampToValueAtTime(Math.max(0.0002, 0.12 * near * level), t + 0.005);
+      og.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+      o.start(t);
+      o.stop(t + 0.1);
+    }
+  }
+
+  /** The Warehouse's ambient hum (lights, ventilation): 0 silent .. 1 full. */
+  private hum: GainNode | null = null;
+  arenaHum(level: number): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    if (!this.hum) {
+      if (level <= 0) return;
+      this.hum = gain(ctx, 0, this.master);
+      for (const [f, a] of [[50, 0.5], [100, 0.35], [150, 0.12]] as const) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        gain(ctx, a, this.hum, o);
+        o.start();
+      }
+      const n = this.noiseSource();
+      n.loop = true;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 420;
+      n.connect(lp);
+      gain(ctx, 0.6, this.hum, lp);
+      n.start();
+    }
+    this.hum.gain.setTargetAtTime(0.03 * level, ctx.currentTime, 0.6);
   }
 
   /**

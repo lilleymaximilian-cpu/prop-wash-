@@ -67,6 +67,7 @@ import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
 import { SniperBattle } from './modes/sniperBattle';
+import { inRifleArena, rifleFloorY, showRifleArenaLights } from './world/structures/rifleArena';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('#app element missing');
@@ -918,6 +919,7 @@ function frame(now: number): void {
   const carHit = car.update(carDt, driving && !uiOpen() && !pursuit.carHeld ? input.drive : null);
   pursuit.update(carDt, drone.state.pos);
   sniper.update(carDt);
+  arenaTick(carDt);
   // Zombie mode switching on or off: spare ammo and perks start fresh either way.
   if (horde.active !== zWasOn) {
     zWasOn = horde.active;
@@ -3795,6 +3797,33 @@ function hurtByCars(dt: number, pad: Gamepad | null): void {
   walker.knock(dir, v * 0.8 + 1);
   sound.impact(Math.min(1, 0.3 + v / 15));
   osd.flash(hit.player ? `HIT BY P${hit.player}'S CAR  −${damage}` : `HIT BY A CAR  −${damage}`, 1.5);
+}
+
+/** Inside the Warehouse arena: its lights on, the hum, indoor echo, and your own footsteps (steel up top, concrete below). */
+let inArena = false;
+let stepAcc = 0;
+const lastStep = new Vector3();
+function arenaTick(dt: number): void {
+  const here = walking && inRifleArena(walker.pos.x, walker.pos.z, 1) && walker.pos.y > rifleFloorY() - 2;
+  if (here !== inArena) {
+    inArena = here;
+    showRifleArenaLights(here);
+    sound.indoor = here;
+    lastStep.copy(walker.pos);
+    stepAcc = 0;
+  }
+  sound.arenaHum(here ? 1 : 0);
+  if (!here || walkerDeadFor !== null) return;
+  const moved = Math.hypot(walker.pos.x - lastStep.x, walker.pos.z - lastStep.z);
+  lastStep.copy(walker.pos);
+  if (!walker.onGround || moved > 2) return;
+  stepAcc += moved;
+  const stride = walker.sprinting ? 1.05 : 0.75;
+  if (stepAcc >= stride) {
+    stepAcc = 0;
+    sound.footstep(walker.pos.y - rifleFloorY() > 0.35, 0, 0, walker.sprinting ? 0.75 : 0.45);
+  }
+  void dt;
 }
 
 /** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */

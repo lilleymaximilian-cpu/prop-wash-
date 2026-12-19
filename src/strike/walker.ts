@@ -81,6 +81,10 @@ export class Walker {
   private aimHeld = false;
   private readonly vel = new Vector3();
   private vy = 0;
+  /** On the ground (not jumping or falling). */
+  get onGround(): boolean {
+    return this.vy === 0;
+  }
   readonly cam = new Vector3();
   private camReady = false;
 
