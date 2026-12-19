@@ -67,6 +67,7 @@ import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
 import { SniperBattle } from './modes/sniperBattle';
+import { RIFLE, rifleDamage } from './modes/rifleConfig';
 import { inRifleArena, rifleFloorY, showRifleArenaLights } from './world/structures/rifleArena';
 
 const app = document.getElementById('app');
@@ -1591,6 +1592,8 @@ function startOnFoot(): void {
 
 /** The rifle to carry: the bolt rifle in a Sniper Battle round, else your Armoury set-up. */
 function rifleLoadout(): Loadout {
+  // The warehouse: everyone carries the same rifle (see modes/rifleConfig).
+  if (inArena) return RIFLE.loadout;
   if (!sniper.fighting) return myLoadout();
   return { ...myLoadout(), gun: 'sniper', optic: 'sniper', mag: 'std', laser: 'off' };
 }
@@ -3574,7 +3577,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       else crosshair.hit(true);
     } else if (player) {
       const head = !!struck?.head;
-      coop.shootPlayer(player, Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player), footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
+      const dmg = inArena ? rifleDamage(head, shotFrom.distanceTo(shotEnd)) : Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player);
+      coop.shootPlayer(player, dmg, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
@@ -3808,6 +3812,10 @@ function arenaTick(dt: number): void {
   if (here !== inArena) {
     inArena = here;
     showRifleArenaLights(here);
+    // Walk in: the warehouse rifle with a full magazine and 90 spare. Walk out: your own kit back.
+    gun.setLoadout(rifleLoadout());
+    gun.reserve = here ? RIFLE.reserve : horde.active ? ECONOMY.startReserve : Infinity;
+    if (here) gun.mag = gun.magSize;
     sound.indoor = here;
     lastStep.copy(walker.pos);
     stepAcc = 0;
