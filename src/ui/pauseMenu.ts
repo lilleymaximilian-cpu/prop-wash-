@@ -75,6 +75,12 @@ export interface PauseMenuHooks {
     start: () => void;
     end: () => void;
   };
+  /** Warehouse rifle fights (see modes/warehouseSolo.ts). */
+  warehouse: {
+    status: () => string;
+    start: (difficulty: 'easy' | 'normal' | 'hard') => void;
+    end: () => void;
+  };
   /** Zombie mode (see src/zombies/). */
   zombies: {
     status: () => string;
@@ -179,6 +185,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'ZOMBIES', page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'SNIPER 1V1', page: () => sniperPage(hooks) },
       { kind: 'page', label: 'HOT PURSUIT', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'WAREHOUSE', page: () => warehousePage(hooks) },
     ],
     cards: [
       {
@@ -207,6 +214,12 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
         badges: [['SOLO'], ['2–4 PLAYERS']],
         blurb: 'Hunt the getaway supercar with your drone, or drive it and lose them.',
         go: 'START CHASE',
+      },
+      {
+        image: card('warehouse'),
+        badges: [['NEW', 'green'], ['SOLO']],
+        blurb: 'Close-quarters rifle fights in a working warehouse. Clear five waves of soldiers that flank, suppress and hunt you.',
+        go: 'ENTER',
       },
     ],
     panels: {
@@ -323,6 +336,42 @@ function sniperPage(hooks: PauseMenuHooks): MenuPage {
         run: sb.start,
       },
       { kind: 'action', label: 'End round', hint: 'Stop the round (for both players, in a room).', run: sb.end },
+    ],
+  };
+}
+
+const DIFFS = ['easy', 'normal', 'hard'] as const;
+let whDiff = 1;
+/** The difficulty picked on the Warehouse page. */
+export function warehouseDifficulty(): string {
+  return ['Easy', 'Normal', 'Hard'][whDiff] ?? 'Normal';
+}
+
+/** Warehouse: pick a difficulty and go in. */
+function warehousePage(hooks: PauseMenuHooks): MenuPage {
+  const wh = hooks.warehouse;
+  return {
+    title: 'WAREHOUSE',
+    layout: 'briefing',
+    items: [
+      { kind: 'info', label: 'Status', text: wh.status },
+      {
+        kind: 'choice',
+        label: 'Difficulty',
+        hint: 'Easy: slower to react and less accurate, one shooter at a time, no flanking. Hard: quick, accurate, three shooters and a flanker.',
+        options: ['Easy', 'Normal', 'Hard'],
+        get: () => whDiff,
+        set: (i) => {
+          whDiff = i;
+        },
+      },
+      {
+        kind: 'action',
+        label: 'Start solo',
+        hint: 'Five waves of riflemen, rushers and heavies. Same AR-15 for everyone; ammo and a med kit between waves. No health regeneration.',
+        run: () => wh.start(DIFFS[whDiff] ?? 'normal'),
+      },
+      { kind: 'action', label: 'End run', hint: 'Leave the warehouse and go back to town.', run: wh.end },
     ],
   };
 }

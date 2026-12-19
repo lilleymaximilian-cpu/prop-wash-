@@ -337,3 +337,17 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 .ach-name { font-size: 22px; font-weight: bold; letter-spacing: 1px; text-shadow: 0 0 8px rgba(93, 255, 122, 0.7); }
 .ach-line { font-size: 13px; margin-top: 2px; }
 .ach-how { font-size: 11px; opacity: 0.7; margin-top: 2px; }
+
+/* Warehouse solo results */
+.wh-results { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: radial-gradient(ellipse at center, rgba(8,10,12,0.78), rgba(0,0,0,0.92)); font-family: 'Raj', system-ui, sans-serif; color: #e8ebe6; }
+.wh-card { width: min(520px, 86vw); padding: 34px 40px 28px; background: rgba(18,21,24,0.92); border: 1px solid rgba(255,255,255,0.12); border-left: 4px solid #d8b21c; box-shadow: 0 20px 80px rgba(0,0,0,0.6); }
+.wh-tag { font-size: 13px; letter-spacing: 0.32em; color: #9aa39a; }
+.wh-card h1 { margin: 6px 0 22px; font-family: 'Bebas', 'Raj', sans-serif; font-weight: 400; font-size: 54px; letter-spacing: 0.04em; line-height: 1; }
+.wh-card h1.won { color: #d8b21c; }
+.wh-card h1.lost { color: #e0463a; }
+.wh-row { display: flex; justify-content: space-between; align-items: baseline; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.08); font-size: 19px; letter-spacing: 0.06em; }
+.wh-row span { color: #a9b0a9; text-transform: uppercase; font-size: 15px; letter-spacing: 0.18em; }
+.wh-row b { font-weight: 700; font-size: 22px; }
+.wh-row small { color: #8a918a; font-weight: 500; font-size: 14px; }
+.wh-go { margin-top: 22px; text-align: center; font-size: 13px; letter-spacing: 0.3em; color: #d8b21c; animation: wh-pulse 1.4s ease-in-out infinite; }
+@keyframes wh-pulse { 50% { opacity: 0.35; } }

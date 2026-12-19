@@ -152,6 +152,51 @@ export class Briefing {
     if (g) drawPlatform(g);
   }
 
+  /** The Warehouse briefing: five waves of soldiers, and who they are. */
+  showWarehouse(difficulty: string): void {
+    this.el.hidden = false;
+    const key = `warehouse ${difficulty}`;
+    if (key === this.shownKey) return;
+    this.shownKey = key;
+    const orders = [
+      'You start at the west end. Five waves come in from wherever you can\'t see.',
+      'Khaki riflemen hold range, maroon rushers push in close, black heavies soak rounds and pin you down.',
+      'They hear your shots, take cover, flank and search where they last saw you.',
+      'No health regeneration. Ammo and a med kit are dropped between waves.',
+      'Everyone carries the same AR-15: 4 body hits or 2 headshots kill.',
+    ];
+    this.el.innerHTML = `
+      <div class="ds-card">
+        <div class="ds-band">CLASSIFIED // OPERATION CLEAN SWEEP // EYES ONLY</div>
+        <div class="ds-head">
+          <div class="ds-wanted">BRIEFING</div>
+          <div class="ds-ref">WAREHOUSE<br>SOLO · ${difficulty.toUpperCase()}</div>
+        </div>
+        <div class="bf-objective">
+          <div class="ds-label">OBJECTIVE</div>
+          <div class="bf-goal">CLEAR THE WAREHOUSE. SURVIVE ALL FIVE WAVES.</div>
+        </div>
+        <div class="ds-where">
+          <canvas class="ds-map" width="${MAP_PX}" height="${MAP_PX}"></canvas>
+          <div class="ds-loc">
+            <div class="ds-label">ORDERS</div>
+            ${orders.map((o) => `<div class="ds-line">▸ ${o}</div>`).join('')}
+            <div class="ds-row">
+              <div><div class="ds-label">WEAPON</div><div class="ds-val">AR-15 · HOLO</div></div>
+              <div><div class="ds-label">OPPOSITION</div><div class="ds-val ds-alive">RIFLEMEN · RUSHERS · HEAVIES</div></div>
+            </div>
+            <div class="ds-row">
+              <div><div class="ds-label">WAVES</div><div class="ds-val">5</div></div>
+              <div><div class="ds-label">AMMO</div><div class="ds-val ds-reward">30 + 90</div></div>
+            </div>
+          </div>
+        </div>
+      </div>`;
+    const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
+    const g = canvas?.getContext('2d');
+    if (g) drawWarehouse(g);
+  }
+
   /** The Zombies briefing: what a run is and how to win it. */
   showZombies(mode: string): void {
     this.el.hidden = false;
@@ -263,4 +308,48 @@ function drawPlatform(g: CanvasRenderingContext2D): void {
   g.font = 'bold 10px monospace';
   g.fillText('SNIPER PLATFORM', 8, W - 10);
   g.fillText('W', 8, 14);
+}
+
+/** The warehouse floor plan: walls, racking in the north, the centre divider, offices and loading bay in the south, the mezzanine. */
+function drawWarehouse(g: CanvasRenderingContext2D): void {
+  const W = MAP_PX;
+  g.fillStyle = '#141914';
+  g.fillRect(0, 0, W, W);
+  const sx = (W - 20) / 64;
+  const ox = 10;
+  const oy = W / 2 - 20 * sx;
+  const X = (x: number) => ox + (x + 32) * sx;
+  const Z = (z: number) => oy + (20 - z) * sx;
+  const rect = (x0: number, z0: number, x1: number, z1: number, fill: string) => {
+    g.fillStyle = fill;
+    g.fillRect(X(x0), Z(z1), (x1 - x0) * sx, (z1 - z0) * sx);
+  };
+  g.strokeStyle = '#c8d0c0';
+  g.lineWidth = 2;
+  g.strokeRect(X(-32), Z(20), 64 * sx, 40 * sx);
+  // Racking rows (north), the divider, offices strip (south), mezzanine.
+  for (const z of [9, 13, 17]) for (const [a, b] of [[0, 9], [11.6, 17.6], [20.2, 26]] as const) {
+    rect(a, z - 0.6, b, z + 0.6, '#5a6a8a');
+    rect(-b, z - 0.6, -a, z + 0.6, '#5a6a8a');
+  }
+  rect(-4.1, -0.9, 4.1, 0.3, '#7a6a4a');
+  rect(-32, -20, 32, -8, '#262d26');
+  rect(-9, -20, 9, -5.4, 'rgba(216,178,28,0.25)');
+  rect(-19.4, 18, 19.4, 20, 'rgba(216,178,28,0.35)');
+  g.strokeStyle = '#8a948a';
+  g.lineWidth = 1;
+  for (const x of [-27, 27]) {
+    g.beginPath();
+    g.moveTo(X(x), Z(20));
+    g.lineTo(X(x), Z(-20));
+    g.stroke();
+  }
+  g.fillStyle = '#5ae08a';
+  g.font = 'bold 11px monospace';
+  g.fillText('YOU', X(-31.4), Z(1.2));
+  g.fillStyle = '#e0463a';
+  g.fillText('HOSTILES', X(4), Z(-2.2));
+  g.fillStyle = '#9aa39a';
+  g.fillText('RACKS', X(-4), Z(15.6));
+  g.fillText('OFFICES · BAY', X(-11), Z(-17));
 }

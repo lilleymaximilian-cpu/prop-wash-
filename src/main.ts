@@ -49,7 +49,7 @@ import { buildRifle } from './strike/rifle';
 import type { Ragdoll } from './strike/ragdoll';
 import { carSeats, seatLabel } from './physics/carSeats';
 import type { RemoteCar } from './net/remoteCar';
-import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
+import { pauseMenu, titleMenu, warehouseDifficulty, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
 import { CameraRig } from './world/camera';
@@ -67,6 +67,9 @@ import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
 import { SniperBattle } from './modes/sniperBattle';
+import { WarehouseSolo } from './modes/warehouseSolo';
+import { showWarehouseResults } from './ui/warehouseResults';
+import type { Difficulty } from './modes/rifleConfig';
 import { RIFLE, rifleDamage } from './modes/rifleConfig';
 import { inRifleArena, rifleFloorY, showRifleArenaLights } from './world/structures/rifleArena';
 
@@ -507,6 +510,34 @@ const pursuit = new Pursuit({
 });
 
 /** Sniper Battle 1v1: bolt rifles at either end of the sniper platform. */
+/** Warehouse solo: waves of the computer's soldiers in the warehouse arena (see modes/warehouseSolo.ts). */
+const warehouse = new WarehouseSolo({
+  scene,
+  strike,
+  world: collision.world,
+  collision,
+  placeOnFoot: (x, y, z, headingDeg) => putOnFoot(x, y, z, headingDeg),
+  player: () => ({ pos: walker.pos, crouched: walker.crouched, alive: walking && walkerDeadFor === null && !tumble, sprinting: walker.sprinting }),
+  hurtPlayer: (damage, from) => shotBySoldier(damage, from),
+  shotFx: (muzzle, end) => gunFx.shot(muzzle, end, 1, true),
+  shotSound: (distance, heavy) => sound.rifleShot(distance, false, heavy, 0.9),
+  impact: (at, normal) => strike.bulletHit(at, normal),
+  footstep: (metal, distance, level) => sound.footstep(metal, distance, 0, level),
+  say: (text, secs) => osd.flash(text, secs ?? 2),
+  flash: (text, secs) => osd.flash(text, secs ?? 1.5),
+  marker: (head, kill) => crosshair.hit(head || kill),
+  heal: (hp) => {
+    walkerHp = Math.min(100, Math.max(walkerHp, hp));
+  },
+  addReserve: (rounds, cap) => {
+    gun.reserve = Math.min(cap, (Number.isFinite(gun.reserve) ? gun.reserve : 0) + rounds);
+  },
+  results: (r) => showWarehouseResults(r, () => warehouse.leave()),
+  finished: () => {
+    respawn();
+  },
+});
+
 const sniper = new SniperBattle({
   scene,
   placeOnFoot: (x, y, z, headingDeg) => putOnFoot(x, y, z, headingDeg),
@@ -777,6 +808,24 @@ const menuHooks: PauseMenuHooks = {
       sniper.endRound();
     },
   },
+  warehouse: {
+    status: () => warehouse.status,
+    start: (d: Difficulty) => {
+      menu.close();
+      if (tutorial.active) tutorial.end();
+      if (pursuit.active) pursuit.endRound();
+      if (sniper.active || sniper.practice) sniper.endRound();
+      if (horde.active) {
+        osd.flash('END THE ZOMBIE RUN FIRST');
+        return;
+      }
+      warehouse.start(d);
+    },
+    end: () => {
+      menu.close();
+      if (warehouse.active) warehouse.leave();
+    },
+  },
   bestLap: () => map.race.bestLap,
   resetBestLap: () => {
     map.race.bestLap = null;
@@ -921,6 +970,7 @@ function frame(now: number): void {
   pursuit.update(carDt, drone.state.pos);
   sniper.update(carDt);
   arenaTick(carDt);
+  warehouse.update(carDt);
   // Zombie mode switching on or off: spare ammo and perks start fresh either way.
   if (horde.active !== zWasOn) {
     zWasOn = horde.active;
@@ -1003,7 +1053,7 @@ function frame(now: number): void {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
       // In a co-op zombie run you're back when the round ends (or the run does).
-      if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave')) respawn();
+      if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave') && !warehouse.active) respawn();
     } else if (tumble) {
       tumbleFor += dt;
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
@@ -1164,6 +1214,8 @@ function frame(now: number): void {
   if (menu.page?.layout === 'briefing' && menu.page.title === 'SNIPER BATTLE 1V1') {
     const inRoom = coop.active && coop.players.length > 1;
     briefing.showSniper(inRoom ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO PRACTICE', inRoom);
+  } else if (menu.page?.layout === 'briefing' && menu.page.title === 'WAREHOUSE') {
+    briefing.showWarehouse(warehouseDifficulty());
   } else if (menu.page?.layout === 'briefing' && menu.page.title === 'ZOMBIES') {
     briefing.showZombies(coop.active && coop.players.length > 1 ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO');
   } else if (menu.page?.layout === 'briefing') {
@@ -1226,7 +1278,7 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -3545,6 +3597,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   const drone = coop.active ? coop.droneAlong(shotFrom, shotDir, travelled) : null;
   // Sniper practice: the steel targets down the deck.
   if (lead) sniper.fired();
+  if (lead && warehouse.active) warehouse.fired(shotFrom);
   const steel = sniper.practice ? sniper.steelAlong(shotFrom, shotDir, travelled) : null;
   if (steel !== null) {
     shotEnd.copy(shotFrom).addScaledVector(shotDir, steel);
@@ -3556,6 +3609,11 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     crosshair.hit(true);
     osd.flash(`P${drone.player}'S DRONE SHOT DOWN`, 2);
     strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
+  } else if (hit && warehouse.active && warehouse.byHandle(hit.handle)) {
+    const bot = warehouse.byHandle(hit.handle)!;
+    const head = warehouse.isHead(bot, hit.handle);
+    lastHit = { dist: shotFrom.distanceTo(shotEnd), head, t: performance.now() };
+    warehouse.shoot(bot, head, p.chest(footFist).clone());
   } else if (hit && horde.active && horde.byHandle(hit.handle)) {
     // A zombie: the host keeps its health; blood and the hit marker here at once.
     const z = horde.byHandle(hit.handle)!;
@@ -3768,7 +3826,7 @@ function droneShotDown(by: number): void {
 const trafficVel = new Vector3();
 function hurtByCars(dt: number, pad: Gamepad | null): void {
   walkerSafeFor += dt;
-  if (walkerSafeFor > 5 && !zDowned) walkerHp = Math.min(horde.active ? zMaxHp : 100, walkerHp + 8 * dt);
+  if (walkerSafeFor > 5 && !zDowned && !inArena) walkerHp = Math.min(horde.active ? zMaxHp : 100, walkerHp + 8 * dt);
   carHitWait -= dt;
   if (carHitWait > 0 || walker.vaulting) return;
   const hip = footAt.copy(walker.pos);
@@ -3848,6 +3906,7 @@ function walkerKilled(message: string, from: Vector3, speed: number, by = 0, hea
   osd.flash(message, WALKER_RESPAWN_SEC);
   sound.impact(0.8);
   sniper.died(head);
+  warehouse.playerDied();
 }
 
 /** Out of the car: the drone sits on its roof, disarmed, ready to launch. Only when (nearly) stopped. */
