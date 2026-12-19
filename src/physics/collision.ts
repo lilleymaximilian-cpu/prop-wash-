@@ -102,11 +102,16 @@ export class CollisionWorld {
     return hit ? hit.timeOfImpact : null;
   }
 
-  rayStatic(from: Vector3, dir: Vector3, max: number): number | null {
+  /** Railings and other open barriers: solid to walk into, but bullets and sight lines pass between the bars. */
+  private readonly seeThrough = new Set<number>();
+  private readonly notSeeThrough = (c: RAPIER.Collider): boolean => !this.seeThrough.has(c.handle);
+
+  /** `sight`: a bullet or line of sight, which passes through railings. */
+  rayStatic(from: Vector3, dir: Vector3, max: number, sight = false): number | null {
     this.updateQueries();
     this.ray.origin = from;
     this.ray.dir = dir;
-    const hit = this.world.castRay(this.ray, max, true, RAPIER.QueryFilterFlags.ONLY_FIXED);
+    const hit = this.world.castRay(this.ray, max, true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, undefined, undefined, sight && this.seeThrough.size ? this.notSeeThrough : undefined);
     return hit ? hit.timeOfImpact : null;
   }
 
@@ -129,16 +134,19 @@ export class CollisionWorld {
       RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC | RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
       undefined,
       skip,
+      undefined,
+      this.seeThrough.size ? this.notSeeThrough : undefined,
     );
     if (!hit) return null;
     return { toi: hit.timeOfImpact, normal: new Vector3(hit.normal.x, hit.normal.y, hit.normal.z), handle: hit.collider.handle };
   }
 
   /** Axis-aligned or rotated box, given its centre and half-extents. */
-  addBox(center: Vector3, half: Vector3, rotation?: Quaternion): number {
+  addBox(center: Vector3, half: Vector3, rotation?: Quaternion, seeThrough = false): number {
     const desc = RAPIER.ColliderDesc.cuboid(half.x, half.y, half.z).setTranslation(center.x, center.y, center.z);
     if (rotation) desc.setRotation(rotation);
     const c = this.world.createCollider(desc, this.ground);
+    if (seeThrough) this.seeThrough.add(c.handle);
     this.dirty = true;
     return c.handle;
   }

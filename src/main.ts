@@ -562,7 +562,7 @@ const duel = new RifleDuel({
   posOf: (player) => (player === coop.me ? (walking && walkerDeadFor === null ? walker.pos : null) : coop.walkerAt(player)),
   clearLine: (a, b) => {
     const d = a.distanceTo(b);
-    return d < 0.01 || collision.rayStatic(a, footDir.copy(b).sub(a).divideScalar(d), d) === null;
+    return d < 0.01 || collision.rayStatic(a, footDir.copy(b).sub(a).divideScalar(d), d, true) === null;
   },
   placeOnFoot: (x, y, z, headingDeg) => {
     closeDuelResult?.();

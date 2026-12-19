@@ -880,7 +880,7 @@ export class WarehouseSolo {
     aim.z += gauss() * err * d;
     const dir = tmp2.copy(aim).sub(muzzle).normalize();
     // Where it ends: the first solid thing, or 60 m.
-    const wall = this.hooks.collision.rayStatic(muzzle, dir, 60);
+    const wall = this.hooks.collision.rayStatic(muzzle, dir, 60, true);
     const end = muzzle.clone().addScaledVector(dir, wall ?? 60);
     // Did it pass through you? Distance from the line to your body (a 0.28 m capsule) and head.
     const hit = this.hitsPlayer(muzzle, dir, wall ?? 60, me);

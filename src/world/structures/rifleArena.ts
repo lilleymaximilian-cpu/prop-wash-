@@ -76,6 +76,8 @@ const RACK_ROWS = [
 ] as const;
 
 const nc = { collide: false } as const;
+/** Railing colliders: you can't walk through them, but bullets and eyes pass between the bars. */
+const RAIL = { seeThrough: true } as const;
 
 /** The arena's lights: off (not drawn) unless someone is inside. */
 let arenaLights: Object3D[] = [];
@@ -191,8 +193,16 @@ export function buildRifleArena(b: StaticBuilder): Group {
     for (let i = 0; i < 4; i++) batten(b, glow, s * 29.8, -15 + i * 10, 4.2, 2.4);
     // Team-coloured band and kick rail along the inner wall, so each side reads at a glance.
     const team = s > 0 ? 0x8a2f2a : 0x2a5a8a;
-    b.box(s * 27.16, 1.15, 0, 0.04, 0.32, 2 * HALF_Z - 0.4, team, nc);
-    b.box(s * 27.16, 0.12, 0, 0.05, 0.24, 2 * HALF_Z - 0.4, 0x2a2e33, nc);
+    const gaps = [...holes].sort((p, q) => p.a0 - q.a0);
+    let from = -HALF_Z + 0.2;
+    for (const g of [...gaps, { a0: HALF_Z - 0.2, a1: HALF_Z }]) {
+      const len = g.a0 - 0.05 - from;
+      if (len > 0.1) {
+        b.box(s * (27 + (s > 0 ? 0.16 : -0.16) * s), 1.15, from + len / 2, 0.04, 0.32, len, team, nc);
+        b.box(s * (27 + (s > 0 ? 0.16 : -0.16) * s), 0.12, from + len / 2, 0.05, 0.24, len, 0x2a2e33, nc);
+      }
+      from = g.a1 + 0.05;
+    }
     // Kit against the lockers (clear of the doors and the fire exit): ammo cans, a gear table, a rifle rack.
     for (const z of [-12.5, -6.8, 13.6]) {
       crate(b, rnd, s * 30.85, z, 0.7, 0.55, 1.0);
@@ -395,11 +405,11 @@ export function buildRifleArena(b: StaticBuilder): Group {
     b.box(s * 5.1, UPPER_Y + 0.55, -5.45, 7.8, 0.05, 0.05, 0xd8b21c, nc); // rails: top tube, mid rail, posts
     b.box(s * 5.1, UPPER_Y + 1.08, -5.45, 7.8, 0.06, 0.06, 0xd8b21c, nc);
     for (let x = 1.3; x <= 9; x += 1.5) b.box(s * x, UPPER_Y + 0.55, -5.45, 0.05, 1.1, 0.05, 0xd8b21c, nc);
-    b.collider(s * 5.1, UPPER_Y + 0.55, -5.45, 7.8, 1.1, 0.08);
+    b.collider(s * 5.1, UPPER_Y + 0.55, -5.45, 7.8, 1.1, 0.08, RAIL);
     b.box(s * 8.95, UPPER_Y + 1.08, -13.8, 0.06, 0.06, 12.4, 0xd8b21c, nc);
     b.box(s * 8.95, UPPER_Y + 0.55, -13.8, 0.05, 0.05, 12.4, 0xd8b21c, nc);
     for (let z = -19.5; z <= -7.6; z += 1.5) b.box(s * 8.95, UPPER_Y + 0.55, z, 0.05, 1.1, 0.05, 0xd8b21c, nc);
-    b.collider(s * 8.95, UPPER_Y + 0.55, -13.8, 0.08, 1.1, 12.4);
+    b.collider(s * 8.95, UPPER_Y + 0.55, -13.8, 0.08, 1.1, 12.4, RAIL);
   });
   // Catwalk along the north wall: grating, toe boards, rails.
   b.slab(-19.4, 19.4, 18, HALF_Z, UPPER_Y, 0.25, 0x4a4f54);
@@ -409,7 +419,7 @@ export function buildRifleArena(b: StaticBuilder): Group {
     b.box(s * 10.3, UPPER_Y + 0.55, 18.05, 18.2, 0.05, 0.05, 0xd8b21c, nc);
     b.box(s * 10.3, UPPER_Y + 0.08, 18.05, 18.2, 0.15, 0.02, 0xd8b21c, nc);
     for (let x = 1.3; x <= 19.4; x += 1.5) b.box(s * x, UPPER_Y + 0.55, 18.05, 0.05, 1.1, 0.05, 0xd8b21c, nc);
-    b.collider(s * 10.3, UPPER_Y + 0.55, 18.05, 18.2, 1.1, 0.06);
+    b.collider(s * 10.3, UPPER_Y + 0.55, 18.05, 18.2, 1.1, 0.06, RAIL);
   });
   // The bridge from the mezzanine to the catwalk over the divider.
   b.slab(-1.2, 1.2, -5.4, 18, UPPER_Y, 0.25, 0x4a4f54);
@@ -417,14 +427,14 @@ export function buildRifleArena(b: StaticBuilder): Group {
     b.box(s * 1.25, UPPER_Y + 1.08, 6.3, 0.06, 0.06, 23.4, 0xd8b21c, nc);
     b.box(s * 1.25, UPPER_Y + 0.55, 6.3, 0.05, 0.05, 23.4, 0xd8b21c, nc);
     for (let z = -5; z <= 18; z += 1.5) b.box(s * 1.25, UPPER_Y + 0.55, z, 0.05, 1.1, 0.05, 0xd8b21c, nc);
-    b.collider(s * 1.25, UPPER_Y + 0.55, 6.3, 0.06, 1.1, 23.4);
+    b.collider(s * 1.25, UPPER_Y + 0.55, 6.3, 0.06, 1.1, 23.4, RAIL);
   }
 
   // ---- Stairs: four ways up ------------------------------------------------
   both((s) => {
     stairs(b, s * 26.85, s * 19.4, 18.9, 2.0, 0, UPPER_Y);
     stairs(b, s * 16, s * 9, -6.6, 2.0, 0, UPPER_Y);
-    // Handrails on the open side (visual).
+    // Handrails on the open side.
     stairRail(b, s * 26.85, s * 19.4, 17.92, 0, UPPER_Y);
     stairRail(b, s * 16, s * 9, -5.62, 0, UPPER_Y);
   });
@@ -489,7 +499,7 @@ function stairs(b: StaticBuilder, x0: number, x1: number, z: number, w: number, 
   }
 }
 
-/** A sloping handrail with posts beside a flight (visual only). */
+/** A sloping handrail with posts beside a flight. */
 function stairRail(b: StaticBuilder, x0: number, x1: number, z: number, y0: number, y1: number): void {
   const n = 6;
   for (let i = 0; i <= n; i++) {
@@ -501,4 +511,6 @@ function stairRail(b: StaticBuilder, x0: number, x1: number, z: number, y0: numb
   const len = Math.hypot(x1 - x0, y1 - y0);
   const ang = (Math.atan2(y1 - y0, Math.abs(x1 - x0)) * 180) / Math.PI;
   b.box((x0 + x1) / 2, (y0 + y1) / 2 + 1.0, z, len, 0.05, 0.05, 0xd8b21c, { collide: false, rollDeg: x1 > x0 ? ang : -ang });
+  // Solid to walk into (you can't step off the side of the flight), open to bullets.
+  b.collider((x0 + x1) / 2, (y0 + y1) / 2 + 0.55, z, len, 1.1, 0.08, { ...RAIL, rollDeg: x1 > x0 ? ang : -ang });
 }

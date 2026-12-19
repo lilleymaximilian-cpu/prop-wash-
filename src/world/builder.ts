@@ -28,6 +28,8 @@ export interface PartOptions {
   yawDeg?: number;
   pitchDeg?: number;
   rollDeg?: number;
+  /** Collider only: a railing, solid to walk into but shot and seen through. */
+  seeThrough?: boolean;
 }
 
 /** A rectangular hole: `a` runs along the wall/slab, `b` across it (height for walls). */
@@ -262,7 +264,7 @@ export class StaticBuilder {
   /** Invisible collision box (for runs of small parts that share one collider). */
   collider(cx: number, cy: number, cz: number, sx: number, sy: number, sz: number, opts: PartOptions = {}): this {
     const { center, rot } = this.place(cx, cy, cz, opts);
-    this.collision?.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
+    this.collision?.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot, opts.seeThrough);
     return this;
   }
 

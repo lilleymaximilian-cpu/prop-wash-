@@ -223,7 +223,7 @@ export class WarehouseNav {
     const d = dir.length();
     if (d < 0.01) return true;
     dir.divideScalar(d);
-    return this.collision.rayStatic(a, dir, d - 0.05) === null;
+    return this.collision.rayStatic(a, dir, d - 0.05, true) === null;
   }
 }
 
