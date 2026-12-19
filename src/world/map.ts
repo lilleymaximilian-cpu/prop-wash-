@@ -28,6 +28,7 @@ import { makeCreditFrame } from './creditFrame';
 import { buildSafeHouse } from './structures/safeHouse';
 import { ECONOMY, HOUSE_PERKS } from '../zombies/config';
 import { buildSniperArena, sniperStart } from './structures/sniperArena';
+import { buildRifleArena } from './structures/rifleArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
 import { Grass } from './grass';
@@ -191,6 +192,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(...buildSniperArena(b));
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
+  buildRifleArena(b);
   // (After the sniper platform, so saved launch-pad choices keep pointing at the same pads.)
   const diveRings = new DiveRings(collision);
   scene.add(diveRings.group);
