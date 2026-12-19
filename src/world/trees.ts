@@ -18,7 +18,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
 import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
-import { FLAT_ZONES, FOREST, GATES, POWER_LINE, TUNNEL, type Spot } from './layout';
+import { FLAT_ZONES, FOREST, GATES, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
 import { terrainHeight } from './terrain';
 import { SHADOW_LAYER } from './sky';
 
@@ -286,6 +286,7 @@ function placeTrees(): Tree[] {
 
 function isClear(x: number, z: number): boolean {
   for (const zone of FLAT_ZONES) if (Math.hypot(x - zone.x, z - zone.z) < zone.radius + 6) return false;
+  for (const h of SAFE_HOUSES) if (Math.hypot(x - h.x, z - h.z) < 12) return false; // the safe houses and their gardens
   if (Math.abs(x - POWER_LINE.x) < 9) return false;
   if (distanceToRoad(x, z) < 4) return false;
   const [ax, az] = TUNNEL.a;

@@ -189,7 +189,6 @@ export function buildCombatZone(b: StaticBuilder): Group {
 
   // ---- Cover scattered across the clearing.
   logPile(b, -8, 9, 75, 4, 4.5);
-  logPile(b, 10, -12, 10, 3, 3.8);
   fallenTree(b, 7, 14, 110, 11);
   fallenTree(b, -12, -15, 20, 9);
   // A burnt-out car on its rims.
@@ -205,8 +204,6 @@ export function buildCombatZone(b: StaticBuilder): Group {
   crate(b, 6.5, 1.0, 5.1, 0.9, 10);
   crate(b, -2, 0, 12, 1.1, -10);
   crate(b, 14, 0, -4, 1.0, 45);
-  drum(b, 13, -2.6, DRUM[1]!);
-  drum(b, 13.8, -2.1, DRUM[2]!);
   drum(b, -3.2, 12.9, DRUM[1]!, true);
   drum(b, 3, 8, DRUM[0]!);
   // Concrete barriers in a dog-leg south of the cabin.
@@ -215,14 +212,11 @@ export function buildCombatZone(b: StaticBuilder): Group {
     b.box(x, 0.95, z, 2.4, 0.2, 0.3, 0x9a9890, { collide: false, yawDeg: yaw + 90, jitter: 0.1 });
   }
 
+  // (The woods safe house stands in the clearing's south-east corner: keep it clear.)
   // More cover: little sandbag nests, tyre stacks, a wrecked truck.
-  sandbags(b, 8, -5.5, 8, -2.5, 3);
-  sandbags(b, 8, -5.5, 10, -6.5, 3);
-  sandbags(b, -3, -15, 1, -15, 3);
+  sandbags(b, -5, -15, -2, -15, 3);
   sandbags(b, 2, 17, 6, 18, 3);
   sandbags(b, -16, 12, -16, 16, 3);
-  tyres(b, 4, -9, 4);
-  tyres(b, 4.8, -9.4, 3);
   tyres(b, -10, 5, 4);
   tyres(b, 15, 6, 3);
   b.box(-3, 1.1, 20, 2.3, 1.6, 5.6, 0x3b3a2c, { yawDeg: -70, jitter: 0.25 }); // truck bed
