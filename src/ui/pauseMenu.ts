@@ -79,6 +79,9 @@ export interface PauseMenuHooks {
   warehouse: {
     status: () => string;
     start: (difficulty: 'easy' | 'normal' | 'hard') => void;
+    /** Host: a Rifle 1v1 against the next player in the room. */
+    duel: () => void;
+    inRoom: () => boolean;
     end: () => void;
   };
   /** Zombie mode (see src/zombies/). */
@@ -217,8 +220,8 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       },
       {
         image: card('warehouse'),
-        badges: [['NEW', 'green'], ['SOLO']],
-        blurb: 'Close-quarters rifle fights in a working warehouse. Clear five waves of soldiers that flank, suppress and hunt you.',
+        badges: [['NEW', 'green'], ['SOLO'], ['1V1']],
+        blurb: 'Close-quarters rifle fights in a working warehouse. Clear five waves of soldiers solo, or take on a friend in Rifle 1v1.',
         go: 'ENTER',
       },
     ],
@@ -371,7 +374,16 @@ function warehousePage(hooks: PauseMenuHooks): MenuPage {
         hint: 'Five waves of riflemen, rushers and heavies. Same AR-15 for everyone; ammo and a med kit between waves. No health regeneration.',
         run: () => wh.start(DIFFS[whDiff] ?? 'normal'),
       },
-      { kind: 'action', label: 'End run', hint: 'Leave the warehouse and go back to town.', run: wh.end },
+      {
+        kind: 'action',
+        label: 'Start Rifle 1v1',
+        hint: () =>
+          wh.inRoom()
+            ? 'You against the next player in your room. Same AR-15 each, first to 5 rounds, 90 seconds a round, sides swap every round. No AI. The host referees every hit.'
+            : 'Needs two players: host a room in Multiplayer and get a friend to join, then start it here.',
+        run: wh.duel,
+      },
+      { kind: 'action', label: 'End run / match', hint: 'Leave the warehouse (ends a Rifle 1v1 for both players) and go back to town.', run: wh.end },
     ],
   };
 }

@@ -425,3 +425,5 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 ## Credits
 
 - Hot Pursuit getaway car: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets (logo plate blanked, slimmed for the game). A framed credit hangs on the warehouse's east wall.
+
+**Rifle 1v1 (Warehouse card):** host a room in Multiplayer with a friend, open the Warehouse card and choose **Start Rifle 1v1**. Both players get the same AR-15 (holo sight, 30 + 90 rounds). First to 5 rounds, 90 seconds a round, a 3-second frozen countdown, full health and ammo each round, and sides swap every round. If time runs out the player with more health takes the round; level health replays it. No AI. The host referees every hit (fire rate, ammo, positions, range and a clear line) and keeps health and the score. A scoreboard sits at the top of the screen; at the end a Victory or Defeat screen offers a rematch (A / Enter) or leaving (B / Esc). If either player leaves or drops out the match ends for both. Code: `src/modes/rifleDuel.ts`, balance in `src/modes/rifleConfig.ts`.

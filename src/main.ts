@@ -68,7 +68,8 @@ import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
 import { SniperBattle } from './modes/sniperBattle';
 import { WarehouseSolo } from './modes/warehouseSolo';
-import { showWarehouseResults } from './ui/warehouseResults';
+import { showDuelResult, showWarehouseResults } from './ui/warehouseResults';
+import { RifleDuel } from './modes/rifleDuel';
 import type { Difficulty } from './modes/rifleConfig';
 import { RIFLE, rifleDamage } from './modes/rifleConfig';
 import { inRifleArena, rifleFloorY, showRifleArenaLights } from './world/structures/rifleArena';
@@ -171,7 +172,7 @@ const coop = new Coop({
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
+  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -396,6 +397,7 @@ const tumbleCam = new Vector3();
 const STUMBLE_SPEED = 3;
 const TUMBLE_SPEED = 7;
 /** The paused game has been drawn once since the menu opened (see frame()). */
+let duelFrozen = false; // Rifle 1v1 countdown: feet frozen
 let frozenDrawn = false;
 let frozenMenu = -1;
 window.addEventListener('resize', () => {
@@ -534,6 +536,67 @@ const warehouse = new WarehouseSolo({
   },
   results: (r) => showWarehouseResults(r, () => warehouse.leave()),
   finished: () => {
+    respawn();
+  },
+});
+
+/** Rifle 1v1 scoreboard, top centre (round, score, clock). */
+const duelBoard = document.createElement('div');
+duelBoard.className = 'duel-board';
+document.body.appendChild(duelBoard);
+let duelBoardText = '';
+function drawDuelBoard(): void {
+  const text = duel.fighting ? duel.hud : '';
+  if (text === duelBoardText) return;
+  duelBoardText = text;
+  duelBoard.textContent = text;
+  duelBoard.style.display = text ? 'block' : 'none';
+}
+
+/** Rifle 1v1 in the warehouse (see modes/rifleDuel.ts); the room's host referees. */
+let closeDuelResult: (() => void) | null = null;
+const duel = new RifleDuel({
+  send: (msg) => coop.sendGame(msg),
+  me: () => coop.me,
+  players: () => (coop.active ? coop.players : [coop.me]),
+  posOf: (player) => (player === coop.me ? (walking && walkerDeadFor === null ? walker.pos : null) : coop.walkerAt(player)),
+  clearLine: (a, b) => {
+    const d = a.distanceTo(b);
+    return d < 0.01 || collision.rayStatic(a, footDir.copy(b).sub(a).divideScalar(d), d) === null;
+  },
+  placeOnFoot: (x, y, z, headingDeg) => {
+    closeDuelResult?.();
+    closeDuelResult = null;
+    if (warehouse.active) warehouse.stop();
+    putOnFoot(x, y, z, headingDeg);
+  },
+  refill: () => {
+    gun.setLoadout(rifleLoadout());
+    gun.mag = gun.magSize;
+    gun.reserve = RIFLE.reserve;
+  },
+  setHp: (hp) => {
+    if (hp < walkerHp) {
+      rumble(controls.state.pad, 0.8, 1, 120);
+      sound.impact(0.35);
+    }
+    walkerHp = hp;
+    walkerSafeFor = 0;
+  },
+  killMe: (by, head, from) => walkerKilled(head ? `HEADSHOT BY P${by}` : `KILLED BY P${by}`, from, 4.5, by, head),
+  freeze: (on) => {
+    duelFrozen = on;
+  },
+  flash: (text, secs) => osd.flash(text, secs ?? 2),
+  say: (text) => voice.say(text),
+  beep: (kind) => sound.beep(kind),
+  final: (text, won) => {
+    closeDuelResult = showDuelResult(text, won, () => duel.askRematch(), () => duel.leave());
+  },
+  finished: () => {
+    closeDuelResult?.();
+    closeDuelResult = null;
+    duelFrozen = false;
     respawn();
   },
 });
@@ -809,7 +872,28 @@ const menuHooks: PauseMenuHooks = {
     },
   },
   warehouse: {
-    status: () => warehouse.status,
+    status: () => (duel.active ? `Rifle 1v1: ${duel.status}` : warehouse.status),
+    duel: () => {
+      if (coop.isGuest) {
+        osd.flash('THE HOST STARTS THE MATCH');
+        return;
+      }
+      if (!coop.active || coop.players.length < 2) {
+        osd.flash('HOST A ROOM WITH A FRIEND IN MULTIPLAYER FIRST');
+        return;
+      }
+      menu.close();
+      if (tutorial.active) tutorial.end();
+      if (pursuit.active) pursuit.endRound();
+      if (sniper.active) sniper.endRound();
+      if (warehouse.active) warehouse.stop();
+      if (horde.active) {
+        osd.flash('END THE ZOMBIE RUN FIRST');
+        return;
+      }
+      duel.start(coop.players);
+    },
+    inRoom: () => coop.active && coop.players.length > 1,
     start: (d: Difficulty) => {
       menu.close();
       if (tutorial.active) tutorial.end();
@@ -819,11 +903,16 @@ const menuHooks: PauseMenuHooks = {
         osd.flash('END THE ZOMBIE RUN FIRST');
         return;
       }
+      if (duel.active) {
+        osd.flash('LEAVE THE RIFLE 1V1 FIRST');
+        return;
+      }
       warehouse.start(d);
     },
     end: () => {
       menu.close();
-      if (warehouse.active) warehouse.leave();
+      if (duel.active) duel.leave();
+      else if (warehouse.active) warehouse.leave();
     },
   },
   bestLap: () => map.race.bestLap,
@@ -971,6 +1060,8 @@ function frame(now: number): void {
   sniper.update(carDt);
   arenaTick(carDt);
   warehouse.update(carDt);
+  duel.update(carDt);
+  drawDuelBoard();
   // Zombie mode switching on or off: spare ammo and perks start fresh either way.
   if (horde.active !== zWasOn) {
     zWasOn = horde.active;
@@ -1053,7 +1144,7 @@ function frame(now: number): void {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
       // In a co-op zombie run you're back when the round ends (or the run does).
-      if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave') && !warehouse.active) respawn();
+      if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave') && !warehouse.active && !duel.active) respawn();
     } else if (tumble) {
       tumbleFor += dt;
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
@@ -1071,7 +1162,7 @@ function frame(now: number): void {
         input.foot.jump = input.foot.sprint = false;
         walker.pilot.crouched = true;
       }
-      if (!uiOpen() && walker.update(dt, input.foot)) throwPunch(input.pad);
+      if (!uiOpen() && walker.update(dt, duelFrozen ? { ...input.foot, moveX: 0, moveY: 0, jump: false, sprint: false, fire: false, punch: false } : input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
     }
   }
@@ -1202,7 +1293,7 @@ function frame(now: number): void {
   const carNet = (driving || walking || riding || flying || gunner) && !pursuit.active && !carGone
     ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed, turret: car.turretYaw }
     : null;
-  coop.showTags(!sniper.active);
+  coop.showTags(!sniper.active && !duel.active);
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
@@ -1278,7 +1369,7 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -1322,7 +1413,7 @@ function mapMarks(): BigMapMark[] {
   ];
   // Live: zombies, objectives and power-ups in a run, and your team.
   horde.mapMarks(out);
-  if (coop.active && !sniper.fighting) {
+  if (coop.active && !sniper.fighting && !duel.fighting) {
     coop.teamBlips(teamOut);
     for (const t of teamOut) out.push({ x: t.x, z: t.z, kind: 'team', label: `P${t.player}` });
   }
@@ -1359,7 +1450,7 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
     for (const d of objectiveDots) blips.push({ x: d.x, z: d.z, kind: 'special', label: 'OBJ' });
   }
   // Your team (not in a sniper battle: the other player there is who you're hunting).
-  if (coop.active && !sniper.fighting) {
+  if (coop.active && !sniper.fighting && !duel.fighting) {
     coop.teamBlips(teamOut);
     for (const t of teamOut) blips.push({ x: t.x, z: t.z, kind: 'team', label: `P${t.player}` });
   }
@@ -3394,7 +3485,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     return;
   }
   if (!uiOpen() && (f.gunStep !== 0 || f.gunPick >= 0)) switchGun(f.gunStep, f.gunPick);
-  const canShoot = !uiOpen() && !walker.sprinting && p.punch < 0 && !sniper.holdFire;
+  const canShoot = !uiOpen() && !walker.sprinting && p.punch < 0 && !sniper.holdFire && !duel.holdFire && !duelFrozen;
   const shots = gun.update(dt, uiOpen() ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
   p.rifleKey = loadoutKey(gun.loadout);
@@ -3636,7 +3727,9 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     } else if (player) {
       const head = !!struck?.head;
       const dmg = inArena ? rifleDamage(head, shotFrom.distanceTo(shotEnd)) : Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player);
-      coop.shootPlayer(player, dmg, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
+      // Rifle 1v1: the host referees the hit and works out the damage.
+      if (duel.fighting) duel.reportHit(player, head, shotFrom, shotEnd);
+      else coop.shootPlayer(player, dmg, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
@@ -3674,6 +3767,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 
 /** Another player shot you on foot. */
 function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, vehicle = false): void {
+  // In a Rifle 1v1 only the referee's word counts (see modes/rifleDuel.ts).
+  if (duel.fighting) return;
   const seated = driving || !!riding || flying || gunner;
   if ((!walking && !seated) || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;

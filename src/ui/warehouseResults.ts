@@ -43,3 +43,53 @@ export function showWarehouseResults(r: SoloResults, done: () => void): void {
   };
   requestAnimationFrame(poll);
 }
+
+/** Rifle 1v1 final result, with a rematch or leave choice (A / Enter: rematch, B / Esc: leave). */
+export function showDuelResult(text: string, won: boolean, rematch: () => void, leave: () => void): () => void {
+  const el = document.createElement('div');
+  el.className = 'wh-results';
+  el.innerHTML = `
+    <div class="wh-card">
+      <div class="wh-tag">RIFLE 1V1 · WAREHOUSE</div>
+      <h1 class="${won ? 'won' : 'lost'}">${won ? 'VICTORY' : 'DEFEAT'}</h1>
+      <div class="wh-row"><span>Result</span><b>${text}</b></div>
+      <div class="wh-go">A / ENTER: REMATCH  ·  B / ESC: LEAVE</div>
+    </div>`;
+  document.body.appendChild(el);
+  const opened = performance.now();
+  let closed = false;
+  let asked = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    removeEventListener('keydown', key);
+    el.remove();
+  };
+  const pick = (yes: boolean) => {
+    if (closed || performance.now() - opened < 1200) return;
+    if (yes) {
+      if (asked) return;
+      asked = true;
+      el.querySelector('.wh-go')!.textContent = 'REMATCH ASKED  ·  WAITING FOR YOUR OPPONENT  ·  B / ESC: LEAVE';
+      rematch();
+      return;
+    }
+    close();
+    leave();
+  };
+  const key = (e: KeyboardEvent) => {
+    if (e.code === 'Enter' || e.code === 'Space') pick(true);
+    else if (e.code === 'Escape' || e.code === 'Backspace') pick(false);
+  };
+  addEventListener('keydown', key);
+  const poll = () => {
+    if (closed) return;
+    for (const pad of navigator.getGamepads?.() ?? []) {
+      if (pad?.buttons[0]?.pressed) pick(true);
+      if (pad?.buttons[1]?.pressed) pick(false);
+    }
+    requestAnimationFrame(poll);
+  };
+  requestAnimationFrame(poll);
+  return close;
+}

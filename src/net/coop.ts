@@ -118,6 +118,12 @@ export class Coop {
     for (const w of this.walkers.values()) w.showTag(on);
   }
 
+  /** Where another player's pilot on foot is now (null when they aren't out on foot). */
+  walkerAt(player: number): Vector3 | null {
+    const w = this.walkers.get(player);
+    return w && w.shown ? w.position : null;
+  }
+
   /** Where the other players' pilots on foot are (only those out on foot now). */
   walkerPositions(out: Vector3[]): void {
     for (const w of this.walkers.values()) if (w.shown) out.push(w.position);
@@ -664,8 +670,8 @@ export class Coop {
     } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
-    } else if (msg.t.startsWith('zb-')) {
-      // Zombie mode: guests only report hits, which are the host's to judge (not passed on).
+    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-')) {
+      // Zombie mode and Rifle 1v1: guests only report hits, which are the host's to judge (not passed on).
       this.hooks.game(msg, from);
     }
   }
@@ -750,7 +756,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 

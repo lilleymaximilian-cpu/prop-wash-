@@ -103,3 +103,17 @@ export const SOLO = {
   hearShot: 45,
   hearRun: 11,
 };
+
+/** Rifle 1v1 in the warehouse. */
+export const DUEL = {
+  /** First to this many rounds wins the match. */
+  firstTo: 5,
+  roundSecs: 90,
+  /** Frozen countdown before each round, and the pause after one. */
+  countdownSecs: 3,
+  betweenSecs: 4,
+  /** Referee checks on a reported hit: fastest the rifle fires (s), how far the shot's ends may be from where the host has the players (m), longest shot (m). */
+  minShotGap: 0.07,
+  slack: 2.2,
+  maxRange: 75,
+};

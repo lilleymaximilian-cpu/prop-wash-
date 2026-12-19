@@ -351,3 +351,22 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 .wh-row small { color: #8a918a; font-weight: 500; font-size: 14px; }
 .wh-go { margin-top: 22px; text-align: center; font-size: 13px; letter-spacing: 0.3em; color: #d8b21c; animation: wh-pulse 1.4s ease-in-out infinite; }
 @keyframes wh-pulse { 50% { opacity: 0.35; } }
+
+/* Rifle 1v1 scoreboard */
+.duel-board {
+  display: none;
+  position: fixed;
+  top: 92px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 18px;
+  font-family: 'Bebas', 'Impact', sans-serif;
+  font-size: 26px;
+  letter-spacing: 0.12em;
+  color: #f2f2f2;
+  background: rgba(8, 10, 12, 0.72);
+  border-bottom: 2px solid #e8b820;
+  pointer-events: none;
+  z-index: 20;
+  white-space: nowrap;
+}
