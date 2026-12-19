@@ -189,6 +189,29 @@ export function buildRifleArena(b: StaticBuilder): Group {
     b.collider(s * 30.6, 0.25, -16.5, 0.4, 0.5, 3);
     decal(b, s * 29.8, 1.5, 3.4, 3.4, s > 0 ? 0x6b2b2b : 0x2b4a6b);
     for (let i = 0; i < 4; i++) batten(b, glow, s * 29.8, -15 + i * 10, 4.2, 2.4);
+    // Team-coloured band and kick rail along the inner wall, so each side reads at a glance.
+    const team = s > 0 ? 0x8a2f2a : 0x2a5a8a;
+    b.box(s * 27.16, 1.15, 0, 0.04, 0.32, 2 * HALF_Z - 0.4, team, nc);
+    b.box(s * 27.16, 0.12, 0, 0.05, 0.24, 2 * HALF_Z - 0.4, 0x2a2e33, nc);
+    // Kit against the lockers (clear of the doors and the fire exit): ammo cans, a gear table, a rifle rack.
+    for (const z of [-12.5, -6.8, 13.6]) {
+      crate(b, rnd, s * 30.85, z, 0.7, 0.55, 1.0);
+      b.box(s * 30.85, 0.66, z - 0.22, 0.3, 0.18, 0.4, 0x4b5a3a, nc); // ammo can on top
+      b.box(s * 30.85, 0.66, z + 0.24, 0.3, 0.18, 0.4, 0x4b5a3a, nc);
+    }
+    b.box(s * 30.8, 0.78, -1.9, 0.8, 0.06, 1.6, 0x5a5e63, nc); // gear table
+    b.box(s * 30.8, 0.38, -1.9, 0.7, 0.76, 0.06, 0x3a3e43, nc);
+    b.collider(s * 30.8, 0.4, -1.9, 0.8, 0.8, 1.6);
+    b.box(s * 30.75, 0.86, -2.3, 0.34, 0.1, 0.5, 0x2c3a2c, nc); // folded vest
+    b.box(s * 30.75, 0.85, -1.5, 0.22, 0.08, 0.3, 0x1c1e20, nc); // radio
+    b.box(s * 31.25, 1.6, 9.9, 0.1, 1.6, 1.9, 0x3a3e43, nc); // rifle rack board
+    for (let i = 0; i < 5; i++) {
+      const z = 9.15 + i * 0.38;
+      b.box(s * 31.12, 1.45, z, 0.08, 1.0, 0.06, 0x1a1c1e, nc); // racked rifle
+      b.box(s * 31.1, 1.2, z, 0.12, 0.22, 0.08, 0x1a1c1e, nc); // its magazine
+    }
+    // Exit markings on the floor at the doors.
+    for (const z of [11.2, 1.5, -9.6]) hazardStrip(b, s * 27.3, s * 28.6, z + 1.9);
   });
 
   // ---- North: shelving aisles ----------------------------------------------

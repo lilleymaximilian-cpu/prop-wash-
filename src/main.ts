@@ -3970,6 +3970,10 @@ function arenaTick(dt: number): void {
     gun.reserve = here ? RIFLE.reserve : horde.active ? ECONOMY.startReserve : Infinity;
     if (here) gun.mag = gun.magSize;
     sound.indoor = here;
+    // Under the warehouse roof the sun's shadows never change what you see: draw the
+    // shadow map once on the way in and then stop redrawing it every frame.
+    renderer.shadowMap.autoUpdate = !here;
+    renderer.shadowMap.needsUpdate = true;
     lastStep.copy(walker.pos);
     stepAcc = 0;
   }

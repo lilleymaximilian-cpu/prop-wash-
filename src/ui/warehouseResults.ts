@@ -8,7 +8,8 @@ import type { SoloResults } from '../modes/warehouseSolo';
 export function showWarehouseResults(r: SoloResults, done: () => void): void {
   const el = document.createElement('div');
   el.className = 'wh-results';
-  const acc = r.shots ? Math.round((r.hits / r.shots) * 100) : 0;
+  const shots = Math.max(r.shots, r.hits);
+  const acc = shots ? Math.round((100 * r.hits) / shots) : 0;
   const mins = Math.floor(r.seconds / 60);
   const secs = String(Math.floor(r.seconds % 60)).padStart(2, '0');
   const row = (k: string, v: string) => `<div class="wh-row"><span>${k}</span><b>${v}</b></div>`;
@@ -18,7 +19,7 @@ export function showWarehouseResults(r: SoloResults, done: () => void): void {
       <h1 class="${r.won ? 'won' : 'lost'}">${r.won ? 'WAREHOUSE CLEARED' : 'MISSION FAILED'}</h1>
       ${row('Waves cleared', `${r.waves} / 5`)}
       ${row('Kills', String(r.kills))}
-      ${row('Accuracy', `${acc}%  <small>(${r.hits} of ${r.shots})</small>`)}
+      ${row('Accuracy', `${acc}%  <small>(${r.hits} of ${shots})</small>`)}
       ${row('Headshots', String(r.headshots))}
       ${row('Time', `${mins}:${secs}`)}
       <div class="wh-go">PRESS ANY BUTTON TO CONTINUE</div>
