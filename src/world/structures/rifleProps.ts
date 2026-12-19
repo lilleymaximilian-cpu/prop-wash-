@@ -156,9 +156,8 @@ export function crateStack(b: StaticBuilder, rnd: () => number, x: number, z: nu
  * down the middle (so it reads as solid, like its collider), stock on every
  * level. A label on each bay.
  */
-export function rack(b: StaticBuilder, rnd: () => number, x0: number, x1: number, z: number, levels = [0, 1.35, 2.7]): void {
+export function rack(b: StaticBuilder, rnd: () => number, x0: number, x1: number, z: number, levels = [0, 1.45, 2.9, 4.35], H = 5.6): void {
   const D = 1.2;
-  const H = 4.0;
   const bays = Math.max(1, Math.round((x1 - x0) / 2.7));
   const bw = (x1 - x0) / bays;
   for (let i = 0; i <= bays; i++) {
@@ -314,12 +313,86 @@ export function batten(b: StaticBuilder, glow: StaticBuilder, x: number, z: numb
 }
 
 /** A thin floor decal (paint, stain, mark): `y` lifts overlapping ones apart. */
-export function decal(b: StaticBuilder, x: number, z: number, sx: number, sz: number, color: number, yawDeg = 0, y = 0.004): void {
-  b.box(x, y, z, sx, 0.004, sz, color, { collide: false, yawDeg });
+export function decal(b: StaticBuilder, x: number, z: number, sx: number, sz: number, color: number, yawDeg = 0, layer = 1): void {
+  // Each layer sits 1.2 cm above the last, far enough apart that they never flicker through each other.
+  b.box(x, layer * 0.012, z, sx, 0.004, sz, color, { collide: false, yawDeg });
 }
 
 /** Yellow and black hazard stripes along a strip from x0 to x1 at z (floor). */
 export function hazardStrip(b: StaticBuilder, x0: number, x1: number, z: number, w = 0.3): void {
-  decal(b, (x0 + x1) / 2, z, x1 - x0, w, 0xd8b21c, 0, 0.004);
-  for (let x = x0 + 0.2; x < x1 - 0.1; x += 0.6) decal(b, x, z, 0.22, w * 1.4, 0x1c1c1c, 45, 0.006);
+  decal(b, (x0 + x1) / 2, z, x1 - x0, w, 0xd8b21c, 0, 2);
+  // Black stripes clipped to the strip (diagonal slabs would poke out past its edges).
+  for (let x = x0 + 0.15; x < x1 - 0.1; x += 0.5) decal(b, x, z, 0.2, w, 0x1c1c1c, 0, 3);
+}
+
+/**
+ * A wall of stacked crates along x (alongX) or z, `len` long and 2.4 m tall:
+ * a solid bottom row, and a top row with narrow gaps at the fractions in
+ * `slits` (0..1 along it), so you can peek and shoot through at standing eye
+ * height. Every crate is its own collider, so the gaps are real.
+ */
+export function crateWall(b: StaticBuilder, rnd: () => number, x: number, z: number, len: number, alongX: boolean, slits: number[], depth = 1.0): void {
+  const at = (a: number, w: number, y: number, h: number) => {
+    const cx = alongX ? x + a : x;
+    const cz = alongX ? z : z + a;
+    crate(b, rnd, cx, cz, alongX ? w : depth, h, alongX ? depth : w, y);
+  };
+  const lay = (a0: number, a1: number, y: number, h: number) => {
+    const n = Math.max(1, Math.round((a1 - a0) / 1.0));
+    const w = (a1 - a0) / n;
+    for (let i = 0; i < n; i++) at(a0 + w * (i + 0.5), w - 0.03, y, h);
+  };
+  lay(-len / 2, len / 2, 0, 1.25);
+  const gap = 0.26;
+  let from = -len / 2;
+  for (const t of [...slits].sort((p, q) => p - q)) {
+    const c = -len / 2 + t * len;
+    if (c - gap / 2 - from > 0.4) lay(from, c - gap / 2, 1.27, 1.13);
+    from = c + gap / 2;
+  }
+  if (len / 2 - from > 0.4) lay(from, len / 2, 1.27, 1.13);
+}
+
+/** A safety railing along x or z from a0 to a1 at `at`, standing on height y: top and knee rails, toe board, posts. */
+export function railing(b: StaticBuilder, axis: 'x' | 'z', at: number, a0: number, a1: number, y: number): void {
+  const len = a1 - a0;
+  const mid = (a0 + a1) / 2;
+  const P = (a: number, h: number, sa: number, sh: number, sc: number, color = 0xd8b21c) =>
+    axis === 'x' ? b.box(a, y + h, at, sa, sh, sc, color, nc) : b.box(at, y + h, a, sc, sh, sa, color, nc);
+  P(mid, 1.08, len, 0.06, 0.06);
+  P(mid, 0.55, len, 0.05, 0.05);
+  P(mid, 0.08, len, 0.15, 0.02, 0xc9a21a);
+  const n = Math.max(1, Math.round(len / 1.5));
+  for (let i = 0; i <= n; i++) P(a0 + (len * i) / n, 0.55, 0.05, 1.1, 0.05);
+  // Solid to walk into, open to bullets and eyes.
+  if (axis === 'x') b.collider(mid, y + 0.55, at, len, 1.1, 0.08, { seeThrough: true });
+  else b.collider(at, y + 0.55, mid, 0.08, 1.1, len, { seeThrough: true });
+}
+
+/** A steel catwalk deck (x0..x1, z0..z1) at height y: grating, edge channels, cross beams underneath. */
+export function catwalkDeck(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number, y: number): void {
+  b.slab(x0, x1, z0, z1, y, 0.14, 0x4a4f54);
+  const alongX = x1 - x0 >= z1 - z0;
+  const L = alongX ? x1 - x0 : z1 - z0;
+  const W = alongX ? z1 - z0 : x1 - x0;
+  // Grating bars on top (lifted clear of the deck, so they never shimmer) and channels along both edges below.
+  for (let t = 0.25; t < W - 0.1; t += 0.25) {
+    if (alongX) b.box((x0 + x1) / 2, y + 0.008, z0 + t, L, 0.012, 0.025, 0x33373b, nc);
+    else b.box(x0 + t, y + 0.008, (z0 + z1) / 2, 0.025, 0.012, L, 0x33373b, nc);
+  }
+  for (const e of [0, 1]) {
+    if (alongX) b.box((x0 + x1) / 2, y - 0.25, e ? z1 - 0.06 : z0 + 0.06, L, 0.22, 0.1, 0x3a3f44, nc);
+    else b.box(e ? x1 - 0.06 : x0 + 0.06, y - 0.25, (z0 + z1) / 2, 0.1, 0.22, L, 0x3a3f44, nc);
+  }
+  for (let t = 1; t < L; t += 2) {
+    if (alongX) b.box(x0 + t, y - 0.22, (z0 + z1) / 2, 0.08, 0.16, W, 0x3a3f44, nc);
+    else b.box((x0 + x1) / 2, y - 0.22, z0 + t, W, 0.16, 0.08, 0x3a3f44, nc);
+  }
+}
+
+/** A steel column from the floor to height h (square hollow section with a base plate). Collider included. */
+export function post(b: StaticBuilder, x: number, z: number, h: number, size = 0.22): void {
+  b.box(x, h / 2, z, size, h, size, 0x3e4449, nc);
+  b.box(x, 0.02, z, size + 0.2, 0.04, size + 0.2, 0x6b7075, nc);
+  b.collider(x, h / 2, z, size, h, size);
 }

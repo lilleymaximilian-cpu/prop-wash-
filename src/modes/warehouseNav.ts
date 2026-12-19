@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { HALF_X, HALF_Z, UPPER_Y, arenaWorld } from '../world/structures/rifleArena';
+import { HALF_X, HALF_Z, RIFLE_STAIRS, UPPER_Y, arenaWorld } from '../world/structures/rifleArena';
 
 /*
  * The warehouse's route map for the computer's soldiers. A 1.5 m grid of
@@ -16,13 +16,7 @@ import { HALF_X, HALF_Z, UPPER_Y, arenaWorld } from '../world/structures/rifleAr
 const STEP = 1.5;
 /** A body's half-width for the walk-between test (a little over the real 0.24 m). */
 const BODY = 0.3;
-/** Two points on stairs: bottom and top (local x, z), for each flight. */
-const STAIRS: [number, number, number, number][] = [
-  [26.85, 18.9, 19.4, 18.9],
-  [-26.85, 18.9, -19.4, 18.9],
-  [16, -6.6, 9, -6.6],
-  [-16, -6.6, -9, -6.6],
-];
+const STAIRS = RIFLE_STAIRS;
 
 export interface NavNode {
   /** World position of the floor there. */
@@ -96,9 +90,11 @@ export class WarehouseNav {
   private joinLevels(): void {
     for (const [bx, bz, tx, tz] of STAIRS) {
       // A little out from the foot of the flight, and in from its top.
-      const sx = Math.sign(bx - tx);
-      const [bwx, , bwz] = arenaWorld(bx + sx * 1.0, bz, 0);
-      const [twx, , twz] = arenaWorld(tx - sx * 1.0, tz, 0);
+      const L = Math.hypot(bx - tx, bz - tz);
+      const ux = (bx - tx) / L;
+      const uz = (bz - tz) / L;
+      const [bwx, , bwz] = arenaWorld(bx + ux * 1.0, bz + uz * 1.0, 0);
+      const [twx, , twz] = arenaWorld(tx - ux * 1.0, tz - uz * 1.0, 0);
       const lo = this.nearest(bwx, this.floorY, bwz, false);
       const hi = this.nearest(twx, this.floorY + UPPER_Y, twz, true);
       if (lo < 0 || hi < 0) continue;
