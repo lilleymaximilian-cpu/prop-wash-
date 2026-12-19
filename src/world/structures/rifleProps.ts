@@ -24,7 +24,6 @@ export function seeded(seed: number): () => number {
 const UPRIGHT = 0x2f5fa0;
 const BEAM = 0xe0731d;
 const DECK = 0x6e7276;
-const MESH = 0x2a2d30;
 const PALLET = 0xae8b5c;
 const WRAP = [0xd9dde0, 0xcfd6db, 0xe3e1d8];
 const CARTON = [0xb08a58, 0xa47c4c, 0xc29a64, 0x9b7448, 0x8d6a42];
@@ -40,7 +39,8 @@ function pallet(b: StaticBuilder, x: number, z: number, sx: number, sz: number, 
 }
 
 /** Cartons stacked on a pallet up to `h` (m), in a few sizes. */
-function cartons(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number): void {
+function cartons(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number): number {
+  let top = 0.145;
   const nx = sx > 1.6 ? 3 : 2;
   const nz = sz > 1.6 ? 3 : 2;
   const cw = sx / nx;
@@ -55,20 +55,23 @@ function cartons(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: 
       b.box(px, y + ch / 2, pz, cw - 0.03, ch - 0.01, cd - 0.03, c, ncj(0.12));
       if (rnd() < 0.35) b.box(px, y + ch / 2, pz - cd / 2 + 0.01, cw * 0.5, 0.05, 0.004, 0xd8d0b8, nc); // tape / label
       y += ch;
+      top = Math.max(top, y);
     }
   }
+  return top;
 }
 
 /** A shrink-wrapped load: a pale block with straps, slightly uneven. */
-function wrapped(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number): void {
+function wrapped(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number): number {
   const c = WRAP[Math.floor(rnd() * WRAP.length)]!;
   b.box(x, 0.145 + (h - 0.145) / 2, z, sx - 0.02, h - 0.145, sz - 0.02, c, ncj(0.06));
   for (const t of [0.25, 0.75]) b.box(x, 0.145 + (h - 0.145) * t, z, sx + 0.01, 0.04, sz + 0.01, 0x3d4a5a, nc);
   if (rnd() < 0.5) b.box(x, h + 0.01, z, sx * 0.6, 0.02, sz * 0.6, 0xc9cfd4, nc);
+  return h;
 }
 
 /** Sacks in layers. */
-function sacks(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number): void {
+function sacks(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number): number {
   let y = 0.145;
   let layer = 0;
   while (y < h - 0.12) {
@@ -81,6 +84,7 @@ function sacks(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: nu
     y += 0.18;
     layer++;
   }
+  return y;
 }
 
 /** Drums on a pallet. */
@@ -98,11 +102,12 @@ function drums(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: nu
 export function loadedPallet(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number, h: number, kind?: 'cartons' | 'wrap' | 'sacks' | 'drums'): void {
   pallet(b, x, z, sx, sz);
   const k = kind ?? (['cartons', 'wrap', 'sacks'] as const)[Math.floor(rnd() * 3)]!;
-  if (k === 'cartons') cartons(b, rnd, x, z, sx, sz, h);
-  else if (k === 'wrap') wrapped(b, rnd, x, z, sx, sz, h);
+  let top = h;
+  if (k === 'cartons') top = cartons(b, rnd, x, z, sx, sz, h);
+  else if (k === 'wrap') top = wrapped(b, rnd, x, z, sx, sz, h);
   else if (k === 'drums') drums(b, rnd, x, z, sx, sz);
-  else sacks(b, rnd, x, z, sx, sz, Math.min(h, 1.3));
-  b.collider(x, h / 2, z, sx, h, sz);
+  else top = sacks(b, rnd, x, z, sx, sz, Math.min(h, 1.3));
+  b.collider(x, top / 2, z, sx, top, sz);
 }
 
 /**
@@ -116,12 +121,11 @@ export function palletStack(b: StaticBuilder, rnd: () => number, x: number, z: n
     b.pushFrame(0, t * th, 0);
     pallet(b, x, z, sx, sz);
     const k = rnd();
-    if (k < 0.45) cartons(b, rnd, x, z, sx, sz, th);
-    else if (k < 0.8) wrapped(b, rnd, x, z, sx, sz, th);
-    else sacks(b, rnd, x, z, sx, sz, th);
+    const top = k < 0.45 ? cartons(b, rnd, x, z, sx, sz, th) : k < 0.8 ? wrapped(b, rnd, x, z, sx, sz, th) : sacks(b, rnd, x, z, sx, sz, th);
     b.popFrame();
+    // Solid from the floor (or the tier below) to the top of what's drawn.
+    b.collider(x, t * th + top / 2, z, sx, top, sz);
   }
-  b.collider(x, h / 2, z, sx, h, sz);
 }
 
 /** A wooden crate with corner battens and cross braces. */
@@ -144,7 +148,6 @@ export function crate(b: StaticBuilder, rnd: () => number, x: number, z: number,
 export function crateStack(b: StaticBuilder, rnd: () => number, x: number, z: number, sx: number, sz: number): void {
   crate(b, rnd, x, z, sx, 1.3, sz);
   crate(b, rnd, x + (rnd() - 0.5) * 0.12, z + (rnd() - 0.5) * 0.12, sx - 0.2, 1.1, sz - 0.2, 1.3);
-  b.collider(x, 1.2, z, sx, 2.4, sz);
 }
 
 /**
@@ -160,15 +163,18 @@ export function rack(b: StaticBuilder, rnd: () => number, x0: number, x1: number
   const bw = (x1 - x0) / bays;
   for (let i = 0; i <= bays; i++) {
     const x = x0 + i * bw;
-    for (const dz of [-D / 2 + 0.05, D / 2 - 0.05]) b.box(x, H / 2, z + dz, 0.09, H, 0.09, UPRIGHT, nc);
+    for (const dz of [-D / 2 + 0.05, D / 2 - 0.05]) {
+      b.box(x, H / 2, z + dz, 0.09, H, 0.09, UPRIGHT, nc);
+      b.collider(x, H / 2, z + dz, 0.09, H, 0.09);
+    }
     for (let y = 0.4; y < H; y += 0.6) b.box(x, y, z, 0.04, 0.04, D - 0.1, UPRIGHT, nc); // bracing
     b.box(x, 0.02, z, 0.22, 0.04, D + 0.06, 0x8a8d90, nc); // foot plates
   }
-  b.box((x0 + x1) / 2, H / 2, z, x1 - x0, H, 0.03, MESH, nc);
   for (const y of levels) {
     const top = y + 0.16;
     if (y > 0) for (const dz of [-D / 2 + 0.05, D / 2 - 0.05]) b.box((x0 + x1) / 2, y + 0.08, z + dz, x1 - x0, 0.12, 0.07, BEAM, nc);
     if (y > 0) b.box((x0 + x1) / 2, y + 0.15, z, x1 - x0 - 0.1, 0.02, D - 0.12, DECK, nc);
+    if (y > 0) b.collider((x0 + x1) / 2, y + 0.1, z, x1 - x0, 0.14, D); // beams and deck
     for (let i = 0; i < bays; i++) {
       const bx = x0 + bw * (i + 0.5);
       for (const side of [-1, 1]) {
@@ -176,25 +182,35 @@ export function rack(b: StaticBuilder, rnd: () => number, x0: number, x1: number
         if (k < 0.08) continue;
         const pz = z + side * 0.3;
         const lh = Math.min(1.18, (levels.find((l) => l > y) ?? H) - top - 0.08);
+        // What a bullet stops on: the load on this pallet (drawn loads are 70–100% of lh tall).
+        // Each load gets a collider its own size, so bullets stop on stock and pass the gaps above it.
+        const hh = k < 0.45 ? lh * (0.7 + rnd() * 0.3) : k < 0.75 ? lh * (0.75 + rnd() * 0.25) : k < 0.88 ? lh * 0.8 : Math.min(0.88, lh);
         b.pushFrame(0, top - 0.02, 0);
+        let lt = hh;
         if (k < 0.45) {
           pallet(b, bx, pz, bw - 0.4, 0.52);
-          cartons(b, rnd, bx, pz, bw - 0.4, 0.52, lh * (0.7 + rnd() * 0.3));
+          lt = cartons(b, rnd, bx, pz, bw - 0.4, 0.52, hh);
         } else if (k < 0.75) {
           pallet(b, bx, pz, bw - 0.4, 0.52);
-          wrapped(b, rnd, bx, pz, bw - 0.4, 0.52, lh * (0.75 + rnd() * 0.25));
+          lt = wrapped(b, rnd, bx, pz, bw - 0.4, 0.52, hh);
         } else if (k < 0.88) {
           pallet(b, bx, pz, bw - 0.4, 0.52);
-          sacks(b, rnd, bx, pz, bw - 0.4, 0.52, lh * 0.8);
+          lt = sacks(b, rnd, bx, pz, bw - 0.4, 0.52, hh);
         } else {
           for (const dx of [-0.45, 0.45]) b.cylinder(bx + dx, 0.13, pz, 0.24, Math.min(0.88, lh), DRUM[Math.floor(rnd() * DRUM.length)]!, ncj(0.1));
         }
         b.popFrame();
+        if (k < 0.88) {
+          b.collider(bx, top - 0.02 + (0.145 + lt) / 2, pz, bw - 0.4, lt - 0.145, 0.52);
+          b.collider(bx, top - 0.02 + 0.13, pz, bw - 0.4, 0.03, 0.52); // pallet top boards
+          for (const dx of [-(bw - 0.4) / 2 + 0.05, 0, (bw - 0.4) / 2 - 0.05]) b.collider(bx + dx, top - 0.02 + 0.06, pz, 0.1, 0.1, 0.52); // pallet runners
+        } else b.collider(bx, top - 0.02 + 0.13 + hh / 2, pz, 1.4, hh, 0.5);
       }
       if (y === levels[1]) for (const side of [-1, 1]) b.box(bx, y + 0.08, z + side * (D / 2 + 0.01), 0.22, 0.09, 0.005, 0xf2f2f0, nc); // bay labels
     }
   }
-  b.collider((x0 + x1) / 2, H / 2, z, x1 - x0, H, D);
+  // The whole rack is solid to walk into, but bullets and eyes pass through the open gaps between shelves.
+  b.collider((x0 + x1) / 2, H / 2, z, x1 - x0, H, D, { seeThrough: true });
 }
 
 /** A 20 ft shipping container lying along z (or x with alongX), corrugated, doors at one end. */
@@ -232,6 +248,8 @@ export function forklift(b: StaticBuilder, x: number, z: number, yaw: number, co
   b.box(0, 2.32, -0.6, 0.12, 0.1, 0.12, 0xffa21a, nc); // beacon
   b.collider(0, 0.6, 0, 1.2, 1.2, 2.5);
   b.collider(0, 1.3, 1.08, 0.75, 2.5, 0.2);
+  b.collider(0, 2.25, -0.05, 1.12, 0.06, 1.1); // overhead guard
+  for (const dx of [-0.52, 0.52]) for (const dz of [0.45, -0.55]) b.collider(dx, 1.55, dz, 0.06, 1.4, 0.06);
   b.popFrame();
 }
 
@@ -242,10 +260,14 @@ export function conveyor(b: StaticBuilder, x0: number, x1: number, z: number, rn
   b.box(cx, 0.45, z, L, 0.7, 0.75, 0x3c4146, ncj(0.04)); // skirts / frame
   for (const s of [-1, 1]) b.box(cx, 0.86, z + s * 0.38, L, 0.12, 0.06, 0xe0b21d, nc);
   for (let x = x0 + 0.1; x < x1; x += 0.18) b.rod(x, 0.84, z, 0.035, 0.7, 0x9aa0a6, { collide: false, pitchDeg: 90, yawDeg: 90 });
-  for (let x = x0 + 0.5; x < x1 - 0.4; x += 1.4 + rnd()) b.box(x, 1.05, z, 0.5 + rnd() * 0.2, 0.3, 0.45, CARTON[Math.floor(rnd() * CARTON.length)]!, ncj(0.1));
+  for (let x = x0 + 0.5; x < x1 - 0.4; x += 1.4 + rnd()) {
+    const w = 0.5 + rnd() * 0.2;
+    b.box(x, 1.05, z, w, 0.3, 0.45, CARTON[Math.floor(rnd() * CARTON.length)]!, ncj(0.1));
+    b.collider(x, 1.05, z, w, 0.3, 0.45);
+  }
   b.box(x0 + 0.2, 1.15, z + 0.5, 0.25, 0.35, 0.18, 0x2d3237, nc); // control box
   b.box(x0 + 0.2, 1.25, z + 0.6, 0.06, 0.06, 0.02, 0xd02020, nc);
-  b.collider(cx, 0.6, z, L, 1.2, 0.8);
+  b.collider(cx, 0.46, z, L, 0.92, 0.8);
 }
 
 /** An office desk with a monitor, keyboard, chair and clutter. `yaw` turns it. Collider: the desk. */

@@ -147,7 +147,10 @@ export function buildRifleArena(b: StaticBuilder): Group {
   b.rod(0, 8.1, 4.5, 0.42, HALF_X * 2 - 1, 0xa9aeb2, { collide: false, rollDeg: 90, jitter: 0.04 });
   for (let x = -28; x <= 28; x += 3) b.rod(x, 8.1, 4.5, 0.44, 0.06, 0x7f858a, { collide: false, rollDeg: 90 });
   for (const [z, y, c] of [[-19.6, 6.9, 0xb8352b], [-19.5, 6.6, 0x3a6ea5], [-19.4, 6.3, 0x9aa0a6]] as const) b.rod(0, y, z, 0.07, HALF_X * 2 - 0.6, c, { collide: false, rollDeg: 90 });
+  b.collider(0, 8.1, 4.5, HALF_X * 2 - 1, 0.84, 0.84); // the duct and pipes stop bullets
+  b.collider(0, 6.6, -19.5, HALF_X * 2 - 0.6, 0.8, 0.3);
   for (const z of [11, 15]) {
+    b.collider(0, 6.63, z, 52, 0.12, 0.4);
     b.box(0, 6.6, z, 52, 0.06, 0.4, 0x7a7f84, nc);
     b.box(0, 6.66, z, 52, 0.06, 0.25, 0x2a2a2a, nc); // cables
   }
@@ -178,7 +181,7 @@ export function buildRifleArena(b: StaticBuilder): Group {
     for (const [z, w] of [[1.5, 3.4], [11.2, 3.0], [-9.6, 3.0]] as const) {
       b.box(s * 28.8, 1.3, z, 0.12, 2.6, w, 0x4a5560, nc);
       b.box(s * 28.8, 2.62, z, 0.2, 0.06, w + 0.1, 0xd8b21c, nc);
-      b.collider(s * 28.8, 1.3, z, 0.4, 2.6, w);
+      b.collider(s * 28.8, 1.3, z, 0.14, 2.6, w);
     }
     // Lockers along the back wall, benches.
     for (let z = -18; z <= 16; z += 0.62) {
@@ -186,7 +189,7 @@ export function buildRifleArena(b: StaticBuilder): Group {
       b.box(s * 31.6, 0.95, z, 0.5, 1.9, 0.6, s > 0 ? 0x7a4646 : 0x46607a, { collide: false, jitter: 0.06 });
       b.box(s * 31.34, 1.5, z, 0.02, 0.18, 0.3, 0x24282c, nc);
     }
-    b.collider(s * 31.6, 0.95, -1, 0.5, 1.9, 34.4);
+    for (const [z0, z1] of [[-18.3, -5.5], [-3.5, 4.2], [8.2, 16.3]] as const) b.collider(s * 31.6, 0.95, (z0 + z1) / 2, 0.5, 1.9, z1 - z0);
     b.box(s * 30.6, 0.25, -16.5, 0.4, 0.45, 3, 0x6b5a45, nc);
     b.collider(s * 30.6, 0.25, -16.5, 0.4, 0.5, 3);
     decal(b, s * 29.8, 1.5, 3.4, 3.4, s > 0 ? 0x6b2b2b : 0x2b4a6b);
@@ -392,7 +395,7 @@ export function buildRifleArena(b: StaticBuilder): Group {
   b.wall('x', -11, -6, 6, UPPER_Y, UPPER_Y + 2.6, 0.12, 0xc9c4b6, [{ a0: -1.3, a1: 1.3, b0: UPPER_Y, b1: UPPER_Y + 2.3 }, ...mezzWin(1.3, 6), ...mezzWin(-6, -1.3)]);
   b.wall('z', -6, -20, -11, UPPER_Y, UPPER_Y + 2.6, 0.12, 0xc9c4b6, [{ a0: -16.8, a1: -14.2, b0: UPPER_Y, b1: UPPER_Y + 2.3 }, ...mezzWin(-14.2, -11), ...mezzWin(-20, -16.8)]);
   b.wall('z', 6, -20, -11, UPPER_Y, UPPER_Y + 2.6, 0.12, 0xc9c4b6, [{ a0: -16.8, a1: -14.2, b0: UPPER_Y, b1: UPPER_Y + 2.3 }, ...mezzWin(-14.2, -11), ...mezzWin(-20, -16.8)]);
-  b.box(0, UPPER_Y + 2.65, -15.5, 12.2, 0.1, 9.2, 0xbdb8aa, nc); // office ceiling
+  b.box(0, UPPER_Y + 2.65, -15.5, 12.2, 0.1, 9.2, 0xbdb8aa); // office ceiling
   b.pushFrame(0, UPPER_Y, 0);
   desk(b, rnd, -3, -18.6, 0);
   desk(b, rnd, 3, -18.6, 0);
