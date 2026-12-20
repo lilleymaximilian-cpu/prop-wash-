@@ -65,7 +65,8 @@ export class Osd {
   private hpShown = -1;
   private ticksShown = '';
   private mode = '';
-  private modeAt = 0;
+  private modeAt = -1e9;
+  private readonly seenModes = new Set<string>();
   private tabHeld = false;
 
   constructor(parent: HTMLElement) {
@@ -176,7 +177,11 @@ export class Osd {
     const kind = mode.split(' · ')[0]!;
     if (kind !== this.mode) {
       this.mode = kind;
-      this.modeAt = now;
+      // Pop the controls up only the first time in each mode, not on every hop in and out of a car.
+      if (!this.seenModes.has(kind)) {
+        this.seenModes.add(kind);
+        this.modeAt = now;
+      }
     }
     this.set('tl', `${mode} · ${formatTimer(i.flightTime)}`);
     this.set('tr', `${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
