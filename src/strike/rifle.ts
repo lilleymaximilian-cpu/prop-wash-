@@ -586,7 +586,7 @@ function scope(g: Group, y: number, long: boolean): void {
   if (long) turret(-1, 0, Math.PI / 2, 0.009);
   else {
     // The prism scope's backup red dot on top, and its glowing fibre strip.
-    box(g, optic, 0.022, 0.018, 0.03, 0, y + r + 0.012, zc - 0.03);
+    box(g, optic, 0.022, 0.018, 0.03, 0, y + r + 0.008, zc - 0.03);
     box(g, reticleGlow, 0.004, 0.003, 0.05, 0, y + r + 0.002, zc + 0.04);
   }
 }
@@ -1018,7 +1018,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     span(g, black, 0.022, 0.006, 0, 0.065, -0.16, 0.08);
     rail(g, black, 0.067, -0.16, 0.08);
     // Trigger housing hung under the receiver, pinned at both ends.
-    profile(g, black, [[-0.005, 0.016], [0.1, 0.016], [0.1, -0.006], ['q', 0.098, -0.026, 0.08, -0.028], [0.0, -0.028], ['q', -0.008, -0.02, -0.005, 0.0]], 0.036, 0, 0.004);
+    profile(g, black, [[-0.045, 0.016], [0.1, 0.016], [0.1, -0.006], ['q', 0.098, -0.026, 0.08, -0.028], [-0.04, -0.028], ['q', -0.048, -0.02, -0.045, 0.0]], 0.044, 0, 0.004);
     for (const sx of [-1, 1]) for (const z of [0.004, 0.09]) disc(g, opticGrey, 0.0035, sx * 0.0185, 0.008, z, true, 10).rotation.set(0, sx * Math.PI / 2, 0);
     // Narrow magwell, flared at the bottom, and the paddle release behind it.
     profile(g, black, [[-0.104, 0.016], [-0.052, 0.016], [-0.054, -0.03], ['q', -0.054, -0.038, -0.046, -0.04], [-0.108, -0.04], ['q', -0.112, -0.03, -0.104, -0.02]], 0.03, 0, 0.003);
@@ -1127,8 +1127,9 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     profile(g, p.guard, [[-0.19, 0.046], [0.07, 0.046], [0.07, 0.058], ['q', 0.06, 0.062, 0.04, 0.062], [-0.17, 0.062], [-0.19, 0.056]], 0.066, 0, 0.004);
     for (let z = -0.16; z < 0.05; z += 0.03) box(g, black, 0.06, 0.003, 0.006, 0, 0.0625, z);
     tube(g, black, 0.006, 0.07, 0, 0.05, 0.075, 12).rotation.set(0, 0, Math.PI / 2); // hinge pin
-    box(g, black, 0.03, 0.014, 0.022, 0, 0.06, 0.085); // latch
-    rail(g, black, 0.067, -0.15, 0.04);
+    box(g, black, 0.03, 0.01, 0.018, 0, 0.052, 0.088); // latch
+    span(g, black, 0.03, 0.008, 0, 0.062, 0.04, 0.105); // rail extension over the latch
+    rail(g, black, 0.067, -0.15, 0.1);
     // Feed tray on the left with the belt of linked rounds going in.
     profile(g, black, [[-0.11, 0.008], [-0.02, 0.008], [-0.02, 0.046], [-0.11, 0.046]], 0.016, -0.04, 0.003);
     for (let i = 0; i < 4; i++) {
@@ -1213,6 +1214,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     // Rail on top for the sight, on a mount over the tube.
     box(g, black, 0.03, 0.02, 0.22, 0, y + r + 0.003, -0.04);
     rail(g, black, 0.067, -0.15, 0.07);
+    box(g, black, 0.022, 0.012, 0.03, 0, y + r + 0.004, f.guardFront + 0.025); // front sight riser
     // Shoulder rest and cheek pad at the back.
     box(g, rubber, 0.05, 0.03, 0.16, 0, y - r - 0.01, 0.3);
     box(g, rubber, 0.03, 0.03, 0.12, -r + 0.004, y + 0.032, 0.25);
