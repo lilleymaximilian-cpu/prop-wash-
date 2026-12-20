@@ -11,7 +11,7 @@ import {
   type Scene,
 } from 'three';
 import { config } from '../config';
-import { graphicsPreset } from '../settings';
+import { graphicsPreset, settings } from '../settings';
 
 /** Sky dome radius (m): inside the nearest the camera's far plane ever comes (night fog + a margin). */
 export const SKY_RADIUS = 450;
@@ -190,7 +190,7 @@ export class Sky {
     const fog = this.scene.fog;
     if (fog instanceof Fog) {
       fog.color.set(on ? n.fogColor : g.horizonColor);
-      fog.far = on ? n.fogFar : g.fogFar;
+      fog.far = (on ? n.fogFar : g.fogFar) * settings.graphics.view;
     }
     if (this.infected) {
       // Pulled toward dark greens (by day: an overcast, poisoned sky).

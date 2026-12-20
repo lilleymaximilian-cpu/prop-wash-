@@ -888,6 +888,67 @@ export class DroneSound {
   }
 
   /** Impact: a burst of crunching noise and a low thump, scaled by `strength` 0..1. */
+  /**
+   * Hit confirmation: a short bright tick when your round lands; `heavy` (a
+   * headshot) adds a metallic ping. `kill` plays a low thud with a rising
+   * chirp on top so a kill is unmistakable even mid-fight.
+   */
+  /** Hit-sound level 0..1 (Audio → Hit sounds). */
+  hitLevel = 1;
+
+  hitConfirm(heavy: boolean, kill = false): void {
+    if (!this.started || this.hitLevel <= 0.01) return;
+    const L = this.hitLevel;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const tick = ctx.createOscillator();
+    tick.type = 'square';
+    tick.frequency.setValueAtTime(heavy ? 2400 : 1700, t);
+    tick.frequency.exponentialRampToValueAtTime(heavy ? 1500 : 1100, t + 0.05);
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 900;
+    const tg = gain(ctx, 0, this.master);
+    tick.connect(hp).connect(tg);
+    tg.gain.setValueAtTime(0.0001, t);
+    tg.gain.exponentialRampToValueAtTime((heavy ? 0.16 : 0.11) * L, t + 0.004);
+    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    tick.start(t);
+    tick.stop(t + 0.08);
+    if (heavy) {
+      const ping = ctx.createOscillator();
+      ping.type = 'triangle';
+      ping.frequency.value = 3300;
+      const pg = gain(ctx, 0, this.master, ping);
+      pg.gain.setValueAtTime(0.0001, t);
+      pg.gain.exponentialRampToValueAtTime(0.09 * L, t + 0.006);
+      pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      ping.start(t);
+      ping.stop(t + 0.3);
+    }
+    if (kill) {
+      const thud = ctx.createOscillator();
+      thud.frequency.setValueAtTime(150, t + 0.03);
+      thud.frequency.exponentialRampToValueAtTime(55, t + 0.22);
+      const dg = gain(ctx, 0, this.master, thud);
+      dg.gain.setValueAtTime(0.0001, t + 0.03);
+      dg.gain.exponentialRampToValueAtTime(0.32 * L, t + 0.04);
+      dg.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      thud.start(t + 0.03);
+      thud.stop(t + 0.3);
+      const chirp = ctx.createOscillator();
+      chirp.type = 'sine';
+      chirp.frequency.setValueAtTime(900, t + 0.06);
+      chirp.frequency.exponentialRampToValueAtTime(1800, t + 0.16);
+      const cg = gain(ctx, 0, this.master, chirp);
+      cg.gain.setValueAtTime(0.0001, t + 0.06);
+      cg.gain.exponentialRampToValueAtTime(0.07 * L, t + 0.075);
+      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      chirp.start(t + 0.06);
+      chirp.stop(t + 0.22);
+    }
+  }
+
   impact(strength: number): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;

@@ -336,11 +336,12 @@ export const config = {
      */
     quality: {
       // `grass`: how far out (m) blades of grass are drawn round the camera (0 = none).
+      potato: { label: 'Very low', pixelRatio: 0.75, shadows: false, shadowMapSize: 1024, grass: 0 },
       low: { label: 'Low', pixelRatio: 1, shadows: false, shadowMapSize: 1024, grass: 0 },
       medium: { label: 'Medium', pixelRatio: 1.25, shadows: true, shadowMapSize: 1024, grass: 34 },
       high: { label: 'High', pixelRatio: 1.5, shadows: true, shadowMapSize: 2048, grass: 52 },
     },
-    defaultQuality: 'high' as 'low' | 'medium' | 'high',
+    defaultQuality: 'high' as 'potato' | 'low' | 'medium' | 'high',
     /**
      * Automatic resolution (Graphics → Auto resolution; see world/autoResolution.ts).
      * Below `lowFps` for `slowSec` it draws `stepDown` as many pixels across

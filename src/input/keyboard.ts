@@ -1,4 +1,5 @@
 import { config } from '../config';
+import { translateKey } from './keyBinds';
 
 /**
  * Keyboard fallback for testing without a controller.
@@ -23,12 +24,15 @@ export class Keyboard {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
-      this.down.add(e.code);
-      if (FLIGHT_KEYS.includes(e.code)) this.lastActivity = performance.now() / 1000;
+      const code = translateKey(e.code);
+      if (!code) return;
+      this.down.add(code);
+      if (FLIGHT_KEYS.includes(code)) this.lastActivity = performance.now() / 1000;
     });
     window.addEventListener('keyup', (e) => {
-      this.down.delete(e.code);
-      if (FLIGHT_KEYS.includes(e.code)) this.lastActivity = performance.now() / 1000;
+      const code = translateKey(e.code);
+      this.down.delete(code);
+      if (FLIGHT_KEYS.includes(code)) this.lastActivity = performance.now() / 1000;
     });
     // Releasing keys while the window is unfocused never fires keyup.
     window.addEventListener('blur', () => this.down.clear());

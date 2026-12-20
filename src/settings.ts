@@ -97,7 +97,7 @@ export interface CameraSettings {
 }
 
 export type GraphicsQuality = keyof typeof config.graphics.quality;
-export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['low', 'medium', 'high'];
+export const GRAPHICS_QUALITIES: readonly GraphicsQuality[] = ['potato', 'low', 'medium', 'high'];
 
 export interface Settings {
   input: InputSettings;
@@ -112,13 +112,15 @@ export interface Settings {
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
   /** Quality preset, gore level, night instead of day, and automatic resolution (world/autoResolution.ts). */
-  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean; prompts: boolean; minimap: boolean };
+  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean; prompts: boolean; minimap: boolean; view: number; killFeed: boolean };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
   volume: number;
   motorVolume: number;
   voiceVolume: number;
+  /** Hit-marker ticks and kill sounds, relative to master. */
+  hitVolume: number;
   /** Soundtrack volume 0..1, and whether it carries on playing in flight. */
   musicVolume: number;
   musicInFlight: boolean;
@@ -151,11 +153,12 @@ function defaults(): Settings {
     rifleSetups: defaultSetups(),
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
-    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true, prompts: true, minimap: true },
+    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true, prompts: true, minimap: true, view: 1, killFeed: true },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,
     voiceVolume: config.audio.voiceVolume,
+    hitVolume: 1,
     musicVolume: config.audio.musicVolume,
     musicInFlight: config.audio.musicInFlight,
     musicTrack: -1,

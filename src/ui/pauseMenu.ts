@@ -1,3 +1,4 @@
+import { BINDABLE, bind, boundKey, keyLabel, resetBinds } from '../input/keyBinds';
 import { music } from '../audio/music';
 import { TRACKS } from '../audio/tracks';
 import { config } from '../config';
@@ -40,6 +41,7 @@ export interface PauseMenuHooks {
   setVolume: (v: number) => void;
   setMotorVolume: (v: number) => void;
   setVoiceVolume: (v: number) => void;
+  setHitVolume: (v: number) => void;
   /** Called after any Hangar change: rebuild the drone. */
   loadoutChanged: () => void;
   /** Called after the Graphics quality changes: apply it. */
@@ -126,6 +128,7 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
       { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
       { kind: 'page', label: 'Aim sensitivity', hint: 'How fast you turn and aim with a gun: looking around, and aiming down the sights or scope.', page: sensitivityPage },
       { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
+      { kind: 'page', label: 'Keyboard', hint: 'Change which key does what. Pick an action, then press the new key.', page: keyboardPage },
       { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
       { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
       { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
@@ -773,6 +776,7 @@ function cameraPage(): MenuPage {
 }
 
 const QUALITY_HINTS = {
+  potato: 'Very low: no shadows, no grass, reduced resolution. For older or weaker laptops.',
   low: 'Low: no shadows, lower resolution. For the smoothest framerate.',
   medium: 'Medium: softer shadows, slightly lower resolution.',
   high: 'High: sharp shadows, full resolution (capped at 1.5× on Retina screens).',
@@ -798,6 +802,29 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
           settings.graphics.quality = GRAPHICS_QUALITIES[i] ?? config.graphics.defaultQuality;
           saveSettings();
           hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'View distance',
+        hint: 'How far you can see before the haze. Near is fastest; Far looks better but draws more.',
+        options: ['Near', 'Normal', 'Far'],
+        get: () => (settings.graphics.view < 0.9 ? 0 : settings.graphics.view > 1.1 ? 2 : 1),
+        set: (i) => {
+          settings.graphics.view = [0.7, 1, 1.3][i] ?? 1;
+          saveSettings();
+          hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Kill feed',
+        hint: 'The list of recent kills at the top right: who got who, with what, and how far.',
+        options: ['Off', 'On'],
+        get: () => (settings.graphics.killFeed ? 1 : 0),
+        set: (i) => {
+          settings.graphics.killFeed = i === 1;
+          saveSettings();
         },
       },
       {
@@ -998,6 +1025,21 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
       },
       {
         kind: 'slider',
+        label: 'Hit sounds',
+        hint: 'The tick when your round lands, the ping for a headshot and the thud of a kill. 0% turns them off.',
+        min: 0,
+        max: 1,
+        step: 0.05,
+        format: (v) => `${Math.round(v * 100)}%`,
+        get: () => settings.hitVolume,
+        set: (v) => {
+          settings.hitVolume = v;
+          saveSettings();
+          hooks.setHitVolume(v);
+        },
+      },
+      {
+        kind: 'slider',
         label: 'Voice',
         hint: 'Radio callouts: BOMB ARMED, DOUBLE KILL and so on. 0% turns them off.',
         min: 0,
@@ -1108,4 +1150,33 @@ function slider(
       saveSettings();
     },
   };
+}
+
+/** Keyboard → rebind keys: pick a row, press the new key (Esc cancels). */
+function keyboardPage(): MenuPage {
+  let waiting = -1;
+  const listen = (i: number) => {
+    waiting = i;
+    const onKey = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      window.removeEventListener('keydown', onKey, true);
+      const row = BINDABLE[waiting];
+      waiting = -1;
+      if (e.code === 'Escape' || !row) return;
+      bind(row.code, e.code);
+    };
+    // Wait a frame so the Enter / click that chose the row isn't taken as the new key.
+    setTimeout(() => window.addEventListener('keydown', onKey, true), 50);
+  };
+  const items: MenuItem[] = BINDABLE.map((b, i) => ({
+    kind: 'action' as const,
+    get label() {
+      return `${b.label}  ·  ${waiting === i ? 'PRESS A KEY…' : keyLabel(boundKey(b.code))}`;
+    },
+    hint: 'Press Enter (or click), then the key you want. Esc cancels. Taking a key that another action uses swaps them.',
+    run: () => listen(i),
+  }));
+  items.push({ kind: 'action', label: 'Reset to defaults', hint: 'Put every key back to how it started.', run: resetBinds });
+  return { title: 'KEYBOARD', items };
 }

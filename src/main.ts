@@ -26,6 +26,7 @@ import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd, type OsdInfo } from './ui/osd';
 import { DamageIndicator } from './ui/damageIndicator';
+import { KillFeed } from './ui/killFeed';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
@@ -179,7 +180,10 @@ const coop = new Coop({
   collision,
   punched: (result, player, mine, shot) => {
     if (mine) punchLanded(result, shot);
-    else if (hitAnything(result)) osd.flash(`P${player} ${shot ? 'KILL' : 'KNOCKOUT'}  ${strikeSummary(result)}`, 2.5);
+    else if (hitAnything(result)) {
+      osd.flash(`P${player} ${shot ? 'KILL' : 'KNOCKOUT'}  ${strikeSummary(result)}`, 2.5);
+      killFeed.push(`P${player}`, strikeSummary(result), shot ? '' : 'KNOCKOUT');
+    }
   },
   rammed: (result, player, mine) => {
     if (mine) roadkill(result);
@@ -445,6 +449,21 @@ const gun = new Gun(viewPass.holder, sound, scene, myLoadout());
 const scopeView = new ScopeView();
 const gunFx = new GunFx(scene);
 const crosshair = new Crosshair();
+// Every hit marker also ticks (a heavier ping for a headshot or kill).
+{
+  const mark = crosshair.hit.bind(crosshair);
+  crosshair.hit = (heavy: boolean) => {
+    mark(heavy);
+    sound.hitConfirm(heavy);
+  };
+}
+const killFeed = new KillFeed();
+sound.hitLevel = settings.hitVolume;
+/** One of your kills: the feed line and the kill sound. */
+function myKill(victim: string, head: boolean, detail = ''): void {
+  killFeed.push('YOU', victim, detail, head, 'mine');
+  sound.hitConfirm(head, true);
+}
 const lockBox = new LockBox();
 /**
  * The homing launcher's missiles. Each goes off where it hits (see
@@ -530,6 +549,7 @@ const warehouse = new WarehouseSolo({
   say: (text, secs) => osd.flash(text, secs ?? 2),
   flash: (text, secs) => osd.flash(text, secs ?? 1.5),
   marker: (head, kill) => crosshair.hit(head || kill),
+  killed: (label, head, dist) => myKill(label.toUpperCase(), head, `AR-15 · ${Math.round(dist)} M`),
   heal: (hp) => {
     walkerHp = Math.min(100, Math.max(walkerHp, hp));
   },
@@ -585,6 +605,10 @@ const duel = new RifleDuel({
     }
     walkerHp = hp;
     walkerSafeFor = 0;
+  },
+  downed: (by, to, head) => {
+    if (by === coop.me) myKill(`P${to}`, head, 'AR-15');
+    else killFeed.push(`P${by}`, `P${to}`, 'AR-15', head);
   },
   killMe: (by, head, from) => walkerKilled(head ? `HEADSHOT BY P${by}` : `KILLED BY P${by}`, from, 4.5, by, head),
   freeze: (on) => {
@@ -830,6 +854,9 @@ const menuHooks: PauseMenuHooks = {
   setVolume: (v) => sound.setVolume(v),
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
+  setHitVolume: (v) => {
+    sound.hitLevel = v;
+  },
   loadoutChanged: () => {
     applyLook();
     gun.setLoadout(rifleLoadout());
@@ -970,6 +997,7 @@ function frame(now: number): void {
   // The first frame's timestamp can be slightly earlier than `last` (set with performance.now()), so never go negative.
   const dt = Math.max(0, Math.min(config.sim.maxFrameTime, (now - last) / 1000));
   last = now;
+  killFeed.visible = settings.graphics.killFeed;
   dmgUi.update(dt, rig.camera, walker.pos, Math.max(0, walkerHp) / (horde.active ? zMaxHp : 100), walking && walkerDeadFor === null);
   HitBox.viewer.copy(rig.camera.position);
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
@@ -3376,6 +3404,7 @@ function punchLanded(r: StrikeResult, shot = false, head = false, card?: [weapon
   const hit = shot ? recentHit() : null;
   if (hit) head ||= hit.head;
   const range = hit ? shotLine(hit.dist, head, r.hostiles + r.vips + r.specials.length > 0) : '';
+  if (shot && hitAnything(r)) myKill(r.specials[0] ?? (r.charvas ? 'CHARVA' : r.vips ? 'VIP' : r.hostiles ? 'HOSTILE' : 'CIVILIAN'), head, [card?.[0] ?? gun.weapon.label, hit ? `${Math.round(hit.dist)} M` : ''].filter(Boolean).join(' · '));
   if (r.specials[0]) {
     // A special target gets their own kill card, as with a bomb, for a few seconds.
     if (card) aftermathUi.show(r, card[0], card[1]);
@@ -3718,7 +3747,10 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     const killed = horde.shoot(z, damage, head, p.chest(footFist).clone(), shotEnd);
     lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
     crosshair.hit(head || killed);
-    if (killed) osd.flash(head ? 'HEADSHOT' : 'ZOMBIE DOWN', 0.8);
+    if (killed) {
+      osd.flash(head ? 'HEADSHOT' : 'ZOMBIE DOWN', 0.8);
+      myKill(z.type.name.toUpperCase(), head, `${gun.weapon.label} · ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`);
+    }
   } else if (hit) {
     const person = strike.personByHandle(hit.handle);
     const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;
@@ -4003,6 +4035,7 @@ function arenaTick(dt: number): void {
 function walkerKilled(message: string, from: Vector3, speed: number, by = 0, head = false): void {
   if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp = 0;
+  killFeed.push(by ? `P${by}` : '✖', 'YOU', message, head, 'against');
   walkerKiller = by;
   walkerHeadshot = head;
   walker.pilot.solve();

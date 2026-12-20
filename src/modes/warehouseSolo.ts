@@ -46,6 +46,8 @@ export interface WarehouseHooks {
   flash: (text: string, secs?: number) => void;
   /** Hit marker on the crosshair. */
   marker: (head: boolean, kill: boolean) => void;
+  /** You killed a soldier: its type, whether in the head, and how far (m). */
+  killed: (label: string, head: boolean, dist: number) => void;
   /** Refill the player: health, spare rounds (absolute). */
   heal: (hp: number) => void;
   addReserve: (rounds: number, cap: number) => void;
@@ -197,6 +199,7 @@ export class WarehouseSolo {
     if (bot.hp <= 0) {
       this.stats.kills++;
       this.hooks.marker(head, true);
+      this.hooks.killed(ENEMIES[bot.kind].label, head, dist);
       this.hooks.flash(head ? `HEADSHOT  ·  ${ENEMIES[bot.kind].label.toUpperCase()} DOWN` : `${ENEMIES[bot.kind].label.toUpperCase()} DOWN`, 1.2);
       bot.pilot.solve();
       this.hooks.strike.bodyDown(bot.pilot.frames, bot.pilot.paint, bot.pilot.figure, from, 6, head);

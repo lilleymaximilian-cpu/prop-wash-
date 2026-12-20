@@ -385,3 +385,15 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
 }
+
+/* Kill feed (src/ui/killFeed.ts) */
+.kill-feed { position: fixed; right: 14px; top: 238px; z-index: 31; pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font: 600 12px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.06em; }
+.kf-line { display: flex; align-items: center; gap: 7px; padding: 4px 9px; background: rgba(8, 10, 12, 0.62); border-left: 3px solid rgba(255, 255, 255, 0.35); color: #e8ecef; transition: opacity 0.5s, transform 0.5s; animation: kf-in 0.18s ease-out; }
+.kf-line small { color: #9aa4ab; font-weight: 500; font-size: 11px; }
+.kf-arrow { color: #c9d1d6; }
+.kf-mine { border-left-color: #f5c242; }
+.kf-mine b:first-child { color: #f5c242; }
+.kf-against { border-left-color: #ff3b30; background: rgba(60, 6, 6, 0.65); }
+.kf-against b:last-child { color: #ff6a60; }
+.kf-out { opacity: 0; transform: translateX(16px); }
+@keyframes kf-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }

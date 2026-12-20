@@ -37,6 +37,8 @@ export interface DuelHooks {
   setHp: (hp: number, from?: Vector3) => void;
   /** This player has been killed (by player `by`). */
   killMe: (by: number, head: boolean, from: Vector3) => void;
+  /** Someone else was killed in the match (for the kill feed): who by, who, and whether in the head. */
+  downed: (by: number, to: number, head: boolean) => void;
   /** Stop or free this player's movement (the frozen countdown). */
   freeze: (on: boolean) => void;
   flash: (text: string, secs?: number) => void;
@@ -273,7 +275,11 @@ export class RifleDuel {
         this.hp[0] = clampHp(msg.hp[0]);
         this.hp[1] = clampHp(msg.hp[1]);
         const to = Number(msg.to);
-        if (to !== this.hooks.me()) break;
+        if (to !== this.hooks.me()) {
+          const ti = this.fighters.indexOf(to);
+          if (ti >= 0 && this.hp[ti as 0 | 1] <= 0) this.hooks.downed(Number(msg.by), to, msg.h === 1);
+          break;
+        }
         const i = this.mine;
         const hp = this.hp[i as 0 | 1];
         const f = vec(msg.f) ?? new Vector3();
