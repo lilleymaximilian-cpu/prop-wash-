@@ -606,7 +606,9 @@ export class Pilot {
     o.matrixAutoUpdate = false;
     o.matrix.multiplyMatrices(this.frames[P.rifle]!, this.aiming ? RIFLE_AIM : RIFLE_CARRY);
     // Long stocks would reach back through the face and chest: slide the gun forward so every butt ends where the carbine's does.
-    const over = buttOf(o) - BUTT_REF;
+    // Bulkier outfits (the lab coat, winter kit) sit further forward, so the butt stops at their chest.
+    const ref = this.outfit === 'scientist' ? BUTT_REF - 0.13 : this.outfit === 'soldier' ? BUTT_REF : BUTT_REF - 0.06;
+    const over = buttOf(o) - ref;
     if (over > 0) o.matrix.multiply(shove.makeTranslation(0, 0, -over));
     o.matrixWorldNeedsUpdate = true;
   }
