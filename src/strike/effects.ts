@@ -31,6 +31,10 @@ interface Particle {
   landed: boolean;
   splat: boolean;
   life: number;
+  /** Where it was thrown from (x, z), to re-check the ground once it has flown clear. */
+  fromX: number;
+  fromZ: number;
+  checked: boolean;
 }
 
 interface Decal {
@@ -84,6 +88,9 @@ export class Effects {
   private readonly fires: { update: (dt: number) => boolean }[] = [];
   private readonly flashAt = new Vector3();
   private flashLevel = 0;
+
+  /** The ground height under a point (set by the world), to land drops on. */
+  groundAt: ((p: Vector3) => number) | null = null;
 
   constructor(private readonly scene: Scene) {
     this.bits = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshLambertMaterial(), MAX_PARTICLES);
@@ -249,7 +256,8 @@ export class Effects {
     for (let i = 0; i < count; i++) {
       const a = Math.random() * Math.PI * 2;
       const r = spread * Math.sqrt(Math.random());
-      this.decal(new Vector3(at.x + Math.cos(a) * r, 0, at.z + Math.sin(a) * r), floor, 0.15 + Math.random() * 0.35, new Color(0x4a0606), 0.3);
+      const spot = new Vector3(at.x + Math.cos(a) * r, Math.min(at.y, floor + 1), at.z + Math.sin(a) * r);
+      this.decal(spot, this.groundAt ? this.groundAt(spot) : floor, 0.15 + Math.random() * 0.35, new Color(0x4a0606), 0.3);
     }
   }
 
@@ -348,7 +356,7 @@ export class Effects {
   private spawn(at: Vector3, vel: Vector3, size: number, colour: Color, floor: number, splat: boolean, life: number): void {
     let p = this.particles[this.nextParticle];
     if (!p) {
-      p = { alive: false, pos: new Vector3(), vel: new Vector3(), rot: new Euler(), spin: new Vector3(), size: 0, colour: new Color(), floor: 0, landed: false, splat: false, life: 0 };
+      p = { alive: false, pos: new Vector3(), vel: new Vector3(), rot: new Euler(), spin: new Vector3(), size: 0, colour: new Color(), floor: 0, landed: false, splat: false, life: 0, fromX: 0, fromZ: 0, checked: false };
       this.particles[this.nextParticle] = p;
     }
     this.nextParticle = (this.nextParticle + 1) % MAX_PARTICLES;
@@ -363,6 +371,9 @@ export class Effects {
     p.landed = false;
     p.splat = splat;
     p.life = life;
+    p.fromX = at.x;
+    p.fromZ = at.z;
+    p.checked = false;
   }
 
   private updateParticles(dt: number): void {
@@ -381,6 +392,12 @@ export class Effects {
         p.rot.x += p.spin.x * dt;
         p.rot.y += p.spin.y * dt;
         p.rot.z += p.spin.z * dt;
+        // Flown clear of where it started (off a window sill, a roof edge): find the real ground under it first.
+        if (p.pos.y <= p.floor + p.size * 0.5 && !p.checked && this.groundAt && Math.hypot(p.pos.x - p.fromX, p.pos.z - p.fromZ) > 0.3) {
+          p.checked = true;
+          p.floor = this.groundAt(p.pos);
+        }
+        if (p.pos.y < p.floor - 2) p.floor = p.pos.y; // never fall forever
         if (p.pos.y <= p.floor + p.size * 0.5) {
           p.landed = true;
           p.pos.y = p.floor + (p.splat ? 0.015 : p.size * 0.5);

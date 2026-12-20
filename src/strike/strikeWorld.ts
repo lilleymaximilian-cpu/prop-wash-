@@ -238,6 +238,7 @@ export class StrikeWorld {
     private readonly sounds: StrikeSounds,
   ) {
     this.fx = new Effects(scene);
+    this.fx.groundAt = (p) => this.floorBelow(p);
     // Everyone's looks and the vehicles' paint are random: seed it, so every
     // co-op player builds the same world.
     this.blimp = withSeed(0x5717, () => this.populate(scene, collision.world));
