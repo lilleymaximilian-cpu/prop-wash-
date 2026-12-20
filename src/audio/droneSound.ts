@@ -35,6 +35,9 @@ export class DroneSound {
   private readonly windFilter: BiquadFilterNode;
   private readonly windGain: GainNode;
   private readonly noise: AudioBuffer;
+  /** Recorded AR-15 shots (five takes each), loaded in the background. */
+  private arLoud: AudioBuffer[] = [];
+  private arSupp: AudioBuffer[] = [];
   /** The helicopter's rotor: band-passed noise chopped by a square-wave LFO at the blade rate. */
   private readonly heliGain: GainNode;
   /** Car engine: see setEngine. */
@@ -78,6 +81,7 @@ export class DroneSound {
 
   constructor(volume: number, motorVolume: number) {
     const ctx = this.ctx;
+    this.loadTakes();
     // Gentle glue compression on the effects; the mixer's limiter catches the peaks.
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
@@ -571,6 +575,12 @@ export class DroneSound {
    */
   rifleShot(distance = 0, suppressed = false, heavy = 1, level = 1): void {
     if (!this.started) return;
+    // The AR-15 (calibre 1) uses the real recordings once they've loaded.
+    const takes = suppressed ? this.arSupp : this.arLoud;
+    if (heavy === 1 && takes.length) {
+      this.playTake(takes, distance, level, suppressed);
+      return;
+    }
     if (suppressed) {
       this.suppressedShot(distance, heavy);
       return;
@@ -1751,6 +1761,33 @@ export class DroneSound {
     thrumLow.connect(this.heliThrum);
     thrum.start();
     this.heliThrumOsc = thrum;
+  }
+
+  private loadTakes(): void {
+    const get = (name: string) =>
+      fetch(`${import.meta.env.BASE_URL}sfx/ar/${name}.mp3`)
+        .then((r) => r.arrayBuffer())
+        .then((b) => this.ctx.decodeAudioData(b));
+    const load = (kind: 'loud' | 'supp', into: AudioBuffer[]) =>
+      Promise.all([1, 2, 3, 4, 5].map((n) => get(`${kind}${n}`))).then((bs) => into.push(...bs)).catch(() => undefined);
+    void load('loud', this.arLoud);
+    void load('supp', this.arSupp);
+  }
+
+  /** One recorded shot: a random take, slightly re-pitched; far off it arrives late, quieter and duller. */
+  private playTake(takes: AudioBuffer[], distance: number, level: number, suppressed: boolean): void {
+    const ctx = this.ctx;
+    const t = ctx.currentTime + distance / 343;
+    const src = ctx.createBufferSource();
+    src.buffer = takes[Math.floor(Math.random() * takes.length)] ?? null;
+    src.playbackRate.value = 0.96 + Math.random() * 0.08;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 18000 / (1 + distance / 40);
+    src.connect(lp);
+    const near = 1 / (1 + distance / (suppressed ? 25 : 45));
+    gain(ctx, (suppressed ? 0.55 : 0.7) * near * level, this.master, lp);
+    src.start(t);
   }
 
   private noiseSource(): AudioBufferSourceNode {
