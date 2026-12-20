@@ -252,8 +252,7 @@ export class Menu {
     if (top.page.layout === 'pause' && top.page.tabs) {
       const tabs = top.page.tabs.map((t, i) => `<span class="pm-tab${i === (top.page.tab ?? 0) ? ' on' : ''}" data-tab="${i}">${t}</span>`).join('');
       const cur = top.page.items[top.index];
-      this.show(`<div class="pm-brk tl"></div><div class="pm-brk tr"></div><div class="pm-brk bl"></div><div class="pm-brk br"></div>
-        <div class="pm-head"><div class="pm-title">${top.page.title}<small>SHIFTERS</small></div>
+      this.show(`<div class="pm-head"><div class="pm-title">${top.page.title}<small>SHIFTERS</small></div>
           <div class="pm-tabs"><kbd>Q</kbd>${tabs}<kbd>E</kbd></div></div>
         <div class="pm-body"><div class="pm-list">${rows.join('')}</div>
           <div class="pm-info"><div class="pm-info-t">${cur && cur.kind !== 'section' ? cur.label : ''}</div><div class="pm-info-x">${hint}</div></div></div>

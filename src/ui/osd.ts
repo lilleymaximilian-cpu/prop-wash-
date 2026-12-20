@@ -77,7 +77,6 @@ export class Osd {
       to.appendChild(d);
       return d;
     };
-    for (const c of ['tl', 'bl', 'br']) make(`osd-brk osd-brk-${c}`);
     this.parts = {
       tl: make('osd-tl osd-chip'),
       tc: make('osd-tc'),
@@ -88,7 +87,7 @@ export class Osd {
     this.panel = make('osd-switch');
     this.help = make('osd-help');
     this.helpTip = make('osd-help-tip');
-    this.helpTip.innerHTML = 'HOLD <kbd>TAB</kbd> FOR CONTROLS';
+    this.helpTip.innerHTML = 'Hold <kbd>Tab</kbd> for controls';
     const vit = make('osd-vit');
     vit.innerHTML = '<div class="osd-vit-top"><span class="osd-vit-num"></span><span class="osd-vit-label"></span></div><div class="osd-segs"></div>';
     const segBox = vit.querySelector<HTMLDivElement>('.osd-segs')!;
