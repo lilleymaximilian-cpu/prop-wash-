@@ -937,42 +937,20 @@ export class DroneSound {
       ping.stop(t + 0.3);
     }
     if (kill) {
-      // A heavy, dry "thock" (a body blow you feel) and, just after, a short
-      // two-tone metallic confirm, like a round striking steel.
-      const k0 = t + 0.025;
+      // Kept subtle: one short, dull thud just after the hit tick, so a kill
+      // reads as "heavier" without a jingle.
+      const k0 = t + 0.02;
       const knock = this.noiseSource();
       const kf = ctx.createBiquadFilter();
-      kf.type = 'bandpass';
-      kf.frequency.value = 1100;
-      kf.Q.value = 1.4;
+      kf.type = 'lowpass';
+      kf.frequency.value = 700;
       knock.connect(kf);
       const kg = gain(ctx, 0, this.master, kf);
       kg.gain.setValueAtTime(0.0001, k0);
-      kg.gain.exponentialRampToValueAtTime(0.22 * L, k0 + 0.001);
-      kg.gain.exponentialRampToValueAtTime(0.0001, k0 + 0.035);
+      kg.gain.exponentialRampToValueAtTime(0.12 * L, k0 + 0.002);
+      kg.gain.exponentialRampToValueAtTime(0.0001, k0 + 0.06);
       knock.start(k0, Math.random());
-      knock.stop(k0 + 0.05);
-      const body = ctx.createOscillator();
-      body.frequency.setValueAtTime(190, k0);
-      body.frequency.exponentialRampToValueAtTime(60, k0 + 0.12);
-      const bg = gain(ctx, 0, this.master, body);
-      bg.gain.setValueAtTime(0.0001, k0);
-      bg.gain.exponentialRampToValueAtTime(0.38 * L, k0 + 0.003);
-      bg.gain.exponentialRampToValueAtTime(0.0001, k0 + 0.16);
-      body.start(k0);
-      body.stop(k0 + 0.18);
-      for (const [f, d, lv] of [[1180, 0.07, 0.05], [1770, 0.1, 0.035], [2950, 0.12, 0.02]] as const) {
-        const o = ctx.createOscillator();
-        o.type = 'sine';
-        o.frequency.value = f;
-        const og = gain(ctx, 0, this.master, o);
-        const s0 = k0 + d - 0.04;
-        og.gain.setValueAtTime(0.0001, s0);
-        og.gain.exponentialRampToValueAtTime(lv * L, s0 + 0.003);
-        og.gain.exponentialRampToValueAtTime(0.0001, s0 + 0.22);
-        o.start(s0);
-        o.stop(s0 + 0.24);
-      }
+      knock.stop(k0 + 0.08);
     }
   }
 
