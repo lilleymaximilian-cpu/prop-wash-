@@ -478,26 +478,30 @@ function clamp(g: Object3D, mat: Material, z: number, len: number): void {
  */
 function holoSight(g: Group, y: number): void {
   clamp(g, optic, -0.03, 0.07);
-  box(g, optic, 0.042, 0.013, 0.112, 0, 0.0895, -0.036); // body under the window
-  // Battery tube lying across the front of the base, with its knurled cap on the right.
-  const bt = tube(g, optic, 0.0085, 0.046, 0, 0.088, -0.085, 16);
-  bt.rotation.set(0, 0, Math.PI / 2);
-  const cap = tube(g, opticGrey, 0.0092, 0.008, 0.025, 0.088, -0.085, 16);
-  cap.rotation.set(0, 0, Math.PI / 2);
-  box(g, optic, 0.03, 0.014, 0.03, 0, 0.09, 0.022); // battery box at the back, kept low
-  box(g, opticGrey, 0.024, 0.003, 0.024, 0, 0.0975, 0.022); // battery cap
-  for (const s of [-1, 1]) box(g, opticGrey, 0.006, 0.005, 0.005, s * 0.009, 0.09, 0.039); // buttons on the back
-  // The hood: thin side walls and a roof, with wings standing off the sides.
   const top = y + 0.027;
-  // The hood: one moulded window frame, thick at the corners, open front and back.
-  const hh = top - 0.088;
-  section(g, optic, rounded(0.059, hh, 0.007, 0, 0.088 + hh / 2), -0.078, 0.008, 0.0025, [rounded(0.051, hh - 0.009, 0.004, 0, 0.0925 + (hh - 0.009) / 2)]);
-  // Protective wings, chamfered at the top, standing off each side.
-  for (const s of [-1, 1]) section(g, optic, [[s * 0.03, 0.09], [s * 0.035, 0.09], [s * 0.035, top - 0.004], [s * 0.032, top + 0.002], [s * 0.03, top + 0.002]], -0.07, -0.004, 0.002);
-  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) box(g, opticGrey, 0.002, 0.0035, 0.016, s * 0.036, 0.104 + i * 0.008, -0.037); // grip lines on the wings
-  box(g, optic, 0.058, 0.004, 0.006, 0, 0.098, -0.071); // front sill
-  // Two panes, the front one with a faint blue-green coating.
-  box(g, glass, 0.05, top - 0.1, 0.0015, 0, (top + 0.1) / 2, -0.07);
+  // Base: long and low, its nose sloping down at the front where the battery lies across it.
+  profile(g, optic, [[0.014, 0.072], [0.014, 0.094], [-0.066, 0.096], [-0.094, 0.09], ['q', -0.104, 0.086, -0.104, 0.078], [-0.1, 0.072]], 0.042, 0, 0.003);
+  const bt = tube(g, optic, 0.0088, 0.05, 0, 0.083, -0.088, 18);
+  bt.rotation.set(0, 0, Math.PI / 2);
+  for (const sx of [-1, 1]) {
+    const cap = tube(g, opticGrey, 0.0094, 0.006, sx * 0.027, 0.083, -0.088, 18);
+    cap.rotation.set(0, 0, Math.PI / 2);
+    for (let i = 0; i < 8; i++) box(g, slot, 0.0062, 0.0012, 0.0016, sx * 0.027, 0.083 + Math.sin(i * 0.785) * 0.0095, -0.088 + Math.cos(i * 0.785) * 0.0095, i * 0.785); // knurling
+  }
+  // Quick-detach lever on the left of the base, and the two buttons at the back left.
+  profile(g, optic, [[-0.03, 0.074], [0.004, 0.076], [0.006, 0.084], [-0.028, 0.084]], 0.004, -0.024, 0.0012);
+  for (const z of [0.0, 0.01]) box(g, opticGrey, 0.004, 0.006, 0.007, -0.0225, 0.1, z);
+  // The hood: two thick side plates with the front edge raked back, a flat roof plate and a
+  // rear cross-bar, standing up off the base round the big window. Wider than the base.
+  for (const sx of [-1, 1]) {
+    profile(g, optic, [[0.008, 0.094], [0.008, top - 0.004], ['q', 0.008, top, 0.003, top], [-0.05, top], ['q', -0.058, top, -0.062, top - 0.006], [-0.078, 0.104], [-0.078, 0.094]], 0.0065, sx * 0.0285, 0.002);
+    for (let i = 0; i < 4; i++) box(g, slot, 0.0012, 0.0035, 0.02, sx * 0.0322, 0.107 + i * 0.008, -0.025); // grip ribs on the side plates
+  }
+  profile(g, optic, [[0.008, top - 0.006], [0.008, top], [-0.05, top], ['q', -0.058, top, -0.062, top - 0.006], [-0.056, top - 0.006]], 0.051, 0, 0.0015); // roof
+  box(g, optic, 0.051, 0.006, 0.008, 0, 0.097, -0.074); // front sill
+  box(g, optic, 0.051, 0.005, 0.006, 0, 0.0965, 0.005); // rear sill
+  // Two panes, the front one tilted back with the rake of the hood.
+  box(g, glass, 0.05, top - 0.1, 0.0015, 0, (top + 0.1) / 2, -0.066, -0.12);
   box(g, glass, 0.05, top - 0.1, 0.0015, 0, (top + 0.1) / 2, 0.0);
   // Reticle on the front pane: ring, centre dot, ticks, and a soft glow behind each.
   const ring = new Mesh(new TorusGeometry(0.0095, 0.00038, 6, 96), reticle);
