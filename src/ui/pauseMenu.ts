@@ -98,11 +98,47 @@ export interface PauseMenuHooks {
   resetBestLap: () => void;
 }
 
-export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
+/** The pause menu's tabs (Q / E, LB / RB). */
+const PAUSE_TABS = ['PLAY', 'LOADOUT', 'SETTINGS'] as const;
+
+export function pauseMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
+  const base = { title: 'PAUSED', layout: 'pause' as const, tabs: PAUSE_TABS, tab, toTab: (i: number) => pauseMenu(hooks, i) };
+  if (PAUSE_TABS[tab] === 'LOADOUT') {
+    return {
+      ...base,
+      items: [
+        { kind: 'section', label: 'ON FOOT' },
+        { kind: 'page', label: 'Armoury', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
+        { kind: 'section', label: 'VEHICLES & LOOKS' },
+        { kind: 'page', label: 'Hangar', hint: 'Your drone, its paint, props and bomb; your car; and how you look on foot.', page: () => hangarPage(hooks) },
+        { kind: 'section', label: 'INTEL' },
+        { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
+      ],
+    };
+  }
+  if (PAUSE_TABS[tab] === 'SETTINGS') {
+    return {
+      ...base,
+      items: [
+        { kind: 'section', label: 'CONTROLS' },
+        { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
+        { kind: 'page', label: 'Keyboard', hint: 'Change which key does what. Pick an action, then press the new key.', page: keyboardPage },
+        { kind: 'page', label: 'Aim sensitivity', hint: 'How fast you turn and aim with a gun: looking around, and aiming down the sights or scope.', page: sensitivityPage },
+        { kind: 'section', label: 'DRONE' },
+        { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
+        { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
+        { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
+        { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
+        { kind: 'section', label: 'DISPLAY & SOUND' },
+        { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops), view distance, kill feed and gore.', page: () => graphicsPage(hooks) },
+        { kind: 'page', label: 'Audio', hint: 'Volumes, hit sounds, and the soundtrack in flight.', page: () => audioPage(hooks) },
+      ],
+    };
+  }
   return {
-    title: 'PAUSED',
+    ...base,
     items: [
-      { kind: 'action', label: 'Resume', run: hooks.resume },
+      { kind: 'action', label: 'Resume', hint: 'Back to the game.', run: hooks.resume },
       {
         kind: 'choice',
         label: 'Spawn point',
@@ -115,23 +151,14 @@ export function pauseMenu(hooks: PauseMenuHooks): MenuPage {
           hooks.respawn();
         },
       },
-      { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
-      { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
-      { kind: 'page', label: 'Sniper Battle 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
+      { kind: 'section', label: 'GAME MODES' },
       { kind: 'page', label: 'Zombies', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
-      { kind: 'page', label: 'Multiplayer', hint: 'Co-op strike: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
-      { kind: 'page', label: 'Target dossier', hint: 'Wanted files on the special targets: photo, description, reward and where to find them.', page: () => dossierPage(hooks) },
-      { kind: 'page', label: 'Armoury', hint: ARMOURY_HINT, page: () => armouryPage(hooks) },
-      { kind: 'page', label: 'Hangar', hint: 'Choose your drone, its paint and the bomb it carries.', page: () => hangarPage(hooks) },
-      { kind: 'page', label: 'Rates', hint: 'How fast the quad rotates for each stick position (Betaflight rates).', page: ratesPage },
-      { kind: 'page', label: 'Camera', hint: 'FPV camera uptilt and field of view; chase camera distance.', page: cameraPage },
-      { kind: 'page', label: 'Physics', hint: 'Tune how the quad flies. Changes save automatically.', page: physicsPage },
-      { kind: 'page', label: 'Aim sensitivity', hint: 'How fast you turn and aim with a gun: looking around, and aiming down the sights or scope.', page: sensitivityPage },
-      { kind: 'page', label: 'Controller', hint: 'Throttle source, deadzones and stick inversion.', page: () => controllerPage(hooks) },
-      { kind: 'page', label: 'Keyboard', hint: 'Change which key does what. Pick an action, then press the new key.', page: keyboardPage },
-      { kind: 'page', label: 'Graphics', hint: 'Quality (lower it if the framerate drops) and how gory kills are.', page: () => graphicsPage(hooks) },
-      { kind: 'page', label: 'Audio', hint: 'Volumes, and the soundtrack in flight.', page: () => audioPage(hooks) },
-      { kind: 'page', label: 'Reset best lap', hint: 'Clear the saved best race lap.', page: () => resetBestLapPage(hooks) },
+      { kind: 'page', label: 'Sniper 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
+      { kind: 'page', label: 'Warehouse', hint: 'Close-quarters rifle fights: five waves of soldiers solo, or Rifle 1v1 with a friend.', page: () => warehousePage(hooks) },
+      { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
+      { kind: 'section', label: 'ONLINE' },
+      { kind: 'page', label: 'Multiplayer', hint: 'Co-op: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
       { kind: 'action', label: 'Main menu', hint: 'Back to the title screen.', run: hooks.mainMenu },
     ],
   };

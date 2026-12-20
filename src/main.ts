@@ -1410,7 +1410,7 @@ function frame(now: number): void {
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
-    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
+    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: Number.isFinite(gun.magSize) ? gun.magSize : undefined } : null,
     hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint()),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).

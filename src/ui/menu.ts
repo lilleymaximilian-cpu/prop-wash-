@@ -30,7 +30,9 @@ export type MenuItem =
       group?: string;
     }
   /** Read-only line, skipped by the cursor. */
-  | { kind: 'info'; label: string; text: () => string };
+  | { kind: 'info'; label: string; text: () => string }
+  /** A heading between groups of rows (pause menu). */
+  | { kind: 'section'; label: string };
 
 export interface MenuPage {
   title: string;
@@ -41,7 +43,7 @@ export interface MenuPage {
    * 'briefing': menu on the left, a mission briefing on the right (see ui/briefing.ts).
    * 'title': the main menu after loading, over a fly-over of the map.
    */
-  layout?: 'hangar' | 'dossier' | 'briefing' | 'title';
+  layout?: 'hangar' | 'dossier' | 'briefing' | 'title' | 'pause';
   /** Back and close don't shut the menu from this page (the title menu: choose Play). */
   locked?: boolean;
   /** Title menu: the tab names along the top, which one this page is, and how to build another. */
@@ -206,7 +208,7 @@ export class Menu {
     if (!hit) return;
     const i = Number(hit.dataset.i);
     const item = top.page.items[i];
-    if (!item || item.kind === 'info') return;
+    if (!item || item.kind === 'info' || item.kind === 'section') return;
     top.index = i;
     if (click) this.activate(item);
     if (this.isOpen) this.render();
@@ -218,6 +220,8 @@ export class Menu {
     const rows = top.page.items.map((item, i) => {
       const sel = i === top.index ? ' sel' : '';
       switch (item.kind) {
+        case 'section':
+          return `<div class="pm-sect">${item.label}</div>`;
         case 'info':
           return `<div class="row info"><span>${item.label}</span><span>${item.text()}</span></div>`;
         case 'slider': {
@@ -238,10 +242,22 @@ export class Menu {
     this.el.classList.toggle('dossier', top.page.layout === 'dossier' || top.page.layout === 'briefing');
     this.el.classList.toggle('title', top.page.layout === 'title');
     const current = top.page.items[top.index];
-    const h = current && current.kind !== 'info' ? current.hint : undefined;
+    const h = current && current.kind !== 'info' && current.kind !== 'section' ? current.hint : undefined;
     const hint = typeof h === 'function' ? h() : (h ?? '');
     if (top.page.layout === 'title' && top.page.tabs) {
       this.show(titleHtml(top.page, top.index, rows, hint));
+      return;
+    }
+    this.el.classList.toggle('pause', top.page.layout === 'pause' || (this.stack[0]?.page.layout === 'pause'));
+    if (top.page.layout === 'pause' && top.page.tabs) {
+      const tabs = top.page.tabs.map((t, i) => `<span class="pm-tab${i === (top.page.tab ?? 0) ? ' on' : ''}" data-tab="${i}">${t}</span>`).join('');
+      const cur = top.page.items[top.index];
+      this.show(`<div class="pm-brk tl"></div><div class="pm-brk tr"></div><div class="pm-brk bl"></div><div class="pm-brk br"></div>
+        <div class="pm-head"><div class="pm-title">${top.page.title}<small>SHIFTERS</small></div>
+          <div class="pm-tabs"><kbd>Q</kbd>${tabs}<kbd>E</kbd></div></div>
+        <div class="pm-body"><div class="pm-list">${rows.join('')}</div>
+          <div class="pm-info"><div class="pm-info-t">${cur && cur.kind !== 'section' ? cur.label : ''}</div><div class="pm-info-x">${hint}</div></div></div>
+        <div class="pm-keys">Q / E or LB / RB: tab · ↑ ↓ move · ‹ › adjust · Enter / A select · Esc / B back</div>`);
       return;
     }
     const html = `
@@ -269,7 +285,8 @@ function firstSelectable(page: MenuPage, from: number, dir: 1 | -1): number {
   const n = page.items.length;
   for (let k = 0; k < n; k++) {
     const i = (((from + k * dir) % n) + n) % n;
-    if (page.items[i]?.kind !== 'info') return i;
+    const kind = page.items[i]?.kind;
+    if (kind !== 'info' && kind !== 'section') return i;
   }
   return 0;
 }

@@ -24,7 +24,7 @@ export interface OsdInfo {
   /** Flying the helicopter: ground speed, height above the ground and rotor speed (0–1). */
   heli?: { kmh: number; alt: number; rotor: number; gunner: boolean; weapons: string } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
-  foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string } | null;
+  foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string; magSize?: number } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
   hint: string;
   /** In a Hot Pursuit round: its lines, in place of the race or strike lines. */
@@ -40,87 +40,117 @@ export interface OsdInfo {
 }
 
 const FLASH_SEC = 1.5;
+/** How long (s) the control list shows after you change what you're doing. */
+const HELP_SEC = 12;
 
-/** FPV-style on-screen display: corners of telemetry plus centred warnings. */
+/**
+ * The on-screen display, in the tactical style: a mode chip top left, score
+ * chips top middle, health bottom left, the weapon (or speed) bottom right,
+ * and the middle of the screen kept clear. The full control list shows for a
+ * few seconds each time you change what you're doing (drone, on foot, car,
+ * helicopter), and whenever you hold Tab.
+ */
 export class Osd {
   private readonly el: HTMLDivElement;
-  private readonly parts: Record<'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br' | 'centre', HTMLDivElement>;
+  private readonly parts: Record<'tl' | 'tc' | 'tr' | 'bc' | 'centre', HTMLDivElement>;
   private readonly panel: HTMLDivElement;
+  private readonly help: HTMLDivElement;
+  private readonly helpTip: HTMLDivElement;
+  private readonly vit: { el: HTMLDivElement; num: HTMLSpanElement; label: HTMLSpanElement; bar: HTMLDivElement; segs: HTMLElement[] };
+  private readonly wp: { el: HTMLDivElement; title: HTMLSpanElement; big: HTMLSpanElement; small: HTMLSpanElement; sub: HTMLDivElement; bar: HTMLDivElement };
   private lastPanel = '';
-  private readonly last = { tl: '', tc: '', tr: '', bl: '', bc: '', br: '', centre: '' };
+  private readonly last: Record<string, string> = {};
   private flashText = '';
   private flashUntil = 0;
-  /** The health bar (bottom centre): the bar, the trail of health just lost, the number. */
-  private readonly hp: { el: HTMLDivElement; fill: HTMLDivElement; lost: HTMLDivElement; num: HTMLSpanElement };
   private hpShown = -1;
-  /** Where the lost-health trail has got to, and when it starts to catch up. */
-  private hpTrail = 100;
-  private hpTrailWait = 0;
-  private lastTime = 0;
+  private ticksShown = '';
+  private mode = '';
+  private modeAt = 0;
+  private tabHeld = false;
 
   constructor(parent: HTMLElement) {
     this.el = document.createElement('div');
     this.el.className = 'osd';
-    const make = (cls: string) => {
+    const make = (cls: string, to: HTMLElement = this.el) => {
       const d = document.createElement('div');
       d.className = cls;
-      this.el.appendChild(d);
+      to.appendChild(d);
       return d;
     };
+    for (const c of ['tl', 'bl', 'br']) make(`osd-brk osd-brk-${c}`);
     this.parts = {
-      tl: make('osd-tl'),
+      tl: make('osd-tl osd-chip'),
       tc: make('osd-tc'),
       tr: make('osd-tr'),
-      bl: make('osd-bl'),
       bc: make('osd-bc osd-warn'),
-      br: make('osd-br'),
       centre: make('osd-centre osd-warn'),
     };
     this.panel = make('osd-switch');
-    // The health bar sits just above the bottom-right readout (gun and ammo), however many lines that has.
-    const corner = make('osd-corner');
-    const hp = document.createElement('div');
-    hp.className = 'osd-hp';
-    corner.append(hp, this.parts.br);
-    hp.innerHTML = '<span class="osd-hp-label">HP</span><div class="osd-hp-bar"><div class="osd-hp-lost"></div><div class="osd-hp-fill"></div></div><span class="osd-hp-num"></span>';
-    this.hp = {
-      el: hp,
-      fill: hp.querySelector('.osd-hp-fill')!,
-      lost: hp.querySelector('.osd-hp-lost')!,
-      num: hp.querySelector('.osd-hp-num')!,
-    };
+    this.help = make('osd-help');
+    this.helpTip = make('osd-help-tip');
+    this.helpTip.innerHTML = 'HOLD <kbd>TAB</kbd> FOR CONTROLS';
+    const vit = make('osd-vit');
+    vit.innerHTML = '<div class="osd-vit-top"><span class="osd-vit-num"></span><span class="osd-vit-label"></span></div><div class="osd-segs"></div>';
+    const segBox = vit.querySelector<HTMLDivElement>('.osd-segs')!;
+    const segs: HTMLElement[] = [];
+    for (let i = 0; i < 10; i++) segs.push(segBox.appendChild(document.createElement('i')));
+    this.vit = { el: vit, num: vit.querySelector('.osd-vit-num')!, label: vit.querySelector('.osd-vit-label')!, bar: segBox, segs };
+    const wp = make('osd-wp');
+    wp.innerHTML = '<div class="osd-wp-top"><span class="osd-wp-title"></span><span class="osd-wp-big"></span><span class="osd-wp-small"></span></div><div class="osd-ticks"></div><div class="osd-wp-sub"></div>';
+    this.wp = { el: wp, title: wp.querySelector('.osd-wp-title')!, big: wp.querySelector('.osd-wp-big')!, small: wp.querySelector('.osd-wp-small')!, sub: wp.querySelector('.osd-wp-sub')!, bar: wp.querySelector('.osd-ticks')! };
+    window.addEventListener('keydown', (e) => {
+      if (e.code !== 'Tab') return;
+      e.preventDefault();
+      this.tabHeld = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Tab') this.tabHeld = false;
+    });
+    window.addEventListener('blur', () => (this.tabHeld = false));
     parent.appendChild(this.el);
   }
 
-  /**
-   * The health bar: green, amber below 60, red and pulsing below 30. Health
-   * just lost shows as a pale trail that catches up a moment later. Hidden
-   * (null) when you're not on foot or riding.
-   */
-  private setHealth(hp: number | null, now: number): void {
-    const dt = Math.min(0.1, Math.max(0, now - this.lastTime));
-    this.lastTime = now;
-    this.hp.el.hidden = hp === null;
+  /** Health bottom left: ten segments, amber under 60, red and pulsing under 30; a hit flashes it. Null hides it. */
+  private setHealth(hp: number | null): void {
     if (hp === null) {
+      this.vit.el.hidden = true;
       this.hpShown = -1;
       return;
     }
-    if (hp < this.hpTrail && this.hpShown >= 0 && hp < this.hpShown) this.hpTrailWait = 0.5;
-    if (hp >= this.hpTrail || this.hpShown < 0) this.hpTrail = hp;
-    else if ((this.hpTrailWait -= dt) <= 0) this.hpTrail = Math.max(hp, this.hpTrail - dt * 60);
-    this.hp.lost.style.width = `${this.hpTrail}%`;
+    this.vit.el.hidden = false;
+    this.vit.label.textContent = 'HEALTH';
     if (hp === this.hpShown) return;
     if (this.hpShown >= 0 && hp < this.hpShown) {
-      // A hit: flash the bar.
-      this.hp.el.classList.remove('hit');
-      void this.hp.el.offsetWidth;
-      this.hp.el.classList.add('hit');
+      this.vit.el.classList.remove('hit');
+      void this.vit.el.offsetWidth;
+      this.vit.el.classList.add('hit');
     }
     this.hpShown = hp;
-    this.hp.fill.style.width = `${hp}%`;
-    this.hp.el.classList.toggle('mid', hp < 60 && hp >= 30);
-    this.hp.el.classList.toggle('low', hp < 30);
-    this.hp.num.textContent = String(hp);
+    this.vit.num.textContent = String(hp);
+    const lit = Math.ceil(hp / 10);
+    this.vit.segs.forEach((s, i) => s.classList.toggle('e', i >= lit));
+    this.vit.el.classList.toggle('mid', hp < 60 && hp >= 30);
+    this.vit.el.classList.toggle('low', hp < 30);
+  }
+
+  /** The bottom-right block: a title line, a big number with a smaller one after it, ammo ticks, and a line under. */
+  private setWeapon(title: string, big: string, small: string, sub: string, ticks: [left: number, size: number] | null): void {
+    this.text(this.wp.title, 'wt', title);
+    this.text(this.wp.big, 'wb', big);
+    this.text(this.wp.small, 'ws', small);
+    this.text(this.wp.sub, 'wu', sub);
+    const key = ticks ? `${ticks[0]}/${ticks[1]}` : '';
+    if (key === this.ticksShown) return;
+    this.ticksShown = key;
+    this.wp.bar.hidden = !ticks;
+    if (!ticks) return;
+    const n = Math.max(1, Math.min(40, ticks[1]));
+    const lit = Math.round((Math.max(0, Math.min(ticks[0], ticks[1])) / ticks[1]) * n);
+    if (this.wp.bar.childElementCount !== n) {
+      this.wp.bar.replaceChildren();
+      for (let i = 0; i < n; i++) this.wp.bar.appendChild(document.createElement('i'));
+    }
+    [...this.wp.bar.children].forEach((t, i) => t.classList.toggle('e', i >= lit));
   }
 
   /** Hidden behind full-screen pages such as the Hangar. */
@@ -128,61 +158,97 @@ export class Osd {
     this.el.hidden = !v;
   }
 
-  /** Show a centred warning for a moment, e.g. "THROTTLE NOT ZERO". */
   /** Zombie mode: announcements in glowing green. */
   setZombie(on: boolean): void {
     this.el.classList.toggle('zombie', on);
   }
 
+  /** Show a centred warning for a moment, e.g. "THROTTLE NOT ZERO". */
   flash(text: string, seconds = FLASH_SEC): void {
     this.flashText = text;
     this.flashUntil = performance.now() / 1000 + seconds;
   }
 
   update(i: OsdInfo): void {
+    const now = performance.now() / 1000;
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    this.set('tl', i.heli ? (i.heli.gunner ? 'HELICOPTER\nDOOR GUNNER' : 'HELICOPTER\nPILOT') : i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'}\n${i.car.view}` : i.foot ? `ON FOOT\n${i.foot.view}` : `${i.drone.angleMode ? 'ANGLE' : 'ACRO'}\n${i.camera.toUpperCase()}`);
-    this.set('tr', `TIME ${formatTimer(i.flightTime)}\n${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
-    const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
-    this.set('tc', i.coop ? `${top}\n${i.coop}` : top);
-    this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
-    if (i.heli) {
-      this.set(
-        'bl',
-        i.heli.gunner
-          ? 'R STICK: SWING THE DOOR GUN · RT / L-CLICK: FIRE\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
-          : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`,
-      );
-      this.set('br', `${i.heli.weapons}\n${pad(Math.round(i.heli.kmh), 3)} KM/H\nALT ${Math.max(0, i.heli.alt).toFixed(0)} M`);
-      this.setHealth(null, performance.now() / 1000);
-    } else if (i.car) {
-      if (i.car.passenger && i.car.tank) this.set('bl', `GUNNER IN P${i.car.passenger}'S TANK\nRT / L-CLICK: CANNON · LT / R-CLICK: MACHINE GUN\nR STICK / MOUSE: TURN THE TURRET\nD-PAD → / G: GET OUT`);
-      else if (i.car.passenger) this.set('bl', `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`);
-      else this.set('bl', `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? 'R-STICK: TURRET · RB / L-CLICK: CANNON · LB / R-CLICK: MACHINE GUN' : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`);
-      this.set('br', `${i.car.ammo ? `${i.car.ammo}\n` : ''}${pad(Math.round(i.car.kmh), 3)} KM/H`);
-      this.setHealth(i.car.hp ?? null, performance.now() / 1000);
-    } else if (i.foot) {
-      this.set(
-        'bl',
-        i.foot.dead
-          ? ''
-          : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · HOLD X / H: LIGHT\nRB / 1–7 / WHEEL: SWITCH GUN · R3 / SPACE: PUNCH\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE',
-      );
-      this.set('br', `${i.foot.ammo}\n${pad(Math.round(i.foot.kmh), 3)} KM/H`);
-      this.setHealth(i.foot.dead ? 0 : i.foot.hp, performance.now() / 1000);
-    } else {
-      this.set('bl', `THR ${pad(Math.round(i.throttle * 100), 3)}%`);
-      this.set('br', `${pad(Math.round(kmh), 3)} KM/H\nALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M`);
-      this.setHealth(null, performance.now() / 1000);
+    const mode = i.heli ? (i.heli.gunner ? 'DOOR GUNNER' : 'HELICOPTER') : i.car ? `${i.car.passenger ? 'PASSENGER' : i.car.tank ? 'TANK' : 'DRIVING'} · ${i.car.view}` : i.foot ? `ON FOOT · ${i.foot.view === 'FIRST PERSON' ? '1P' : '3P'}` : `DRONE · ${i.drone.angleMode ? 'ANGLE' : 'ACRO'} · ${i.camera.toUpperCase()}`;
+    const kind = mode.split(' · ')[0]!;
+    if (kind !== this.mode) {
+      this.mode = kind;
+      this.modeAt = now;
     }
+    this.set('tl', `${mode} · ${formatTimer(i.flightTime)}`);
+    this.set('tr', `${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
+    const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
+    this.chips(i.coop ? `${top}\n${i.coop}` : top);
+    this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
+    let help = '';
+    if (i.heli) {
+      help = i.heli.gunner
+        ? 'R STICK: SWING THE DOOR GUN · RT / L-CLICK: FIRE\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
+        : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`;
+      this.setWeapon(i.heli.weapons, pad(Math.round(i.heli.kmh), 3), 'KM/H', `ALT ${Math.max(0, i.heli.alt).toFixed(0)} M`, null);
+      this.setHealth(null);
+    } else if (i.car) {
+      if (i.car.passenger && i.car.tank) help = `GUNNER IN P${i.car.passenger}'S TANK\nRT / L-CLICK: CANNON · LT / R-CLICK: MACHINE GUN\nR STICK / MOUSE: TURN THE TURRET\nD-PAD → / G: GET OUT`;
+      else if (i.car.passenger) help = `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`;
+      else help = `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? 'R-STICK: TURRET · RB / L-CLICK: CANNON · LB / R-CLICK: MACHINE GUN' : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`;
+      this.setWeapon(i.car.ammo ?? (i.car.tank ? 'TANK' : 'CAR'), pad(Math.round(i.car.kmh), 3), 'KM/H', '', null);
+      this.setHealth(i.car.hp ?? null);
+    } else if (i.foot) {
+      help = i.foot.dead
+        ? ''
+        : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · HOLD X / H: LIGHT\nRB / 1–7 / WHEEL: SWITCH GUN · R3 / SPACE: PUNCH\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE';
+      // "AR-15  30 / 90" or "AR-15  RELOADING".
+      const m = /^(.*?)\s{2,}(\d+) \/ (.+)$/.exec(i.foot.ammo);
+      if (m) this.setWeapon(m[1]!, String(Number(m[2])), `/ ${m[3]}`, '', i.foot.magSize ? [Number(m[2]), i.foot.magSize] : null);
+      else {
+        const r = /^(.*?)\s{2,}(.+)$/.exec(i.foot.ammo);
+        this.setWeapon(r ? r[1]! : i.foot.ammo, '', r ? r[2]! : '', '', i.foot.magSize ? [0, i.foot.magSize] : null);
+      }
+      this.setHealth(i.foot.dead ? 0 : i.foot.hp);
+    } else {
+      help = '';
+      this.setWeapon(`ALT ${(Math.abs(i.altitude) < 0.05 ? 0 : i.altitude).toFixed(1)} M · THR ${Math.round(i.throttle * 100)}%`, pad(Math.round(kmh), 3), 'KM/H', '', null);
+      this.setHealth(null);
+    }
+    // The control list: for a few seconds after you change what you're doing, and while Tab is held.
+    const showHelp = this.tabHeld || now - this.modeAt < HELP_SEC;
+    this.text(this.help, 'help', showHelp ? help : '');
+    this.help.hidden = !showHelp || !help;
+    this.helpTip.hidden = showHelp || !help;
 
-    this.setPanel(i.switches);
+    this.setPanel(showHelp ? i.switches : null);
 
     let centre = '';
-    if (performance.now() / 1000 < this.flashUntil) centre = this.flashText;
+    if (now < this.flashUntil) centre = this.flashText;
     else if (!i.drone.armed && !i.car && !i.foot && !i.heli) centre = 'DISARMED';
     this.set('centre', centre);
+  }
+
+  /** The top-middle lines, each as a chip. */
+  private chips(text: string): void {
+    if (this.last.tc === text) return;
+    this.last.tc = text;
+    this.parts.tc.replaceChildren(
+      ...text
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => {
+          const d = document.createElement('div');
+          d.className = 'osd-chip';
+          d.textContent = line;
+          return d;
+        }),
+    );
+  }
+
+  private text(el: HTMLElement, key: string, t: string): void {
+    if (this.last[key] === t) return;
+    this.last[key] = t;
+    el.textContent = t;
   }
 
   private setPanel(sw: OsdInfo['switches']): void {
@@ -207,7 +273,7 @@ export class Osd {
     }
   }
 
-  private set(k: keyof Osd['last'], text: string): void {
+  private set(k: keyof Osd['parts'], text: string): void {
     if (this.last[k] === text) return;
     this.last[k] = text;
     this.parts[k].textContent = text;
@@ -230,7 +296,7 @@ function formatTimer(sec: number): string {
 }
 
 function strikeLine(s: NonNullable<OsdInfo['strike']>): string {
-  return `${s.bomb.toUpperCase()}  SCORE ${s.score}\nKIA ${s.hostiles}  VIP ${s.vips}  VEH ${s.vehicles}  CIV ${s.civilians}`;
+  return `${s.bomb.toUpperCase()} · SCORE ${s.score} · KIA ${s.hostiles} · VIP ${s.vips} · VEH ${s.vehicles} · CIV ${s.civilians}`;
 }
 
 function raceLine(r: Race, now: number): string {
