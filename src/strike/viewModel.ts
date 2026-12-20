@@ -56,7 +56,7 @@ export class ViewModelPass {
     });
     // The gun's own lights, fixed to the view: a warm key from above right and
     // a cool rim from behind left, so its shapes always read, day or night.
-    this.key.position.set(0.9, 1.2, 0.4);
+    this.key.position.set(0.8, 1.3, -0.7);
     this.rim.position.set(-1, 0.5, -1.2);
     this.holder.add(this.key, this.key.target, this.rim, this.rim.target);
     this.key.target.position.set(0, -0.1, -0.5);

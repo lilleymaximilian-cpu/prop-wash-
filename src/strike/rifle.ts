@@ -75,7 +75,7 @@ function lit(m: MeshStandardMaterial): void {
   if (!litMaterials.has(m)) surface(m);
   litMaterials.add(m);
   m.envMap = envMap;
-  m.envMapIntensity = envLevel * (m.metalness > 0.3 ? 0.95 : 0.45);
+  m.envMapIntensity = envLevel * (m.metalness > 0.3 ? 0.95 : 0.45) * ((m.userData.envScale as number | undefined) ?? 1);
   m.needsUpdate = true;
 }
 
@@ -138,7 +138,8 @@ const brass = new MeshStandardMaterial({ color: 0xc9a24a, metalness: 0.6, roughn
 const gold = new MeshStandardMaterial({ color: 0xc19a3e, metalness: 0.6, roughness: 0.3 });
 const slot = new MeshStandardMaterial({ color: 0x08090a, metalness: 0, roughness: 1 });
 const can = new MeshStandardMaterial({ color: 0x2b2d30, metalness: 0.5, roughness: 0.5 });
-const optic = new MeshStandardMaterial({ color: 0x18191b, metalness: 0.45, roughness: 0.35 });
+const optic = new MeshStandardMaterial({ color: 0x0d0e0f, metalness: 0.25, roughness: 0.62 }); // matte black anodised, not shiny grey
+optic.userData.envScale = 0.2; // the studio reflections grey it out when it's right in front of the eye
 /** Inside of an open sight tube, seen when looking through it. */
 const opticInner = new MeshStandardMaterial({ color: 0x0c0c0d, metalness: 0.3, roughness: 0.6, side: DoubleSide });
 const opticGrey = new MeshStandardMaterial({ color: 0x3a3d42, metalness: 0.5, roughness: 0.35 });
