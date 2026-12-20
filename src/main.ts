@@ -27,6 +27,7 @@ import { Menu } from './ui/menu';
 import { Osd, type OsdInfo } from './ui/osd';
 import { DamageIndicator } from './ui/damageIndicator';
 import { KillFeed } from './ui/killFeed';
+import { ActionPrompt } from './ui/actionPrompt';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
@@ -458,6 +459,14 @@ const crosshair = new Crosshair();
   };
 }
 const killFeed = new KillFeed();
+const actionPrompt = new ActionPrompt();
+/** 'D-PAD ↑ / F: GET IN THE CAR' → the big prompt, and '' for the small OSD line. */
+function useHint(h: string): string {
+  const m = /^D-PAD ↑ \/ F: (.*)$/.exec(h);
+  const action = m ? (m[1] === 'DOOR GUN' ? 'MAN THE DOOR GUN' : m[1]!) : '';
+  actionPrompt.set(menu.isOpen ? '' : action, controls.state.device === 'gamepad');
+  return m ? '' : h;
+}
 sound.hitLevel = settings.hitVolume;
 /** One of your kills: the feed line and the kill sound. */
 function myKill(victim: string, head: boolean, detail = ''): void {
@@ -1402,7 +1411,7 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine() } : null,
-    hint: duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint(),
+    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint()),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
