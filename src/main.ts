@@ -25,6 +25,7 @@ import { Dossier } from './ui/dossier';
 import { Hangar } from './ui/hangar';
 import { Menu } from './ui/menu';
 import { Osd, type OsdInfo } from './ui/osd';
+import { DamageIndicator } from './ui/damageIndicator';
 import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
@@ -104,6 +105,7 @@ const rig = new CameraRig();
 
 const controls = new Controls();
 const osd = new Osd(app);
+const dmgUi = new DamageIndicator();
 const weaponBar = new WeaponBar(app);
 const minimap = new Minimap(app, topView);
 const bigMap = new BigMap(app, topView);
@@ -575,8 +577,9 @@ const duel = new RifleDuel({
     gun.mag = gun.magSize;
     gun.reserve = RIFLE.reserve;
   },
-  setHp: (hp) => {
+  setHp: (hp, from) => {
     if (hp < walkerHp) {
+      dmgUi.hit(walkerHp - hp, from);
       rumble(controls.state.pad, 0.8, 1, 120);
       sound.impact(0.35);
     }
@@ -737,6 +740,7 @@ window.addEventListener('keydown', (e) => {
 function bittenByZombie(damage: number, from: Vector3, kind: 'bite' | 'acid' | 'burst' = 'bite'): void {
   if (!walking || walkerDeadFor !== null || tumble || zDowned) return;
   walkerHp -= damage;
+  dmgUi.hit(damage, from);
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 140);
   sound.impact(0.45);
@@ -966,6 +970,7 @@ function frame(now: number): void {
   // The first frame's timestamp can be slightly earlier than `last` (set with performance.now()), so never go negative.
   const dt = Math.max(0, Math.min(config.sim.maxFrameTime, (now - last) / 1000));
   last = now;
+  dmgUi.update(dt, rig.camera, walker.pos, Math.max(0, walkerHp) / (horde.active ? zMaxHp : 100), walking && walkerDeadFor === null);
   HitBox.viewer.copy(rig.camera.position);
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
   if (mapRetries > 0 && --mapRetryIn <= 0) {
@@ -3772,6 +3777,7 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, 
   const seated = driving || !!riding || flying || gunner;
   if ((!walking && !seated) || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
+  dmgUi.hit(damage, from);
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.8, 1, 120);
   if (seated && !vehicle) {
@@ -3895,6 +3901,7 @@ function knockFlat(vel: Vector3, loud: number): void {
 function shotBySoldier(damage: number, from: Vector3): void {
   if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp -= damage;
+  dmgUi.hit(damage, from);
   walkerSafeFor = 0;
   rumble(controls.state.pad, 0.6, 0.9, 90);
   if (walkerHp <= 0) {
@@ -3940,6 +3947,7 @@ function hurtByCars(dt: number, pad: Gamepad | null): void {
   // throws you over the bonnet in a heap, then you get back up.
   const damage = Math.min(Math.round((v - 1.5) * 6), Math.max(0, Math.floor(walkerHp) - 10));
   walkerHp -= damage;
+  if (damage > 0) dmgUi.hit(damage, footDir.clone().multiplyScalar(-4).add(walker.pos));
   walkerSafeFor = 0;
   carHitWait = 0.8;
   rumble(pad, 1, 1, 300);

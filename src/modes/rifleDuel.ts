@@ -34,7 +34,7 @@ export interface DuelHooks {
   /** Full health, a full magazine and the 90 spare. */
   refill: () => void;
   /** This player's health is now `hp` (from the referee). */
-  setHp: (hp: number) => void;
+  setHp: (hp: number, from?: Vector3) => void;
   /** This player has been killed (by player `by`). */
   killMe: (by: number, head: boolean, from: Vector3) => void;
   /** Stop or free this player's movement (the frozen countdown). */
@@ -278,7 +278,7 @@ export class RifleDuel {
         const hp = this.hp[i as 0 | 1];
         const f = vec(msg.f) ?? new Vector3();
         if (hp <= 0) this.hooks.killMe(Number(msg.by), msg.h === 1, f);
-        else this.hooks.setHp(hp);
+        else this.hooks.setHp(hp, vec(msg.f) ?? undefined);
         break;
       }
       case 'rv-roundend': {

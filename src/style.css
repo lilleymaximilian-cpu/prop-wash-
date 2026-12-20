@@ -370,3 +370,18 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
   z-index: 20;
   white-space: nowrap;
 }
+
+/* Damage feedback (src/ui/damageIndicator.ts) */
+.dmg-root { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+.dmg-edge, .dmg-low { position: absolute; inset: 0; opacity: 0; }
+.dmg-edge { background: radial-gradient(ellipse at center, rgba(160, 0, 0, 0) 55%, rgba(170, 8, 8, 0.55) 85%, rgba(140, 0, 0, 0.85) 100%); }
+.dmg-low { background: radial-gradient(ellipse at center, rgba(120, 0, 0, 0) 40%, rgba(140, 0, 0, 0.8) 100%); }
+.dmg-arc { position: absolute; left: 50%; top: 50%; width: 0; height: 0; opacity: 0; }
+.dmg-arc i {
+  position: absolute; left: -80px; top: calc(-1 * min(26vh, 220px) - 22px); width: 160px; height: 44px;
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  border-top: 7px solid rgba(235, 30, 25, 0.95);
+  filter: drop-shadow(0 0 6px rgba(255, 30, 20, 0.8));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 30%, #000 70%, transparent);
+}
