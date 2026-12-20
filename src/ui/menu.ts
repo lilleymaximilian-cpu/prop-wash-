@@ -248,7 +248,8 @@ export class Menu {
       this.show(titleHtml(top.page, top.index, rows, hint));
       return;
     }
-    this.el.classList.toggle('pause', top.page.layout === 'pause' || (this.stack[0]?.page.layout === 'pause'));
+    const own = top.page.layout === 'hangar' || top.page.layout === 'dossier' || top.page.layout === 'briefing';
+    this.el.classList.toggle('pause', !own && (top.page.layout === 'pause' || this.stack[0]?.page.layout === 'pause'));
     if (top.page.layout === 'pause' && top.page.tabs) {
       const tabs = top.page.tabs.map((t, i) => `<span class="pm-tab${i === (top.page.tab ?? 0) ? ' on' : ''}" data-tab="${i}">${t}</span>`).join('');
       const cur = top.page.items[top.index];
