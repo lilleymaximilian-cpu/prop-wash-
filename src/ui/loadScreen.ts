@@ -22,7 +22,7 @@ import { settings } from '../settings';
 /** Shortest time the boot sequence shows before the launch prompt (ms). */
 const MIN_BOOT_MS = 3200;
 /** How long each mode slide stays up before the next cut (ms). */
-const SLIDE_MS = 3600;
+const SLIDE_MS = 4500;
 /** Segments in the loading dial. */
 const DIAL = 48;
 
@@ -115,7 +115,7 @@ class LoadScreen {
     }
   }
 
-  /** Hard cut to the next mode still: flash, glitch shake, reticle swings over and locks on. */
+  /** Smooth cross-fade to the next mode still; the reticle glides over and locks on. */
   private cut(): void {
     if (!this.running) return;
     const s = SLIDES[this.slide]!;
@@ -127,11 +127,17 @@ class LoadScreen {
       void (el as HTMLElement).offsetWidth;
       el.classList.add(cls);
     };
-    const bg = this.q<HTMLDivElement>('.bl-bg');
+    // Cross-fade: the new still fades in over the old one, which is then removed.
+    const olds = this.root.querySelectorAll<HTMLDivElement>('.bl-bg');
+    const bg = document.createElement('div');
+    bg.className = 'bl-bg';
     bg.style.backgroundImage = `url("${BASE}${s.img}")`;
-    restart(bg, 'push');
-    restart(this.q('.bl-flash'), 'go');
-    restart(this.root, 'bl-glitch');
+    olds[olds.length - 1]!.after(bg);
+    void bg.offsetWidth;
+    bg.classList.add('push', 'on');
+    setTimeout(() => olds.forEach((o) => o.remove()), 1600);
+    const next = SLIDES[this.slide];
+    if (next) new Image().src = `${BASE}${next.img}`;
     this.q('.bl-num').innerHTML = `0${n + 1}<small>/0${SLIDES.length}</small>`;
     this.q('.bl-op').innerHTML = `<div class="k">${s.key}</div><div class="t">${s.title}</div><div class="d">${s.blurb}</div>
       <div class="dots">${SLIDES.map((_, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>`;
