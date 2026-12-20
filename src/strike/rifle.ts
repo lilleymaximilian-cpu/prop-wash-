@@ -632,6 +632,23 @@ function boxMag(mag: Group, p: Paint, w: number, d: number, len: number, rake: n
   }
 }
 
+/** A curved magazine `w` wide and `d` front to back, `len` long, its bottom swept forward by `sweep`, ribbed along each side. */
+function curvedMag(mag: Group, p: Paint, w: number, d: number, len: number, sweep: number): void {
+  const fz = -d / 2, bz = d / 2;
+  profile(mag, p.furniture, [
+    [fz, 0.03], [bz, 0.03], [bz, -0.03], ['q', bz, -len * 0.7, bz - sweep, -len + 0.004],
+    [fz - sweep, -len], ['q', fz, -len * 0.65, fz, -0.03],
+  ], w, 0, Math.min(0.0035, w * 0.15));
+  profile(mag, p.furnitureDark, [[fz - sweep - 0.005, -len + 0.006], [bz - sweep + 0.006, -len + 0.01], [bz - sweep + 0.007, -len - 0.007], [fz - sweep - 0.004, -len - 0.011]], w + 0.005, 0, 0.003);
+  const n = Math.max(3, Math.round(len / 0.035));
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) / (n + 0.6);
+    const y = -0.04 - t * (len - 0.06);
+    const lean = t * t * sweep;
+    for (const sx of [-1, 1]) profile(mag, p.furnitureDark, [[fz + 0.006 - lean, y + 0.003], [bz - 0.006 - lean, y + 0.003], [bz - 0.006 - lean, y - 0.003], [fz + 0.006 - lean, y - 0.003]], 0.002, sx * (w / 2 + 0.0002), 0.0006);
+  }
+}
+
 /** The magazine (a separate group so it can be dropped and swapped): its shape depends on the gun. */
 function magazine(l: Loadout, p: Paint): Group {
   const mag = new Group();
@@ -640,11 +657,11 @@ function magazine(l: Loadout, p: Paint): Group {
   switch (l.gun) {
     case 'smg':
       if (l.mag === 'drum') drumMag(mag, p, 0.055);
-      else boxMag(mag, p, 0.022, 0.034, 0.17 * (slotN ? 1.35 : 1), 0.05);
+      else curvedMag(mag, p, 0.02, 0.034, 0.15 * (slotN ? 1.35 : 1), 0.035);
       break;
     case 'shotgun':
       if (l.mag === 'drum') drumMag(mag, p, 0.08);
-      else boxMag(mag, p, 0.04, 0.085, 0.12 * (slotN ? 1.4 : 1), 0.18);
+      else curvedMag(mag, p, 0.036, 0.08, 0.15 * (slotN ? 1.35 : 1), 0.075);
       break;
     case 'battle':
       if (l.mag === 'drum') drumMag(mag, p, 0.075);
@@ -757,42 +774,6 @@ function fireControls(g: Group, p: Paint): void {
   profile(g, p.furnitureDark, [[0.072, -0.137], [0.115, -0.139], [0.116, -0.145], [0.072, -0.145]], 0.034, 0, 0.002); // base cap
 }
 
-/**
- * Detail on a two-part receiver `x` half-wide from z0 (front) to z1 (back):
- * the seam where the upper meets the lower, takedown pins at each end and
- * the edge chamfers along the top.
- */
-function receiverDetail(g: Group, p: Paint, x: number, z0: number, z1: number, top = 0.061): void {
-  for (const s of [-1, 1]) {
-    span(g, slot, 0.0015, 0.0035, s * (x + 0.0012), 0.010, z0 + 0.01, z1 - 0.01); // seam
-    for (const z of [z0 + 0.02, z1 - 0.025]) {
-      const pin = tube(g, opticGrey, 0.0045, 0.003, s * (x + 0.001), 0.0, z, 10);
-      pin.rotation.set(0, 0, Math.PI / 2);
-    }
-    span(g, p.metal, 0.006, 0.006, s * (x - 0.003), top - 0.003, z0 + 0.005, z1 - 0.005, 0); // top edge
-  }
-}
-
-/**
- * A receiver set as profiles: the upper (flat top, chamfered front, stepped
- * down at the back), the lower over the grip, and a flared magwell from
- * `m0` to `m1` (front, back) reaching down to `mb`.
- */
-function receivers(g: Group, mat: Material, w: number, z0: number, z1: number, top: number, low: number, m0: number, m1: number, mb: number): void {
-  profile(g, mat, [[z0, 0.008], [z0, top - 0.008], [z0 + 0.008, top], [z1 - 0.008, top], [z1, top - 0.008], [z1, 0.008]], w, 0, 0.003);
-  // Milled lightening pockets down both sides ahead of the port, each with a raised rib through it.
-  const pz1 = Math.min(-0.04, z1 - 0.06);
-  if (pz1 - (z0 + 0.016) > 0.03) {
-    for (const sd of [-1, 1]) {
-      span(g, slot, 0.002, top - 0.03, sd * (w / 2 - 0.0006), 0.026 + (top - 0.06) / 2, z0 + 0.016, pz1);
-      span(g, mat, 0.003, 0.004, sd * (w / 2 - 0.0004), 0.027 + (top - 0.06) / 2, z0 + 0.02, pz1 - 0.004);
-    }
-  }
-  profile(g, mat, [[m0 + 0.004, 0.012], [z1 - 0.004, 0.012], [z1 - 0.004, low + 0.026], ['q', z1 - 0.01, low, z1 - 0.03, low], [m0 + 0.004, low]], w - 0.004, 0, 0.0025);
-  profile(g, mat, [[m0, 0.0], [m1, 0.0], [m1, mb + 0.016], ['q', m1, mb + 0.004, m1 + 0.008, mb], [m0 + 0.004, mb - 0.002], ['q', m0 - 0.008, mb - 0.002, m0 - 0.004, mb + 0.012], ['q', m0 + 0.004, mb + 0.03, m0, mb + 0.05]], w + 0.004, 0, 0.0045);
-  for (let i = 0; i < 3; i++) box(g, slot, (w + 0.004) * 0.7, 0.0025, 0.003, 0, mb + 0.014 + i * 0.01, m0 - 0.0015 - 0.0006 * (2 - i)); // grooves up the front of the magwell
-}
-
 /** Ejection port on the right of the receiver, with brass of the bolt showing. */
 function ejectionPort(g: Group, p: Paint, x: number): void {
   box(g, slot, 0.004, 0.018, 0.058, x, 0.036, 0.0);
@@ -840,6 +821,32 @@ function fixedStock(g: Group, p: Paint, len: number): void {
   profile(g, rubber, [[z1 - 0.004, 0.068], [z1 + 0.018, 0.068], [z1 + 0.018, -0.07], ['q', z1 + 0.016, -0.078, z1 + 0.004, -0.078], [z1 - 0.004, -0.07]], 0.05, 0, 0.005);
   for (let i = 0; i < 5; i++) box(g, slot, 0.051, 0.002, 0.004, 0, -0.05 + i * 0.028, z1 + 0.014);
   tube(g, p.metal, 0.006, 0.012, -0.026, -0.03, 0.16 + len * 0.6, 8); // sling swivel
+}
+
+/** Side-folding tubular stock (AK pattern): a hinge block, a top tube, an angled lower strut and a plate butt. */
+function folderStock(g: Group, p: Paint): void {
+  profile(g, p.metal, [[0.098, 0.04], [0.13, 0.04], [0.13, -0.03], [0.098, -0.03]], 0.05, 0, 0.003);
+  tube(g, p.metal, 0.009, 0.056, 0, 0.0, 0.124, 14).rotation.set(0, 0, Math.PI / 2); // hinge
+  span(g, p.metal, 0.014, 0.014, 0, 0.032, 0.128, 0.33);
+  limb(g, p.metal, new Vector3(0, -0.024, 0.13), new Vector3(0, -0.06, 0.32), 0.0075, 0.0075, 12);
+  profile(g, p.metal, [[0.315, 0.046], [0.335, 0.046], [0.335, -0.074], ['q', 0.333, -0.08, 0.325, -0.08], [0.315, -0.074]], 0.042, 0, 0.004);
+  profile(g, rubber, [[0.335, 0.044], [0.346, 0.044], [0.346, -0.074], ['q', 0.345, -0.08, 0.338, -0.08], [0.335, -0.076]], 0.044, 0, 0.004);
+  profile(g, rubber, [[0.17, 0.04], [0.29, 0.042], [0.29, 0.026], [0.17, 0.026]], 0.026, 0, 0.004); // cheek wrap
+}
+
+/** Folding polymer stock (SCAR pattern): a deep triangular butt with a hollow lower, a raised cheek riser and a thick pad. */
+function scarStock(g: Group, p: Paint): void {
+  profile(g, p.metal, [[0.105, 0.062], [0.14, 0.062], [0.14, -0.004], [0.105, -0.004]], 0.048, 0, 0.003); // hinge block
+  tube(g, p.metal, 0.008, 0.052, -0.004, 0.03, 0.13, 14);
+  profile(g, p.furniture, [
+    [0.14, 0.06], [0.34, 0.06], ['q', 0.35, 0.06, 0.35, 0.05], [0.35, -0.074], ['q', 0.35, -0.084, 0.34, -0.084],
+    [0.31, -0.084], ['q', 0.2, -0.03, 0.14, -0.004],
+  ], 0.044, 0, 0.006, [[[0.21, 0.022], [0.31, 0.022], [0.31, -0.054], ['q', 0.25, -0.026, 0.21, 0.004]]]);
+  for (const sx of [-1, 1]) for (let i = 0; i < 6; i++) box(g, p.furnitureDark, 0.002, 0.012, 0.004, sx * 0.0222, 0.042, 0.16 + i * 0.012); // grip ribs at the hinge
+  profile(g, p.furnitureDark, [[0.17, 0.06], [0.32, 0.06], [0.32, 0.078], ['q', 0.3, 0.084, 0.27, 0.084], [0.19, 0.08], ['q', 0.17, 0.076, 0.17, 0.066]], 0.036, 0, 0.005); // cheek riser
+  box(g, p.metal, 0.006, 0.01, 0.018, 0.022, 0.07, 0.31); // riser lever
+  profile(g, rubber, [[0.35, 0.058], [0.366, 0.058], [0.366, -0.078], ['q', 0.364, -0.086, 0.354, -0.086], [0.35, -0.08]], 0.05, 0, 0.005);
+  for (let i = 0; i < 5; i++) box(g, slot, 0.051, 0.002, 0.004, 0, -0.062 + i * 0.026, 0.362);
 }
 
 /** Folding wire stock (SMG): two rods and a butt plate. */
@@ -993,77 +1000,164 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
   },
   smg(g, p, f) {
     const black = p.metal;
-    receivers(g, black, 0.046, -0.165, 0.095, 0.062, -0.032, -0.098, -0.042, -0.064);
-    const cover = tube(g, black, 0.023, 0.24, 0, 0.05, -0.04, 24);
-    cover.scale.set(1, 1, 0.62);
-    for (let z = -0.13; z < 0.02; z += 0.022) box(g, slot, 0.003, 0.006, 0.012, 0.0205, 0.052, z); // vent slots along the cover
-    ejectionPort(g, p, 0.0235);
-    box(g, black, 0.01, 0.01, 0.03, -0.028, 0.05, -0.12); // charging handle, left
-    span(g, black, 0.006, 0.01, -0.028, 0.05, -0.135, -0.06); // its slot
-    rail(g, black, 0.067, -0.295, 0.08);
-    receiverDetail(g, p, 0.023, -0.16, 0.09);
-    const hg = tube(g, p.guard, 0.024, 0.14, 0, 0.03, -0.23, 10);
-    hg.rotation.y = Math.PI / 10;
-    for (const z of [-0.2, -0.26]) for (const s of [-1, 1]) box(g, slot, 0.003, 0.008, 0.03, s * 0.0235, 0.03, z);
-    tube(g, black, 0.026, 0.01, 0, 0.03, f.guardFront + 0.004, 10);
-    tube(g, black, 0.0095, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14);
+    // Round stamped receiver tube with flat-pressed sides and the stamped
+    // reinforcing rib running its length, closed by an end cap at the back.
+    const rec = tube(g, black, 0.026, 0.27, 0, 0.038, -0.045, 28);
+    rec.scale.set(0.9, 1, 1);
+    for (const sx of [-1, 1]) {
+      span(g, black, 0.004, 0.006, sx * 0.0232, 0.024, -0.17, 0.08); // pressed rib
+      span(g, slot, 0.0015, 0.0018, sx * 0.0236, 0.0195, -0.165, 0.075);
+      for (const z of [-0.15, 0.06]) disc(g, opticGrey, 0.003, sx * 0.0236, 0.04, z, true, 10).rotation.set(0, sx * Math.PI / 2, 0); // rivets
+    }
+    tube(g, black, 0.024, 0.012, 0, 0.038, 0.09, 24).scale.set(0.9, 1, 1); // end cap
+    // Claw mount bridging the top, carrying the rail.
+    for (const z of [-0.13, 0.05]) {
+      box(g, black, 0.03, 0.014, 0.022, 0, 0.06, z);
+      for (const sx of [-1, 1]) box(g, black, 0.004, 0.018, 0.018, sx * 0.016, 0.052, z, 0, 0, sx * 0.3);
+    }
+    span(g, black, 0.022, 0.006, 0, 0.065, -0.16, 0.08);
+    rail(g, black, 0.067, -0.16, 0.08);
+    // Trigger housing hung under the receiver, pinned at both ends.
+    profile(g, black, [[-0.005, 0.016], [0.1, 0.016], [0.1, -0.006], ['q', 0.098, -0.026, 0.08, -0.028], [0.0, -0.028], ['q', -0.008, -0.02, -0.005, 0.0]], 0.036, 0, 0.004);
+    for (const sx of [-1, 1]) for (const z of [0.004, 0.09]) disc(g, opticGrey, 0.0035, sx * 0.0185, 0.008, z, true, 10).rotation.set(0, sx * Math.PI / 2, 0);
+    // Narrow magwell, flared at the bottom, and the paddle release behind it.
+    profile(g, black, [[-0.104, 0.016], [-0.052, 0.016], [-0.054, -0.03], ['q', -0.054, -0.038, -0.046, -0.04], [-0.108, -0.04], ['q', -0.112, -0.03, -0.104, -0.02]], 0.03, 0, 0.003);
+    ejectionPort(g, p, 0.0215);
+    // Cocking tube over the barrel, its handle folded forward on the left.
+    tube(g, black, 0.0105, 0.16, 0, 0.06, -0.25, 18);
+    span(g, slot, 0.003, 0.006, -0.0105, 0.062, -0.3, -0.18);
+    const ch = box(g, black, 0.024, 0.008, 0.01, -0.02, 0.066, -0.29, 0, 0.5, 0);
+    ch.rotation.set(0, 0.5, 0.25);
+    // Front sight: a hooded post on the cocking tube.
+    const hood = tube(g, black, 0.013, 0.016, 0, 0.082, -0.325, 18, 0.013, true);
+    hood.material = black;
+    box(g, black, 0.016, 0.018, 0.016, 0, 0.068, -0.325);
+    box(g, black, 0.002, 0.012, 0.002, 0, 0.082, -0.325);
+    // Slim tapered handguard round the barrel, with grip flutes.
+    const hg = tube(g, p.guard, 0.024, 0.13, 0, 0.03, -0.235, 22, 0.028);
+    hg.scale.set(1.05, 1, 1);
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i - 2.5) * 0.32;
+      box(g, slot, 0.0025, 0.003, 0.1, Math.cos(a) * 0.027, 0.03 + Math.sin(a) * 0.026, -0.235, 0, 0, a);
+    }
+    tube(g, black, 0.012, 0.012, 0, 0.03, -0.305, 14);
+    // Short barrel with the three locking lugs near its end.
+    tube(g, black, 0.0095, f.guardFront - f.barrelEnd + 0.01, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14);
+    for (let i = 0; i < 3; i++) {
+      const a = Math.PI / 2 + (i * Math.PI * 2) / 3;
+      box(g, black, 0.006, 0.005, 0.016, Math.cos(a) * 0.011, 0.03 + Math.sin(a) * 0.011, f.barrelEnd + 0.03, 0, 0, a + Math.PI / 2);
+    }
     pickStock(g, p, () => wireStock(g, p));
   },
   shotgun(g, p, f) {
     const black = p.metal;
-    receivers(g, black, 0.056, -0.195, 0.105, 0.065, -0.036, -0.13, -0.012, -0.082);
-    ejectionPort(g, p, 0.0285);
-    box(g, black, 0.012, 0.02, 0.02, 0.03, 0.02, -0.13); // charging handle
-    rail(g, black, 0.067, -0.19, 0.09);
-    receiverDetail(g, p, 0.028, -0.19, 0.1, 0.065);
-    // Chunky ribbed forend with its own rail on top.
-    span(g, p.guard, 0.062, 0.07, 0, 0.03, -0.19, f.guardFront);
-    for (let z = -0.23; z > f.guardFront + 0.02; z -= 0.03) for (const s of [-1, 1]) box(g, slot, 0.003, 0.05, 0.008, s * 0.031, 0.028, z);
-    rail(g, black, 0.067, f.guardFront + 0.005, -0.2);
-    // Fat barrel with a vent rib and a brass bead, and the magazine tube cap under it.
-    tube(g, black, 0.013, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 14);
-    span(g, black, 0.01, 0.006, 0, 0.046, f.guardFront, f.barrelEnd + 0.01);
-    for (let z = f.guardFront - 0.03; z > f.barrelEnd + 0.02; z -= 0.03) box(g, black, 0.004, 0.008, 0.004, 0, 0.041, z);
-    disc(g, brass, 0.0025, 0, 0.05, f.barrelEnd + 0.01, false, 8);
-    tube(g, black, 0.012, 0.04, 0, 0.005, f.guardFront - 0.02, 12);
-    pickStock(g, p, () => carbineStock(g, p));
+    // Stamped receiver: flat sides with the long dimple ridge, the front
+    // trunnion rivets, and a rounded dust cover on top stepped up at the back.
+    profile(g, black, [[-0.2, -0.032], [0.1, -0.032], [0.1, 0.04], [-0.2, 0.04]], 0.05, 0, 0.003);
+    const cover = tube(g, black, 0.025, 0.24, 0, 0.04, -0.03, 24);
+    cover.scale.set(1, 1, 0.75);
+    profile(g, black, [[0.06, 0.04], [0.1, 0.04], [0.1, 0.06], ['q', 0.08, 0.064, 0.06, 0.058]], 0.05, 0, 0.003); // rear sight block
+    span(g, black, 0.034, 0.008, 0, 0.06, -0.15, 0.09); // rail base on the cover
+    rail(g, black, 0.067, -0.15, 0.09);
+    for (const sx of [-1, 1]) {
+      span(g, black, 0.003, 0.008, sx * 0.0262, -0.012, -0.16, 0.08); // pressed ridge
+      for (const [z, y] of [[-0.18, 0.02], [-0.18, -0.02], [-0.16, 0.02], [-0.16, -0.02], [0.08, -0.02]] as const) disc(g, opticGrey, 0.003, sx * 0.0256, y, z, true, 10).rotation.set(0, sx * Math.PI / 2, 0);
+    }
+    // The long safety lever over the right side, and the charging handle on the carrier.
+    profile(g, black, [[-0.06, 0.034], [0.07, 0.034], [0.075, 0.026], [0.02, 0.022], [-0.06, 0.026]], 0.003, 0.0262, 0.0008);
+    box(g, black, 0.005, 0.012, 0.014, 0.03, 0.03, 0.074);
+    box(g, slot, 0.002, 0.012, 0.07, 0.0258, 0.036, -0.03); // ejection port under the lever
+    const ch = tube(g, black, 0.006, 0.026, 0.038, 0.036, -0.12, 12);
+    ch.rotation.set(0, 0, Math.PI / 2);
+    tube(g, black, 0.009, 0.014, 0.052, 0.036, -0.12, 14).rotation.set(0, 0, Math.PI / 2);
+    // Magazine catch paddle behind the magwell (no magwell: the magazine rocks in).
+    box(g, black, 0.02, 0.026, 0.008, 0, -0.04, -0.008, 0.3);
+    // Front trunnion block, gas block with its tube, and a quad-rail handguard.
+    profile(g, black, [[-0.23, -0.02], [-0.2, -0.02], [-0.2, 0.04], [-0.23, 0.036]], 0.046, 0, 0.003);
+    octaGuard(g, p, -0.23, f.guardFront, 0.033);
+    tube(g, black, 0.009, -0.23 - f.guardFront, 0, 0.056, (f.guardFront - 0.23) / 2, 14); // gas tube
+    profile(g, black, [[f.guardFront - 0.06, 0.0], [f.guardFront - 0.01, 0.0], [f.guardFront - 0.01, 0.072], [f.guardFront - 0.045, 0.072], [f.guardFront - 0.06, 0.06]], 0.03, 0, 0.003); // gas block / front sight base
+    box(g, black, 0.003, 0.014, 0.003, 0, 0.08, f.guardFront - 0.03);
+    // Thick barrel.
+    tube(g, black, 0.0145, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 18);
+    tube(g, black, 0.018, 0.02, 0, 0.03, f.barrelEnd + 0.03, 18); // muzzle thread collar
+    pickStock(g, p, () => folderStock(g, p));
   },
   battle(g, p, f) {
     const black = p.metal;
-    receivers(g, black, 0.054, -0.205, 0.115, 0.064, -0.036, -0.115, -0.017, -0.074);
-    ejectionPort(g, p, 0.0275);
-    box(g, black, 0.008, 0.012, 0.03, -0.03, 0.045, -0.15); // side charging handle
-    box(g, black, 0.004, 0.02, 0.012, -0.026, 0.0, -0.03); // bolt catch
-    rail(g, black, 0.067, -0.19, 0.1);
-    receiverDetail(g, p, 0.027, -0.2, 0.11, 0.064);
-    octaGuard(g, p, -0.2, f.guardFront, 0.031);
+    // One long aluminium upper running from the stock hinge to the gas block,
+    // stepped narrower where it becomes the handguard, rail along its whole top.
+    profile(g, black, [[f.guardFront - 0.01, 0.014], [-0.24, 0.014], [-0.22, 0.004], [0.11, 0.004], [0.11, 0.064], [f.guardFront - 0.01, 0.064]], 0.05, 0, 0.003);
+    span(g, black, 0.042, 0.03, 0, 0.044, f.guardFront, -0.22); // forend body
+    rail(g, black, 0.067, f.guardFront + 0.005, 0.105);
+    // Side and bottom rail sections at the front.
+    for (const sx of [-1, 1]) {
+      const r = new Group();
+      rail(r, black, 0, f.guardFront + 0.02, -0.36);
+      r.rotation.z = (sx * Math.PI) / 2;
+      r.position.set(sx * 0.026, 0.034, 0);
+      g.add(r);
+      for (let z = -0.25; z > -0.36; z -= 0.024) box(g, slot, 0.002, 0.016, 0.012, sx * 0.0252, 0.034, z); // vents
+    }
+    // Charging handle on the left, reaching out of its slot.
+    span(g, slot, 0.002, 0.008, -0.0256, 0.046, -0.24, 0.02);
+    box(g, black, 0.026, 0.012, 0.012, -0.036, 0.046, -0.16);
+    box(g, black, 0.01, 0.018, 0.016, -0.048, 0.046, -0.16);
+    ejectionPort(g, p, 0.0258);
+    // Polymer lower: a deep, ribbed housing with a flared magwell.
+    profile(g, p.furniture, [[-0.12, 0.006], [0.1, 0.006], [0.1, -0.016], ['q', 0.095, -0.03, 0.08, -0.03], [-0.02, -0.03], [-0.02, -0.07], ['q', -0.02, -0.08, -0.03, -0.08],
+      [-0.115, -0.08], ['q', -0.126, -0.08, -0.124, -0.068], [-0.12, -0.03]], 0.054, 0, 0.005);
+    for (const sx of [-1, 1]) for (let i = 0; i < 4; i++) box(g, p.furnitureDark, 0.002, 0.004, 0.07, sx * 0.0274, -0.04 - i * 0.01, -0.068);
+    box(g, black, 0.004, 0.02, 0.012, -0.0285, -0.01, -0.01); // bolt release
+    // Gas block with its regulator, and a flip-up front sight on the rail.
+    tube(g, black, 0.017, 0.035, 0, 0.03, f.guardFront - 0.02, 16);
+    tube(g, black, 0.007, 0.02, 0.018, 0.03, f.guardFront - 0.02, 10).rotation.set(0, 0, Math.PI / 2);
     tube(g, black, 0.012, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 16, 0.011);
-    tube(g, black, 0.016, 0.03, 0, 0.03, f.guardFront - 0.03, 12); // gas block
-    pickStock(g, p, () => fixedStock(g, p, 0.2));
+    pickStock(g, p, () => scarStock(g, p));
   },
   lmg(g, p, f) {
     const black = p.metal;
-    span(g, black, 0.07, 0.075, 0, 0.024, -0.2, 0.12);
-    span(g, black, 0.066, 0.05, 0, -0.012, -0.14, 0.1);
-    box(g, black, 0.07, 0.03, 0.14, 0, -0.03, -0.08); // feed tray housing
-    // Feed cover with its latch, and the belt-feed slot on the left.
-    span(g, p.guard, 0.066, 0.012, 0, 0.058, -0.18, 0.07);
-    box(g, black, 0.03, 0.012, 0.02, 0, 0.06, 0.08);
-    span(g, slot, 0.004, 0.025, -0.036, 0.02, -0.16, -0.04);
-    ejectionPort(g, p, 0.0355);
-    box(g, black, 0.012, 0.02, 0.03, 0.04, 0.0, -0.16); // charging handle
-    rail(g, black, 0.067, -0.17, 0.07);
-    // Carry handle folded down on the left, barrel shroud with cooling holes.
-    span(g, black, 0.01, 0.016, -0.045, 0.045, -0.29, -0.2);
-    span(g, black, 0.014, 0.03, -0.045, 0.045, -0.3, -0.29);
-    const sh = tube(g, p.guard, 0.034, -0.2 - f.guardFront, 0, 0.03, (-0.2 + f.guardFront) / 2, 10);
-    sh.rotation.y = Math.PI / 10;
-    for (let z = -0.24; z > f.guardFront + 0.03; z -= 0.04) for (const s of [-1, 1]) disc(g, slot, 0.007, s * 0.0345, 0.035, z, true, 8).rotation.set(0, (s * Math.PI) / 2, 0);
-    rail(g, black, 0.067, f.guardFront + 0.005, -0.21);
-    box(g, black, 0.036, 0.016, 0.03, 0, 0.066, f.guardFront + 0.06); // front-rail riser
-    tube(g, black, 0.013, f.guardFront - f.barrelEnd, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 12);
-    tube(g, black, 0.007, 0.2, 0, 0.0, f.guardFront - 0.1, 10); // gas tube
-    tube(g, black, 0.017, 0.03, 0, 0.015, f.guardFront - 0.2, 12); // gas block
+    // Square stamped receiver with ribs pressed down its sides.
+    profile(g, black, [[-0.2, -0.028], [0.11, -0.028], [0.11, 0.046], [-0.2, 0.046]], 0.068, 0, 0.004);
+    for (const sx of [-1, 1]) {
+      for (const y of [0.032, 0.0]) span(g, black, 0.004, 0.007, sx * 0.0345, y, -0.19, 0.1);
+      for (let z = -0.18; z < 0.1; z += 0.045) disc(g, opticGrey, 0.0032, sx * 0.0352, -0.016, z, true, 10).rotation.set(0, sx * Math.PI / 2, 0);
+    }
+    // Feed cover hinged at the back, ribbed on top, its latch at the rear and the rail along it.
+    profile(g, p.guard, [[-0.19, 0.046], [0.07, 0.046], [0.07, 0.058], ['q', 0.06, 0.062, 0.04, 0.062], [-0.17, 0.062], [-0.19, 0.056]], 0.066, 0, 0.004);
+    for (let z = -0.16; z < 0.05; z += 0.03) box(g, black, 0.06, 0.003, 0.006, 0, 0.0625, z);
+    tube(g, black, 0.006, 0.07, 0, 0.05, 0.075, 12).rotation.set(0, 0, Math.PI / 2); // hinge pin
+    box(g, black, 0.03, 0.014, 0.022, 0, 0.06, 0.085); // latch
+    rail(g, black, 0.067, -0.15, 0.04);
+    // Feed tray on the left with the belt of linked rounds going in.
+    profile(g, black, [[-0.11, 0.008], [-0.02, 0.008], [-0.02, 0.046], [-0.11, 0.046]], 0.016, -0.04, 0.003);
+    for (let i = 0; i < 4; i++) {
+      const z = -0.098 + i * 0.024;
+      tube(g, brass, 0.0055, 0.04, -0.055 - i * 0.004, 0.026 - i * 0.008, z, 10).rotation.set(0, 0, Math.PI / 2);
+      box(g, opticGrey, 0.04, 0.008, 0.004, -0.055 - i * 0.004, 0.026 - i * 0.008, z + 0.008);
+    }
+    // Brass chute on the right, charging handle, ejection port underneath.
+    box(g, black, 0.006, 0.02, 0.03, 0.04, 0.0, -0.16);
+    box(g, black, 0.024, 0.006, 0.008, 0.05, 0.0, -0.175);
+    box(g, slot, 0.04, 0.004, 0.05, 0, -0.0295, -0.05);
+    // Heat shield: a perforated half-shroud over the barrel.
+    tube(g, p.guard, 0.025, 0.22, 0, 0.032, -0.31, 20);
+    for (let z = -0.22; z > -0.41; z -= 0.03) for (const a of [-1.1, -0.55, 0, 0.55, 1.1]) {
+      const h = disc(g, slot, 0.0055, Math.sin(a) * 0.0253, 0.032 + Math.cos(a) * 0.0253, z, true, 10);
+      h.rotation.set(-Math.PI / 2, a, 0, 'YXZ');
+    }
+    box(g, black, 0.05, 0.03, 0.04, 0, 0.03, -0.205); // barrel trunnion block
+    // Carry handle standing over the barrel.
+    for (const z of [-0.26, -0.36]) box(g, black, 0.008, 0.04, 0.012, 0, 0.065, z);
+    tube(g, rubber, 0.009, 0.12, 0, 0.085, -0.31, 14);
+    // Barrel, gas tube and block underneath, front sight post.
+    tube(g, black, 0.013, f.guardFront - f.barrelEnd + 0.12, 0, 0.03, (f.guardFront - 0.12 + f.barrelEnd) / 2, 14);
+    tube(g, black, 0.011, 0.2, 0, -0.002, -0.3, 12); // gas cylinder
+    profile(g, black, [[f.guardFront - 0.04, -0.016], [f.guardFront + 0.01, -0.016], [f.guardFront + 0.01, 0.05], [f.guardFront - 0.02, 0.07], [f.guardFront - 0.04, 0.07]], 0.024, 0, 0.003);
+    box(g, black, 0.003, 0.016, 0.003, 0, 0.082, f.guardFront - 0.02);
+    // Front rail bracket over the gas block, then the bipod.
+    rail(g, black, 0.067, f.guardFront - 0.01, f.guardFront + 0.1);
+    box(g, black, 0.034, 0.03, 0.1, 0, 0.05, f.guardFront + 0.05);
     bipod(g, p, f.guardFront);
     pickStock(g, p, () => fixedStock(g, p, 0.19));
   },
@@ -1088,14 +1182,34 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     // Stencil bands, carry handles and the sling.
     for (const z of [f.barrelEnd + 0.12, back - 0.12]) tube(g, gold, r + 0.0015, 0.016, 0, y, z, 24);
     for (let z = -0.42; z < 0.3; z += 0.09) tube(g, p.furniture, r + 0.002, 0.006, 0, y, z, 24);
-    // The command launch unit: a slim sight and seeker housing low on the left, with its lock lamp.
-    const cx = -r - 0.02;
-    box(g, p.furniture, 0.038, 0.06, 0.16, cx, y - 0.005, -0.16);
-    box(g, p.furnitureDark, 0.042, 0.01, 0.15, cx, y + 0.028, -0.16);
-    tube(g, opticInner, 0.014, 0.03, cx, y - 0.005, -0.255, 16);
-    disc(g, scopeLens, 0.013, cx, y - 0.005, -0.271, false, 16);
-    box(g, laserLens, 0.006, 0.006, 0.004, cx - 0.02, y + 0.012, -0.09); // lock lamp
-    for (let i = 0; i < 3; i++) box(g, black, 0.005, 0.01, 0.012, cx - 0.02, y - 0.004 - i * 0.016, -0.12 - i * 0.022); // buttons
+    // Shock-absorbing bumpers on both ends: fat octagonal rings, the front one larger.
+    for (const [z, rr, d] of [[f.barrelEnd + 0.05, r + 0.03, 0.1], [back - 0.05, r + 0.022, 0.09]] as const) {
+      section(g, rubber, polygon(8, rr), z - d / 2, z + d / 2, 0.012, [polygon(8, r - 0.004)]).position.y = y;
+      for (let i = 0; i < 8; i++) {
+        const a = Math.PI / 2 + Math.PI / 8 + (i / 8) * Math.PI * 2;
+        box(g, p.furnitureDark, 0.01, 0.006, d * 0.7, Math.cos(a) * (rr * 0.93), y + Math.sin(a) * (rr * 0.93), z, 0, 0, a + Math.PI / 2);
+      }
+    }
+    // The command launch unit clamped on the left: a deep box with the big day and
+    // thermal lenses at the front, the eyepiece and its rubber cup at the back,
+    // a grip handle down each side, and the lock lamp and switches.
+    const cx = -r - 0.058;
+    const cy = y + 0.01;
+    section(g, p.furniture, rounded(0.08, 0.1, 0.012, cx, cy), -0.17, 0.08, 0.008);
+    section(g, p.furnitureDark, rounded(0.084, 0.02, 0.006, cx, cy + 0.04), -0.165, 0.075, 0.004);
+    for (const [ly, lr] of [[cy + 0.018, 0.022], [cy - 0.024, 0.016]] as const) {
+      tube(g, black, lr + 0.006, 0.03, cx, ly, -0.18, 20);
+      disc(g, scopeLens, lr, cx, ly, -0.196, false, 20);
+    }
+    tube(g, black, 0.013, 0.03, cx + 0.012, cy + 0.02, 0.095, 16);
+    tube(g, rubber, 0.019, 0.026, cx + 0.012, cy + 0.02, 0.12, 18, 0.016);
+    for (const gz of [-0.12, 0.03]) {
+      box(g, black, 0.012, 0.012, 0.03, cx - 0.044, cy, gz);
+      box(g, rubber, 0.016, 0.07, 0.02, cx - 0.05, cy - 0.04, gz, 0.15);
+    }
+    box(g, black, 0.03, 0.02, 0.12, -r - 0.012, y + 0.01, -0.04); // clamp to the tube
+    box(g, laserLens, 0.006, 0.006, 0.004, cx - 0.041, cy + 0.03, -0.02); // lock lamp
+    for (let i = 0; i < 3; i++) box(g, black, 0.005, 0.01, 0.012, cx - 0.041, cy + 0.006 - i * 0.016, -0.06 - i * 0.022); // switches
     // Rail on top for the sight, on a mount over the tube.
     box(g, black, 0.03, 0.02, 0.22, 0, y + r + 0.003, -0.04);
     rail(g, black, 0.067, -0.15, 0.07);
@@ -1135,7 +1249,7 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
     for (let i = 0; i < 4; i++) box(g, slot, 0.002, 0.024, 0.003, 0.06 + Math.cos(i) * 0.002, 0.008, 0.07 + i * 0.005, 0, 0, Math.PI / 2 - 0.55); // grip grooves
     tube(g, black, 0.016, 0.03, 0, 0.034, 0.105, 20, 0.014); // bolt shroud
     tube(g, opticGrey, 0.005, 0.012, 0, 0.034, 0.124, 10); // cocking indicator
-    octaGuard(g, p, -0.205, f.guardFront, 0.03);
+    mlokGuard(g, p, -0.205, f.guardFront);
     // Heavy barrel: thick at the chamber, tapering to the muzzle, with six flutes cut along it.
     const len = f.guardFront - f.barrelEnd;
     tube(g, black, 0.0125, len, 0, 0.03, (f.guardFront + f.barrelEnd) / 2, 24, 0.0145);
