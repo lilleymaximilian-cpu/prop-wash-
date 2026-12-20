@@ -107,7 +107,7 @@ export const AMMO = {
 
 export const FINISHES = {
   fde: { label: 'Flat dark earth', hint: 'Sand-coloured furniture on black.', colour: 0x9a8461, dark: 0x7d6a4c, metal: 0x1d1e21, guard: 0x444a50 },
-  black: { label: 'All black', hint: 'Black furniture, black metal.', colour: 0x26272a, dark: 0x18191b, metal: 0x1d1e21, guard: 0x2a2c30 },
+  black: { label: 'All black', hint: 'Black furniture, black metal.', colour: 0x26272a, dark: 0x18191b, metal: 0x1d1e21, guard: 0x202124 },
   od: { label: 'Olive drab', hint: 'Olive green furniture.', colour: 0x5d6342, dark: 0x494e33, metal: 0x1d1e21, guard: 0x3d4238 },
   grey: { label: 'Wolf grey', hint: 'Cool grey furniture with a grey handguard.', colour: 0x6f7377, dark: 0x55585c, metal: 0x232528, guard: 0x5a5f66 },
   tan: { label: 'Desert tan', hint: 'Pale tan furniture and a tan handguard.', colour: 0xc2a77a, dark: 0xa48c63, metal: 0x2a2620, guard: 0xb29a70 },
