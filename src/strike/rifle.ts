@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  CapsuleGeometry,
   CircleGeometry,
   CylinderGeometry,
   Color,
@@ -50,8 +51,8 @@ function paintFor(id: FinishId): Paint {
     p = {
       // Hard-anodised aluminium and phosphated steel: a touch lifted off pure black so the
       // shapes read, with a satin sheen that catches the light along every bevel.
-      metal: new MeshStandardMaterial({ color: new Color(f.metal).lerp(new Color(0x3a3d42), 0.35), metalness: 0.62, roughness: 0.34 }),
-      guard: new MeshStandardMaterial({ color: f.guard, metalness: 0.6, roughness: 0.3 }),
+      metal: new MeshStandardMaterial({ color: new Color(f.metal).lerp(new Color(0x3a3d42), 0.12), metalness: 0.78, roughness: 0.38 }),
+      guard: new MeshStandardMaterial({ color: f.guard, metalness: 0.75, roughness: 0.34 }),
       // Glass-filled polymer: matte, but not dead.
       furniture: new MeshStandardMaterial({ color: f.colour, metalness: 0.0, roughness: 0.62 }),
       furnitureDark: new MeshStandardMaterial({ color: f.dark, metalness: 0.0, roughness: 0.72 }),
@@ -71,10 +72,57 @@ let envMap: Texture | null = null;
 let envLevel = 1;
 const litMaterials = new Set<MeshStandardMaterial>();
 function lit(m: MeshStandardMaterial): void {
+  if (!litMaterials.has(m)) surface(m);
   litMaterials.add(m);
   m.envMap = envMap;
   m.envMapIntensity = envLevel * (m.metalness > 0.3 ? 0.95 : 0.45);
   m.needsUpdate = true;
+}
+
+/**
+ * Surface finish in the shader, so it needs no UVs: a fine bead-blast grain
+ * (metal) or stipple (polymer, rubber, gloves) as a bump and a roughness
+ * mottle, both fading out once the grain is smaller than a pixel, and on
+ * metal the rounded-over edges worn bright where hands and kit rub.
+ */
+const SURFACE_GLSL = `
+varying vec3 vObjPos;
+float sHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float sNoise(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(sHash(i), sHash(i + vec3(1, 0, 0)), f.x), mix(sHash(i + vec3(0, 1, 0)), sHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(sHash(i + vec3(0, 0, 1)), sHash(i + vec3(1, 0, 1)), f.x), mix(sHash(i + vec3(0, 1, 1)), sHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+vec3 sBump(vec3 pos, vec3 n, float h, float fd) {
+  vec3 sx = dFdx(pos); vec3 sy = dFdy(pos);
+  vec3 r1 = cross(sy, n); vec3 r2 = cross(n, sx);
+  float det = dot(sx, r1) * fd;
+  vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return normalize(abs(det) * n - grad);
+}
+`;
+function surface(m: MeshStandardMaterial): void {
+  if (m.transparent || m.metalness === 0 && m.roughness >= 1) return;
+  const metal = m.metalness > 0.3;
+  const grain = metal ? 900 : 520; // cycles per metre
+  const bump = metal ? 0.1 : 0.45;
+  const wear = metal ? 1 : 0.35;
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vObjPos;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvObjPos = position;');
+    sh.fragmentShader = SURFACE_GLSL + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        float sFine = clamp(1.6 - length(fwidth(vObjPos)) * ${grain.toFixed(1)}, 0.0, 1.0);
+        float sMot = sNoise(vObjPos * 60.0) * 0.6 + sNoise(vObjPos * 190.0) * 0.4;
+        float sEdge = smoothstep(0.18, 0.55, length(fwidth(vNormal))) * ${wear.toFixed(2)};
+        sEdge *= 0.55 + 0.45 * sNoise(vObjPos * 140.0);
+        diffuseColor.rgb = mix(diffuseColor.rgb * (0.94 + 0.12 * sMot), mix(diffuseColor.rgb, vec3(0.62, 0.63, 0.65), 0.55), sEdge);`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = clamp(roughnessFactor * (0.78 + 0.44 * sMot) - sEdge * 0.18, 0.06, 1.0);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float sH = (sNoise(vObjPos * ${grain.toFixed(1)}) * 0.7 + sNoise(vObjPos * ${(grain * 2.3).toFixed(1)}) * 0.3) * ${(bump * 0.0006).toFixed(6)} * sFine;
+        normal = sBump(-vViewPosition, normal, sH, faceDirection);`);
+  };
+  m.customProgramCacheKey = () => `gunsurf${grain}`;
 }
 
 /** Give the guns their reflections (`level` 1 by day, low at night). */
@@ -120,7 +168,7 @@ const LASER_LENS = Object.fromEntries(
 const laserLens = LASER_LENS.on!;
 /** First-person kit, matching the special-ops pilot (strike/pilot.ts): coyote gloves, ranger-green sleeves. */
 const glove = new MeshStandardMaterial({ color: 0x7a6a52, metalness: 0, roughness: 0.85 });
-const gloveDark = new MeshStandardMaterial({ color: 0x2a2724, metalness: 0, roughness: 0.8 });
+const gloveDark = new MeshStandardMaterial({ color: 0x24221f, metalness: 0, roughness: 0.78 });
 const sleeve = new MeshStandardMaterial({ color: 0x48503c, metalness: 0, roughness: 0.95 });
 const sleeveDark = new MeshStandardMaterial({ color: 0x353b2d, metalness: 0, roughness: 0.95 });
 const watch = new MeshStandardMaterial({ color: 0x15161a, metalness: 0.3, roughness: 0.5 });
@@ -323,12 +371,35 @@ function limb(g: Object3D, mat: Material, a: Vector3, b: Vector3, ra: number, rb
   return m;
 }
 
+/** A sleeved forearm from the cuff `a` back to `b`, with folds in the cloth. */
+function sleeveArm(g: Object3D, a: Vector3, b: Vector3, ra: number, rb: number): void {
+  limb(g, sleeve, a, b, ra, rb, 18);
+  for (const [t, w] of [[0.16, 0.022], [0.3, 0.016], [0.47, 0.026]] as const) {
+    const p0 = a.clone().lerp(b, t);
+    const p1 = a.clone().lerp(b, t + w / a.distanceTo(b));
+    const r = (ra + (rb - ra) * t) * 1.045;
+    limb(g, sleeveDark, p0, p1, r, r * 0.985, 18);
+  }
+}
+
 /**
  * The right hand round the pistol grip, in the grip's frame (its axis up Y,
  * the front of the grip towards −Z): back of the hand on the right, three
  * fingers wrapped round the front, the thumb over the left, the trigger
  * finger laid along the guard, a hard knuckle pad and the glove's cuff.
  */
+/** A rounded finger or thumb segment from `a` to `b`. */
+function finger(g: Object3D, mat: Material, a: Vector3, b: Vector3, r: number): Mesh {
+  const len = a.distanceTo(b);
+  const m = new Mesh(new CapsuleGeometry(r, Math.max(0.001, len - 2 * r), 3, 8), mat);
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  m.castShadow = true;
+  g.add(m);
+  return m;
+}
+const v = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z);
+
 function rightHand(g: Group): void {
   const h = new Group();
   h.position.set(0.002, -0.078, 0.08);
@@ -339,16 +410,18 @@ function rightHand(g: Group): void {
   box(h, glove, 0.05, 0.06, 0.022, 0.008, 0.008, 0.034); // heel of the hand, behind the grip
   for (let i = 0; i < 3; i++) {
     const y = -0.006 - i * 0.019;
-    box(h, glove, 0.046, 0.016, 0.017, 0.004, y, -0.031); // round the front
-    box(h, glove, 0.013, 0.015, 0.03, -0.02, y, -0.018); // tips on the left side
+    // Each finger in two joints: across the front of the grip, then curled back down the left side.
+    finger(h, glove, v(0.026, y, -0.026), v(-0.012, y, -0.034), 0.0085);
+    finger(h, gloveDark, v(-0.012, y, -0.034), v(-0.022, y - 0.002, -0.008), 0.0078);
   }
-  box(h, glove, 0.015, 0.016, 0.05, -0.021, 0.046, 0.004, 0.25); // thumb over the top, left side
+  finger(h, glove, v(0.01, 0.03, 0.022), v(-0.018, 0.04, 0.002), 0.0095); // thumb over the top, left side
+  finger(h, gloveDark, v(-0.018, 0.04, 0.002), v(-0.022, 0.05, -0.022), 0.0085);
   box(h, gloveDark, 0.054, 0.024, 0.054, 0.012, 0.062, 0.03); // cuff strap
   // Trigger finger along the side of the guard, tip by the trigger.
   box(g, glove, 0.013, 0.013, 0.045, 0.012, -0.036, 0.04);
   box(g, glove, 0.012, 0.012, 0.018, 0.004, -0.04, 0.014);
   // Forearm back to the camera, with a fold at the cuff.
-  limb(g, sleeve, new Vector3(0.026, -0.11, 0.13), new Vector3(0.12, -0.3, 0.52), 0.036, 0.047);
+  sleeveArm(g, new Vector3(0.026, -0.11, 0.13), new Vector3(0.12, -0.3, 0.52), 0.036, 0.047);
   limb(g, sleeveDark, new Vector3(0.024, -0.107, 0.122), new Vector3(0.032, -0.122, 0.15), 0.039, 0.04);
 }
 
@@ -363,12 +436,14 @@ function leftHandGroup(): Group {
   box(h, gloveDark, 0.006, 0.028, 0.05, -0.037, 0.01, -0.004); // knuckle pad
   for (let i = 0; i < 4; i++) {
     const y = 0.024 - i * 0.017;
-    box(h, glove, 0.044, 0.014, 0.016, -0.004, y, -0.03);
-    box(h, glove, 0.012, 0.013, 0.026, 0.018, y, -0.015);
+    const r = i === 3 ? 0.0068 : 0.0078;
+    finger(h, glove, v(-0.028, y, -0.026), v(0.012, y, -0.034), r);
+    finger(h, gloveDark, v(0.012, y, -0.034), v(0.02, y + 0.002, -0.01), r * 0.92);
   }
-  box(h, glove, 0.015, 0.016, 0.055, -0.014, 0.05, 0.006, -0.2); // thumb
+  finger(h, glove, v(-0.016, 0.036, 0.024), v(-0.012, 0.052, -0.004), 0.0095); // thumb
+  finger(h, gloveDark, v(-0.012, 0.052, -0.004), v(-0.008, 0.058, -0.03), 0.0085);
   box(h, gloveDark, 0.05, 0.022, 0.05, -0.03, -0.03, 0.045, 0.3); // cuff strap
-  limb(h, sleeve, new Vector3(-0.04, -0.045, 0.07), new Vector3(-0.2, -0.21, 0.44), 0.035, 0.046);
+  sleeveArm(h, new Vector3(-0.04, -0.045, 0.07), new Vector3(-0.2, -0.21, 0.44), 0.035, 0.046);
   limb(h, sleeveDark, new Vector3(-0.038, -0.043, 0.062), new Vector3(-0.046, -0.053, 0.088), 0.038, 0.039);
   box(h, watch, 0.03, 0.03, 0.022, -0.06, -0.035, 0.1, 0.4, 0, -0.5); // watch face on the wrist
   return h;
@@ -693,6 +768,14 @@ function receiverDetail(g: Group, p: Paint, x: number, z0: number, z1: number, t
  */
 function receivers(g: Group, mat: Material, w: number, z0: number, z1: number, top: number, low: number, m0: number, m1: number, mb: number): void {
   profile(g, mat, [[z0, 0.008], [z0, top - 0.008], [z0 + 0.008, top], [z1 - 0.008, top], [z1, top - 0.008], [z1, 0.008]], w, 0, 0.003);
+  // Milled lightening pockets down both sides ahead of the port, each with a raised rib through it.
+  const pz1 = Math.min(-0.04, z1 - 0.06);
+  if (pz1 - (z0 + 0.016) > 0.03) {
+    for (const sd of [-1, 1]) {
+      span(g, slot, 0.002, top - 0.03, sd * (w / 2 - 0.0006), 0.026 + (top - 0.06) / 2, z0 + 0.016, pz1);
+      span(g, mat, 0.003, 0.004, sd * (w / 2 - 0.0004), 0.027 + (top - 0.06) / 2, z0 + 0.02, pz1 - 0.004);
+    }
+  }
   profile(g, mat, [[m0 + 0.004, 0.012], [z1 - 0.004, 0.012], [z1 - 0.004, low + 0.026], ['q', z1 - 0.01, low, z1 - 0.03, low], [m0 + 0.004, low]], w - 0.004, 0, 0.0025);
   profile(g, mat, [[m0, 0.0], [m1, 0.0], [m1, mb + 0.016], ['q', m1, mb + 0.004, m1 + 0.008, mb], [m0 + 0.004, mb - 0.002], ['q', m0 - 0.008, mb - 0.002, m0 - 0.004, mb + 0.012], ['q', m0 + 0.004, mb + 0.03, m0, mb + 0.05]], w + 0.004, 0, 0.0045);
   for (let i = 0; i < 3; i++) box(g, slot, (w + 0.004) * 0.7, 0.0025, 0.003, 0, mb + 0.014 + i * 0.01, m0 - 0.0015 - 0.0006 * (2 - i)); // grooves up the front of the magwell
@@ -839,6 +922,9 @@ const BODIES: Record<WeaponId, (g: Group, p: Paint, f: Frame) => void> = {
   smg(g, p, f) {
     const black = p.metal;
     receivers(g, black, 0.046, -0.165, 0.095, 0.062, -0.032, -0.098, -0.042, -0.064);
+    const cover = tube(g, black, 0.023, 0.24, 0, 0.05, -0.04, 24);
+    cover.scale.set(1, 1, 0.62);
+    for (let z = -0.13; z < 0.02; z += 0.022) box(g, slot, 0.003, 0.006, 0.012, 0.0205, 0.052, z); // vent slots along the cover
     ejectionPort(g, p, 0.0235);
     box(g, black, 0.01, 0.01, 0.03, -0.028, 0.05, -0.12); // charging handle, left
     span(g, black, 0.006, 0.01, -0.028, 0.05, -0.135, -0.06); // its slot

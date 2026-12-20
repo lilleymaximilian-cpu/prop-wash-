@@ -25,7 +25,7 @@ const KICK_ADS = 0.009;
 const KICK_HIP = 0.014;
 
 /** Where the viewmodel sits in front of the camera at the hip. */
-const HIP = new Vector3(0.19, -0.16, -0.46);
+const HIP = new Vector3(0.185, -0.15, -0.55);
 /** How long bringing a newly chosen gun up takes (s). */
 const EQUIP_SEC = 0.45;
 /** Field of view (deg) when not aiming. */

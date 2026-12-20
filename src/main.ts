@@ -1384,6 +1384,7 @@ function frame(now: number): void {
     previewVehicle();
     hangar.render(renderer, dt);
   } else if (!frozen || !frozenDrawn) {
+    viewPass.lightLevel = settings.graphics.night || zombieNight ? 0.3 : 1;
     viewPass.sync(rig.camera, viewFov);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
       if (!horde.victory.active && !horde.rising.active) viewPass.render(renderer);

@@ -35,6 +35,10 @@ export class ViewModelPass {
   readonly camera = new PerspectiveCamera(VIEW_FOV, 1, 0.02, 10);
   /** The world's sky lights and their copies here, matched every frame. */
   private readonly lights: { from: Light; to: Light }[] = [];
+  private readonly key = new DirectionalLight(0xfff2e0, 1.6);
+  private readonly rim = new DirectionalLight(0xbfd6ff, 1.4);
+  /** Brightness of the gun lights (lower at night). */
+  lightLevel = 1;
 
   constructor(world: Scene) {
     this.scene.add(this.holder);
@@ -50,6 +54,13 @@ export class ViewModelPass {
       this.lights.push({ from: o as Light, to });
       this.scene.add(to);
     });
+    // The gun's own lights, fixed to the view: a warm key from above right and
+    // a cool rim from behind left, so its shapes always read, day or night.
+    this.key.position.set(0.9, 1.2, 0.4);
+    this.rim.position.set(-1, 0.5, -1.2);
+    this.holder.add(this.key, this.key.target, this.rim, this.rim.target);
+    this.key.target.position.set(0, -0.1, -0.5);
+    this.rim.target.position.set(0, -0.1, -0.3);
   }
 
   /** Follow the main camera, with the rifle's lens `fov` (deg). */
@@ -65,9 +76,13 @@ export class ViewModelPass {
     }
     this.camera.updateMatrixWorld();
     this.holder.updateMatrixWorld(true);
+    this.key.intensity = 1.6 * this.lightLevel;
+    this.rim.intensity = 1.4 * this.lightLevel;
     for (const { from, to } of this.lights) {
       to.color.copy(from.color);
-      to.intensity = from.visible ? from.intensity : 0;
+      // The world's flat sky fill is turned down: it greys the metal out.
+      const fill = from instanceof DirectionalLight ? 0.6 : 0.45;
+      to.intensity = from.visible ? from.intensity * fill : 0;
       if (from instanceof HemisphereLight) (to as HemisphereLight).groundColor.copy(from.groundColor);
       if (from instanceof DirectionalLight) {
         const d = to as DirectionalLight;
