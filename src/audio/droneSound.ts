@@ -743,46 +743,56 @@ export class DroneSound {
   }
 
   /**
-   * Suppressed: no crack at the muzzle, a dull "thwap" and the mechanical
-   * clatter of the bolt; far off, just a faint snap of the round going by.
+   * Suppressed. A suppressor traps the muzzle blast, not the bullet: what's
+   * left is a short, hard "clap" of gas leaving the can (like a nail gun:
+   * quick attack, no boom, gone in ~30 ms), the supersonic bullet's whip-crack
+   * (supersonic rounds only: everything but the 9 mm SMG), and, close by,
+   * the bolt clacking back and slamming forward. The first shot after a
+   * pause is louder: the "first-round pop" of air in the can burning.
    */
+  private lastSuppressed = -10;
   private suppressedShot(distance: number, heavy = 1): void {
     const ctx = this.ctx;
     const t = ctx.currentTime + distance / 343;
-    const near = 1 / (1 + distance / (12 * heavy));
-    const src = this.noiseSource();
-    const lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = 1500 / Math.sqrt(heavy);
-    src.connect(lp);
-    const g = gain(ctx, 0, this.master, lp);
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(Math.min(0.6, 0.45 * near * Math.sqrt(heavy)), t + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09);
-    src.start(t, Math.random() * 1.5);
-    src.stop(t + 0.12);
-    const thump = ctx.createOscillator();
-    thump.frequency.setValueAtTime(110, t);
-    thump.frequency.exponentialRampToValueAtTime(45, t + 0.08);
-    const tg = gain(ctx, 0, this.master, thump);
-    tg.gain.setValueAtTime(0, t);
-    tg.gain.linearRampToValueAtTime(0.45 * near * near, t + 0.004);
-    tg.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
-    thump.start(t);
-    thump.stop(t + 0.12);
-    // The bolt cycling (only heard close by).
-    if (distance < 8) {
-      const bolt = this.noiseSource();
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 3200;
-      bp.Q.value = 4;
-      bolt.connect(bp);
-      const bg = gain(ctx, 0, this.master, bp);
-      bg.gain.setValueAtTime(0.22 * near, t + 0.012);
-      bg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-      bolt.start(t + 0.012, Math.random() * 1.5);
-      bolt.stop(t + 0.06);
+    const near = 1 / (1 + distance / (14 * heavy));
+    const first = ctx.currentTime - this.lastSuppressed > 2 ? 1.35 : 1;
+    this.lastSuppressed = ctx.currentTime;
+    const burst = (start: number, len: number, type: BiquadFilterType, freq: number, q: number, peak: number, attack: number) => {
+      const src = this.noiseSource();
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.value = freq;
+      f.Q.value = q;
+      src.connect(f);
+      const g = gain(ctx, 0, this.master, f);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), start + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + len);
+      src.start(start, Math.random() * 1.5);
+      src.stop(start + len + 0.02);
+    };
+    // Gas report: a tight mid-band clap, plus a little low punch under it.
+    burst(t, 0.035 * Math.sqrt(heavy), 'bandpass', 1500 / Math.sqrt(heavy), 1.1, Math.min(0.7, 0.55 * near * first * Math.sqrt(heavy)), 0.0012);
+    burst(t, 0.02, 'highpass', 2600, 0.7, 0.25 * near * first, 0.0008);
+    const punch = ctx.createOscillator();
+    punch.frequency.setValueAtTime(170 / Math.sqrt(heavy), t);
+    punch.frequency.exponentialRampToValueAtTime(70, t + 0.04);
+    const pg = gain(ctx, 0, this.master, punch);
+    pg.gain.setValueAtTime(0.0001, t);
+    pg.gain.exponentialRampToValueAtTime(0.28 * near * first, t + 0.002);
+    pg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    punch.start(t);
+    punch.stop(t + 0.06);
+    // Supersonic crack: very short and bright, and it carries much further than the gas.
+    if (heavy >= 0.8) {
+      const far = 1 / (1 + distance / 120);
+      burst(t - distance / 343 * 0.3, 0.012, 'highpass', 3200, 0.7, 0.42 * far * Math.sqrt(heavy), 0.0006);
+    }
+    // The action cycling, heard close by: the bolt going back, then slamming home.
+    if (distance < 15) {
+      const c = 1 - distance / 15;
+      burst(t + 0.008, 0.018, 'bandpass', 3000, 5, 0.2 * c, 0.001);
+      burst(t + 0.038, 0.03, 'bandpass', 1700, 3.5, 0.26 * c, 0.001);
     }
   }
 
@@ -927,25 +937,42 @@ export class DroneSound {
       ping.stop(t + 0.3);
     }
     if (kill) {
-      const thud = ctx.createOscillator();
-      thud.frequency.setValueAtTime(150, t + 0.03);
-      thud.frequency.exponentialRampToValueAtTime(55, t + 0.22);
-      const dg = gain(ctx, 0, this.master, thud);
-      dg.gain.setValueAtTime(0.0001, t + 0.03);
-      dg.gain.exponentialRampToValueAtTime(0.32 * L, t + 0.04);
-      dg.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
-      thud.start(t + 0.03);
-      thud.stop(t + 0.3);
-      const chirp = ctx.createOscillator();
-      chirp.type = 'sine';
-      chirp.frequency.setValueAtTime(900, t + 0.06);
-      chirp.frequency.exponentialRampToValueAtTime(1800, t + 0.16);
-      const cg = gain(ctx, 0, this.master, chirp);
-      cg.gain.setValueAtTime(0.0001, t + 0.06);
-      cg.gain.exponentialRampToValueAtTime(0.07 * L, t + 0.075);
-      cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
-      chirp.start(t + 0.06);
-      chirp.stop(t + 0.22);
+      // A heavy, dry "thock" (a body blow you feel) and, just after, a short
+      // two-tone metallic confirm, like a round striking steel.
+      const k0 = t + 0.025;
+      const knock = this.noiseSource();
+      const kf = ctx.createBiquadFilter();
+      kf.type = 'bandpass';
+      kf.frequency.value = 1100;
+      kf.Q.value = 1.4;
+      knock.connect(kf);
+      const kg = gain(ctx, 0, this.master, kf);
+      kg.gain.setValueAtTime(0.0001, k0);
+      kg.gain.exponentialRampToValueAtTime(0.22 * L, k0 + 0.001);
+      kg.gain.exponentialRampToValueAtTime(0.0001, k0 + 0.035);
+      knock.start(k0, Math.random());
+      knock.stop(k0 + 0.05);
+      const body = ctx.createOscillator();
+      body.frequency.setValueAtTime(190, k0);
+      body.frequency.exponentialRampToValueAtTime(60, k0 + 0.12);
+      const bg = gain(ctx, 0, this.master, body);
+      bg.gain.setValueAtTime(0.0001, k0);
+      bg.gain.exponentialRampToValueAtTime(0.38 * L, k0 + 0.003);
+      bg.gain.exponentialRampToValueAtTime(0.0001, k0 + 0.16);
+      body.start(k0);
+      body.stop(k0 + 0.18);
+      for (const [f, d, lv] of [[1180, 0.07, 0.05], [1770, 0.1, 0.035], [2950, 0.12, 0.02]] as const) {
+        const o = ctx.createOscillator();
+        o.type = 'sine';
+        o.frequency.value = f;
+        const og = gain(ctx, 0, this.master, o);
+        const s0 = k0 + d - 0.04;
+        og.gain.setValueAtTime(0.0001, s0);
+        og.gain.exponentialRampToValueAtTime(lv * L, s0 + 0.003);
+        og.gain.exponentialRampToValueAtTime(0.0001, s0 + 0.22);
+        o.start(s0);
+        o.stop(s0 + 0.24);
+      }
     }
   }
 
