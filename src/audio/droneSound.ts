@@ -1765,7 +1765,7 @@ export class DroneSound {
 
   private loadTakes(): void {
     const get = (name: string) =>
-      fetch(`${import.meta.env.BASE_URL}sfx/ar/${name}.mp3`)
+      fetch(`${import.meta.env.BASE_URL}sfx/ar/${name}.wav`)
         .then((r) => r.arrayBuffer())
         .then((b) => this.ctx.decodeAudioData(b));
     const load = (kind: 'loud' | 'supp', into: AudioBuffer[]) =>
@@ -1786,7 +1786,18 @@ export class DroneSound {
     lp.frequency.value = 18000 / (1 + distance / 40);
     src.connect(lp);
     const near = 1 / (1 + distance / (suppressed ? 25 : 45));
-    gain(ctx, (suppressed ? 0.55 : 0.7) * near * level, this.master, lp);
+    const out = gain(ctx, (suppressed ? 0.55 : 0.7) * near * level, this.master, lp);
+    // Slapback off nearby walls: two short, duller repeats (faint when suppressed).
+    const fb = ctx.createBiquadFilter();
+    fb.type = 'lowpass';
+    fb.frequency.value = 2600;
+    out.connect(fb);
+    for (const [d, lv] of [[0.09, 0.3], [0.21, 0.16]] as const) {
+      const dl = ctx.createDelay(0.5);
+      dl.delayTime.value = d + Math.random() * 0.02;
+      fb.connect(dl);
+      gain(ctx, lv * (suppressed ? 0.35 : 1), this.master, dl);
+    }
     src.start(t);
   }
 
