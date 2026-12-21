@@ -44,6 +44,7 @@ import { BigMap, type BigMapMark } from './ui/bigMap';
 import { ECONOMY, VICTORY } from './zombies/config';
 import { ZOMBIE_TYPES } from './zombies/types';
 import { Horde, type ZPlayer } from './zombies/horde';
+import { Wildlife } from './world/wildlife';
 import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
@@ -141,10 +142,18 @@ const voice = new Voice();
 const BLIMP_CONFIRM = 'Copy that, target destroyed.';
 voice.setVolume(settings.voiceVolume);
 await loadScreen.step('TARGETS AND VEHICLES');
+/** Dogs and pigeons about town (made below, once the world is up; gunfire and blasts scare the birds). */
+let wildlife: Wildlife | undefined;
 const strike = new StrikeWorld(scene, collision, {
   // Secondary explosions (vehicles cooking off) are quieter the further they are from the camera.
-  boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40)),
-  shot: (at) => sound.gunshot(at.distanceTo(rig.camera.position)),
+  boom: (at, size) => {
+    wildlife?.scare(at, true);
+    sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 40));
+  },
+  shot: (at) => {
+    wildlife?.scare(at);
+    sound.gunshot(at.distanceTo(rig.camera.position));
+  },
   whimper: (at) => sound.whimper(at.distanceTo(rig.camera.position)),
   oi: (at) => sound.oi(at.distanceTo(rig.camera.position)),
   // The holed blimp came down on its own: tell the pilot, wherever they are.
@@ -452,6 +461,27 @@ let viewFov = VIEW_FOV;
 const gun = new Gun(viewPass.holder, sound, scene, myLoadout());
 const scopeView = new ScopeView();
 const gunFx = new GunFx(scene);
+{
+  const down = new Vector3(0, -1, 0);
+  const up = new Vector3(0, 1, 0);
+  const side = new Vector3();
+  const from = new Vector3();
+  wildlife = new Wildlife(scene, (x, z, near) => {
+    from.set(x, near + 1.5, z);
+    const d = collision.rayStatic(from, down, 6);
+    return d === null ? terrainHeight(x, z) : from.y - d;
+  }, (x, y, z) => {
+    // Nothing overhead, and room all round (not tucked against a wall).
+    from.set(x, y + 0.4, z);
+    if (collision.rayStatic(from, up, 40) !== null) return false;
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+      side.set(dx, 0, dz);
+      if (collision.rayStatic(from, side, 3) !== null) return false;
+    }
+    return true;
+  });
+  gunFx.onShot = (at) => wildlife?.scare(at);
+}
 const crosshair = new Crosshair();
 // Every hit marker also ticks (a heavier ping for a headshot or kill).
 {
@@ -1324,6 +1354,7 @@ function frame(now: number): void {
     canopy.group.rotation.y = -walker.pilot.heading;
   }
   gunFx.update(dt);
+  wildlife?.update(dt, strike.people, rig.camera.position);
   if (tutorial.active && crashedFor === null && aftermath === null && !uiOpen() && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');
@@ -1580,6 +1611,7 @@ function detonate(pad: Gamepad | null): void {
   const bomb = currentBomb();
   const { result, n } = coop.detonate(at, bombId());
   horde.blast(at, bomb.radius, coop.me || 1);
+  wildlife?.scare(at, true);
   sound.explosion(bomb.fireball);
   rumble(pad, 1, 1, 700);
   accumulator = 0;
@@ -2007,6 +2039,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   // Zombies always runs at night; the saved day/night choice comes back afterwards.
   if (horde.active !== zombieNight) {
     zombieNight = horde.active;
+    wildlife?.show(!horde.active);
     map.setNight(zombieNight || settings.graphics.night);
     gunLight();
   }
