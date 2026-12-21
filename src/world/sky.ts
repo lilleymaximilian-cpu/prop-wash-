@@ -252,6 +252,10 @@ export class Sky {
   update(cameraPos: Vector3, focus: Vector3): void {
     this.uniforms.time!.value = performance.now() / 1000;
     this.dome.position.copy(cameraPos);
+    // The camera stops drawing just past the fog (main.ts): keep the dome inside that, or a short
+    // view distance at night clips a black hole in the sky straight ahead.
+    const fog = this.scene.fog;
+    if (fog instanceof Fog) this.dome.scale.setScalar(Math.min(1, (fog.far + 40) / SKY_RADIUS));
     // Snap the focus to the shadow texel grid along the ground to avoid shimmering edges.
     const fx = Math.round(focus.x / this.texel) * this.texel;
     const fz = Math.round(focus.z / this.texel) * this.texel;
