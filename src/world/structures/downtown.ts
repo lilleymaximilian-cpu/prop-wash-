@@ -256,47 +256,156 @@ function carPark(b: StaticBuilder): void {
   b.box(-12.5, decks * deck + 1.6, -6.5, 4, 3.2, 4, 0x77746d);
 }
 
-/** A paved plaza (world-aligned rectangle) just above the ground, with planters and benches dotted about. */
-function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number, seed: number): void {
+/** Building footprints inside the plazas (world rectangles), so street furniture keeps clear of them. */
+type Rect = [number, number, number, number];
+const free = (x: number, z: number, keep: Rect[], pad: number): boolean =>
+  keep.every(([x0, x1, z0, z1]) => x < x0 - pad || x > x1 + pad || z < z0 - pad || z > z1 + pad);
+
+/** A street tree: trunk, a tree-pit grille, and a layered canopy (varied by `k`). */
+function tree(b: StaticBuilder, x: number, y: number, z: number, k: number): void {
+  const h = 3.2 + (k % 3) * 0.6;
+  b.box(x, y + 0.03, z, 1.4, 0.06, 1.4, 0x3a3a38, { collide: false }); // grille
+  b.cylinder(x, y, z, 0.16, h, 0x5a4532);
+  const greens = [0x3f6e2c, 0x4a7a32, 0x376426];
+  const g = greens[k % 3]!;
+  b.box(x, y + h + 0.4, z, 2.8, 1.6, 2.8, g, { collide: false, jitter: 0.2 });
+  b.box(x + 0.2, y + h + 1.5, z - 0.1, 2.0, 1.2, 2.0, g, { collide: false, jitter: 0.25 });
+  b.box(x - 0.1, y + h + 2.3, z + 0.1, 1.2, 0.8, 1.2, g, { collide: false, jitter: 0.25 });
+}
+
+/** A lamp post with its head over the path. */
+function lamp(b: StaticBuilder, x: number, y: number, z: number): void {
+  b.cylinder(x, y, z, 0.08, 4.6, 0x2f3236);
+  b.box(x, y + 4.7, z, 0.5, 0.18, 0.5, 0x2f3236, { collide: false });
+  b.box(x, y + 4.58, z, 0.36, 0.06, 0.36, 0xfff1c8, { collide: false });
+}
+
+/**
+ * A paved plaza (world-aligned rectangle) just above the ground: two-tone
+ * paving, trees in grilles and lamps round the edge, then benches, planters,
+ * bins and cycle stands in the open, and a fountain where there's room,
+ * all kept clear of the buildings standing in it (`keep`).
+ */
+function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number, seed: number, keep: Rect[]): void {
   const y = terrainHeight((x0 + x1) / 2, (z0 + z1) / 2) + 0.12;
   b.setFrame(0, 0, 0);
-  b.box((x0 + x1) / 2, y - 0.1, (z0 + z1) / 2, x1 - x0, 0.2, z1 - z0, 0x8f8c85, { collide: false, jitter: 0.03 });
+  b.box((x0 + x1) / 2, y - 0.3, (z0 + z1) / 2, x1 - x0, 0.6, z1 - z0, 0x8f8c85, { collide: false, jitter: 0.03 });
+  // Paving bands: a lighter strip every 6 m each way.
+  for (let x = x0 + 6; x < x1 - 1; x += 6) b.box(x, y + 0.005, (z0 + z1) / 2, 0.35, 0.01, z1 - z0 - 0.4, 0xa9a59c, { collide: false });
+  for (let z = z0 + 6; z < z1 - 1; z += 6) b.box((x0 + x1) / 2, y + 0.005, z, x1 - x0 - 0.4, 0.01, 0.35, 0xa9a59c, { collide: false });
   let r = seed;
   const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
-  for (let i = 0; i < 6; i++) {
-    const x = x0 + 4 + rand() * (x1 - x0 - 8);
-    const z = z0 + 4 + rand() * (z1 - z0 - 8);
-    if (i % 2) b.box(x, y + 0.25, z, 2.4, 0.5, 0.6, 0x6b4f3a); // bench
-    else {
+  // Round the edge: trees every 9 m, a lamp between every other pair, bollards at the corners.
+  let k = seed;
+  const edge = (x: number, z: number) => {
+    if (!free(x, z, keep, 2.2)) return;
+    if (k++ % 2) tree(b, x, y, z, k);
+    else lamp(b, x, y, z);
+  };
+  for (let x = x0 + 4; x <= x1 - 4; x += 9) {
+    edge(x, z0 + 1.8);
+    edge(x, z1 - 1.8);
+  }
+  for (let z = z0 + 8; z <= z1 - 8; z += 9) {
+    edge(x0 + 1.8, z);
+    edge(x1 - 1.8, z);
+  }
+  for (const [cx, cz] of [[x0, z0], [x1, z0], [x0, z1], [x1, z1]] as const) {
+    for (let i = 0; i < 3; i++) {
+      const bx = cx + Math.sign((x0 + x1) / 2 - cx) * (0.8 + i * 1.3);
+      const bz = cz + Math.sign((z0 + z1) / 2 - cz) * 0.8;
+      if (free(bx, bz, keep, 1)) b.cylinder(bx, y, bz, 0.12, 0.9, 0x2f3236);
+    }
+  }
+  // A fountain in the biggest open spot.
+  let best: [number, number, number] | null = null;
+  for (let fx = x0 + 9; fx <= x1 - 9; fx += 2)
+    for (let fz = z0 + 9; fz <= z1 - 9; fz += 2) {
+      const room = keep.reduce((m, [a0, a1, c0, c1]) => Math.min(m, Math.max(a0 - fx, fx - a1, c0 - fz, fz - c1)), 99);
+      if (!best || room > best[2]) best = [fx, fz, room];
+    }
+  const fountain = best && best[2] > 7 ? best : null;
+  if (fountain) {
+    const [fx, fz] = fountain;
+    b.cylinder(fx, y, fz, 3.2, 0.55, 0x9a968e); // basin wall
+    b.cylinder(fx, y + 0.5, fz, 2.9, 0.06, 0x3d6f86, { collide: false }); // water
+    b.cylinder(fx, y, fz, 0.45, 1.6, 0x9a968e); // column
+    b.cylinder(fx, y + 1.6, fz, 1.1, 0.18, 0x9a968e, { collide: false }); // top bowl
+    b.cylinder(fx, y + 1.78, fz, 0.18, 0.5, 0xbfe6f2, { collide: false }); // jet
+  }
+  // Benches, planters, bins and cycle stands dotted about the open paving.
+  let placed = 0;
+  for (let tries = 0; placed < 14 && tries < 200; tries++) {
+    const x = x0 + 5 + rand() * (x1 - x0 - 10);
+    const z = z0 + 5 + rand() * (z1 - z0 - 10);
+    if (!free(x, z, keep, 2.5)) continue;
+    if (fountain && Math.hypot(x - fountain[0], z - fountain[1]) < 5.5) continue;
+    const kind = placed % 4;
+    if (kind === 0) {
+      b.box(x, y + 0.42, z, 2.2, 0.08, 0.55, 0x6b4f3a); // bench seat
+      b.box(x, y + 0.75, z + 0.26, 2.2, 0.5, 0.06, 0x6b4f3a, { collide: false }); // back
+      for (const sx of [-0.9, 0.9]) b.box(x + sx, y + 0.2, z, 0.08, 0.4, 0.5, 0x2f3236, { collide: false });
+    } else if (kind === 1) {
       b.box(x, y + 0.4, z, 2.2, 0.8, 2.2, 0x7d7a73); // planter
       b.box(x, y + 0.85, z, 1.9, 0.1, 1.9, 0x3f6b2a, { collide: false });
-      b.box(x, y + 1.6, z, 1.2, 1.4, 1.2, 0x4e7a34, { collide: false, jitter: 0.2 });
+      b.box(x, y + 1.3, z, 1.3, 0.9, 1.3, 0x4e7a34, { collide: false, jitter: 0.2 });
+    } else if (kind === 2) {
+      b.cylinder(x, y, z, 0.28, 0.95, 0x2d4a36); // bin
+      b.cylinder(x, y + 0.95, z, 0.32, 0.08, 0x23382a, { collide: false });
+    } else {
+      for (let i = 0; i < 4; i++) {
+        b.box(x - 1.5 + i, y + 0.42, z, 0.06, 0.84, 0.06, 0x8a8f95, { collide: false });
+        b.box(x - 1.5 + i, y + 0.84, z + 0.3, 0.06, 0.06, 0.6, 0x8a8f95, { collide: false });
+        b.box(x - 1.5 + i, y + 0.42, z + 0.6, 0.06, 0.84, 0.06, 0x8a8f95, { collide: false });
+      }
     }
+    placed++;
+  }
+}
+
+/**
+ * Hardstanding round a building outside the plazas: a paved apron `m` metres
+ * wide all round (so it isn't standing in the grass), a darker kerb at its
+ * edge, a couple of trees and a bin on it. Drawn in the building's own frame.
+ */
+function forecourt(b: StaticBuilder, w: number, d: number, m: number): void {
+  b.box(0, -0.25, 0, w + 2 * m, 0.62, d + 2 * m, 0x8a877f, { collide: false, jitter: 0.03 });
+  for (const s of [-1, 1]) {
+    b.box(0, 0.08, s * (d / 2 + m - 0.15), w + 2 * m, 0.16, 0.3, 0x6a6862, { collide: false });
+    b.box(s * (w / 2 + m - 0.15), 0.08, 0, 0.3, 0.16, d + 2 * m - 0.6, 0x6a6862, { collide: false });
+  }
+  if (m >= 2.5) {
+    tree(b, -w / 2 - m / 2, 0.06, -d / 2 - m / 2, 1);
+    tree(b, w / 2 + m / 2, 0.06, d / 2 + m / 2, 2);
+    b.cylinder(w / 2 + m / 2, 0.06, -d / 2 - m / 2, 0.28, 0.95, 0x2d4a36);
   }
 }
 
 /** All of downtown. Positions are world (x, z); `heading` turns a building's front (−z) to face its street. */
 export function buildDowntown(b: StaticBuilder): void {
-  // Paved plazas filling the two blocks inside the ring (inside the pavements).
-  plaza(b, -103.4, -51.8, -258.4, -201.8, 7);
-  plaza(b, -38.4, 13.4, -258.4, -201.8, 13);
-  const put = (x: number, z: number, heading: number, fn: (b: StaticBuilder) => void) => {
+  // Paved plazas filling the two blocks inside the ring (inside the pavements), dressed round the buildings in them.
+  const fp = (x: number, z: number, w: number, d: number): Rect => [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
+  plaza(b, -103.4, -51.8, -258.4, -201.8, 7, [fp(OFFICE_TOWER.x, OFFICE_TOWER.z, OFFICE_TOWER.width + 1, OFFICE_TOWER.width + 1), fp(-62, -212, 16, 12)]);
+  plaza(b, -38.4, 13.4, -258.4, -201.8, 13, [fp(-20, -240, 22, 22), fp(-15, -210, 18, 10)]);
+  const put = (x: number, z: number, heading: number, fn: (b: StaticBuilder) => void, apron = 0, w = 0, d = 0) => {
     b.setFrame(x, terrainHeight(x, z), z, heading);
+    if (apron > 0) forecourt(b, w, d, apron);
     fn(b);
   };
   put(OFFICE_TOWER.x, OFFICE_TOWER.z, 0, officeTower);
   put(-20, -240, 0, construction);
-  put(-45, -300, 180, apartments);
-  put(-138, -226, 90, slimTower);
+  put(-45, -300, 180, apartments, 4, 32, 16);
+  // Moved off the west road's pavement (it stood 4 m into it).
+  put(-145, -232, 90, slimTower, 3, 16, 16);
   // Low-rise shops facing the avenues.
   put(-62, -212, 180, (bb) => shopRow(bb, 16, 12, 3, 0x8c4a32, 0x2f6b4a));
-  put(-100, -178, 0, (bb) => shopRow(bb, 22, 12, 4, 0xb8a88a, 0x9c2f2f));
-  put(-10, -178, 0, (bb) => shopRow(bb, 26, 12, 3, 0x7a6a5a, 0x3d5a80));
-  put(-80, -282, 180, (bb) => shopRow(bb, 24, 12, 5, 0x9a8f80, 0xc98b2b));
-  put(48, -285, 180, (bb) => shopRow(bb, 20, 16, 6, 0xa49a8a, 0x6b4f8a));
+  put(-100, -178, 0, (bb) => shopRow(bb, 22, 12, 4, 0xb8a88a, 0x9c2f2f), 2.5, 22, 12);
+  put(-10, -178, 0, (bb) => shopRow(bb, 26, 12, 3, 0x7a6a5a, 0x3d5a80), 2.5, 26, 12);
+  put(-80, -282, 180, (bb) => shopRow(bb, 24, 12, 5, 0x9a8f80, 0xc98b2b), 2.5, 24, 12);
+  put(48, -285, 180, (bb) => shopRow(bb, 20, 16, 6, 0xa49a8a, 0x6b4f8a), 4, 20, 16);
   put(-15, -210, 180, (bb) => shopRow(bb, 18, 10, 2, 0xc2b8a3, 0x9c2f2f));
-  put(62, -208, 270, carPark);
-  // Beside the west road (not on it), its shopfront facing the road.
-  put(-143.5, -172, 317, (bb) => shopRow(bb, 20, 14, 5, 0x8a7a6a, 0x2f6b4a));
-  put(15, -298, 180, (bb) => shopRow(bb, 22, 14, 7, 0xb5ab98, 0x3d5a80));
+  put(62, -208, 270, carPark, 4, 30, 18);
+  // Beside the west road (not on it: it overlapped the pavement by 2 m), its shopfront facing the road.
+  put(-139.5, -167, 317, (bb) => shopRow(bb, 20, 14, 5, 0x8a7a6a, 0x2f6b4a), 3, 20, 14);
+  put(15, -298, 180, (bb) => shopRow(bb, 22, 14, 7, 0xb5ab98, 0x3d5a80), 4, 22, 14);
 }
