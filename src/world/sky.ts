@@ -33,6 +33,22 @@ const DEG = Math.PI / 180;
  */
 const tint = new Color();
 
+/**
+ * The day skies you can pick in Settings → Graphics → Sky (or one at random
+ * each visit). Each sets the sky's colours and cloud, the sun's height,
+ * colour and strength, the fill light and the haze.
+ */
+export const SKY_MOODS = [
+  { id: 'clear', label: 'Clear summer', zen: 0x2a5cc6, hor: 0xb8d0ea, sunCol: 0xfff5e0, cover: 0.08, cirrus: 0.6, dark: 0, puff: 0.6, haze: 0.5, el: 50, sun: 2.4, fill: 1.1, fillCol: 0xcfe3ff, fog: 0xb8d0ea, fogMul: 1 },
+  { id: 'cumulus', label: 'Fair-weather clouds', zen: 0x346bcc, hor: 0xbfd6ed, sunCol: 0xfff2dc, cover: 0.55, cirrus: 0.2, dark: 0, puff: 1, haze: 0.4, el: 45, sun: 2.2, fill: 1.15, fillCol: 0xd3e4f8, fog: 0xbfd6ed, fogMul: 1 },
+  { id: 'overcast', label: 'Grey overcast', zen: 0x8c949e, hor: 0xb8bcc2, sunCol: 0xe6e6e6, cover: 0.9, cirrus: 0, dark: 0.45, puff: 0.5, haze: 0.8, el: 40, sun: 0.9, fill: 1.35, fillCol: 0xd4d8dc, fog: 0xb3b8bd, fogMul: 0.85 },
+  { id: 'golden', label: 'Golden hour', zen: 0x3d5c9e, hor: 0xfabd7a, sunCol: 0xffb261, cover: 0.35, cirrus: 0.5, dark: 0.1, puff: 0.9, haze: 0.7, el: 9, sun: 2.0, fill: 0.85, fillCol: 0xf2c9a0, fog: 0xe6b88c, fogMul: 0.95 },
+  { id: 'storm', label: 'Storm brewing', zen: 0x4d5461, hor: 0x8c9499, sunCol: 0xf2ebd9, cover: 0.72, cirrus: 0, dark: 1, puff: 1.2, haze: 0.6, el: 30, sun: 0.7, fill: 1.0, fillCol: 0xaab2ba, fog: 0x80878f, fogMul: 0.75 },
+  { id: 'hazy', label: 'Hazy, high cloud', zen: 0x618cc9, hor: 0xdbe0e0, sunCol: 0xfff2d9, cover: 0.12, cirrus: 1, dark: 0, puff: 0.6, haze: 1, el: 35, sun: 1.9, fill: 1.2, fillCol: 0xdde6ee, fog: 0xd6dbdb, fogMul: 0.85 },
+] as const;
+export type SkyMood = (typeof SKY_MOODS)[number];
+
+
 export class Sky {
   private readonly dome: Mesh;
   private readonly sun: DirectionalLight;
@@ -51,6 +67,11 @@ export class Sky {
     const maz = g.night.moonBearingDeg * DEG;
     this.moonDir = new Vector3(Math.sin(maz) * Math.cos(mel), Math.sin(mel), -Math.cos(maz) * Math.cos(mel));
     this.uniforms = {
+      sunCol: { value: new Color(0xfff2dc) },
+      cirrus: { value: 0 },
+      dark: { value: 0 },
+      puff: { value: 1 },
+      haze: { value: 0.5 },
       horizon: { value: new Color(g.horizonColor) },
       zenith: { value: new Color(g.zenithColor) },
       sunDir: { value: this.sunDir.clone() },
@@ -59,17 +80,7 @@ export class Sky {
       warm: { value: 0 },
       time: { value: 0 },
     };
-    // A different sky each visit: clear, scattered fair-weather cloud, a big
-    // cloudy sky, or a golden late-afternoon one.
-    const moods = [
-      [0.15, 0.0],
-      [0.45, 0.05],
-      [0.7, 0.0],
-      [0.4, 0.75],
-    ] as const;
-    const m = moods[Math.floor(Math.random() * moods.length)]!;
-    this.uniforms.cover!.value = m[0];
-    this.uniforms.warm!.value = m[1];
+    this.randomMood = SKY_MOODS[Math.floor(Math.random() * SKY_MOODS.length)]!;
 
     this.dome = new Mesh(
       // Small enough to sit inside the camera's far plane, which now stops just past
@@ -89,9 +100,13 @@ export class Sky {
           uniform vec3 horizon;
           uniform vec3 zenith;
           uniform vec3 sunDir;
+          uniform vec3 sunCol;
           uniform float night;
           uniform float cover;
-          uniform float warm;
+          uniform float cirrus;
+          uniform float dark;
+          uniform float puff;
+          uniform float haze;
           uniform float time;
           varying vec3 vDir;
           float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -103,29 +118,48 @@ export class Sky {
           }
           float fbm(vec2 p) {
             float v = 0.0, a = 0.5;
-            for (int i = 0; i < 5; i++) { v += a * n2(p); p = p * 2.03 + 17.1; a *= 0.5; }
+            for (int i = 0; i < 6; i++) { v += a * n2(p); p = p * 2.02 + vec2(13.1, 7.7); a *= 0.5; }
             return v;
+          }
+          // Cloud cover at a point: noise bent by more noise, so clouds come out in puffy heaps.
+          float dens(vec2 uv) {
+            vec2 w = vec2(fbm(uv * 0.7), fbm(uv * 0.7 + 5.2));
+            return smoothstep(1.0 - cover - 0.02, 1.0 - cover + 0.28, fbm(uv + w * puff * 1.6));
           }
           void main() {
             vec3 d = normalize(vDir);
             float up = max(d.y, 0.0);
-            vec3 col = mix(horizon, zenith, pow(up, 0.6));
             float s = max(dot(d, sunDir), 0.0);
-            // Golden-hour mood: a warm glow low in the sky, strongest towards the sun.
-            col = mix(col, col * vec3(1.25, 0.95, 0.75) + vec3(0.18, 0.07, 0.0) * pow(1.0 - up, 3.0) * (0.4 + s), warm * (1.0 - night));
-            // Clouds, projected onto a flat layer overhead and drifting slowly.
+            float day = 1.0 - night;
+            // Deep blue overhead, a pale milky haze at the horizon, brighter towards the sun.
+            vec3 col = mix(horizon, zenith, pow(up, 0.45));
+            col += sunCol * (pow(s, 6.0) * 0.25 + pow(s, 48.0) * 0.35) * (1.0 - 0.6 * up) * day;
+            col = mix(col, horizon, haze * pow(1.0 - up, 6.0));
             if (d.y > 0.0) {
-              vec2 uv = d.xz / (d.y + 0.12) * 1.6 + vec2(time * 0.004, time * 0.0015);
-              float c = fbm(uv);
-              float amt = smoothstep(1.0 - cover - 0.05, 1.0 - cover + 0.35, c) * smoothstep(0.0, 0.18, d.y);
-              float shade = fbm(uv + sunDir.xz * 0.08);
-              vec3 lit = mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.82, 0.62), warm);
-              vec3 cloud = mix(lit, lit * 0.62, smoothstep(0.35, 0.8, shade)) + vec3(1.0, 0.9, 0.7) * pow(s, 8.0) * 0.35;
-              cloud = mix(cloud, vec3(0.09, 0.1, 0.14), night);
-              col = mix(col, cloud, amt * (night > 0.5 ? 0.85 : 0.92));
+              vec2 uv = d.xz / (d.y + 0.08) * 1.3 + vec2(time * 0.003, time * 0.001);
+              // High, wispy cirrus streaks.
+              float ci = fbm(vec2(uv.x * 0.6, uv.y * 3.5) * 0.8 + 3.0);
+              float cia = smoothstep(0.55, 0.85, ci) * cirrus * smoothstep(0.0, 0.25, d.y);
+              col = mix(col, mix(vec3(1.0), sunCol, 0.25) * mix(1.0, 0.15, night), cia * 0.55);
+              // Heaped cloud: lit on the sun side, grey underneath, silver at thin edges near the sun.
+              float a = dens(uv);
+              float toward = dens(uv + sunDir.xz * 0.07);
+              float lightAmt = clamp(1.0 - (toward - a) * 1.6 - toward * 0.3 * (1.0 - dark), 0.0, 1.0);
+              float lumps = fbm(uv * 2.3 + 7.0);
+              vec3 base = mix(vec3(0.42, 0.45, 0.52), vec3(0.2, 0.21, 0.25), dark);
+              vec3 top = mix(vec3(1.0, 0.99, 0.97), vec3(0.62, 0.64, 0.68), dark) * mix(vec3(1.0), sunCol, 0.35);
+              vec3 cl = mix(base, top, lightAmt * 0.6 + 0.4 * smoothstep(0.3, 0.75, lumps) * (1.0 - dark * 0.5));
+              cl *= mix(1.0, 0.75 + 0.4 * lumps, dark);
+              cl += sunCol * pow(s, 10.0) * (1.0 - a) * 1.4 * day;
+              cl = mix(cl, vec3(0.09, 0.1, 0.14), night);
+              float fade = smoothstep(0.0, 0.12, d.y);
+              cl = mix(horizon, cl, 0.55 + 0.45 * fade);
+              col = mix(col, cl, a * fade * (night > 0.5 ? 0.85 : 0.97));
+            } else {
+              col = horizon;
             }
             if (night < 0.5) {
-              col += vec3(1.0, 0.92, 0.75) * (pow(s, 600.0) * 2.0 + pow(s, 12.0) * 0.18);
+              col += sunCol * smoothstep(0.9993, 0.9997, s) * 4.0 * (1.0 - dark * 0.9) * (1.0 - cover * 0.6);
             } else {
               // A crisp moon disc with a faint halo, and stars that thin out towards the horizon.
               col += vec3(0.85, 0.9, 1.0) * (smoothstep(0.99955, 0.9997, s) * 1.6 + pow(s, 40.0) * 0.12);
@@ -163,6 +197,12 @@ export class Sky {
   }
 
   private night = false;
+  private readonly randomMood: SkyMood;
+
+  /** The day sky picked in Settings (or this visit's random one). */
+  mood(): SkyMood {
+    return SKY_MOODS.find((m) => m.id === settings.graphics.sky) ?? this.randomMood;
+  }
   private infected = false;
 
   /** Zombie mode: a darker sky, fog and light, all tinted a sickly green. */
@@ -178,19 +218,30 @@ export class Sky {
     const g = config.graphics;
     const n = g.night;
     const u = this.uniforms;
-    (u.horizon!.value as Color).set(on ? n.horizonColor : g.horizonColor);
-    (u.zenith!.value as Color).set(on ? n.zenithColor : g.zenithColor);
+    const m = this.mood();
+    // The sun's height comes from the sky picked; its compass bearing stays the same.
+    const el = m.el * DEG;
+    const az = g.sunBearingDeg * DEG;
+    this.sunDir.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+    (u.horizon!.value as Color).set(on ? n.horizonColor : m.hor);
+    (u.zenith!.value as Color).set(on ? n.zenithColor : m.zen);
+    (u.sunCol!.value as Color).set(m.sunCol);
     (u.sunDir!.value as Vector3).copy(on ? this.moonDir : this.sunDir);
     u.night!.value = on ? 1 : 0;
-    this.fill.color.set(on ? n.skyFill : 0xcfe3ff);
+    u.cover!.value = on ? Math.min(m.cover, 0.5) : m.cover;
+    u.cirrus!.value = m.cirrus;
+    u.dark!.value = m.dark;
+    u.puff!.value = m.puff;
+    u.haze!.value = on ? 0.3 : m.haze;
+    this.fill.color.set(on ? n.skyFill : m.fillCol);
     this.fill.groundColor.set(on ? n.groundFill : 0x5a6b44);
-    this.fill.intensity = on ? n.fillIntensity : 1.1;
-    this.sun.color.set(on ? n.moonColor : 0xfff1d6);
-    this.sun.intensity = on ? n.moonIntensity : 2.2;
+    this.fill.intensity = on ? n.fillIntensity : m.fill;
+    this.sun.color.set(on ? n.moonColor : m.sunCol);
+    this.sun.intensity = on ? n.moonIntensity : m.sun;
     const fog = this.scene.fog;
     if (fog instanceof Fog) {
-      fog.color.set(on ? n.fogColor : g.horizonColor);
-      fog.far = (on ? n.fogFar : g.fogFar) * settings.graphics.view;
+      fog.color.set(on ? n.fogColor : m.fog);
+      fog.far = (on ? n.fogFar : g.fogFar * m.fogMul) * settings.graphics.view;
     }
     if (this.infected) {
       // Pulled toward dark greens (by day: an overcast, poisoned sky).

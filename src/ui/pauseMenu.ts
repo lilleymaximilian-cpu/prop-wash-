@@ -1,3 +1,4 @@
+import { SKY_MOODS } from '../world/sky';
 import { BINDABLE, bind, boundKey, keyLabel, resetBinds } from '../input/keyBinds';
 import { music } from '../audio/music';
 import { TRACKS } from '../audio/tracks';
@@ -827,6 +828,18 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
         get: () => Math.max(0, GRAPHICS_QUALITIES.indexOf(settings.graphics.quality)),
         set: (i) => {
           settings.graphics.quality = GRAPHICS_QUALITIES[i] ?? config.graphics.defaultQuality;
+          saveSettings();
+          hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Sky',
+        hint: 'The daytime weather in the sky. Random picks a different one each time you play.',
+        options: ['Random', ...SKY_MOODS.map((m) => m.label)],
+        get: () => 1 + SKY_MOODS.findIndex((m) => m.id === settings.graphics.sky),
+        set: (i) => {
+          settings.graphics.sky = i === 0 ? 'random' : (SKY_MOODS[i - 1]?.id ?? 'random');
           saveSettings();
           hooks.graphicsChanged();
         },
