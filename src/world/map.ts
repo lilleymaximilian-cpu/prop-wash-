@@ -19,6 +19,7 @@ import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicenc
 import { buildDowntown } from './structures/downtown';
 import { ShopGlass } from './shopGlass';
 import { DiveRings } from './diveRings';
+import { BIN_SPOTS, LiveBins } from './bins';
 import { FLOOD_HEAD, LAMP_HEAD, type LampKind, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
 import { baseLights, buildBase, buildCheckpoint } from './structures/military';
@@ -55,6 +56,8 @@ export interface GameMap {
   setShadows(on: boolean, mapSize: number): void;
   /** The street lamps a car can knock down. */
   lampPosts: LampPosts;
+  /** Bins that can be knocked flying (see bins.ts). */
+  bins: LiveBins;
   /** The parade's shop windows, which break. */
   shopGlass: ShopGlass;
   /** The dive tower's rings over the forest. */
@@ -172,6 +175,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const lamps = new StreetLighting(heads, glass.build(), floors, pools);
   scene.add(lamps.group);
   const posts = new LampPosts(postSpots, collision, lamps.glassMaterial);
+  const bins = new LiveBins(BIN_SPOTS.splice(0), collision);
+  scene.add(bins.group);
   posts.onOut = (i, out) => lamps.setOut(i, out);
   scene.add(posts.group);
 
@@ -223,6 +228,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     spawns,
     race,
     lampPosts: posts,
+    bins,
     shopGlass,
     diveRings,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
@@ -243,6 +249,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       sky.update(cameraPos, dronePos);
       lamps.update(cameraPos);
       posts.update(dt, cameraPos);
+      bins.update(dt, cameraPos);
       shopGlass.update(dt);
       for (const it of interiorSpots) it.mesh.visible = it.c.distanceToSquared(cameraPos) < it.r2;
       race.updateLooks(time);

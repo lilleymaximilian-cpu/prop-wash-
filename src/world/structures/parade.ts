@@ -1,6 +1,7 @@
 import { MeshBasicMaterial, MeshLambertMaterial, Quaternion, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
 import { makeSign } from '../sign';
+import { addBin } from '../bins';
 
 /*
  * A little shopping parade: three shop units in one flat-roofed block with
@@ -212,7 +213,7 @@ function bossShop(b: StaticBuilder, front: number, back: number, glass?: GlassSi
   v.box(x0 + 0.46, 1.5, -1.6, 0.02, 0.3, 0.45, 0x5ac8ff, nc);
   v.box(x0 + 0.48, 1.1, -1.6, 0.04, 0.2, 0.35, 0x8a8a8e, nc);
   // A bin outside.
-  b.box(c + 3.9, 0.45, front - 0.7, 0.5, 0.9, 0.5, 0x2a2a2a);
+  addBin(b, c + 3.9, 0, front - 0.7, 'litter', 0x2a2a2a, 0x1e1e1e);
   const inside = v.build();
   // Lit by its own ceiling strip lights, day or night: each surface glows in its own colour
   // (not a white wash), brightest where it faces up at the lights (floor, shelf tops),

@@ -1,5 +1,6 @@
 import type { StaticBuilder } from '../builder';
 import type { TerraceStyle } from '../layout';
+import { addBin } from '../bins';
 
 /*
  * A row of attached two-storey council houses: one long brick block under a
@@ -187,8 +188,7 @@ export function buildTerrace(b: StaticBuilder, n: number, seed: number, style: T
     for (let k = 0; k < bins; k++) {
       const bx = winX - flip * 0.4 + flip * k * 0.68 - flip * 0.4;
       const bz = front - 0.55;
-      b.box(bx, 0.52, bz, 0.6, 1.04, 0.72, 0x2b2b2f, { yawDeg: (rand() - 0.5) * 12 });
-      b.box(bx, 1.07, bz, 0.62, 0.06, 0.75, pick(BIN_LIDS), { collide: false, yawDeg: (rand() - 0.5) * 12 });
+      addBin(b, bx, 0, bz, 'wheelie', 0x2b2b2f, pick(BIN_LIDS), (rand() - 0.5) * 12);
     }
     // Odds and ends: a kid's bike against the wall, a plastic chair, a dumped mattress.
     const junk = rand();

@@ -174,6 +174,7 @@ const coop = new Coop({
   strikeLanded: (result, at, bomb, player, mine, n) => {
     // A bomb or missile throws the street lamps round it over (rounds don't).
     if (bomb !== config.bombs.rounds) map.lampPosts.blast(at, Math.max(5, bomb.fireball * 1.8));
+    if (bomb !== config.bombs.rounds) for (const i of map.bins.blast(at, Math.max(6, bomb.fireball * 2.2))) binDebris(i, 0.8);
     if (bomb !== config.bombs.rounds) for (const i of map.shopGlass.near(at, Math.max(6, bomb.fireball * 2.5))) smashGlass(i, false);
     const weapon = bomb === config.bombs.rounds || bomb === config.bombs.missile;
     if (mine && weapon) weaponStrike(result, bomb === config.bombs.missile);
@@ -289,6 +290,9 @@ function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Ve
   // A shop window: straight through it.
   const pane = map.shopGlass.byCollider(handle);
   if (pane >= 0) return smashGlass(pane, true);
+  // A bin: sent flying.
+  const bin = map.bins.byCollider(handle);
+  if (bin >= 0) return knockBin(bin, dx, dz, speed, true);
   const i = map.lampPosts.byCollider(handle);
   if (i < 0 || !map.lampPosts.knock(i, dx, dz, speed)) return false;
   coop.sendGame({ t: 'wl-lamp', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
@@ -313,9 +317,30 @@ function smashGlass(i: number, tell: boolean): boolean {
   if (tell) coop.sendGame({ t: 'wl-glass', i });
   return true;
 }
-/** Another player's car knocked a lamp over (or smashed a shop window). */
+/**
+ * A bin knocked flying (by a car, a round or a blast): rubbish bursts out
+ * and it clatters. `tell`: let the others in the room know.
+ */
+const BIN_RUBBISH = new Color(0x8a8578);
+const binAt = new Vector3();
+function binDebris(i: number, level: number): void {
+  map.bins.centre(i, binAt);
+  strike.carCrash(binAt, glassUp, 4, BIN_RUBBISH);
+  sound.impact(level / (1 + binAt.distanceTo(rig.camera.position) / 25));
+}
+function knockBin(i: number, dx: number, dz: number, speed: number, tell: boolean): boolean {
+  if (!map.bins.knock(i, dx, dz, speed)) return false;
+  binDebris(i, Math.min(1, 0.4 + speed / 20));
+  if (tell) coop.sendGame({ t: 'wl-bin', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
+  return true;
+}
+/** Another player's car knocked a lamp over (or smashed a shop window, or sent a bin flying). */
 function lampFromRoom(msg: Message): void {
   const i = Number(msg.i);
+  if (msg.t === 'wl-bin') {
+    if (Number.isInteger(i)) knockBin(i, Number(msg.x) || 0, Number(msg.z) || 0, Math.min(30, Math.max(0, Number(msg.s) || 0)), false);
+    return;
+  }
   if (msg.t === 'wl-glass') {
     if (Number.isInteger(i)) smashGlass(i, false);
     return;
@@ -2974,6 +2999,9 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
       // A round through a shop window shatters it.
       const pane = map.shopGlass.byCollider(hit.handle);
       if (pane >= 0) smashGlass(pane, true);
+      // A round into a bin knocks it over.
+      const bin = map.bins.byCollider(hit.handle);
+      if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
       strike.bulletHit(shotEnd, hit.normal);
       const machine = strike.shotAt(hit.handle, CHAIN_VEHICLE_POWER);
       if (machine) {
@@ -3832,6 +3860,9 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       // A round through a shop window shatters it.
       const pane = map.shopGlass.byCollider(hit.handle);
       if (pane >= 0) smashGlass(pane, true);
+      // A round into a bin knocks it over.
+      const bin = map.bins.byCollider(hit.handle);
+      if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
       const machine = strike.shotAt(hit.handle, gun.weapon.damage * gun.rounds.vehicle);

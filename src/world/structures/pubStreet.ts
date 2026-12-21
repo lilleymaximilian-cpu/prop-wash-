@@ -4,6 +4,7 @@ import { PARADE, ROADS, pavementWidth } from '../layout';
 import { PAVEMENT } from '../roads';
 import { roadCurve } from '../roadCurve';
 import { terrainHeight } from '../terrain';
+import { addBin } from '../bins';
 
 /*
  * The west road past the parade and the Coach and Horses (layout.ts road 13):
@@ -163,8 +164,7 @@ export function buildPubStreet(b: StaticBuilder): void {
   // --- Bins along both kerbs.
   for (const [s, side] of [[-34, 1], [-4, -1], [20, 1], [40, -1], [-48, -1], [52, 1]] as const) {
     frame(spot(s, kerbside, side));
-    b.cylinder(0, 0, 0, 0.26, 0.92, 0x2d4a36);
-    b.cylinder(0, 0.92, 0, 0.3, 0.08, 0x23382a, nc);
+    addBin(b, 0, 0, 0, 'litter', 0x2d4a36, 0x23382a);
   }
 
   // --- Street trees in grilles along the far side's kerb, clear of the crossing and the bus stop.

@@ -1,6 +1,7 @@
 import type { StaticBuilder } from '../builder';
 import { OFFICE_TOWER } from '../layout';
 import { terrainHeight } from '../terrain';
+import { addBin } from '../bins';
 
 /*
  * Downtown: high-rises inside and around the town ring road (layout.ts
@@ -350,8 +351,7 @@ function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number,
       b.box(x, y + 0.85, z, 1.9, 0.1, 1.9, 0x3f6b2a, { collide: false });
       b.box(x, y + 1.3, z, 1.3, 0.9, 1.3, 0x4e7a34, { collide: false, jitter: 0.2 });
     } else if (kind === 2) {
-      b.cylinder(x, y, z, 0.28, 0.95, 0x2d4a36); // bin
-      b.cylinder(x, y + 0.95, z, 0.32, 0.08, 0x23382a, { collide: false });
+      addBin(b, x, y, z, 'litter', 0x2d4a36, 0x23382a);
     } else {
       for (let i = 0; i < 4; i++) {
         b.box(x - 1.5 + i, y + 0.42, z, 0.06, 0.84, 0.06, 0x8a8f95, { collide: false });
@@ -377,7 +377,7 @@ function forecourt(b: StaticBuilder, w: number, d: number, m: number): void {
   if (m >= 2.5) {
     tree(b, -w / 2 - m / 2, 0.06, -d / 2 - m / 2, 1);
     tree(b, w / 2 + m / 2, 0.06, d / 2 + m / 2, 2);
-    b.cylinder(w / 2 + m / 2, 0.06, -d / 2 - m / 2, 0.28, 0.95, 0x2d4a36);
+    addBin(b, w / 2 + m / 2, 0.06, -d / 2 - m / 2, 'litter', 0x2d4a36, 0x23382a);
   }
 }
 
