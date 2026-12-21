@@ -423,7 +423,7 @@ function rightHand(g: Group): void {
   box(g, glove, 0.013, 0.013, 0.045, 0.012, -0.036, 0.04);
   box(g, glove, 0.012, 0.012, 0.018, 0.004, -0.04, 0.014);
   // Forearm back to the camera, with a fold at the cuff.
-  sleeveArm(g, new Vector3(0.026, -0.11, 0.13), new Vector3(0.12, -0.3, 0.52), 0.036, 0.047);
+  sleeveArm(g, new Vector3(0.026, -0.11, 0.13), new Vector3(0.12, -0.3, 0.52), 0.032, 0.042);
   limb(g, sleeveDark, new Vector3(0.024, -0.107, 0.122), new Vector3(0.032, -0.122, 0.15), 0.039, 0.04);
 }
 
@@ -433,21 +433,28 @@ function rightHand(g: Group): void {
  * (or under the handguard), thumb up over the top, a watch on the wrist.
  */
 function leftHandGroup(): Group {
+  // Origin at the middle of the foregrip, its axis up Y, the muzzle towards −Z.
   const h = new Group();
-  box(h, glove, 0.022, 0.07, 0.066, -0.024, 0.0, 0.0); // back of the hand
-  box(h, gloveDark, 0.006, 0.028, 0.05, -0.037, 0.01, -0.004); // knuckle pad
+  // Back of the hand on the left of the grip, the palm round its back edge.
+  box(h, glove, 0.016, 0.07, 0.05, -0.026, 0.0, 0.012);
+  box(h, glove, 0.03, 0.07, 0.02, -0.01, -0.002, 0.024); // heel of the palm behind the grip
+  // Four fingers wrapped round the front of the grip, tips curling back on its right side.
   for (let i = 0; i < 4; i++) {
-    const y = 0.024 - i * 0.017;
-    const r = i === 3 ? 0.0068 : 0.0078;
-    finger(h, glove, v(-0.028, y, -0.026), v(0.012, y, -0.034), r);
-    finger(h, gloveDark, v(0.012, y, -0.034), v(0.02, y + 0.002, -0.01), r * 0.92);
+    const y = 0.026 - i * 0.0175;
+    const r = i === 3 ? 0.0072 : 0.0082;
+    finger(h, glove, v(-0.03, y, 0.008), v(-0.026, y, -0.014), r * 1.12); // knuckle
+    finger(h, glove, v(-0.026, y, -0.014), v(-0.004, y, -0.026), r);
+    finger(h, glove, v(-0.004, y, -0.026), v(0.016, y, -0.018), r * 0.95);
+    finger(h, gloveDark, v(0.016, y, -0.018), v(0.022, y - 0.002, -0.002), r * 0.88);
   }
-  finger(h, glove, v(-0.016, 0.036, 0.024), v(-0.012, 0.052, -0.004), 0.0095); // thumb
-  finger(h, gloveDark, v(-0.012, 0.052, -0.004), v(-0.008, 0.058, -0.03), 0.0085);
-  box(h, gloveDark, 0.05, 0.022, 0.05, -0.03, -0.03, 0.045, 0.3); // cuff strap
-  sleeveArm(h, new Vector3(-0.04, -0.045, 0.07), new Vector3(-0.2, -0.21, 0.44), 0.035, 0.046);
-  limb(h, sleeveDark, new Vector3(-0.038, -0.043, 0.062), new Vector3(-0.046, -0.053, 0.088), 0.038, 0.039);
-  box(h, watch, 0.03, 0.03, 0.022, -0.06, -0.035, 0.1, 0.4, 0, -0.5); // watch face on the wrist
+  // Thumb across the back of the grip.
+  finger(h, glove, v(-0.022, 0.03, 0.02), v(0.002, 0.034, 0.026), 0.0092);
+  finger(h, gloveDark, v(0.002, 0.034, 0.026), v(0.02, 0.03, 0.016), 0.0084);
+  // Wrist and cuff, then the forearm down and back to the elbow.
+  limb(h, gloveDark, new Vector3(-0.03, -0.034, 0.024), new Vector3(-0.046, -0.058, 0.052), 0.026, 0.03);
+  box(h, watch, 0.024, 0.026, 0.02, -0.056, -0.06, 0.066, 0.4, 0, -0.5); // watch face on the wrist
+  sleeveArm(h, new Vector3(-0.044, -0.062, 0.056), new Vector3(-0.3, -0.19, 0.4), 0.031, 0.041);
+  limb(h, sleeveDark, new Vector3(-0.042, -0.06, 0.052), new Vector3(-0.052, -0.074, 0.074), 0.034, 0.035);
   return h;
 }
 
