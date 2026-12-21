@@ -7,6 +7,7 @@ import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
 import { buildParade } from './structures/parade';
+import { buildPubStreet } from './structures/pubStreet';
 import { buildPub, PUB_AT, pubTv } from './structures/pub';
 import { buildCombatZone } from './structures/combatZone';
 import { buildTerrace } from './structures/terraces';
@@ -116,6 +117,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   interiors.push(...(pub.slice(-2) as Mesh[]));
   scene.add(...pub);
   b.popFrame();
+  buildPubStreet(b);
 
   // Spoons, the art deco picture-house pub downtown.
   b.setFrame(SPOONS.x, ground(SPOONS.x, SPOONS.z), SPOONS.z, SPOONS.headingDeg);
