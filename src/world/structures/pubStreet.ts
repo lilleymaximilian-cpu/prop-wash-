@@ -110,9 +110,9 @@ export function buildPubStreet(b: StaticBuilder): void {
     }
   }
 
-  // --- Bus stops: a shelter on the shops' side, a flag pole and bench on the far side.
+  // --- Bus stops: a shelter and a flag pole with a bench, both on the far side (clear of the pub and shops).
   {
-    frame(spot(28, wallside - 0.4, 1));
+    frame(spot(28, wallside - 0.4, -1));
     const w = 3.6;
     b.box(0, 2.4, 0.55, w + 0.2, 0.1, 1.6, 0x3a3e44); // roof
     for (const x of [-w / 2, w / 2]) {
@@ -170,7 +170,7 @@ export function buildPubStreet(b: StaticBuilder): void {
   // --- Street trees in grilles along the far side's kerb, clear of the crossing and the bus stop.
   let k = 0;
   for (let s = -70; s <= 70; s += 13) {
-    if (Math.abs(s - cross) < 8 || Math.abs(s + 26) < 4) continue;
+    if (Math.abs(s - cross) < 8 || Math.abs(s + 26) < 4 || Math.abs(s - 28) < 4) continue;
     frame(spot(s, kerbside + 0.1, -1));
     const h = 3.4 + (k % 3) * 0.5;
     const g = [0x3f6e2c, 0x4a7a32, 0x376426][k++ % 3]!;
