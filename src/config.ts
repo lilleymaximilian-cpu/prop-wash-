@@ -236,6 +236,8 @@ export const config = {
   strike: {
     /** Dead enemies and destroyed vehicles come back after this long (s). */
     respawnSec: 30,
+    /** Charvas take a lot longer to turn back up (s). */
+    charvaRespawnSec: 150,
     /** The blimp takes longer to come back (s). */
     blimpRespawnSec: 60,
     /** A soldier dies when blast damage (lethality × (1 − distance / radius), less behind cover) reaches this. */

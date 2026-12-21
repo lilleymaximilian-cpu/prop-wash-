@@ -62,7 +62,8 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
-import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, SPOONS, WAREHOUSE } from './world/layout';
+import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, SPOONS, WAREHOUSE } from './world/layout';
+import { PUB_AT } from './world/structures/pub';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
 import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
 import { Canopy } from './strike/parachute';
@@ -1355,6 +1356,17 @@ function frame(now: number): void {
   }
   gunFx.update(dt);
   wildlife?.update(dt, strike.people, rig.camera.position);
+  {
+    // The Coach and Horses' chatter and jukebox: audible from about 35 m, muffled until you're inside.
+    const a = -PARADE.headingDeg * (Math.PI / 180);
+    const dx = rig.camera.position.x - PARADE.x;
+    const dz = rig.camera.position.z - PARADE.z;
+    const lx = dx * Math.cos(a) - dz * Math.sin(a) - PUB_AT;
+    const lz = dx * Math.sin(a) + dz * Math.cos(a) - 1.5;
+    const inside = Math.abs(lx) < 8.5 && lz > -7 && lz < 7 && rig.camera.position.y - terrainHeight(rig.camera.position.x, rig.camera.position.z) < 6;
+    const d = Math.max(0, Math.hypot(lx, lz) - 9);
+    sound.pubAmbience(horde.active ? 0 : inside ? 1 : Math.max(0, 1 - d / 26) * 0.6, inside);
+  }
   if (tutorial.active && crashedFor === null && aftermath === null && !uiOpen() && !walking) {
     const passed = tutorial.update({ drone, altitude: shown.pos.y - currentSpawn().y, grounded: grounded(), gate: gatePassed, dt });
     if (passed) sound.beep('lap');

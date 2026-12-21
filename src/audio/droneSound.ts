@@ -726,6 +726,93 @@ export class DroneSound {
     }
   }
 
+  /**
+   * The Coach and Horses: a murmur of voices, glasses clinking and a jukebox,
+   * `level` 0 (out of earshot) .. 1 (inside); `inside` opens the sound up, from
+   * outside it's muffled through the walls.
+   */
+  private pub: { out: GainNode; lp: BiquadFilterNode; nextClink: number; nextBeat: number } | null = null;
+  pubAmbience(level: number, inside: boolean): void {
+    if (!this.started) return;
+    const ctx = this.ctx;
+    if (!this.pub) {
+      if (level <= 0) return;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 700;
+      const out = gain(ctx, 0, this.master, lp);
+      // Voices: speech-band noise, several layers swelling and fading at their own slow rates.
+      for (const [f, rate] of [[420, 0.37], [700, 0.53], [1100, 0.71], [560, 0.29]] as const) {
+        const n = this.noiseSource();
+        n.loop = true;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = f;
+        bp.Q.value = 1.6;
+        n.connect(bp);
+        const g = gain(ctx, 0.16, lp, bp);
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = rate;
+        const depth = ctx.createGain();
+        depth.gain.value = 0.12;
+        lfo.connect(depth).connect(g.gain);
+        lfo.start();
+        n.start(ctx.currentTime + Math.random());
+      }
+      this.pub = { out, lp, nextClink: 0, nextBeat: 0 };
+    }
+    const p = this.pub;
+    const now = ctx.currentTime;
+    p.out.gain.setTargetAtTime(0.09 * level, now, 0.5);
+    p.lp.frequency.setTargetAtTime(inside ? 3200 : 650, now, 0.3);
+    if (level <= 0.02) return;
+    // A glass set down or clinked now and then.
+    if (now >= p.nextClink) {
+      p.nextClink = now + 0.6 + Math.random() * 2.8;
+      const o = ctx.createOscillator();
+      o.frequency.value = 2400 + Math.random() * 1800;
+      const g = gain(ctx, 0, p.lp, o);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(0.05 + Math.random() * 0.05, now + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
+      o.start(now);
+      o.stop(now + 0.27);
+    }
+    // The jukebox: a soft bass line and chord stabs, a bar at a time.
+    if (now >= p.nextBeat - 0.1) {
+      const bar = Math.max(now, p.nextBeat);
+      const beat = 60 / 112;
+      p.nextBeat = bar + beat * 4;
+      const roots = [110, 87.31, 130.81, 98];
+      const root = roots[Math.floor(bar / (beat * 4)) % 4]!;
+      for (let i = 0; i < 4; i++) {
+        const t = bar + i * beat;
+        const b = ctx.createOscillator();
+        b.type = 'triangle';
+        b.frequency.value = i % 2 ? root * 1.5 : root;
+        const bg = gain(ctx, 0, p.lp, b);
+        bg.gain.setValueAtTime(0.0001, t);
+        bg.gain.exponentialRampToValueAtTime(0.12, t + 0.02);
+        bg.gain.exponentialRampToValueAtTime(0.0001, t + beat * 0.9);
+        b.start(t);
+        b.stop(t + beat);
+        if (i % 2 === 1) {
+          for (const m of [2, 2.52, 3]) {
+            const c = ctx.createOscillator();
+            c.type = 'square';
+            c.frequency.value = root * m;
+            const cg = gain(ctx, 0, p.lp, c);
+            cg.gain.setValueAtTime(0.0001, t);
+            cg.gain.exponentialRampToValueAtTime(0.018, t + 0.01);
+            cg.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+            c.start(t);
+            c.stop(t + 0.25);
+          }
+        }
+      }
+    }
+  }
+
   /** The Warehouse's ambient hum (lights, ventilation): 0 silent .. 1 full. */
   private hum: GainNode | null = null;
   arenaHum(level: number): void {

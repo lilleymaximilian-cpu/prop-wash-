@@ -1029,7 +1029,7 @@ export class StrikeWorld {
         tmp.copy(s.at);
         s.update(dt, time);
         if (dt > 0) s.velocity.copy(s.at).sub(tmp).divideScalar(dt);
-      } else if (this.authority && !s.held && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
+      } else if (this.authority && !s.held && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= (s.side === 'charva' ? cfg.charvaRespawnSec : cfg.respawnSec)) s.revive();
     }
     for (const [owner, dog] of this.dogs) {
       if (owner.alive && dog.dead) dog.revive();
@@ -1348,7 +1348,8 @@ export class StrikeWorld {
     if (gore === 'low') gib = false;
     else if (extra) gib ||= falloff > 0.45;
     s.kill(gore === 'low' ? 0 : extra ? Math.max(0.7, falloff) : gib ? 0.9 : falloff * 0.8);
-    this.panic(s);
+    // Nobody misses a Charva: dropping one doesn't send the street running.
+    if (s.side !== 'charva') this.panic(s);
     const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, {
       origin: from,
       speed: extra ? speed * 1.2 : speed,

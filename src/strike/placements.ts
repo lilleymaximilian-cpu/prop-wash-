@@ -299,6 +299,17 @@ function westRoadFolk(): Post[] {
     const a = f.act === 'stool' ? 'sit' : f.act === 'stand' ? undefined : f.act;
     out.push({ kind: 'guard', side: 'civilian', ...at, y, heading, act: a });
   }
+  // Coming and going: regulars walking up the pavement to the pub door and back off down the street.
+  const pave = ground(P0) + 0.14;
+  for (const [ax, az, bx, bz] of [
+    [PUB_AT + 2.2, -7.6, PUB_AT + 15, -8.8],
+    [PUB_AT - 2.2, -7.6, PUB_AT - 16, -8.6],
+    [PUB_AT + 1.6, -8.4, PUB_AT - 26, -9.2],
+  ] as const) {
+    const a = rel(P0, ax, az);
+    const b = rel(P0, bx, bz);
+    out.push({ kind: 'patrol', side: 'civilian', a: [a.x, a.z], b: [b.x, b.z], y: pave });
+  }
   // Spoons: the barman, drinkers at the bar and in the booths, people at the balustrade, diners in the hall, smokers outside.
   const g0 = ground(SPOONS);
   for (const f of SPOONS_FOLK) {
