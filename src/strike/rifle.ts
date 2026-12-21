@@ -168,13 +168,17 @@ const LASER_LENS = Object.fromEntries(
 ) as Partial<Record<LaserId, MeshBasicMaterial>>;
 const laserLens = LASER_LENS.on!;
 /** First-person kit, matching the special-ops pilot (strike/pilot.ts): coyote gloves, ranger-green sleeves. */
-const glove = new MeshStandardMaterial({ color: 0x7a6a52, metalness: 0, roughness: 0.85 });
-const gloveDark = new MeshStandardMaterial({ color: 0x24221f, metalness: 0, roughness: 0.78 });
+const glove = new MeshStandardMaterial({ color: 0x2c2d2b, metalness: 0, roughness: 0.9 });
+const gloveDark = new MeshStandardMaterial({ color: 0x1a1b1a, metalness: 0, roughness: 0.8 });
+/** Moulded hard-knuckle shells and finger pads on the tactical gloves. */
+const gloveArmour = new MeshStandardMaterial({ color: 0x3b3e40, metalness: 0.1, roughness: 0.45 });
+/** Grippy synthetic-leather palm and fingertips. */
+const glovePalm = new MeshStandardMaterial({ color: 0x5a5245, metalness: 0, roughness: 0.75 });
 const sleeve = new MeshStandardMaterial({ color: 0x48503c, metalness: 0, roughness: 0.95 });
 const sleeveDark = new MeshStandardMaterial({ color: 0x353b2d, metalness: 0, roughness: 0.95 });
 const watch = new MeshStandardMaterial({ color: 0x15161a, metalness: 0.3, roughness: 0.5 });
 const whiteDot = new MeshBasicMaterial({ color: 0xd8ffd0, toneMapped: false });
-for (const m of [rubber, bronze, brass, gold, slot, can, optic, opticInner, opticGrey, glass, scopeLens, glove, gloveDark, sleeve, sleeveDark, watch]) lit(m);
+for (const m of [rubber, bronze, brass, gold, slot, can, optic, opticInner, opticGrey, glass, scopeLens, glove, gloveDark, gloveArmour, glovePalm, sleeve, sleeveDark, watch]) lit(m);
 
 /** Points on the rifle the game needs, in model space. */
 export interface RifleParts {
@@ -408,17 +412,22 @@ function rightHand(g: Group): void {
   h.rotation.x = -0.35;
   g.add(h);
   box(h, glove, 0.022, 0.085, 0.062, 0.026, 0.0, 0.004); // back of the hand
-  box(h, gloveDark, 0.006, 0.03, 0.05, 0.039, 0.012, 0.0); // knuckle pad
-  box(h, glove, 0.05, 0.06, 0.022, 0.008, 0.008, 0.034); // heel of the hand, behind the grip
+  // Hard-knuckle shell: a moulded plate over the knuckles with vent slots.
+  box(h, gloveArmour, 0.009, 0.072, 0.03, 0.04, -0.012, -0.016);
+  for (let i = 0; i < 3; i++) box(h, gloveDark, 0.003, 0.004, 0.02, 0.045, 0.012 - i * 0.02, -0.016);
+  box(h, gloveArmour, 0.007, 0.05, 0.03, 0.039, 0.0, 0.016); // back-of-hand pad
+  box(h, glovePalm, 0.05, 0.06, 0.022, 0.008, 0.008, 0.034); // heel of the hand, behind the grip
   for (let i = 0; i < 3; i++) {
     const y = -0.006 - i * 0.019;
     // Each finger in two joints: across the front of the grip, then curled back down the left side.
     finger(h, glove, v(0.026, y, -0.026), v(-0.012, y, -0.034), 0.0085);
-    finger(h, gloveDark, v(-0.012, y, -0.034), v(-0.022, y - 0.002, -0.008), 0.0078);
+    finger(h, glovePalm, v(-0.012, y, -0.034), v(-0.022, y - 0.002, -0.008), 0.0078);
+    box(h, gloveArmour, 0.012, 0.012, 0.006, 0.01, y, -0.034); // finger pad
   }
   finger(h, glove, v(0.01, 0.03, 0.022), v(-0.018, 0.04, 0.002), 0.0095); // thumb over the top, left side
   finger(h, gloveDark, v(-0.018, 0.04, 0.002), v(-0.022, 0.05, -0.022), 0.0085);
   box(h, gloveDark, 0.054, 0.024, 0.054, 0.012, 0.062, 0.03); // cuff strap
+  box(h, gloveArmour, 0.012, 0.018, 0.02, 0.04, 0.062, 0.03); // hook-and-loop tab
   // Trigger finger along the side of the guard, tip by the trigger.
   box(g, glove, 0.013, 0.013, 0.045, 0.012, -0.036, 0.04);
   box(g, glove, 0.012, 0.012, 0.018, 0.004, -0.04, 0.014);
@@ -437,7 +446,11 @@ function leftHandGroup(): Group {
   const h = new Group();
   // Back of the hand on the left of the grip, the palm round its back edge.
   box(h, glove, 0.016, 0.07, 0.05, -0.026, 0.0, 0.012);
-  box(h, glove, 0.03, 0.07, 0.02, -0.01, -0.002, 0.024); // heel of the palm behind the grip
+  // Hard-knuckle shell over the knuckle row, vent slots, and a pad on the back of the hand.
+  box(h, gloveArmour, 0.009, 0.074, 0.026, -0.04, 0.0, 0.004);
+  for (let i = 0; i < 3; i++) box(h, gloveDark, 0.003, 0.004, 0.018, -0.045, 0.02 - i * 0.02, 0.004);
+  box(h, gloveArmour, 0.007, 0.05, 0.026, -0.036, 0.0, 0.03);
+  box(h, glovePalm, 0.03, 0.07, 0.02, -0.01, -0.002, 0.024); // heel of the palm behind the grip
   // Four fingers wrapped round the front of the grip, tips curling back on its right side.
   for (let i = 0; i < 4; i++) {
     const y = 0.026 - i * 0.0175;
@@ -445,12 +458,14 @@ function leftHandGroup(): Group {
     finger(h, glove, v(-0.03, y, 0.008), v(-0.026, y, -0.014), r * 1.12); // knuckle
     finger(h, glove, v(-0.026, y, -0.014), v(-0.004, y, -0.026), r);
     finger(h, glove, v(-0.004, y, -0.026), v(0.016, y, -0.018), r * 0.95);
-    finger(h, gloveDark, v(0.016, y, -0.018), v(0.022, y - 0.002, -0.002), r * 0.88);
+    finger(h, glovePalm, v(0.016, y, -0.018), v(0.022, y - 0.002, -0.002), r * 0.88);
+    box(h, gloveArmour, 0.012, r * 1.5, 0.006, -0.015, y, -0.024, 0, 0.5); // finger pad
   }
   // Thumb across the back of the grip.
   finger(h, glove, v(-0.022, 0.03, 0.02), v(0.002, 0.034, 0.026), 0.0092);
   finger(h, gloveDark, v(0.002, 0.034, 0.026), v(0.02, 0.03, 0.016), 0.0084);
   // Wrist and cuff, then the forearm down and back to the elbow.
+  box(h, gloveArmour, 0.014, 0.016, 0.02, -0.05, -0.05, 0.04, 0.6); // cuff tab
   limb(h, gloveDark, new Vector3(-0.03, -0.034, 0.024), new Vector3(-0.046, -0.058, 0.052), 0.026, 0.03);
   box(h, watch, 0.024, 0.026, 0.02, -0.056, -0.06, 0.066, 0.4, 0, -0.5); // watch face on the wrist
   sleeveArm(h, new Vector3(-0.044, -0.062, 0.056), new Vector3(-0.3, -0.19, 0.4), 0.031, 0.041);
