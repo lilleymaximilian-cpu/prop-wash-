@@ -475,6 +475,8 @@ export class Person {
   readonly figure: Figure;
   /** World frames of each part's pivot, updated by update() or seat(). */
   readonly frames = PARTS.map(() => new Matrix4());
+  /** How fast they're moving (m/s), kept up to date by StrikeWorld: carried into the fall if they're killed. */
+  readonly velocity = new Vector3();
   /** Current colour bands per part (bloodied on death). */
   readonly paint: Color[][];
   /** Collider handle of the hit capsule, or −1 for crew (the vehicle's collider covers them). */

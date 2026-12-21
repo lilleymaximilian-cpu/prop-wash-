@@ -71,10 +71,16 @@ export class CollisionWorld {
   }
 
   /** Advance ragdolls and debris by `dt` and move kinematic bodies to their new targets. */
-  step(dt: number): void {
+  step(dt: number, each?: (h: number) => void): void {
     if (dt <= 0) return;
-    this.world.timestep = Math.min(dt, 1 / 30);
-    this.world.step();
+    const h = Math.min(dt, 1 / 30);
+    // A body still falling (`each` given) on a slow frame: two half steps, so its joints don't stretch.
+    const n = each && h > 1 / 50 ? 2 : 1;
+    this.world.timestep = h / n;
+    for (let i = 0; i < n; i++) {
+      each?.(h / n);
+      this.world.step();
+    }
     this.dirty = false;
   }
 

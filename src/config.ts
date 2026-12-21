@@ -288,6 +288,44 @@ export const config = {
     /** Ragdolls stay this long before clearing (s), and at most this many at once. */
     ragdollLifeSec: 45,
     maxRagdolls: 12,
+    /**
+     * How a shot person collapses (strike/ragdoll.ts). Gravity does the work:
+     * at death every part keeps only the speed the living body had, then the
+     * round adds ONE small push to the part it hit, at the hit point, along its
+     * path with any upward part removed. Blasts (bombs, missiles, cars) still
+     * throw bodies; this is for rounds, punches and bites.
+     */
+    ragdoll: {
+      /** Mass of each body part (kg): about 80 in all, heavy hips and chest, light head and limbs. */
+      mass: { pelvis: 13, torso: 27, head: 5, helmet: 1.2, upperArm: 2.2, lowerArm: 1.7, upperLeg: 8.6, lowerLeg: 4.3, rifle: 3.4 },
+      /** Grip on the ground (high: no sliding) and bounce (none). */
+      friction: 1.3,
+      restitution: 0,
+      /** Drag while falling (low: it drops at full weight)... */
+      linearDamping: 0.1,
+      angularDamping: 0.6,
+      /** ...and once the torso is moving slower than settleSpeed (m/s), so it settles without sliding or twitching. */
+      settleSpeed: 0.7,
+      settleLinearDamping: 3,
+      settleAngularDamping: 5,
+      /** Put to sleep (frozen, costs nothing) once every part is slower than sleepSpeed (m/s) for sleepAfter (s). */
+      sleepSpeed: 0.1,
+      sleepAfter: 0.5,
+      /** The round's push at the hit point (N·s) by gun. A 5 kg head takes ~2 m/s from 10; a 27 kg chest ~0.4. */
+      impulse: { smg: 6, carbine: 9, battle: 12, lmg: 11, shotgun: 14, sniper: 16, launcher: 9, rifle: 9, punch: 7, bite: 3, other: 8 } as Record<string, number>,
+      /** Push multiplier by where it hit. */
+      zone: { head: 1, neck: 0.6, chest: 1, stomach: 0.9, arm: 0.8, leg: 0.8 },
+      /** How long the legs keep a little strength after the hit (s, random in range): none for head and neck. */
+      hold: { head: [0, 0], neck: [0, 0], chest: [0.1, 0.3], stomach: [0, 0.1], arm: [0.1, 0.2], leg: [0.12, 0.25] } as Record<string, [number, number]>,
+      /** How hard that last strength holds the legs and waist to their pose (1/s). */
+      holdStrength: 14,
+      /** The knees start to give (rad/s) so the body folds down instead of tipping over stiff like a plank. */
+      buckle: 5,
+      /** Stomach hit: the waist starts to fold (rad/s). */
+      fold: 1.2,
+      /** Random spread on pushes and timings (±, as a fraction), so no two deaths look the same. */
+      vary: 0.2,
+    },
     /** Analogue static when the drone goes up, before the aftermath camera (s). */
     feedLossSec: 0.35,
     /** Aftermath camera: total length, then slow motion for the first part at this speed. */

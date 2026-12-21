@@ -90,6 +90,11 @@ export class Walker {
 
   constructor(private readonly collision: CollisionWorld) {}
 
+  /** Your velocity now (m/s), including falling. */
+  velocity(out: Vector3): Vector3 {
+    return out.set(this.vel.x, this.vy, this.vel.z);
+  }
+
   get pos(): Vector3 {
     return this.pilot.pos;
   }

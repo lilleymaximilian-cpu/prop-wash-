@@ -16,7 +16,7 @@ import { P } from './humanoid';
 import type { Figure } from './figure';
 import { Person, setBlockedAhead } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
-import { Ragdoll } from './ragdoll';
+import { Ragdoll, type Shot } from './ragdoll';
 import { Vehicle, vehicleMass, type Obstacle } from './vehicle';
 import { withSeed } from './seeded';
 
@@ -546,7 +546,7 @@ export class StrikeWorld {
    * away from the punch, and counted like any other kill (unless `scores` is
    * false). Someone already dead here (a co-op guest out of step) still counts.
    */
-  punch(i: number, from: Vector3, scores = true, speed = 7, headshot = false): StrikeResult | null {
+  punch(i: number, from: Vector3, scores = true, speed = 7, headshot = false, shot?: Shot): StrikeResult | null {
     const s = this.people[i];
     if (!s || this.vehicleOf(s)) return null;
     const result: StrikeResult = { hostiles: 0, vips: 0, specials: [], dogs: 0, civilians: 0, vehicles: [], blimp: '', points: 0 };
@@ -560,9 +560,12 @@ export class StrikeWorld {
       // Thrown from just in front of the fist, a little low, so they go back and over.
       const at = probe.copy(from);
       at.y -= 0.3;
-      // Shot through the head: they crumple where they stand.
-      const collapse = headshot ? new Vector3().setFromMatrixPosition(s.frames[2]!).sub(from).normalize() : undefined;
-      this.killPerson(s, at, speed, false, 0.35, collapse);
+      // Shot or punched: they collapse where they stand (see Ragdoll / Shot).
+      // A hit point sent from another screen must be on this person (else work it out here).
+      const sent = shot && shot.point.distanceTo(s.at) < 3 ? shot : undefined;
+      const hit = sent ?? this.shotFrom(s.frames, from, headshot, speed > 6 ? 'punch' : 'other');
+      if (!hit.carry) hit.carry = s.velocity.clone();
+      this.killPerson(s, at, speed, false, 0.35, hit);
       if (dog) this.killDog(dog, at, 0.3);
     }
     if (!scores) return result;
@@ -584,17 +587,18 @@ export class StrikeWorld {
   }
 
   /** A player's pilot killed: their body falls as a ragdoll, thrown from `from`, with blood. */
-  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, headshot = false): void {
+  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, headshot = false, shot?: Shot | null): Ragdoll {
     const gore = settings.graphics.gore;
-    // Shot through the head: they crumple where they stand instead of being thrown.
-    const collapse = headshot ? new Vector3().setFromMatrixPosition(frames[2]!).sub(from).normalize() : undefined;
-    const ragdoll = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: from, speed, gib: false, gibChance: 0, collapse });
+    // A round, a punch or a bite: they collapse where they stand. A blast (fast) still throws them.
+    const hit = shot ?? (speed < 10 ? this.shotFrom(frames, from, headshot, 'other') : undefined);
+    const ragdoll = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: from, speed, gib: false, gibChance: 0, shot: hit });
     this.ragdolls.push(ragdoll);
-    if (gore === 'low') return;
+    if (gore === 'low') return ragdoll;
     chest.setFromMatrixPosition(frames[1]!);
     dir.copy(chest).sub(from).normalize();
     this.fx.blood(chest, dir, this.floorBelow(chest), gore === 'extra' ? 150 : 50);
     this.timers.push({ t: 2.5, run: () => ragdoll.alive && this.fx.pool(ragdoll.torso(tmp), this.floorBelow(tmp), 0.8) });
+    return ragdoll;
   }
 
   /**
@@ -1020,8 +1024,12 @@ export class StrikeWorld {
     for (const s of this.people) {
       // Charvas leave you alone inside Spoons (they don't follow you in).
       if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
-      if (s.alive) s.update(dt, time);
-      else if (this.authority && !s.held && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
+      if (s.alive) {
+        // Their speed as they go, for how they fall if they're killed.
+        tmp.copy(s.at);
+        s.update(dt, time);
+        if (dt > 0) s.velocity.copy(s.at).sub(tmp).divideScalar(dt);
+      } else if (this.authority && !s.held && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= cfg.respawnSec) s.revive();
     }
     for (const [owner, dog] of this.dogs) {
       if (owner.alive && dog.dead) dog.revive();
@@ -1088,7 +1096,9 @@ export class StrikeWorld {
     }
 
     this.gunfire.update(dt, dt > 0 ? this.target : null, this.targetOnFoot);
-    this.collision.step(dt);
+    // Bodies still falling hold their joints in range each physics step.
+    const falling = this.ragdolls.filter((r) => r.active);
+    this.collision.step(dt, falling.length ? (h) => falling.forEach((r) => r.update(h)) : undefined);
     this.fx.update(dt);
 
     this.parts.begin();
@@ -1312,7 +1322,19 @@ export class StrikeWorld {
   }
 
   /**
-   * Kill someone: they become a ragdoll thrown from the blast. How much blood
+   * A killing hit worked out from where it came from, when there's no exact
+   * hit point (a punch, a bite, an older message): it lands on the head or
+   * the middle of the chest, coming from `from`.
+   */
+  shotFrom(frames: Matrix4[], from: Vector3, headshot: boolean, weapon: string): Shot {
+    const point = new Vector3().setFromMatrixPosition(frames[headshot ? 2 : 1]!);
+    point.y += headshot ? 0.12 : 0.25;
+    return { point, dir: point.clone().sub(from), weapon };
+  }
+
+  /**
+   * Kill someone: they become a ragdoll thrown from the blast (or, `shot`,
+   * collapse where they stand). How much blood
    * and damage depends on the Gore setting (Graphics menu):
    *   low     bodies stay whole and clean
    *   normal  blood spray, a pool once the body settles; limbs off only for a blast right on them
@@ -1320,7 +1342,7 @@ export class StrikeWorld {
    *           chunks and a red mist, splatter on the ground, a bigger pool,
    *           and the body keeps bleeding in pulses for a few seconds
    */
-  private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number, collapse?: Vector3): void {
+  private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number, shot?: Shot): void {
     const gore = settings.graphics.gore;
     const extra = gore === 'extra';
     if (gore === 'low') gib = false;
@@ -1330,9 +1352,9 @@ export class StrikeWorld {
     const ragdoll = new Ragdoll(this.collision.world, s.frames, s.paint, s.armed, s.figure, {
       origin: from,
       speed: extra ? speed * 1.2 : speed,
-      gib: gib && !collapse,
+      gib: gib && !shot,
       gibChance: extra ? 0.85 : 0.5,
-      collapse,
+      shot,
     });
     this.ragdolls.push(ragdoll);
     if (gore === 'low') return;

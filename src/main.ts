@@ -49,7 +49,8 @@ import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
 import { flashLight } from './strike/flashLight';
 import { buildRifle } from './strike/rifle';
-import type { Ragdoll } from './strike/ragdoll';
+import { packShot, type Ragdoll, type Shot } from './strike/ragdoll';
+import { RagdollTest } from './dev/ragdollTest';
 import { carSeats, seatLabel } from './physics/carSeats';
 import type { RemoteCar } from './net/remoteCar';
 import { pauseMenu, titleMenu, warehouseDifficulty, type PauseMenuHooks } from './ui/pauseMenu';
@@ -191,7 +192,7 @@ const coop = new Coop({
     else if (hitAnything(result)) osd.flash(`P${player} RAN DOWN  ${strikeSummary(result)}`, 2.5);
   },
   knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
-  shot: (by, damage, from, head, vehicle) => shotByPlayer(by, damage, from, head, vehicle),
+  shot: (by, damage, from, head, vehicle, hit) => shotByPlayer(by, damage, from, head, vehicle, hit),
   droneShot: (by) => droneShotDown(by),
   bumped: (by, dv, spin, at, speed) => carBumped(by, dv, spin, at, speed),
   gunfire: (a, b, _player, suppressed, heavy) => {
@@ -391,6 +392,8 @@ let walkerDeadFor: number | null = null;
 const rammedAt = new Map<string, number>();
 /** Where you were killed from, and by whom, for the others (sent once by coop.update). */
 let walkerDied: Vector3 | null = null;
+/** How you were killed (ragdoll.packShot), sent with your death. */
+let walkerDiedShot: number[] | null = null;
 /**
  * Thrown out of a moving car: your body tumbling as a ragdoll (no control, not
  * a target) until it comes to rest and you get up. `tumbleVel` is what it was
@@ -1242,7 +1245,8 @@ function frame(now: number): void {
     }
   }
   strike.setView(rig.camera, scene.fog instanceof Fog ? scene.fog.far : Infinity);
-  strike.update(coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale(), now / 1000);
+  strike.update((coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale()) * (ragdollTest?.timeScale ?? 1), now / 1000);
+  ragdollTest?.update();
   missiles.update(coop.active ? dt : uiOpen() ? 0 : dt * strikeTimeScale());
   // The rotor sound follows the nearest helicopter still in the air.
   let heliDistance = Infinity;
@@ -1329,7 +1333,7 @@ function frame(now: number): void {
   const seat = pursuit.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
   const hpNet = Math.max(0, Math.ceil(walkerHp));
   const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null, hp: hpNet } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat, hp: hpNet } : null;
-  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, head: walkerHeadshot, tumble: null, seat: null } : onFoot;
+  const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, head: walkerHeadshot, shot: walkerDiedShot, tumble: null, seat: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
   const carNet = (driving || walking || riding || flying || gunner) && !pursuit.active && !carGone
@@ -2914,12 +2918,12 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
       lastHit = { dist, head, t: performance.now() };
-      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
+      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head, { point: shotEnd.clone(), dir: shotDir.clone(), weapon: 'lmg' });
       if (result) punchLanded(result, true, head, [from?.label ?? (gunner ? 'DOOR GUN' : 'CHAIN GUN'), `${Math.round(dist)} M`]);
       else crosshair.hit(true);
     } else if (player) {
       const head = !!struck?.head;
-      coop.shootPlayer(player, head ? HEAD_DAMAGE : CHAIN_PLAYER_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
+      coop.shootPlayer(player, head ? HEAD_DAMAGE : CHAIN_PLAYER_DAMAGE, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle, { point: shotEnd.clone(), dir: shotDir.clone(), weapon: 'lmg' });
       crosshair.hit(head);
     } else {
       // A round through a shop window shatters it.
@@ -3768,7 +3772,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     if (person >= 0) {
       const head = strike.headshot(person, hit.handle);
       lastHit = { dist: p.chest(footFist).distanceTo(shotEnd), head, t: performance.now() };
-      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head);
+      const result = coop.punch(person, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), true, head, { point: shotEnd.clone(), dir: shotDir.clone(), weapon: gun.loadout.gun });
       if (result) punchLanded(result, true, head);
       else crosshair.hit(true);
     } else if (player) {
@@ -3776,7 +3780,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       const dmg = inArena ? rifleDamage(head, shotFrom.distanceTo(shotEnd)) : Math.round((head ? HEAD_DAMAGE : BODY_DAMAGE) * gun.weapon.damage * gun.rounds.player);
       // Rifle 1v1: the host referees the hit and works out the damage.
       if (duel.fighting) duel.reportHit(player, head, shotFrom, shotEnd);
-      else coop.shootPlayer(player, dmg, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle);
+      else coop.shootPlayer(player, dmg, footFist.copy(shotEnd).addScaledVector(shotDir, -0.6), head, struck?.vehicle, { point: shotEnd.clone(), dir: shotDir.clone(), weapon: gun.loadout.gun });
       crosshair.hit(head);
       if (head) osd.flash(`P${player} HEADSHOT  ${Math.round(p.chest(footFist).distanceTo(shotEnd))} M`, 1.5);
     } else {
@@ -3813,7 +3817,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 }
 
 /** Another player shot you on foot. */
-function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, vehicle = false): void {
+function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, vehicle = false, hit: Shot | null = null): void {
   // In a Rifle 1v1 only the referee's word counts (see modes/rifleDuel.ts).
   if (duel.fighting) return;
   const seated = driving || !!riding || flying || gunner;
@@ -3857,7 +3861,7 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, 
     return;
   }
   if (walkerHp <= 0) {
-    walkerKilled(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by, head);
+    walkerKilled(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by, head, hit);
     return;
   }
   sound.impact(0.35);
@@ -4042,17 +4046,24 @@ function arenaTick(dt: number): void {
 }
 
 /** You've been killed on foot: your body falls, everyone sees it, and you're back at the pad in a few seconds. */
-function walkerKilled(message: string, from: Vector3, speed: number, by = 0, head = false): void {
+function walkerKilled(message: string, from: Vector3, speed: number, by = 0, head = false, hit: Shot | null = null): void {
   if (!walking || walkerDeadFor !== null || tumble) return;
   walkerHp = 0;
   killFeed.push(by ? `P${by}` : '✖', 'YOU', message, head, 'against');
   walkerKiller = by;
   walkerHeadshot = head;
   walker.pilot.solve();
-  strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed, head);
+  // A round, punch or bite (not a blast): the body collapses where you stood, carrying your speed.
+  let shot: Shot | null = null;
+  if (speed < 10) {
+    shot = hit && hit.point.distanceTo(walker.pos) < 3 ? hit : strike.shotFrom(walker.pilot.frames, from, head, speed >= 6 ? 'punch' : speed <= 3 ? 'bite' : 'rifle');
+    shot.carry = walker.velocity(new Vector3());
+  }
+  strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed, head, shot);
   strike.figures.delete(walker.pilot);
   walkerDeadFor = 0;
   walkerDied = from.clone();
+  walkerDiedShot = shot ? packShot(shot) : null;
   osd.flash(message, WALKER_RESPAWN_SEC);
   sound.impact(0.8);
   sniper.died(head);
@@ -4158,4 +4169,7 @@ await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
 startOnFoot();
+// Dev only (npm run dev): F9 opens the death test (see dev/ragdollTest.ts). Never in the website build.
+const ragdollTest = import.meta.env.DEV ? new RagdollTest(strike, () => ({ pos: walker.pos, heading: walker.pilot.heading })) : null;
+
 requestAnimationFrame(frame);

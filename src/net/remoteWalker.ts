@@ -5,7 +5,7 @@ import { P } from '../strike/humanoid';
 import { Pilot, type Gait } from '../strike/pilot';
 import { parseLoadoutKey } from '../strike/loadout';
 import { bakedRifle } from '../strike/rifle';
-import type { Ragdoll } from '../strike/ragdoll';
+import { unpackShot, type Ragdoll } from '../strike/ragdoll';
 import { HitBox } from '../strike/hitbox';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import { carSeats } from '../physics/carSeats';
@@ -49,6 +49,8 @@ export interface WalkerMsg {
   b?: number;
   /** 1: killed by a round through the head (the body crumples). */
   hs?: number;
+  /** How they were killed (ragdoll.packShot): hit point, round's path, their speed, gun. */
+  x?: unknown;
   /** 1 while the rifle is up at the shoulder. */
   w?: number;
   /** Where the rifle points up or down (rad). */
@@ -208,7 +210,9 @@ export class RemoteWalker {
       // Killed: the body drops where it stood, thrown from the blow or the blast.
       const from = msg.f && msg.f.length === 3 ? new Vector3(msg.f[0], msg.f[1], msg.f[2]) : this.pilot.pos.clone().setY(this.pilot.pos.y + 0.5);
       this.pilot.solve();
-      this.strike.bodyDown(this.pilot.frames, this.pilot.paint, this.pilot.figure, from, 7, msg.hs === 1);
+      const shot = unpackShot(msg.x);
+      // Only trust a hit point that's actually on them here.
+      this.strike.bodyDown(this.pilot.frames, this.pilot.paint, this.pilot.figure, from, 4.5, msg.hs === 1, shot && shot.point.distanceTo(this.pilot.pos) < 3 ? shot : null);
       this.hide();
       return;
     }
