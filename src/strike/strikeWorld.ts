@@ -1,5 +1,5 @@
 import { SPOONS } from '../world/layout';
-import { Frustum, Matrix4, Sphere, Vector3, type Camera, type Color, type PerspectiveCamera, type Scene } from 'three';
+import { Frustum, Matrix4, Sphere, Vector3, type Camera, type Color, type PerspectiveCamera, type Scene, type Object3D } from 'three';
 import { config } from '../config';
 import { settings } from '../settings';
 import type { BombSpec } from '../loadout';
@@ -1147,6 +1147,11 @@ export class StrikeWorld {
     for (const r of this.tumbles) r.draw(this.parts);
     for (const f of this.figures) f.draw(this.parts);
     this.parts.end();
+  }
+
+  /** Everything people are drawn with (for the performance test). */
+  get peopleMeshes(): Object3D[] {
+    return [this.parts.mesh, this.parts.farMesh, ...this.parts.shapeMeshes, this.parts.bodies];
   }
 
   /**

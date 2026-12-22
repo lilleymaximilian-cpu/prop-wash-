@@ -437,4 +437,4 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 
 ## Performance overlay
 
-Press **P** in the game for a live readout: FPS, frame time (average and worst 1%), draw calls, triangles, memory, people and network traffic. **Shift+P** runs a hands-off test of fixed places (about two minutes) and shows a table to copy; host or join a room first to include the multiplayer row. The code is in `src/dev/perf.ts`.
+Press **P** in the game for a live readout: FPS, frame time (average and worst 1%), draw calls, triangles, memory, people and network traffic. **Shift+P** runs a hands-off test of fixed places (about two minutes) and shows a table to copy; host or join a room first to include the multiplayer row. The code is in `src/dev/perf.ts`. **Shift+O** stands still in the pub street and switches one thing off at a time, to show what each costs.

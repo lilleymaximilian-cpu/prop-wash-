@@ -57,7 +57,7 @@ const probe = new Vector3();
 const DOWN = new Vector3(0, -1, 0);
 
 export class Grass {
-  private readonly group = new Group();
+  readonly group = new Group();
   private readonly geometry = tuftGeometry();
   private readonly material: MeshLambertMaterial;
   private readonly tiles = new Map<string, Tile>();

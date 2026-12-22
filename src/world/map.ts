@@ -69,6 +69,8 @@ export interface GameMap {
   diveRings: DiveRings;
   /** Leaves out what's behind solid buildings (see behind.ts): update it with the camera just before drawing. */
   behind: Behind;
+  /** The big parts of the picture (for the performance test). */
+  pieces: Record<'sky' | 'grass' | 'buildings' | 'land' | 'roads', Object3D>;
   /** A daytime picture of the whole map from straight above, north up (see topDown.ts), for the mini map. */
   topDown(): HTMLCanvasElement;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
@@ -270,6 +272,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       setSpoonsNight(on);
     },
     behind,
+    pieces: { sky: sky.dome, grass: grass.group, buildings: chunks, land, roads },
     topDown: () =>
       bakeTopDown(renderer, scene, () => {
         behind.clear();

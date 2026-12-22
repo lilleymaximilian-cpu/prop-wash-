@@ -55,7 +55,7 @@ import { Missiles, type MissileTarget } from './strike/missile';
 import { flashLight } from './strike/flashLight';
 import { buildRifle } from './strike/rifle';
 import { packShot, type Ragdoll, type Shot } from './strike/ragdoll';
-import { PerfMonitor, type PerfScene } from './dev/perf';
+import { type PerfCut, PerfMonitor, type PerfScene } from './dev/perf';
 import { RagdollTest } from './dev/ragdollTest';
 import { carSeats, seatLabel } from './physics/carSeats';
 import type { RemoteCar } from './net/remoteCar';
@@ -1478,13 +1478,13 @@ function frame(now: number): void {
   if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
-  } else if (!frozen || !frozenDrawn) {
+  } else if ((!frozen || !frozenDrawn) && !skip.world) {
     viewPass.lightLevel = settings.graphics.night || zombieNight ? 0.3 : 1;
     viewPass.sync(rig.camera, viewFov);
     rig.camera.updateMatrixWorld();
     map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
-      if (!horde.victory.active && !horde.rising.active) viewPass.render(renderer);
+      if (!horde.victory.active && !horde.rising.active && !skip.gun) viewPass.render(renderer);
     });
   }
   perf.drawn();
@@ -4531,10 +4531,14 @@ async function warmUp(): Promise<void> {
 
 /** The performance test (dev/perf.ts) has the resolution: a share of the preset's, or null when it isn't running. */
 let testScale: number | null = null;
+/** Left out by the switching-off test. */
+const skip = { world: false, gun: false };
 const perf = new PerfMonitor({
   renderer,
   scene,
   scenes: perfScenes(),
+  spot: perfScenes()[0]!,
+  cuts: perfCuts(),
   people: () => {
     let active = 0;
     let near = 0;
@@ -4557,6 +4561,52 @@ const perf = new PerfMonitor({
   },
   finished: () => respawn(),
 });
+
+/** What the switching-off test leaves out, one at a time ('Everything on' is measured three times, to show how steady it is). */
+function perfCuts(): PerfCut[] {
+  const all: PerfCut = { name: 'Everything on' };
+  const hide = (name: string, things: () => Object3D[]): PerfCut => {
+    const hidden = new Set<Object3D>();
+    return {
+      name,
+      hold: () => {
+        for (const o of things()) if (o.visible) {
+          hidden.add(o);
+          o.visible = false;
+        }
+      },
+      end: () => {
+        for (const o of hidden) o.visible = true;
+        hidden.clear();
+      },
+    };
+  };
+  const flag = (name: string, set: (on: boolean) => void): PerfCut => ({ name, begin: () => set(true), end: () => set(false) });
+  const pixels = (name: string, scale: number): PerfCut => {
+    const set = (s: number) => {
+      testScale = s;
+      renderer.setPixelRatio(pixelRatio());
+    };
+    return { name, begin: () => set(scale), end: () => set(1) };
+  };
+  return [
+    all,
+    flag('Nothing drawn at all', (on) => (skip.world = skip.gun = on)),
+    flag('No gun in hand drawn', (on) => (skip.gun = on)),
+    { name: 'No text or mini map', begin: () => document.body.classList.add('perf-bare'), end: () => document.body.classList.remove('perf-bare') },
+    flag('Shadows not redrawn', (on) => (renderer.shadowMap.autoUpdate = !on)),
+    hide('No sky or clouds', () => [map.pieces.sky]),
+    all,
+    hide('No grass', () => [map.pieces.grass]),
+    hide('No people', () => strike.peopleMeshes),
+    hide('No buildings', () => [map.pieces.buildings]),
+    hide('No land or roads', () => [map.pieces.land, map.pieces.roads]),
+    hide('No vehicles', () => strike.vehicles.map((v) => v.group)),
+    pixels('Quarter of the pixels', 0.5),
+    pixels('1/16 of the pixels', 0.25),
+    all,
+  ];
+}
 
 /** Where the performance test goes: the same spots every time, the view turning once round in each. */
 function perfScenes(): PerfScene[] {

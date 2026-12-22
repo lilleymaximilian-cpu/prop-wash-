@@ -10,6 +10,9 @@ import { Mesh, type Material, type Object3D, type Scene, type Texture, type WebG
  * copy. Each place is measured twice, the second time drawing a quarter of
  * the pixels: if that's quicker, the graphics chip was the limit; if not,
  * it's the processor. Costs nothing while it's switched off.
+ *
+ * Shift+O finds out what the time goes on: it stands still in one busy place
+ * and switches one thing off at a time.
  */
 
 export interface Traffic {
@@ -26,7 +29,18 @@ export interface PerfScene {
   end?(): void;
 }
 
+/** One thing left out of the picture. `hold` is called just before each frame is drawn. */
+export interface PerfCut {
+  name: string;
+  begin?(): void;
+  hold?(): void;
+  end?(): void;
+}
+
 export interface PerfHooks {
+  /** Where the switching-off test stands, and what it switches off. */
+  spot: PerfScene;
+  cuts: PerfCut[];
   renderer: WebGLRenderer;
   scene: Scene;
   scenes: PerfScene[];
@@ -57,6 +71,9 @@ const KEEP = 600;
 const SETTLE = 2.5;
 const FULL = 9;
 const QUARTER = 4;
+/** Each thing switched off: seconds to settle, then to measure. */
+const CUT_SETTLE = 1.6;
+const CUT_FULL = 3;
 
 const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / (a.length || 1);
 const mb = (b: number) => (b / 1048576).toFixed(0);
@@ -101,12 +118,21 @@ export class PerfMonitor {
   /** The running test: which scene, seconds into it, and the lines so far. */
   private test: { i: number; t: number; begun: boolean; arrive: number; full: Sample[]; quarter: Sample[]; netFrom: Traffic | null; netAt: number; lines: string[]; notes: string[] } | null = null;
 
+  /** The running switching-off test: which one, seconds into it. */
+  private cut: { i: number; t: number; begun: boolean; from: Sample[]; rows: { name: string; avg: number; mid: number; game: number; draw: number }[] } | null = null;
+
   constructor(private readonly hooks: PerfHooks) {
     this.box.style.cssText = 'position:fixed;left:10px;top:64px;z-index:200;max-width:calc(100vw - 20px);max-height:80vh;overflow:auto;padding:10px 12px;background:rgba(6,12,9,.9);color:#d8f5e4;border:1px solid #3ddc84;font:12px/1.5 ui-monospace,Menlo,monospace;display:none;user-select:text;-webkit-user-select:text';
     this.text.style.cssText = 'margin:0;font:inherit;user-select:text;-webkit-user-select:text';
     this.box.append(this.text);
     document.body.append(this.box);
     addEventListener('keydown', (e) => {
+      if (e.code === 'KeyO' && e.shiftKey && !e.repeat && !this.test && !(e.target instanceof HTMLInputElement)) {
+        if (this.cut) this.finishCuts('Stopped early.');
+        else this.beginCuts();
+        return;
+      }
+      if (this.cut) return;
       if (e.code !== 'KeyP' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
       if (e.shiftKey) {
         if (this.test) this.finish('Stopped early.');
@@ -116,7 +142,7 @@ export class PerfMonitor {
   }
 
   get testing(): boolean {
-    return !!this.test;
+    return !!this.test || !!this.cut;
   }
 
   private show(on: boolean): void {
@@ -152,11 +178,14 @@ export class PerfMonitor {
     if (dt > 0 && s) s.ms = dt;
     this.last = now;
     if (test) this.step(test, Math.min(0.25, dt / 1000));
+    if (this.cut) this.stepCut(this.cut, Math.min(0.25, dt / 1000));
   }
 
   /** Just before, and just after, the scene is drawn. */
   drawing(): void {
-    if (this.on) this.drawAt = performance.now();
+    if (!this.on) return;
+    if (this.cut?.begun) this.hooks.cuts[this.cut.i]?.hold?.();
+    this.drawAt = performance.now();
   }
   drawn(): void {
     if (this.on) this.drawnAt = performance.now();
@@ -178,7 +207,8 @@ export class PerfMonitor {
       if (test.t > SETTLE + FULL + 0.5) test.quarter.push(s);
       else if (test.t > SETTLE && test.t <= SETTLE + FULL) test.full.push(s);
     }
-    if (now - this.shownAt > 500) {
+    if (this.cut?.begun && this.cut.t > CUT_SETTLE) this.cut.from.push(s);
+    if (now - this.shownAt > 500 && !this.cut) {
       this.shownAt = now;
       void this.ask();
       this.text.textContent = test ? this.progress(test) : this.live(people);
@@ -225,8 +255,59 @@ export class PerfMonitor {
       `People       ${p.near} near, ${p.active} active${p.zombies ? `, ${p.zombies} zombies` : ''}, ${p.vehicles} vehicles`,
       `Network      ${this.net ? `${(this.net.rate.in / 1024).toFixed(1)} KB/s in, ${(this.net.rate.out / 1024).toFixed(1)} KB/s out` : 'playing alone'}`,
       '',
-      'P: hide    Shift+P: full test',
+      'P: hide    Shift+P: full test    Shift+O: what is slow',
     ].join('\n');
+  }
+
+  // ---- Switching things off, one at a time.
+
+  private beginCuts(): void {
+    this.show(true);
+    this.text.textContent = 'WHAT IS SLOW?  Hands off the controls for about a minute. Shift+O stops it.';
+    this.hooks.resolution(1);
+    this.hooks.spot.begin();
+    this.cut = { i: 0, t: -3, begun: false, from: [], rows: [] };
+  }
+
+  private stepCut(c: NonNullable<PerfMonitor['cut']>, dt: number): void {
+    this.hooks.spot.hold(0);
+    c.t += dt;
+    if (c.t < 0) return; // arriving
+    const cut = this.hooks.cuts[c.i];
+    if (!cut) return this.finishCuts();
+    if (!c.begun) {
+      c.begun = true;
+      c.t = 0;
+      c.from = [];
+      cut.begin?.();
+      return;
+    }
+    if (c.t < CUT_SETTLE + CUT_FULL) return;
+    const s = c.from.filter((x) => x.ms > 0);
+    const t = times(s.map((x) => x.ms));
+    c.rows.push({ name: cut.name, avg: t.avg, mid: t.mid, game: mean(s.map((x) => x.game)), draw: mean(s.map((x) => x.draw)) });
+    cut.end?.();
+    c.begun = false;
+    c.i++;
+  }
+
+  private finishCuts(why = ''): void {
+    const c = this.cut;
+    if (!c) return;
+    if (c.begun) this.hooks.cuts[c.i]?.end?.();
+    this.cut = null;
+    this.hooks.resolution(null);
+    this.hooks.finished();
+    const all = c.rows.filter((r) => r.name === 'Everything on');
+    const usual = mean(all.map((r) => r.avg));
+    const n = (v: number, w: number) => v.toFixed(1).padStart(w);
+    this.present([
+      `WHAT IS SLOW?  ${why}`,
+      this.hooks.about(),
+      '',
+      'Times in ms              FPS    avg    mid   saves   game   draw',
+      ...c.rows.map((r) => `${r.name.padEnd(24)}${(1000 / r.avg).toFixed(0).padStart(4)}${n(r.avg, 7)}${n(r.mid, 7)}${n(usual - r.avg, 8)}${n(r.game, 7)}${n(r.draw, 7)}`),
+    ].join('\n'));
   }
 
   // ---- The test.
@@ -320,6 +401,11 @@ export class PerfMonitor {
       ...t.lines,
       ...(t.notes.length ? ['', ...t.notes] : []),
     ].join('\n');
+    this.present(report);
+  }
+
+  /** Leave a finished report up, with a button to copy it. */
+  private present(report: string): void {
     this.text.textContent = report;
     this.on = false; // the table stays up; measuring stops
     this.hooks.renderer.info.autoReset = true;

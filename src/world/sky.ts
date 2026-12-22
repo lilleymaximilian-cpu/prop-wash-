@@ -51,7 +51,7 @@ export type SkyMood = (typeof SKY_MOODS)[number];
 
 
 export class Sky {
-  private readonly dome: Mesh;
+  readonly dome: Mesh;
   private readonly sun: DirectionalLight;
   private readonly sunDir: Vector3;
   private readonly moonDir: Vector3;
