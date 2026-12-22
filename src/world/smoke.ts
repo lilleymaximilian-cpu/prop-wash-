@@ -1,4 +1,4 @@
-import { CanvasTexture, Group, Sprite, SpriteMaterial, Vector3 } from 'three';
+import { CanvasTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Sphere, Vector3 } from 'three';
 import { mulberry32 } from './builder';
 
 const PUFFS = 14;
@@ -6,21 +6,49 @@ const PUFFS = 14;
 const SEEN = 160;
 const LIFE = 4.5; // seconds each puff lives
 
-/** A thin wisp of rising cigarette smoke: a few soft sprites drifting up and fading. */
+/**
+ * A puff always faces you, like a sprite, but a whole wisp's worth are drawn
+ * in one go: each instance has its place, its size and how faint it is.
+ */
+function puffMaterial(): MeshBasicMaterial {
+  const mat = new MeshBasicMaterial({ map: puffTexture(), color: 0xc8c8c8, transparent: true, depthWrite: false });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 place;\nattribute float faint;\nvarying float vFaint;')
+      .replace('#include <project_vertex>', `vFaint = faint;
+        vec4 mvPosition = modelViewMatrix * vec4(place.xyz, 1.0);
+        mvPosition.xy += position.xy * place.w;
+        gl_Position = projectionMatrix * mvPosition;`);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vFaint;')
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= vFaint;');
+  };
+  mat.customProgramCacheKey = () => 'puffs';
+  return mat;
+}
+let material: MeshBasicMaterial | null = null;
+
+/** A thin wisp of rising cigarette smoke: a few soft puffs drifting up and fading. */
 export class Smoke {
   readonly group = new Group();
-  private readonly puffs: { sprite: Sprite; age: number; drift: Vector3 }[] = [];
+  private readonly puffs: { age: number; drift: Vector3 }[] = [];
+  private readonly place = new InstancedBufferAttribute(new Float32Array(PUFFS * 4), 4);
+  private readonly faint = new InstancedBufferAttribute(new Float32Array(PUFFS), 1);
 
   constructor(origin: Vector3) {
     this.group.position.copy(origin);
     const rand = mulberry32(5);
-    const tex = puffTexture();
-    for (let i = 0; i < PUFFS; i++) {
-      const mat = new SpriteMaterial({ map: tex, color: 0xc8c8c8, transparent: true, depthWrite: false });
-      const sprite = new Sprite(mat);
-      this.group.add(sprite);
-      this.puffs.push({ sprite, age: (i / PUFFS) * LIFE, drift: new Vector3(rand() - 0.5, 0, rand() - 0.5).multiplyScalar(0.25) });
-    }
+    for (let i = 0; i < PUFFS; i++) this.puffs.push({ age: (i / PUFFS) * LIFE, drift: new Vector3(rand() - 0.5, 0, rand() - 0.5).multiplyScalar(0.25) });
+    const plane = new PlaneGeometry(1, 1);
+    const g = new InstancedBufferGeometry();
+    g.index = plane.index;
+    g.setAttribute('position', plane.getAttribute('position'));
+    g.setAttribute('uv', plane.getAttribute('uv'));
+    g.setAttribute('place', this.place);
+    g.setAttribute('faint', this.faint);
+    g.instanceCount = PUFFS;
+    g.boundingSphere = new Sphere(new Vector3(0, 1.4, 0), 2.6);
+    this.group.add(new Mesh(g, (material ??= puffMaterial())));
   }
 
   /** With `eye` (the camera), wisps too far off to make out aren't drawn. */
@@ -29,14 +57,13 @@ export class Smoke {
       this.group.visible = this.group.position.distanceToSquared(eye) < SEEN * SEEN;
       if (!this.group.visible) return;
     }
-    for (const p of this.puffs) {
+    this.puffs.forEach((p, i) => {
       p.age = (p.age + dt) % LIFE;
       const t = p.age / LIFE;
-      p.sprite.position.set(p.drift.x * p.age + Math.sin(p.age * 1.7) * 0.08, t * 2.6, p.drift.z * p.age);
-      const s = 0.25 + t * 1.1;
-      p.sprite.scale.set(s, s, s);
-      p.sprite.material.opacity = 0.45 * Math.sin(Math.PI * t);
-    }
+      this.place.setXYZW(i, p.drift.x * p.age + Math.sin(p.age * 1.7) * 0.08, t * 2.6, p.drift.z * p.age, 0.25 + t * 1.1);
+      this.faint.setX(i, 0.45 * Math.sin(Math.PI * t));
+    });
+    this.place.needsUpdate = this.faint.needsUpdate = true;
   }
 }
 

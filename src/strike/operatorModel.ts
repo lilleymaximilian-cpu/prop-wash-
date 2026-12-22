@@ -2,6 +2,7 @@ import {
   Bone, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Sprite, SpriteMaterial, Texture, Vector3,
 } from 'three';
 import { P } from './humanoid';
+import { SHADOW_LAYER } from '../world/sky';
 
 /**
  * The special forces soldier's body: one sculpted mesh (public/models/
@@ -418,6 +419,8 @@ class Breath {
 /** One soldier's body in the scene. */
 export class OperatorBody {
   readonly mesh: SkinnedMesh;
+  /** Casts the shadow, always from the light model: the outline's the same. */
+  readonly shadow: SkinnedMesh;
   private readonly bones = Array.from({ length: BONES }, () => new Bone());
   private readonly places = this.bones.map((b) => b.matrixWorld);
   private breath: Breath | null = null;
@@ -428,8 +431,15 @@ export class OperatorBody {
     this.mesh.bindMode = 'detached';
     this.mesh.bind(new Skeleton(this.bones, inverses), new Matrix4());
     this.mesh.matrixAutoUpdate = false;
-    this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.boundingSphere = new Sphere(new Vector3(), 1.7);
+    this.mesh.receiveShadow = true;
+    this.shadow = new SkinnedMesh(geometry, material);
+    this.shadow.bindMode = 'detached';
+    this.shadow.bind(this.mesh.skeleton, new Matrix4());
+    this.shadow.matrixAutoUpdate = false;
+    this.shadow.castShadow = true;
+    this.shadow.layers.set(SHADOW_LAYER);
+    this.mesh.add(this.shadow);
+    this.shadow.boundingSphere = this.mesh.boundingSphere = new Sphere(new Vector3(), 1.7);
   }
 
   /** Put it in the pose of `frames` (world, one per body part) with the hands at `hands`. */
@@ -444,6 +454,8 @@ export class OperatorBody {
     const l = loaded[kind]!;
     this.mesh.geometry = near ? l.detailed : l.simple;
     this.mesh.material = l.whole;
+    this.shadow.geometry = l.simple;
+    this.shadow.material = l.whole;
     const breathing = kind === 'arctic' && near && !this.limp;
     if (breathing && !this.breath) this.mesh.add((this.breath = new Breath()).sprite);
     this.breath?.update(this.places[FOLLOWS.indexOf(P.head)]!, breathing);

@@ -17,6 +17,8 @@ import {
   type Material,
   type Texture,
 } from 'three';
+import { BufferGeometry as Geometry } from 'three';
+import { SHADOW_LAYER } from '../world/sky';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { ExtrudeGeometry, Matrix4, Path, Shape } from 'three';
@@ -1568,13 +1570,25 @@ export function bakedRifle(l: Loadout): RifleBody {
   if (!src) {
     src = buildRifle(l, false).group;
     mergeByMaterial(src, [], [...Object.values(RETICLE_MATS).flat(), glass, whiteDot]);
+    const pieces = src.children.filter((c): c is Mesh => c instanceof Mesh).map((c) => {
+      const p = new Geometry();
+      p.setAttribute('position', c.geometry.getAttribute('position'));
+      return p;
+    });
+    const shadow = new Mesh(mergeGeometries(pieces), new MeshBasicMaterial());
+    shadow.userData.shadow = true;
+    src.add(shadow);
     baked.set(key, src);
   }
   const g = new Group();
   for (const c of src.children) {
     if (!(c instanceof Mesh)) continue;
     const m = new Mesh(c.geometry, c.material);
-    m.castShadow = true;
+    // One plain copy of the whole gun casts the shadow, rather than each material's piece of it.
+    if (c.userData.shadow) {
+      m.castShadow = true;
+      m.layers.set(SHADOW_LAYER);
+    }
     g.add(m);
   }
   return { group: g, muzzle: new Vector3(...muzzleAt(l)), port: new Vector3(...portOf(l)), laser: new Vector3(...laserAt(l)) };

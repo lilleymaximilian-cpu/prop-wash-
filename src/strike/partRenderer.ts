@@ -244,7 +244,7 @@ export class PartRenderer {
     }
     b.pose(frames, hands, how);
     b.wear(kind, b.mesh.boundingSphere!.center.distanceTo(this.eye) < NEAR_BODY);
-    b.mesh.castShadow = !this.far;
+    b.shadow.visible = !this.far;
     b.mesh.visible = true;
   }
 
