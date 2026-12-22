@@ -5,6 +5,7 @@ import { paint } from '../loadout';
 import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
+import { dropTownCar } from '../strike/townCar';
 import { terrainHeight } from '../world/terrain';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
@@ -288,6 +289,7 @@ export class Car {
     const kind: VehicleKind = KINDS[this.spec.kind];
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
+    dropTownCar(this.model);
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
     // Tracked: no wheels of its own to draw, so ride on hidden road wheels under the tracks.
     if (!built.wheels.length) for (const z of [-2.6, 2.6]) for (const x of [-1.3, 1.3]) built.wheels.push({ mesh: new Mesh(), x, y: 0.5, z });

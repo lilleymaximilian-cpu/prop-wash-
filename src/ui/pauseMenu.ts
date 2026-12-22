@@ -3,7 +3,7 @@ import { BINDABLE, bind, boundKey, keyLabel, resetBinds } from '../input/keyBind
 import { music } from '../audio/music';
 import { TRACKS } from '../audio/tracks';
 import { config } from '../config';
-import { BOMB_IDS, MODEL_IDS, bombId, massAndThrust, modelId } from '../loadout';
+import { BOMB_IDS, MODEL_IDS, bombId, isExactPaint, massAndThrust, modelId } from '../loadout';
 import { carId, HANGAR_IDS } from '../physics/car';
 import { hoverThrottle } from '../physics/drone';
 import { stickToRate, type AxisRates } from '../physics/rates';
@@ -526,6 +526,8 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
     },
   });
   const c = settings.car;
+  // Driving something you took: its own paint is a choice too.
+  const found = isExactPaint(c.colour) ? c.colour : null;
   return {
     title: 'HANGAR',
     layout: 'hangar',
@@ -601,10 +603,10 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
         label: 'Car colour',
         group: 'car',
         hint: 'Paint for your car.',
-        options: colourNames,
-        get: () => c.colour % colourNames.length,
+        options: found === null ? colourNames : [...colourNames, 'As found'],
+        get: () => (isExactPaint(c.colour) ? colourNames.length : c.colour % colourNames.length),
         set: (i) => {
-          c.colour = i;
+          c.colour = i === colourNames.length && found !== null ? found : i;
           changed();
         },
       },

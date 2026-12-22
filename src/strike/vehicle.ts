@@ -17,6 +17,7 @@ import { BUS, busParts, busWhole, charBus, openDoors, type BusParts } from './bu
 import { doorsOpen, DWELL } from './busTimes';
 import { BUS_STOPS, busRoute, newPose } from '../world/busRoute';
 import { conceptOn, supercarParts, supercarWhole } from './supercarModel';
+import { charTownCar, townCarParts, townCarWhole } from './townCar';
 import { supercarProto } from '../world/structures/supercars';
 import { GROUP } from '../physics/collision';
 import { StaticBuilder } from '../world/builder';
@@ -153,7 +154,7 @@ export const KINDS = {
   },
   supercar: {
     name: 'SUPERCAR', hp: 0.3, half: [1.0, 0.58, 2.35], hull: (b, p) => supercarProto(b, p, placeWheel), paints: SUPERCAR_PAINTS, speed: 16, fireAt: [0, 0.9, 1.2], secondary: 2.6, civilian: true,
-    wheels: { at: wheelsAt([-0.88, 0.88], [-1.45, 1.4], 0.36), r: 0.36, w: 0.3 },
+    wheels: { at: wheelsAt([-0.855, 0.855], [-1.45, 1.4], 0.36), r: 0.36, w: 0.28 },
     seats: [{ hip: [0.36, 0.62, -0.1], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.62, -0.1], exposed: false, pose: 'drive' }],
   },
   // The town's double-decker. Drawn from its own model (busModel.ts), so there's no hull to build here.
@@ -278,7 +279,7 @@ export class Vehicle {
   private readonly body: RAPIER.RigidBody;
   private turretBody: RAPIER.RigidBody | null = null;
   private readonly debris: Debris[] = [];
-  private readonly paint: number;
+  readonly paint: number;
   private heading: number;
   private curve: CatmullRomCurve3 | null = null;
   private loop = false;
@@ -330,7 +331,7 @@ export class Vehicle {
     const paints = kind.paints;
     this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : 0x4b5320);
     if (kindId === 'bus') this.bus = busWhole();
-    this.hull = this.bus?.body ?? build(kind.hull, this.paint);
+    this.hull = this.bus?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : null) ?? build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {
       const t = build(kind.turret.draw, this.paint);
@@ -922,7 +923,7 @@ export class Vehicle {
   }
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
-  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : 0.1): void {
+  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' ? 0.03 : 0.1): void {
     this.heading = heading;
     const h = heading * DEG;
     const base = this.bus ? 2.8 : 2;
@@ -941,6 +942,7 @@ export class Vehicle {
 
   private setTint(c: Color): void {
     if (this.bus) return charBus(this.bus, c === CHARRED);
+    if (this.hull.userData.townCar) return charTownCar(this.hull, c === CHARRED);
     for (const mesh of [this.hull, this.turret]) if (mesh) ((mesh as Mesh).material as MeshLambertMaterial).color.copy(c);
   }
 }
@@ -967,7 +969,7 @@ export interface LooseWheel {
  * its own part, to turn, steer and ride up and down on the suspension.
  */
 export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group; wheels: LooseWheel[] } {
-  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' && conceptOn() ? supercarParts(paint) : null;
+  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? (conceptOn() ? supercarParts(paint) : townCarParts(paint)) : null;
   if (fancy) {
     for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
     return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };
@@ -991,7 +993,7 @@ export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group;
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
 export function vehicleModel(kindId: KindId, paint: number): Group {
   if (kindId === 'bus') return busWhole().body;
-  const fancy = kindId === 'supercar' && conceptOn() ? supercarWhole(paint) : null;
+  const fancy = kindId === 'supercar' ? (conceptOn() ? supercarWhole(paint) : townCarWhole(paint)) : null;
   if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];
   const g = new Group();

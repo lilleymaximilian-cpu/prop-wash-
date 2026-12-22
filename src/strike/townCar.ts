@@ -1,0 +1,199 @@
+import { BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, MeshStandardMaterial, Object3D, SRGBColorSpace, type Texture } from 'three';
+
+/**
+ * The town's supercar: one sculpted body (public/models/towncar.bin), with
+ * its windows, lamps, vents and panel gaps cut into the surface itself, so
+ * there are no separate pieces to flicker against each other. An original
+ * design. Front towards −Z, on the ground at its middle.
+ *
+ * The file holds four meshes: body and wheel, detailed then light. Every
+ * vertex has a position (1/12000 m) and what it's made of, a normal, and how
+ * much sky it sees; colours are filled in here for each paint.
+ */
+
+/** What each part of the car is made of: colour, roughness, metalness, glow. Number 0 is the paint. */
+const MADE_OF: readonly (readonly [number, number, number, number])[] = [
+  [0xffffff, 0.24, 0.12, 0], // paint
+  [0x3c4650, 0.05, 0.92, 0], // glass (dark, and solid)
+  [0x0b0c0e, 0.18, 0.1, 0], // gloss black
+  [0x17181a, 0.5, 0.15, 0], // carbon
+  [0x050506, 0.9, 0, 0], // panel gaps
+  [0xf4f9ff, 0.3, 0, 1], // daytime lamps
+  [0xd80606, 0.3, 0, 0.6], // tail lamps
+  [0xb4b8bc, 0.28, 0.95, 0], // exhausts
+  [0x151516, 0.88, 0, 0], // tyres
+  [0x8d9298, 0.3, 0.9, 0], // rims
+  [0xe0b010, 0.4, 0.1, 0], // calipers
+  [0xff8a14, 0.35, 0, 0.35], // side markers
+  [0x070708, 0.8, 0.1, 0], // grilles
+  [0x6d7074, 0.38, 0.9, 0], // brake discs
+  [0x14181d, 0.08, 0.5, 0], // headlamp glass
+  [0xe8e8e0, 0.6, 0, 0], // plates
+];
+/** Where the wheels go: across, hub height, and along for the front and back axles. */
+const ACROSS = 0.855;
+const HUB = 0.36;
+const AXLES = [-1.45, 1.4] as const;
+/** Beyond this (m) the light version is drawn. */
+const FAR = 26;
+
+interface Shape {
+  position: BufferAttribute;
+  normal: BufferAttribute;
+  shade: BufferAttribute;
+  index: BufferAttribute;
+  made: Uint8Array;
+}
+let shapes: Shape[] | null = null;
+let env: Texture | null = null;
+let level = 1;
+const materials = new Set<MeshStandardMaterial>();
+
+function light(m: MeshStandardMaterial): void {
+  if (m.envMap !== env) m.needsUpdate = true;
+  m.envMap = env;
+  m.envMapIntensity = level;
+}
+
+/** Reflections, turned down at night. */
+export function setTownCarLight(tex: Texture, night: boolean): void {
+  env = tex;
+  level = night ? 0.1 : 0.5;
+  materials.forEach(light);
+}
+
+/** Load it once at boot. If it fails, the game keeps the simple supercar. */
+export async function loadTownCar(): Promise<void> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}models/towncar.bin`);
+    if (!res.ok) throw new Error(`${res.status}`);
+    const buf = await res.arrayBuffer();
+    let at = 0;
+    const out: Shape[] = [];
+    for (let k = 0; k < 4; k++) {
+      const [n, i] = new Uint32Array(buf, at, 2) as unknown as [number, number];
+      at += 8;
+      const packed = new Int16Array(buf, at, n * 4);
+      at += n * 8;
+      const turned = new Int8Array(buf, at, n * 4);
+      at += n * 4;
+      const index = new Uint32Array(buf.slice(at, at + i * 4));
+      at += i * 4;
+      const position = new Float32Array(n * 3);
+      const normal = new Float32Array(n * 3);
+      const shade = new Float32Array(n);
+      const made = new Uint8Array(n);
+      for (let v = 0; v < n; v++) {
+        for (let j = 0; j < 3; j++) {
+          position[v * 3 + j] = packed[v * 4 + j]! / 12000;
+          normal[v * 3 + j] = turned[v * 4 + j]! / 127;
+        }
+        made[v] = packed[v * 4 + 3]!;
+        shade[v] = turned[v * 4 + 3]! / 127;
+      }
+      out.push({ position: new BufferAttribute(position, 3), normal: new BufferAttribute(normal, 3), shade: new BufferAttribute(shade, 1), index: new BufferAttribute(index, 1), made });
+    }
+    shapes = out;
+  } catch (e) {
+    console.warn('town supercar failed to load; using the simple one', e);
+  }
+}
+
+export const townCarReady = (): boolean => shapes !== null;
+
+/** Each shape in each paint, made once and shared by every car that colour. */
+const painted = new Map<string, BufferGeometry>();
+const tmp = new Color();
+function geometry(which: number, paint: number): BufferGeometry {
+  const key = `${which}|${paint}`;
+  let g = painted.get(key);
+  if (g) return g;
+  const s = shapes![which]!;
+  const n = s.made.length;
+  const color = new Float32Array(n * 3);
+  const finish = new Float32Array(n * 4);
+  for (let v = 0; v < n; v++) {
+    const m = MADE_OF[s.made[v]!]!;
+    tmp.setHex(s.made[v] === 0 ? paint : m[0], SRGBColorSpace).toArray(color, v * 3);
+    finish.set([m[1], m[2], m[3], s.shade.array[v]!], v * 4);
+  }
+  g = new BufferGeometry();
+  g.setAttribute('position', s.position);
+  g.setAttribute('normal', s.normal);
+  g.setAttribute('color', new BufferAttribute(color, 3));
+  g.setAttribute('finish', new BufferAttribute(finish, 4));
+  g.setIndex(s.index);
+  g.computeBoundingSphere();
+  painted.set(key, g);
+  return g;
+}
+
+/** One car's own material (so it can be charred on its own); they all share one program. */
+function makeMaterial(): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1 });
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = `attribute vec4 finish; varying vec4 vFinish;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFinish = finish;')}`;
+    sh.fragmentShader = `varying vec4 vFinish;\n${sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.95, vFinish.x, step(0.5, diffuse.r));')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y * step(0.5, diffuse.r);')
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor.rgb * vFinish.z * step(0.5, diffuse.r);')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vFinish.w; reflectedLight.indirectSpecular *= vFinish.w; reflectedLight.directDiffuse *= mix(0.55, 1.0, vFinish.w);')}`;
+  };
+  m.customProgramCacheKey = () => 'towncar';
+  materials.add(m);
+  light(m);
+  return m;
+}
+
+function piece(which: number, paint: number, m: MeshStandardMaterial): LOD {
+  const lod = new LOD();
+  for (const [i, from] of [[which, 0], [which + 2, FAR]] as const) {
+    const mesh = new Mesh(geometry(i, paint), m);
+    mesh.castShadow = true;
+    lod.addLevel(mesh, from, 0.06);
+  }
+  return lod;
+}
+
+/** Body without wheels, and the wheels as hub-centred parts (they spin about X). */
+export function townCarParts(paint: number): { body: Group; wheels: { obj: Object3D; x: number; y: number; z: number }[] } | null {
+  if (!shapes) return null;
+  const m = makeMaterial();
+  const body = new Group();
+  body.add(piece(0, paint, m));
+  body.userData.townCar = m;
+  const wheels = AXLES.flatMap((z) =>
+    [-1, 1].map((s) => {
+      const w = piece(1, 0, m);
+      if (s < 0) w.rotation.y = Math.PI; // outer face outwards
+      const obj = new Group();
+      obj.add(w);
+      return { obj, x: s * ACROSS, y: HUB, z };
+    }),
+  );
+  return { body, wheels };
+}
+
+/** The whole car, wheels on. */
+export function townCarWhole(paint: number): Group | null {
+  const p = townCarParts(paint);
+  if (!p) return null;
+  for (const w of p.wheels) {
+    w.obj.position.set(w.x, w.y, w.z);
+    p.body.add(w.obj);
+  }
+  return p.body;
+}
+
+/** Burnt out, or good as new. */
+export function charTownCar(car: Object3D, on: boolean): void {
+  (car.userData.townCar as MeshStandardMaterial | undefined)?.color.setHex(on ? 0x0c0b0a : 0xffffff);
+}
+
+/** Done with a car model (its shapes are shared, so only its material goes). */
+export function dropTownCar(car: Object3D | null): void {
+  const m = car?.userData.townCar as MeshStandardMaterial | undefined;
+  if (!m) return;
+  materials.delete(m);
+  m.dispose();
+}

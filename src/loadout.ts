@@ -27,7 +27,13 @@ export function bombId(): BombId {
 export const currentModel = (): ModelSpec => config.models[modelId()];
 export const currentBomb = (): BombSpec => config.bombs[bombId()];
 
+/** Colours from here up aren't in the list: they're an exact paint (the car you stole), kept as this plus its hex. */
+const EXACT = 0x1000000;
+export const exactPaint = (hex: number): number => EXACT + hex;
+export const isExactPaint = (colour: number): boolean => colour >= EXACT;
+
 export function paint(index: number): number {
+  if (isExactPaint(index)) return index & 0xffffff;
   const n = config.colours.length;
   return config.colours[((index % n) + n) % n]?.hex ?? 0x808080;
 }

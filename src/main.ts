@@ -9,7 +9,7 @@ import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
 import { graphicsPreset, loadBestCatch, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
-import { bombId, currentBomb, currentModel, modelId, paint, type BombSpec } from './loadout';
+import { bombId, currentBomb, currentModel, exactPaint, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
 import { Car, CAR_IDS, carId, forceCar, type CarId } from './physics/car';
@@ -35,6 +35,7 @@ import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
+import { loadTownCar, setTownCarLight } from './strike/townCar';
 import { loadOperatorModel, setOperatorLight } from './strike/operatorModel';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
@@ -100,12 +101,13 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await Promise.all([loadSupercarModel(gunEnv), loadOperatorModel('operator'), ...(settings.look === 'arctic' ? [loadOperatorModel('arctic')] : [])]);
+await Promise.all([loadSupercarModel(gunEnv), loadTownCar(), loadOperatorModel('operator'), ...(settings.look === 'arctic' ? [loadOperatorModel('arctic')] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
   setSupercarNight(settings.graphics.night);
   setBusLight(gunEnv, settings.graphics.night);
+  setTownCarLight(gunEnv, settings.graphics.night);
   setOperatorLight(gunEnv, settings.graphics.night ? 0.12 : 1);
 }
 gunLight();
@@ -219,6 +221,7 @@ const coop = new Coop({
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
 // The tank and the bus are only ever borrowed: a reload never starts you in one.
+if (settings.car.model === 'tank') settings.car.colour = 6; // not the army's green
 if (borrowed()) settings.car.model = 'supercar';
 const car = new Car(scene, collision);
 /** The helicopter parked at the base, which anyone can climb into and fly (strike/stolenHeli.ts). */
@@ -1840,6 +1843,7 @@ function respawn(): void {
   drone.reset(currentSpawn());
   if (borrowed()) {
     settings.car.model = beforeTank;
+    if (beforeTankColour !== null) settings.car.colour = beforeTankColour;
     saveSettings();
     car.setLook(beforeTank);
   }
@@ -2696,8 +2700,13 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   if (!id) return;
   carBack();
   // Out of the tank (or the bus) again when you respawn: back to the car you had before.
-  if ((id === 'tank' || id === 'bus') && !borrowed()) beforeTank = carId();
+  if ((id === 'tank' || id === 'bus') && !borrowed()) {
+    beforeTank = carId();
+    beforeTankColour = settings.car.colour;
+  }
   settings.car.model = id;
+  // It keeps the paint it had.
+  if (id !== 'bus') settings.car.colour = exactPaint(h.paint);
   saveSettings();
   coop.takeVehicle(h.i);
   showOffroader();
@@ -3058,6 +3067,7 @@ let coaxWait = 0;
 let cannonHeld = false;
 /** The car you had before you took the tank (you get it back when you respawn). */
 let beforeTank: CarId = 'supercar';
+let beforeTankColour: number | null = null;
 /** In a vehicle that's only yours until you respawn. */
 function borrowed(): boolean {
   return settings.car.model === 'tank' || settings.car.model === 'bus';

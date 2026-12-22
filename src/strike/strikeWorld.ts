@@ -473,15 +473,15 @@ export class StrikeWorld {
    * player can drive, on the road or parked, not wrecked), within `reach` m
    * of its side, or null: its index, kind, where it is and which way it faces (deg).
    */
-  takeable(at: Vector3, reach: number, kinds: readonly string[]): { i: number; kind: string; x: number; z: number; heading: number; gap: number } | null {
-    let best: { i: number; kind: string; x: number; z: number; heading: number; gap: number } | null = null;
+  takeable(at: Vector3, reach: number, kinds: readonly string[]): { i: number; kind: string; x: number; z: number; heading: number; gap: number; paint: number } | null {
+    let best: { i: number; kind: string; x: number; z: number; heading: number; gap: number; paint: number } | null = null;
     this.vehicles.forEach((v, i) => {
       if (v.destroyed || v.taken || !kinds.includes(v.kindId)) return;
       const p = v.group.position;
       const gap = v === this.bus ? v.distanceTo(at) : Math.max(0, Math.hypot(at.x - p.x, at.z - p.z) - v.kind.half[0] - 0.4) + Math.abs(at.y - p.y) * 0.3;
       if (gap > reach || (best && gap >= best.gap)) return;
       const [x, z, h] = v.pose;
-      best = { i, kind: v.kindId, x, z, heading: h, gap };
+      best = { i, kind: v.kindId, x, z, heading: h, gap, paint: v.paint };
     });
     return best;
   }
