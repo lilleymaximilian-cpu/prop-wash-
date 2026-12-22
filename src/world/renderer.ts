@@ -7,6 +7,8 @@ export function createRenderer(parent: HTMLElement): { renderer: WebGLRenderer; 
   const renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, graphicsPreset().pixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // Checking every shader for mistakes makes the browser wait for each one: only while developing.
+  renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.shadowMap.enabled = true;
   // Plain PCF: hardware-filtered shadow edges, much cheaper per pixel than PCFSoft for little visible difference.
   renderer.shadowMap.type = PCFSoftShadowMap;

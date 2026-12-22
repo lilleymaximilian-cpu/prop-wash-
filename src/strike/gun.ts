@@ -133,6 +133,9 @@ export interface Trigger {
   inspect?: boolean;
 }
 
+/** Built guns kept ready: one of each, the two arenas' set-ups, and a few Armoury changes. */
+const KEEP_BUILT = 14;
+
 export class Gun {
   loadout!: Loadout;
   mag = 30;
@@ -160,6 +163,8 @@ export class Gun {
   /** Third-person rifle, placed on the pilot's hands. */
   body!: RifleBody;
   private key = '';
+  /** Guns already built, oldest first. */
+  private readonly made = new Map<string, { view: RifleParts; body: RifleBody }>();
   private reloadLen = 1;
   private reloadFull = false;
   private cues: Cue[] = [];
@@ -195,12 +200,19 @@ export class Gun {
     const key = loadoutKey(l);
     if (key === this.key) return;
     const wasVisible = this.view?.group.visible ?? false;
-    if (this.view) {
-      this.viewParent.remove(this.view.group);
-      disposeRifle(this.view);
-    }
+    if (this.view) this.viewParent.remove(this.view.group);
     if (this.body) this.bodyParent.remove(this.body.group);
     this.key = key;
+    // Building a gun takes long enough to drop frames, so the last few set-ups are kept ready.
+    let made = this.made.get(key);
+    if (made) this.made.delete(key);
+    else made = { view: viewRifle(l), body: bakedRifle(l) };
+    this.made.set(key, made);
+    for (const [old, m] of this.made) {
+      if (this.made.size <= KEEP_BUILT) break;
+      this.made.delete(old);
+      disposeRifle(m.view);
+    }
     // Another gun: put this one away with what's left in it, and bring the new one up as you left it.
     const other = this.loadout && this.loadout.gun !== l.gun;
     if (other) {
@@ -210,10 +222,10 @@ export class Gun {
       this.ads = 0;
     }
     this.loadout = l;
-    this.view = viewRifle(l);
+    this.view = made.view;
     this.view.group.visible = wasVisible;
     this.viewParent.add(this.view.group);
-    this.body = bakedRifle(l);
+    this.body = made.body;
     this.body.group.visible = false;
     this.bodyParent.add(this.body.group);
     const o = OPTICS[l.optic];

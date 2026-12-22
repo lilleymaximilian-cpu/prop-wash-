@@ -186,9 +186,15 @@ export function selectGun(id: WeaponId): void {
   if (now.gun === id) return;
   const { gun: _gun, ...setup } = now;
   settings.rifleSetups[now.gun] = setup;
-  const kept = settings.rifleSetups[id];
-  settings.rifle = sanitise({ ...(kept ?? { ...setup, optic: WEAPONS[id].optic, mag: 'std' }), gun: id });
+  settings.rifle = loadoutFor(id);
   saveSettings();
+}
+
+/** How gun `id` would come out if you changed to it now. */
+export function loadoutFor(id: WeaponId): Loadout {
+  const now = myLoadout();
+  if (now.gun === id) return now;
+  return sanitise({ ...(settings.rifleSetups[id] ?? { ...now, optic: WEAPONS[id].optic, mag: 'std' }), gun: id });
 }
 
 /** Your own set-up, from the settings. */

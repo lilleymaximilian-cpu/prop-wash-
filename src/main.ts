@@ -1,7 +1,7 @@
 import './style.css';
 import { setBusLight } from './strike/busModel';
 import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
-import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector2, Vector3 } from 'three';
+import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector2, Vector3, Vector4, type Light, type Object3D } from 'three';
 import type { Message } from './net/room';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
@@ -38,7 +38,7 @@ import { setGunEnvironment, setSleeves } from './strike/rifle';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
 import { loadOperatorModel, setOperatorLight } from './strike/operatorModel';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
+import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutFor, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
 import { BodyKatana, SWINGS, ViewKatana } from './strike/katana';
 import { type Blip, Minimap } from './ui/minimap';
@@ -4450,13 +4450,79 @@ function applyLoadout(): void {
 
 // Compile every shader now, behind the boot screen, so the first seconds of flight don't stutter.
 await loadScreen.step('SHADER WARM-UP');
-renderer.compile(scene, rig.camera);
+warmUp();
 await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
 startOnFoot();
 // Dev only (npm run dev): F9 opens the death test (see dev/ragdollTest.ts). Never in the website build.
 const ragdollTest = import.meta.env.DEV ? new RagdollTest(strike, () => ({ pos: walker.pos, heading: walker.pilot.heading })) : null;
+
+/**
+ * Everything the graphics chip will need, sent and prepared while the boot
+ * screen is up: the whole map's models and pictures, the shaders for day and
+ * for night (the street lamps' lights need a set of their own; zombie mode is
+ * always at night) and every gun. Left until they're first seen, each of
+ * these is a freeze. It really draws them, into a corner behind the boot
+ * screen: shaders aren't finished until they're used.
+ */
+function warmUp(): void {
+  const view = renderer.getViewport(new Vector4());
+  renderer.setViewport(0, 0, 16, 16);
+  viewPass.sync(rig.camera, VIEW_FOV);
+  // A gun light joins the scene for good the first time one's used: have it there from the start if any gun wears one.
+  const mine = myLoadout();
+  const setups: Loadout[] = [...WEAPON_IDS.map(loadoutFor), { ...mine, gun: 'sniper', optic: 'sniper', mag: 'std', laser: 'off' }, RIFLE.loadout, mine];
+  if (setups.some((l) => l.torch !== 'none')) scene.add(weaponLight, weaponLight.target);
+  const bodies: Object3D[] = [];
+  viewKatana.group.visible = true;
+  for (const l of setups) {
+    gun.setLoadout(l);
+    bodies.push(gun.body.group);
+    gun.view.group.visible = true;
+    renderer.render(viewPass.scene, viewPass.camera);
+  }
+  scene.add(...bodies);
+  // One tick with you standing in it, so your soldier's body, everyone's parts and the grass exist.
+  strike.figures.add(walker.pilot);
+  strike.update(0, performance.now() / 1000);
+  const lawn = new Vector3(BANJOS_HOUSE.x, terrainHeight(BANJOS_HOUSE.x, BANJOS_HOUSE.z) + 2, BANJOS_HOUSE.z);
+  for (let i = 0; i < 4; i++) map.update(performance.now() / 1000, 0, lawn, lawn);
+  strike.figures.delete(walker.pilot);
+  // The sets of lights the game is ever drawn with: zombie night, night with headlights, the rifle arena, day.
+  for (const [night, headlights, arena] of [[true, false, false], [true, true, false], [false, false, true], [false, false, false]] as const) {
+    map.setNight(night);
+    for (const c of [car, pursuit.aiCar]) c.setHeadlights(false, headlights);
+    showRifleArenaLights(arena);
+    // Everything shows itself except the lights: which of those are lit decides which shaders are made.
+    const hidden: Object3D[] = [];
+    const culled: Object3D[] = [];
+    const off: Object3D[] = [];
+    scene.traverse((o) => {
+      if ((o as unknown as Light).isLight) {
+        for (let a = o.parent; a && o.visible; a = a.parent) if (!a.visible) {
+          off.push(o);
+          break;
+        }
+      } else if (!o.visible) hidden.push(o);
+      if (o.frustumCulled) culled.push(o);
+    });
+    for (const o of off) o.visible = false;
+    for (const o of hidden) o.visible = true;
+    for (const o of culled) o.frustumCulled = false;
+    renderer.compile(scene, rig.camera);
+    renderer.render(scene, rig.camera);
+    for (const o of off) o.visible = true;
+    for (const o of hidden) o.visible = false;
+    for (const o of culled) o.frustumCulled = true;
+  }
+  scene.remove(...bodies.filter((o) => o !== gun.body.group));
+  viewKatana.group.visible = false;
+  gun.view.group.visible = false;
+  gun.reset();
+  map.setNight(settings.graphics.night);
+  renderer.setViewport(view);
+}
 
 /** The performance test (dev/perf.ts) has the resolution: a share of the preset's, or null when it isn't running. */
 let testScale: number | null = null;

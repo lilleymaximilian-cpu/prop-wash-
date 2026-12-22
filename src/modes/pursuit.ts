@@ -89,7 +89,7 @@ export class Pursuit {
   private readonly nodes: RoadNode[];
   /** Road nodes a round can start from: not inside the base, not in the tunnel, not a dead end. */
   private readonly starts: RoadNode[];
-  private readonly aiCar: Car;
+  readonly aiCar: Car;
   private readonly driver: GetawayDriver;
   private readonly aiDrone: ChaseDrone;
   private remoteCar: RemoteCar | null = null;
