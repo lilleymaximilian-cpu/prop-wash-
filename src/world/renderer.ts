@@ -1,6 +1,7 @@
 import { Fog, PCFSoftShadowMap, Scene, WebGLRenderer } from 'three';
 import { config } from '../config';
 import { graphicsPreset } from '../settings';
+import { quickSoftShadows } from './shadowFilter';
 import { SHADOW_LAYER } from './sky';
 
 /** Creates the WebGL renderer and scene, and keeps the canvas sized to the window. */
@@ -11,7 +12,8 @@ export function createRenderer(parent: HTMLElement): { renderer: WebGLRenderer; 
   // Checking every shader for mistakes makes the browser wait for each one: only while developing.
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.shadowMap.enabled = true;
-  // Plain PCF: hardware-filtered shadow edges, much cheaper per pixel than PCFSoft for little visible difference.
+  // Soft edges, with the readings that make no difference left out.
+  quickSoftShadows();
   renderer.shadowMap.type = PCFSoftShadowMap;
   // three.js casts shadows only from what the player's camera can see, so
   // stand-ins that exist just to cast one (SHADOW_LAYER) are let in for that pass alone.
