@@ -103,9 +103,10 @@ export function buildParade(b: StaticBuilder, glass?: GlassSink): Object3D[] {
   ];
   for (const [x, w, text, bg, fg] of signs) {
     b.box(x, SHOP_H - 0.05, front - 0.2, w - 0.6, 0.9, 0.12, x === BOSS_UNIT ? 0xffffff : 0x101820);
-    const sign = makeSign(text, Math.min(w - 1.2, 6), 0.8, bg, fg, true);
+    const sign = makeSign(text, Math.min(w - 1.2, 6), 0.8, bg, fg, x !== BOSS_UNIT);
     sign.position.copy(b.toWorld(x, SHOP_H - 0.05, front - 0.29));
     sign.quaternion.copy(b.rotation).multiply(turn);
+    sign.userData.outside = true;
     decor.push(sign);
   }
   return decor;

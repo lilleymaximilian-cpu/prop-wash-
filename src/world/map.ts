@@ -114,7 +114,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   // Interiors (shop, pubs) are only drawn when you're near enough to see in.
   const interiors: Mesh[] = [];
   const parade = buildParade(b, (c, size, rot) => shopGlass.add(c, size, rot));
-  interiors.push(...(parade as Mesh[]));
+  // (The shopfront signs are on the outside: always drawn.)
+  interiors.push(...(parade.filter((o) => !o.userData.outside) as Mesh[]));
   scene.add(...parade);
   // The Coach and Horses, joined on to Family Shopper's end of the parade.
   b.pushFrame(PUB_AT, 0, 0);
@@ -135,7 +136,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const interiorSpots = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
     const sph = m.geometry.boundingSphere!;
-    return { mesh: m, c: sph.center.clone(), r2: (sph.radius + INSIDE_VIEW) ** 2 };
+    m.updateWorldMatrix(true, false); // some are built in place, others moved there
+    return { mesh: m, c: sph.center.clone().applyMatrix4(m.matrixWorld), r2: (sph.radius + INSIDE_VIEW) ** 2 };
   });
 
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
