@@ -1,6 +1,7 @@
 import { Box3, Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { extraMatrix, face, type Extra, type Figure } from './figure';
 import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
+import { WRIST, gunHand, handleHand, joinHand, operatorReady, restHand, wristFor } from './operatorModel';
 import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
@@ -187,7 +188,7 @@ function pilotFigure(): Figure {
   add(P.legUR, [0.1, -0.13, -0.01], [0.045, 0.18, 0.09], BLACK); // thigh holster
   add(P.legUR, [0.1, -0.02, 0.02], [0.032, 0.06, 0.045], DARK); // pistol grip in it
   add(P.legUR, [0.075, -0.2, 0.0], [0.01, 0.025, 0.17], DARK, 'cyl', [0, 0, H]); // leg strap
-  return { build: one, bulk, extras, shapes };
+  return { build: one, bulk, extras, shapes, body: 'operator' };
 }
 
 /** Parts hidden in first person when the rifle viewmodel (with its own hands) is showing. */
@@ -197,9 +198,24 @@ const GUN_JOINTS = [P.armUL, P.armLL, P.armUR, P.armLR, P.rifle];
 /** The rifle model (trigger at its origin) in the humanoid's rifle-part frame: carried, and up at the shoulder. */
 const RIFLE_CARRY = new Matrix4().makeTranslation(-0.02, -0.17, 0.03);
 const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
+/**
+ * The special forces soldier carries it higher, across the front of his vest with the butt clear of his
+ * ribs: how it's turned (rad), and where the gun sits from its usual joint on the chest (m).
+ */
+const OP_PITCH = -0.16;
+const OP_YAW = 0.85;
+const OP_CARRY = new Matrix4().makeTranslation(new Vector3(0.02, -0.06, -0.01).applyQuaternion(new Quaternion().setFromEuler(new Euler(OP_PITCH, OP_YAW, 0)).invert()));
+/** Aiming: turned side-on by this much (rad), the butt against the front of his shoulder. */
+const OP_BLADED = -0.55;
+const OP_AIM = new Matrix4().makeTranslation(-0.05, 0.16, -0.1);
+/** How far apart his feet are planted when standing (rad out from the hip). */
+const OP_STANCE = 0.075;
 const tmpAngles = newAngles();
 /** How far the hips come down crouch-walking (m); kneeling (still) they come down by KNEEL_DROP. */
 const SQUAT_DROP = 0.3;
+const wristL = new Vector3();
+const wristR = new Vector3();
+const gripH = new Vector3();
 const LEG_JOINTS = [P.legUL, P.legLL, P.legUR, P.legLR];
 const lowered = new Vector3();
 /** Carrying (not aimed): the rifle at the low ready, muzzle down and across the body (rad). */
@@ -245,15 +261,15 @@ function leftGripFor(key: string): Vector3 {
 /**
  * Two-bone reach: set the shoulder (ball) and elbow (hinge) angles in `a`
  * so the fist of arm `upper`/`lower` lands on `target` (torso frame), the
- * elbow swung towards `pole`.
+ * elbow swung towards `pole`. `fore`: elbow to whatever is to land there (the fist).
  */
-function reach(a: Angles, upper: number, lower: number, shoulder: Vector3, target: Vector3, pole: Vector3): void {
+function reach(a: Angles, upper: number, lower: number, shoulder: Vector3, target: Vector3, pole: Vector3, fore = FORE): void {
   ikT.copy(target).sub(shoulder);
-  const d = MathUtils.clamp(ikT.length(), 0.08, UPPER + FORE - 0.002);
-  const cosIn = MathUtils.clamp((UPPER * UPPER + FORE * FORE - d * d) / (2 * UPPER * FORE), -1, 1);
+  const d = MathUtils.clamp(ikT.length(), 0.08, UPPER + fore - 0.002);
+  const cosIn = MathUtils.clamp((UPPER * UPPER + fore * fore - d * d) / (2 * UPPER * fore), -1, 1);
   const bend = Math.PI - Math.acos(cosIn);
   // The fist with the shoulder unturned: down the upper arm, then the forearm bent forward by `bend`.
-  ikH.set(0, -UPPER - FORE * Math.cos(bend), -FORE * Math.sin(bend)).normalize();
+  ikH.set(0, -UPPER - fore * Math.cos(bend), -fore * Math.sin(bend)).normalize();
   ikT.normalize();
   ikQ.setFromUnitVectors(ikH, ikT);
   // Swing round the shoulder-to-fist line so the elbow points towards the pole.
@@ -364,6 +380,14 @@ export class Pilot {
     this.figure = look === 'scientist' ? scientistFigure() : look === 'soldier' ? pilotFigure() : operatorFigure(look);
   }
   readonly frames = PARTS.map(() => new Matrix4());
+  /** Where the gloves are (world), for the sculpted body: left, right. */
+  readonly hands: [Matrix4, Matrix4] = [new Matrix4(), new Matrix4()];
+  /** Finger on the trigger. */
+  trigger = false;
+  /** Sat (or stood) in a vehicle, from the last sit() rather than solve(). */
+  private seated = false;
+  /** How far forward the gun was slid so its stock clears the chest (m), from the last placeRifle. */
+  private shoved = 0;
   private readonly angles = newAngles();
   private readonly root = new Matrix4();
 
@@ -387,9 +411,66 @@ export class Pilot {
     return true;
   }
 
+  /** Drawn as the sculpted soldier (once its model has loaded). */
+  get sculpted(): boolean {
+    return this.figure.body === 'operator' && operatorReady();
+  }
+
+  /** The rifle model in the rifle joint's frame, as it's being held. */
+  private get gunOffset(): Matrix4 {
+    if (!this.sculpted) return this.aiming ? RIFLE_AIM : RIFLE_CARRY;
+    return this.seated ? (this.aiming ? RIFLE_AIM : RIFLE_CARRY) : this.aiming ? OP_AIM : this.gait === 2 && this.crouch < 0.5 ? RIFLE_CARRY : OP_CARRY;
+  }
+
+  /**
+   * Close the sculpted soldier's hands round what he's holding (null: loose
+   * fists), then bring his arms to where that puts the wrists.
+   */
+  private grip(on: 'gun' | 'blade' | null): void {
+    if (!this.sculpted) return;
+    const a = this.angles;
+    const [left, right] = this.hands;
+    const arms = [this.frames[P.armLL]!, this.frames[P.armLR]!] as const;
+    this.trigger = on === 'gun';
+    if (!on) {
+      restHand(0, arms[0], left);
+      restHand(1, arms[1], right);
+      return;
+    }
+    const torso = this.frames[P.torso]!;
+    ikInv.copy(torso).invert();
+    if (on === 'gun') {
+      ikRifle.multiplyMatrices(this.frames[P.rifle]!, this.gunOffset);
+      if (this.shoved > 0) ikRifle.multiply(shove.makeTranslation(0, 0, -this.shoved));
+      gunHand(ikRifle, false, right);
+      wristFor(1, right, gripL.copy(RIGHT_GRIP).applyMatrix4(ikRifle), wristR).applyMatrix4(ikInv);
+      const at = gripH.copy(leftGripFor(this.rifleKey));
+      let under = parseLoadoutKey(this.rifleKey).grip !== 'vertical';
+      const reachTo = () => wristFor(0, gunHand(ikRifle, under, left), gripL.copy(at).applyMatrix4(ikRifle), wristL).applyMatrix4(ikInv).distanceTo(SHOULDER_L);
+      // Further than his arm goes: hold the handguard nearer to him instead.
+      if (reachTo() > UPPER + WRIST - 0.004) {
+        under = true;
+        for (let i = 0; i < 12 && reachTo() > UPPER + WRIST - 0.004; i++) at.z += 0.025;
+      }
+    } else {
+      const along = gripL.set(0, 0, 1).transformDirection(this.bladeHeld).transformDirection(torso);
+      handleHand(0, arms[0], along, left);
+      handleHand(1, arms[1], along, right);
+      wristFor(0, left, gripL.copy(BLADE_GRIP_L).applyMatrix4(this.bladeHeld).applyMatrix4(torso), wristL).applyMatrix4(ikInv);
+      wristFor(1, right, gripL.copy(BLADE_GRIP_R).applyMatrix4(this.bladeHeld).applyMatrix4(torso), wristR).applyMatrix4(ikInv);
+    }
+    const aimed = on === 'gun' && this.aiming;
+    reach(a, P.armUR, P.armLR, SHOULDER_R, wristR, aimed ? AIM_POLE_R : POLE_R, WRIST);
+    reach(a, P.armUL, P.armLL, SHOULDER_L, wristL, aimed ? AIM_POLE_L : POLE_L, WRIST);
+    solve(this.root, a, this.frames);
+    joinHand(0, arms[0], left);
+    joinHand(1, arms[1], right);
+  }
+
   /** Pose the body for its gait and punch, and work out where every part is. */
   solve(): void {
     const a = this.angles;
+    this.seated = false;
     if (this.gait === 2) this.sprintPose(a);
     else {
       pose(a, this.gait === 1 ? 'stroll' : 'idle', this.phase, 0);
@@ -410,10 +491,31 @@ export class Pilot {
       set(a, P.legLL, -1.2);
       set(a, P.legLR, -0.85);
       if (!gun && !sword) {
-        set(a, P.armUL, 0.45, 0, 0.55);
-        set(a, P.armUR, 0.45, 0, -0.55);
+        const out = this.sculpted ? -0.55 : 0.55;
+        set(a, P.armUL, 0.45, 0, out);
+        set(a, P.armUR, 0.45, 0, -out);
         set(a, P.armLL, 0.5);
         set(a, P.armLR, 0.5);
+      }
+    }
+    if (this.sculpted && !this.air) {
+      const c = 1 - this.crouch;
+      if (this.gait === 0) {
+        // Feet apart, the left a little in front.
+        a[P.legUL * 3] = (a[P.legUL * 3] ?? 0) + 0.12 * c;
+        a[P.legUR * 3] = (a[P.legUR * 3] ?? 0) - 0.08 * c;
+        a[P.legLL * 3] = (a[P.legLL * 3] ?? 0) - 0.1 * c;
+        a[P.legLR * 3] = (a[P.legLR * 3] ?? 0) - 0.06 * c;
+        a[P.legUL * 3 + 2] = (a[P.legUL * 3 + 2] ?? 0) - OP_STANCE * c;
+        a[P.legUR * 3 + 2] = (a[P.legUR * 3 + 2] ?? 0) + OP_STANCE * c;
+      }
+      if (!gun && !sword) {
+        // Empty arms hang clear of the pouches on his sides.
+        a[P.armUL * 3 + 2] = (a[P.armUL * 3 + 2] ?? 0) - 0.16;
+        a[P.armUR * 3 + 2] = (a[P.armUR * 3 + 2] ?? 0) + 0.16;
+      } else if (gun && this.aiming) {
+        a[P.torso * 3 + 1] = (a[P.torso * 3 + 1] ?? 0) + OP_BLADED;
+        a[P.head * 3 + 1] = (a[P.head * 3 + 1] ?? 0) - OP_BLADED;
       }
     }
     if (this.punch >= 0) this.punchPose(a, this.punch);
@@ -432,8 +534,10 @@ export class Pilot {
       // Sprinting: the rifle comes up across the chest, muzzle high, and swings with the stride.
       const run = this.gait === 2 && !this.aiming && this.crouch < 0.5 ? 1 : 0;
       const sw = Math.sin(this.phase);
-      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : CARRY_PITCH + run * (SPRINT_PITCH - CARRY_PITCH + 0.07 * sw)) - torsoX;
-      a[P.rifle * 3 + 1] = (this.aiming ? 0 : CARRY_YAW + run * (SPRINT_YAW - CARRY_YAW + 0.12 * sw)) - torsoY;
+      const pitch = this.sculpted ? OP_PITCH : CARRY_PITCH;
+      const yaw = this.sculpted ? OP_YAW : CARRY_YAW;
+      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (SPRINT_PITCH - pitch + 0.07 * sw)) - torsoX;
+      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (SPRINT_YAW - yaw + 0.12 * sw)) - torsoY;
       a[P.rifle * 3 + 2] = run * SPRINT_ROLL;
     }
     lowered.copy(this.pos).y -= this.drop;
@@ -448,6 +552,17 @@ export class Pilot {
       this.holdBlade(a);
       solve(this.root, a, this.frames);
     }
+    if (this.sculpted && c > 0.001) {
+      // Crouched: neither boot goes into the ground.
+      const low = Math.min(...[P.legLL, P.legLR].map((l) => gripL.set(0, -0.405, 0).applyMatrix4(this.frames[l]!).y)) - 0.065;
+      const up = Math.min(0.12, this.pos.y - low);
+      if (up > 0) {
+        lowered.y += up;
+        this.root.setPosition(lowered);
+        solve(this.root, a, this.frames);
+      }
+    }
+    this.grip(gun ? 'gun' : sword ? 'blade' : null);
   }
 
   /**
@@ -521,11 +636,13 @@ export class Pilot {
 
   /** Both hands on the rifle: the right round the pistol grip, the left on the foregrip (or handguard). */
   private holdRifle(a: Angles): void {
-    ikRifle.multiplyMatrices(this.frames[P.rifle]!, this.aiming ? RIFLE_AIM : RIFLE_CARRY);
+    ikRifle.multiplyMatrices(this.frames[P.rifle]!, this.gunOffset);
+    if (this.sculpted && this.shoved > 0) ikRifle.multiply(shove.makeTranslation(0, 0, -this.shoved));
     ikInv.copy(this.frames[P.torso]!).invert();
     gripL.copy(RIGHT_GRIP).applyMatrix4(ikRifle).applyMatrix4(ikInv);
     reach(a, P.armUR, P.armLR, SHOULDER_R, gripL, this.aiming ? AIM_POLE_R : POLE_R);
-    gripL.copy(leftGripFor(this.rifleKey)).applyMatrix4(ikRifle).applyMatrix4(ikInv);
+    gripL.copy(leftGripFor(this.rifleKey));
+    gripL.applyMatrix4(ikRifle).applyMatrix4(ikInv);
     reach(a, P.armUL, P.armLL, SHOULDER_L, gripL, this.aiming ? AIM_POLE_L : POLE_L);
   }
 
@@ -552,6 +669,8 @@ export class Pilot {
     this.root.multiply(seatTurn.makeRotationY(-turn)).multiply(seatAt.makeTranslation(0, -HIP, 0));
     this.pos.setFromMatrixPosition(this.root);
     solve(this.root, a, this.frames);
+    this.seated = true;
+    this.grip(aim || kind !== 'drive' ? 'gun' : null);
   }
 
   /** How far the hips are down from standing now (m): the body is drawn that much lower. */
@@ -652,11 +771,12 @@ export class Pilot {
   /** Put the rifle model where the hands hold it (only meaningful when armed and solved). */
   placeRifle(o: Object3D): void {
     o.matrixAutoUpdate = false;
-    o.matrix.multiplyMatrices(this.frames[P.rifle]!, this.aiming ? RIFLE_AIM : RIFLE_CARRY);
+    o.matrix.multiplyMatrices(this.frames[P.rifle]!, this.gunOffset);
     // Long stocks would reach back through the face and chest: slide the gun forward so every butt ends where the carbine's does.
     // Bulkier outfits (the lab coat, winter kit) sit further forward, so the butt stops at their chest.
     const ref = this.outfit === 'scientist' ? BUTT_REF - 0.13 : this.outfit === 'soldier' ? BUTT_REF : BUTT_REF - 0.06;
     const over = buttOf(o) - ref;
+    this.shoved = Math.max(0, over);
     if (over > 0) o.matrix.multiply(shove.makeTranslation(0, 0, -over));
     o.matrixWorldNeedsUpdate = true;
   }
@@ -667,6 +787,10 @@ export class Pilot {
   }
 
   draw(r: PartRenderer): void {
+    if (this.sculpted) {
+      if (!this.hideHead && !this.hideArms) r.pushBody(this.frames, this.hands, this);
+      return;
+    }
     this.frames.forEach((f, i) => {
       if (i === P.rifle || this.hidden(i)) return;
       r.pushBands(partMatrix(i, f, m, this.figure.bulk[i]), this.paint[i]!, this.figure.shapes?.[i]);

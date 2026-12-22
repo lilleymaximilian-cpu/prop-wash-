@@ -305,6 +305,8 @@ export class WarehouseSolo {
     const spec = ENEMIES[kind];
     const pilot = new Pilot();
     pilot.armed = true;
+    // The computer's soldiers keep the simple figure, whose colours tell the types apart.
+    pilot.figure = { ...pilot.figure, body: undefined };
     const [shirt, vest, pants, helmet] = UNIFORM[kind];
     pilot.paint = pilot.paint.map((part, i) =>
       part.map((c, j) => {

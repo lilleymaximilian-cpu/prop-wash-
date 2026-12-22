@@ -1,4 +1,5 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, SphereGeometry, Vector3 } from 'three';
+import { OperatorBody, type Manner } from './operatorModel';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -10,6 +11,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
  */
 export type Shape = 'box' | 'round' | 'cyl' | 'ball';
 
+const NEAR_BODY = 14;
 const slice = new Matrix4();
 const sliced = new Matrix4();
 const sliceScale = new Vector3();
@@ -75,6 +77,12 @@ export class PartRenderer {
   far = false;
   /** Extra meshes for the rounded shapes (players' kit), to add to the scene alongside `mesh` and `farMesh`. */
   readonly shapeMeshes: InstancedMesh[] = [];
+  /** Sculpted soldiers (see operatorModel.ts), also to add to the scene. */
+  readonly bodies = new Group();
+  private readonly pool: OperatorBody[] = [];
+  private used = 0;
+  /** Where they're seen from: beyond NEAR_BODY m they're drawn from the light model. */
+  readonly eye = new Vector3();
   private readonly near: Batch;
   private readonly distant: Batch;
   private readonly shaped = new Map<Shape, [Batch, Batch]>();
@@ -112,6 +120,21 @@ export class PartRenderer {
     this.distant.n = 0;
     for (const [a, b] of this.shaped.values()) a.n = b.n = 0;
     this.far = false;
+    this.used = 0;
+  }
+
+  /** Draw a sculpted soldier in this pose. */
+  pushBody(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how?: Manner): void {
+    let b = this.pool[this.used++];
+    if (!b) {
+      b = new OperatorBody();
+      this.pool.push(b);
+      this.bodies.add(b.mesh);
+    }
+    b.pose(frames, hands, how);
+    b.detail(b.mesh.boundingSphere!.center.distanceTo(this.eye) < NEAR_BODY);
+    b.mesh.castShadow = !this.far;
+    b.mesh.visible = true;
   }
 
   push(m: Matrix4, c: Color): void {
@@ -132,6 +155,7 @@ export class PartRenderer {
   }
 
   end(): void {
+    for (let i = this.used; i < this.pool.length; i++) this.pool[i]!.mesh.visible = false;
     this.near.end();
     this.distant.end();
     for (const [a, b] of this.shaped.values()) {

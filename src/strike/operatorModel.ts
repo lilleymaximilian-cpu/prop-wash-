@@ -1,0 +1,352 @@
+import {
+  Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Texture, Vector3, Vector4,
+} from 'three';
+import { P } from './humanoid';
+
+/**
+ * The special forces soldier's body: one sculpted mesh (public/models/
+ * operator.bin: a detailed version and a light one for further away) that
+ * bends with the same joints as everyone else, plus wrists (so the gloves can
+ * turn to hold whatever they're holding), a trigger finger and ankles. Everything is drawn
+ * in one go: each vertex carries a material number, and the shader works out
+ * the cloth, webbing, leather and so on from that, so there are no textures.
+ */
+
+/** Which body part each bone follows. After them come the hands, the trigger finger and the feet, which are worked out. */
+const FOLLOWS = [P.pelvis, P.torso, P.head, P.armUL, P.armLL, P.armUR, P.armLR, P.legUL, P.legLL, P.legUR, P.legLR] as const;
+const HANDS = FOLLOWS.length;
+const FINGER = HANDS + 2;
+const FEET = HANDS + 3;
+const BONES = HANDS + 5;
+/** Elbow to wrist (m). */
+export const WRIST = 0.265;
+
+/** Points on the gun (its model space) the hand bones hold: left foregrip, right pistol grip. */
+const HOLD = [new Vector3(-0.004, -0.045, -0.34), new Vector3(0.002, -0.07, 0.078)] as const;
+const FOREARM_END = new Vector3(0, -WRIST, 0);
+
+type Kind = 'plain' | 'weave' | 'camo';
+/** colour, worn-edge colour, roughness, metalness, how much the edges show wear, surface. Order matches the file. */
+const LOOK: readonly [number, number, number, number, number, Kind][] = [
+  [0x24272b, 0x4a4f55, 0.93, 0, 0.35, 'camo'], // shirt
+  [0x2b2e32, 0x555a60, 0.93, 0, 0.35, 'camo'], // trousers
+  [0x1b1d20, 0x4a4e53, 0.92, 0, 0.32, 'weave'], // plate carrier
+  [0x25282c, 0x565b61, 0.92, 0, 0.32, 'weave'], // pouches
+  [0x15171a, 0x44484d, 0.86, 0, 0.3, 'weave'], // straps
+  [0x1c1f22, 0x6b7177, 0.62, 0, 0.6, 'plain'], // helmet
+  [0x111315, 0x54585d, 0.48, 0, 0.5, 'plain'], // plastic
+  [0x2b2d30, 0xa0a4a8, 0.38, 0.85, 0.6, 'plain'], // metal
+  [0x17191c, 0x3c4045, 0.92, 0, 0.3, 'weave'], // mask
+  [0x1c1e21, 0x5a5f64, 0.72, 0, 0.4, 'plain'], // gloves
+  [0x33383d, 0x6b7178, 0.9, 0, 0.4, 'weave'], // glove backs
+  [0x26282b, 0x6b6660, 0.78, 0, 0.5, 'plain'], // boots
+  [0x0e0f10, 0x3b3c3d, 0.92, 0, 0.5, 'plain'], // soles
+  [0xb98062, 0xc99074, 0.55, 0, 0.2, 'plain'], // skin
+  [0x07090b, 0x07090b, 0.06, 0.2, 0, 'plain'], // glasses
+  [0x0d3a2a, 0x0d3a2a, 0.05, 0.4, 0, 'plain'], // night vision lenses
+  [0x2c3029, 0x5c6158, 0.6, 0, 0.4, 'plain'], // headset
+  [0x3d4335, 0x666c5c, 0.92, 0, 0.3, 'weave'], // patches
+];
+const KIND: Record<Kind, number> = { plain: 0, weave: 1, camo: 2 };
+
+const VERTEX = `
+attribute vec4 mark;
+uniform vec3 uCol[${LOOK.length}];
+uniform vec3 uEdge[${LOOK.length}];
+uniform vec4 uSurf[${LOOK.length}];
+varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark;
+#ifdef CUT
+attribute float side; varying float vSide;
+#endif
+`;
+const FRAGMENT = `
+varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark;
+#ifdef CUT
+varying float vSide;
+#endif
+float oHash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float oNoise(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(oHash(i), oHash(i + vec3(1, 0, 0)), f.x), mix(oHash(i + vec3(0, 1, 0)), oHash(i + vec3(1, 1, 0)), f.x), f.y),
+             mix(mix(oHash(i + vec3(0, 0, 1)), oHash(i + vec3(1, 0, 1)), f.x), mix(oHash(i + vec3(0, 1, 1)), oHash(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+`;
+
+let env: Texture | null = null;
+let level = 1;
+const materials: MeshStandardMaterial[] = [];
+
+function makeMaterial(cut: boolean): MeshStandardMaterial {
+  const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, side: cut ? DoubleSide : FrontSide });
+  if (cut) m.defines = { ...m.defines, CUT: '' };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uCol = { value: LOOK.map((l) => new Color(l[0]).multiplyScalar(l[5] === 'camo' ? 0.5 : l[4] > 0 ? 0.55 : 1)) };
+    sh.uniforms.uEdge = { value: LOOK.map((l) => new Color(l[1]).multiplyScalar(0.7)) };
+    sh.uniforms.uSurf = { value: LOOK.map((l) => new Vector4(l[2], l[3], l[4], KIND[l[5]])) };
+    sh.vertexShader = VERTEX + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      int oId = int(mark.w * 255.0 + 0.5);
+      vRest = position; vCol = uCol[oId]; vEdge = uEdge[oId]; vSurf = uSurf[oId]; vMark = mark.xyz;
+      #ifdef CUT
+      vSide = side;
+      #endif`);
+    sh.fragmentShader = FRAGMENT + sh.fragmentShader
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        #ifdef CUT
+        if (vSide < 0.0) discard;
+        #endif
+        float oPx = length(fwidth(vRest));
+        float oBig = oNoise(vRest * 26.0) * 0.6 + oNoise(vRest * 61.0) * 0.4;
+        float oMid = oNoise(vRest * 170.0);
+        vec3 oCol = vCol;
+        if (vSurf.w > 1.5) {
+          float cA = oNoise(vRest * 15.0 + 3.0) * 0.62 + oNoise(vRest * 37.0) * 0.38;
+          float cB = oNoise(vRest * 18.0 + 40.0) * 0.62 + oNoise(vRest * 44.0 + 9.0) * 0.38;
+          float w = oPx * 14.0 + 0.012;
+          oCol = mix(oCol, vCol * 0.55, smoothstep(0.52, 0.52 + w, cA));
+          oCol = mix(oCol, vCol * 1.5, smoothstep(0.6, 0.6 + w, cB));
+        }
+        if (vSurf.z > 0.0) oCol *= 0.8 + 0.4 * oBig;
+        float oWear = smoothstep(0.14, 0.62, vMark.y + (oMid - 0.5) * 0.3) * vSurf.z;
+        oCol = mix(oCol, vEdge, oWear);
+        oCol *= mix(1.0, 0.5, smoothstep(0.05, 0.7, vMark.z)) * mix(0.32, 1.0, vMark.x);
+        diffuseColor.rgb = oCol;
+        #ifdef CUT
+        if (!gl_FrontFacing) diffuseColor.rgb = mix(vec3(0.2, 0.008, 0.008), vec3(0.34, 0.03, 0.025), oMid);
+        #endif`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(vSurf.x + (vSurf.z > 0.0 ? (oMid - 0.5) * 0.2 : 0.0), 0.05, 1.0);')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vSurf.y;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        if (vSurf.w > 0.5 && oPx < 0.0016) {
+          vec3 oU = vRest * 3500.0;
+          float oH = (sin(oU.x) * sin(oU.y) + sin(oU.y) * sin(oU.z) + sin(oU.z) * sin(oU.x)) * 0.00011 * clamp(1.6 - oPx * 1000.0, 0.0, 1.0);
+          vec3 oX = dFdx(-vViewPosition); vec3 oY = dFdy(-vViewPosition);
+          vec3 oR = cross(oY, normal); vec3 oS = cross(normal, oX);
+          float oD = dot(oX, oR) * faceDirection;
+          normal = normalize(abs(oD) * normal - sign(oD) * (dFdx(oH) * oR + dFdy(oH) * oS));
+        }`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMark.x; reflectedLight.indirectSpecular *= vMark.x * vMark.x;');
+  };
+  m.customProgramCacheKey = () => (cut ? 'operator-cut' : 'operator');
+  materials.push(m);
+  light(m);
+  return m;
+}
+
+function light(m: MeshStandardMaterial): void {
+  if (m.envMap !== env) m.needsUpdate = true;
+  m.envMap = env;
+  m.envMapIntensity = 0.32 * level;
+}
+
+/** Reflections (as the guns have), turned down at night. */
+export function setOperatorLight(tex: Texture, k: number): void {
+  env = tex;
+  level = k;
+  materials.forEach(light);
+}
+
+const inverses: Matrix4[] = [];
+/** The hand bones on their forearms when they're not holding a gun: a loose fist. */
+const rest: Matrix4[] = [];
+/** Each wrist in its hand's own frame. */
+const wrists = [new Vector3(), new Vector3()] as const;
+/** The feet on their shins. */
+const feet = [new Matrix4(), new Matrix4()] as const;
+/** The trigger finger curled in with the others. */
+const curled = new Matrix4();
+const CURL = -1.45;
+let detailed: BufferGeometry | null = null;
+let simple: BufferGeometry | null = null;
+let whole: MeshStandardMaterial | null = null;
+let halved: MeshStandardMaterial | null = null;
+
+export const operatorReady = (): boolean => detailed !== null;
+
+function read(buf: ArrayBuffer, at: number): BufferGeometry {
+  const [n, k] = new Uint32Array(buf, at, 2) as unknown as [number, number];
+  const g = new BufferGeometry();
+  let o = at + 8;
+  const packed = new Int16Array(buf, o, n * 4);
+  const position = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let j = 0; j < 3; j++) position[i * 3 + j] = packed[i * 4 + j]! / 16000;
+  o += n * 8;
+  g.setAttribute('position', new BufferAttribute(position, 3));
+  g.setAttribute('normal', new BufferAttribute(new Int8Array(buf, o, n * 4), 4, true));
+  g.setAttribute('mark', new BufferAttribute(new Uint8Array(buf, o + n * 4, n * 4), 4, true));
+  g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(buf, o + n * 8, n * 4), 4));
+  g.setAttribute('skinWeight', new BufferAttribute(new Uint8Array(buf, o + n * 12, n * 4), 4, true));
+  g.setIndex(new BufferAttribute(new Uint16Array(buf, o + n * 16, k), 1));
+  return g;
+}
+
+/** Load the model once at boot. If it fails, the soldier is drawn from simple shapes as before. */
+export async function loadOperatorModel(): Promise<void> {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}models/operator.bin`);
+    if (!res.ok) throw new Error(`${res.status}`);
+    const buf = await res.arrayBuffer();
+    const first = new Uint32Array(buf, 0, 1)[0]!;
+    const f = new Float32Array(buf, 8, (BONES + 2) * 16 + 16);
+    for (let i = 0; i < BONES + 2; i++) (i < BONES ? inverses : rest).push(new Matrix4().fromArray(f, i * 16));
+    const pts = [0, 1, 2, 3].map((i) => new Vector3().fromArray(f, (BONES + 2) * 16 + i * 4));
+    wrists[0].copy(pts[0]!);
+    wrists[1].copy(pts[1]!);
+    curled.makeRotationAxis(pts[3]!, CURL).setPosition(pts[2]!).multiply(new Matrix4().makeTranslation(pts[2]!.clone().negate()));
+    feet.forEach((foot, i) => foot.copy(inverses[8 + i * 2]!).multiply(new Matrix4().copy(inverses[FEET + i]!).invert()));
+    const start = 8 + f.byteLength;
+    const near = read(buf, start);
+    simple = read(buf, start + first);
+    whole = makeMaterial(false);
+    halved = makeMaterial(true);
+    detailed = near;
+  } catch (e) {
+    console.warn('soldier model failed to load; using the simple one', e);
+  }
+}
+
+const q = new Quaternion();
+const turn = new Quaternion();
+const v = new Vector3();
+const axis = new Vector3();
+const m = new Matrix4();
+/** Palm up under a handguard instead of round a foregrip. */
+const CRADLE = new Quaternion().setFromRotationMatrix(
+  // Maps the foregrip hold's palm side (−X), fingers (−Z) and wrist-to-little-finger axis (−Y) to below, across to the right, and back along the gun.
+  new Matrix4().makeRotationY(0.6).multiply(new Matrix4().makeBasis(new Vector3(0, 1, 0), new Vector3(0, 0, -1), new Vector3(-1, 0, 0))),
+);
+
+/** A hand resting on its forearm (`lower`), closed in a fist. `s`: 0 left, 1 right. */
+export function restHand(s: 0 | 1, lower: Matrix4, out: Matrix4): Matrix4 {
+  return out.multiplyMatrices(lower, rest[s] ?? m.identity());
+}
+
+/** Turn a hand to hold the gun at `gun` (position to follow, see wristFor and joinHand). `under`: the left hand cradles the handguard. */
+export function gunHand(gun: Matrix4, under: boolean, out: Matrix4): Matrix4 {
+  q.setFromRotationMatrix(gun);
+  if (under) q.multiply(CRADLE);
+  return out.makeRotationFromQuaternion(q);
+}
+
+/** Turn a hand as little as possible from how it rests on `lower` to close round a handle running along `along` (world). */
+export function handleHand(s: 0 | 1, lower: Matrix4, along: Vector3, out: Matrix4): Matrix4 {
+  restHand(s, lower, m);
+  q.setFromRotationMatrix(m);
+  axis.set(0, -1, 0).applyQuaternion(q);
+  v.copy(along).normalize();
+  if (axis.dot(v) < 0) v.negate();
+  q.premultiply(turn.setFromUnitVectors(axis, v));
+  return out.makeRotationFromQuaternion(q);
+}
+
+/** Where the wrist must be (world) for a hand turned like `hand` to be gripping `at`. */
+export function wristFor(s: 0 | 1, hand: Matrix4, at: Vector3, out: Vector3): Vector3 {
+  return out.copy(wrists[s]).sub(HOLD[s]).transformDirection(hand).multiplyScalar(wrists[s].distanceTo(HOLD[s])).add(at);
+}
+
+/** Join a turned hand onto the end of its forearm. */
+export function joinHand(s: 0 | 1, lower: Matrix4, hand: Matrix4): void {
+  hand.setPosition(0, 0, 0);
+  v.copy(wrists[s]).applyMatrix4(hand);
+  axis.copy(FOREARM_END).applyMatrix4(lower);
+  hand.setPosition(axis.sub(v));
+}
+
+/** How he's holding himself: `trigger`, the first finger along the trigger guard; `limp`, the feet hang loose. */
+export interface Manner {
+  trigger?: boolean;
+  limp?: boolean;
+}
+
+/** Every bone's place (world) in this pose. */
+function bonesOf(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, out: readonly Matrix4[]): void {
+  FOLLOWS.forEach((p, i) => out[i]!.copy(frames[p]!));
+  hands.forEach((h, i) => out[HANDS + i]!.copy(h));
+  out[FINGER]!.copy(hands[1]);
+  if (!how.trigger) out[FINGER]!.multiply(curled);
+  feet.forEach((foot, i) => {
+    const shin = frames[i ? P.legLR : P.legLL]!;
+    // Keep the sole level while the shin is anywhere near upright; otherwise the toes point.
+    const e = shin.elements;
+    const y = e[5]!;
+    const level = Math.max(-0.7, Math.min(0.5, Math.atan2(e[9]!, y)));
+    const k = Math.max(0, Math.min(1, (y - 0.1) / 0.45));
+    const bend = how.limp ? -0.35 : -0.75 * (1 - k) + level * k;
+    out[FEET + i]!.copy(shin).multiply(foot).multiply(m.makeRotationX(bend));
+  });
+}
+
+/** One soldier's body in the scene. */
+export class OperatorBody {
+  readonly mesh: SkinnedMesh;
+  private readonly bones = Array.from({ length: BONES }, () => new Bone());
+  private readonly places = this.bones.map((b) => b.matrixWorld);
+
+  constructor(geometry = detailed!, material = whole!) {
+    this.mesh = new SkinnedMesh(geometry, material);
+    this.mesh.bindMode = 'detached';
+    this.mesh.bind(new Skeleton(this.bones, inverses), new Matrix4());
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.boundingSphere = new Sphere(new Vector3(), 1.7);
+  }
+
+  /** Put it in the pose of `frames` (world, one per body part) with the hands at `hands`. */
+  pose(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner = {}): void {
+    bonesOf(frames, hands, how, this.places);
+    this.mesh.boundingSphere!.center.setFromMatrixPosition(frames[P.torso]!);
+  }
+
+  /** The detailed version, or the light one for far away. */
+  detail(near: boolean): void {
+    this.mesh.geometry = near ? detailed! : simple!;
+  }
+}
+
+/**
+ * Cut through by a blade: two bodies, one for each side of the plane through
+ * `point` facing `normal` (world), in the pose they were in. Triangles wholly
+ * on the other side are left out; those the blade crosses are trimmed exactly
+ * in the shader, and the inside shows as flesh.
+ */
+export function cutOperator(frames: readonly Matrix4[], point: Vector3, normal: Vector3): [OperatorBody, OperatorBody] | null {
+  if (!detailed || !halved) return null;
+  const g = detailed;
+  const at = g.getAttribute('position');
+  const si = g.getAttribute('skinIndex').array as Uint8Array;
+  const sw = g.getAttribute('skinWeight').array as Uint8Array;
+  // How far in front of the blade each bone puts a point: one row per bone, as (a, b, c, d) on its resting place.
+  const hands: [Matrix4, Matrix4] = [restHand(0, frames[P.armLL]!, new Matrix4()), restHand(1, frames[P.armLR]!, new Matrix4())];
+  const places = inverses.map(() => new Matrix4());
+  bonesOf(frames, hands, { limp: true }, places);
+  const rows = inverses.map((inv, i) => {
+    const e = m.multiplyMatrices(places[i]!, inv).elements;
+    const row = [0, 1, 2, 3].map((c) => normal.x * e[c * 4]! + normal.y * e[c * 4 + 1]! + normal.z * e[c * 4 + 2]!);
+    row[3]! -= normal.dot(point);
+    return row;
+  });
+  const n = at.count;
+  const side = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let d = 0;
+    for (let k = 0; k < 4; k++) {
+      const w = sw[i * 4 + k]!;
+      if (!w) continue;
+      const r = rows[si[i * 4 + k]!]!;
+      d += (w / 255) * (r[0]! * at.getX(i) + r[1]! * at.getY(i) + r[2]! * at.getZ(i) + r[3]!);
+    }
+    side[i] = d;
+  }
+  const index = g.index!.array;
+  return [1, -1].map((s) => {
+    const half = new BufferGeometry();
+    for (const name of ['position', 'normal', 'mark', 'skinIndex', 'skinWeight']) half.setAttribute(name, g.getAttribute(name));
+    half.setAttribute('side', new BufferAttribute(s > 0 ? side : side.map((x) => -x), 1));
+    const keep: number[] = [];
+    for (let i = 0; i < index.length; i += 3) {
+      const [a, b, c] = [index[i]!, index[i + 1]!, index[i + 2]!];
+      if (side[a]! * s > 0 || side[b]! * s > 0 || side[c]! * s > 0) keep.push(a, b, c);
+    }
+    half.setIndex(new BufferAttribute(new Uint16Array(keep), 1));
+    return new OperatorBody(half, halved!);
+  }) as [OperatorBody, OperatorBody];
+}

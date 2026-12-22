@@ -167,15 +167,15 @@ const LASER_LENS = Object.fromEntries(
   (Object.keys(LASERS) as LaserId[]).filter((id) => id !== 'off').map((id) => [id, new MeshBasicMaterial({ color: LASERS[id].colour, toneMapped: false })]),
 ) as Partial<Record<LaserId, MeshBasicMaterial>>;
 const laserLens = LASER_LENS.on!;
-/** First-person kit, matching the special-ops pilot (strike/pilot.ts): coyote gloves, ranger-green sleeves. */
+/** First-person kit, matching the special-ops pilot (strike/pilot.ts): black and charcoal sleeves. */
 const glove = new MeshStandardMaterial({ color: 0x2c2d2b, metalness: 0, roughness: 0.9 });
 const gloveDark = new MeshStandardMaterial({ color: 0x1a1b1a, metalness: 0, roughness: 0.8 });
 /** Moulded hard-knuckle shells and finger pads on the tactical gloves. */
 const gloveArmour = new MeshStandardMaterial({ color: 0x3b3e40, metalness: 0.1, roughness: 0.45 });
 /** Grippy synthetic-leather palm and fingertips. */
 const glovePalm = new MeshStandardMaterial({ color: 0x5a5245, metalness: 0, roughness: 0.75 });
-const sleeve = new MeshStandardMaterial({ color: 0x48503c, metalness: 0, roughness: 0.95 });
-const sleeveDark = new MeshStandardMaterial({ color: 0x353b2d, metalness: 0, roughness: 0.95 });
+const sleeve = new MeshStandardMaterial({ color: 0x2a2d31, metalness: 0, roughness: 0.95 });
+const sleeveDark = new MeshStandardMaterial({ color: 0x1c1e21, metalness: 0, roughness: 0.95 });
 const watch = new MeshStandardMaterial({ color: 0x15161a, metalness: 0.3, roughness: 0.5 });
 const whiteDot = new MeshBasicMaterial({ color: 0xd8ffd0, toneMapped: false });
 for (const m of [rubber, bronze, brass, gold, slot, can, optic, opticInner, opticGrey, glass, scopeLens, glove, gloveDark, gloveArmour, glovePalm, sleeve, sleeveDark, watch]) lit(m);

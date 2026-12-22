@@ -42,6 +42,8 @@ export function extraMatrix(e: Extra, out: Matrix4, shift?: Vector3, scale?: Vec
 }
 
 export interface Figure {
+  /** Drawn as this sculpted model (once loaded) instead of boxes. */
+  body?: 'operator';
   build: Vector3;
   bulk: Vector3[];
   extras: Extra[];

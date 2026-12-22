@@ -3,6 +3,7 @@ import { Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { GROUP } from '../physics/collision';
 import { P, PARTS } from './humanoid';
 import { extraMatrix, type Figure } from './figure';
+import { cutOperator, operatorReady, restHand, type OperatorBody } from './operatorModel';
 import type { PartRenderer } from './partRenderer';
 import { SLICE_MATERIAL, sliceBox, sliceSolids, type Solid } from './slice';
 import { config } from '../config';
@@ -131,6 +132,7 @@ const N = PARTS.length;
 const HALF_GROUPS = [(0x0040 << 16) | 0x0085, (0x0080 << 16) | 0x0045] as const;
 const half3 = new Vector3();
 const cutN = new Vector3();
+const LIMP = { limp: true };
 
 const inBody = new Vector3();
 const pi = new Vector3();
@@ -168,6 +170,10 @@ export class Ragdoll {
   /** Cut by a blade: the pieces of every part it went through (add to the scene), or null. */
   readonly pieces: Group | null = null;
   private readonly pieceOf: (Mesh | null)[] = [];
+  /** A sculpted soldier cut in two: each half, and which physics body each of its parts follows. */
+  private halves: { body: OperatorBody; follow: [number, Matrix4][] }[] | null = null;
+  private readonly shown = PARTS.map(() => new Matrix4());
+  private readonly fists: [Matrix4, Matrix4] = [new Matrix4(), new Matrix4()];
   /** Ball joints held inside their limits each step: child part, parent part. */
   private readonly limited: [number, number][] = [];
   /** Joints the legs' last strength holds to their starting pose (child, parent, start rotation child-in-parent). */
@@ -217,6 +223,7 @@ export class Ragdoll {
     }
 
     const cut = shot?.cut;
+    const sculpted = figure.body === 'operator' && operatorReady();
     if (cut && shot) {
       // The blade goes through them wherever they are (a crawling zombie's chest is well below a standing cut).
       const mid = new Vector3(...PARTS[P.torso]!.center).applyMatrix4(frames[P.torso]!);
@@ -250,7 +257,7 @@ export class Ragdoll {
           split[i] = true;
           side[i] = 0;
           halves = [0, 1].map((k) => ({ points: r.points[k]!, mass: k ? 1 - r.share : r.share, group: HALF_GROUPS[k]! }));
-          sliceSolids(this.solids(i), cutN, d).forEach((g, k) => {
+          if (!sculpted) sliceSolids(this.solids(i), cutN, d).forEach((g, k) => {
             const mesh = new Mesh(g, SLICE_MATERIAL);
             mesh.castShadow = mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
@@ -324,9 +331,49 @@ export class Ragdoll {
     });
 
     if (shot && cut) {
+      if (sculpted) this.halve(frames, shot.point, cut, side, split);
       this.zone = 'stomach';
       this.fallApart(frames, shot, cut, side, split);
     } else if (shot) this.zone = this.hit(frames, shot);
+  }
+
+  /**
+   * Cut a sculpted soldier: each half is his whole body trimmed at the blade.
+   * Where a half has no body for a part (it's all on the other side), that
+   * part's skin follows the nearest one it does have, as it was joined.
+   */
+  private halve(frames: Matrix4[], point: Vector3, cut: Vector3, side: (0 | 1)[], split: boolean[]): void {
+    const bodies = cutOperator(frames, point, cut);
+    if (!bodies) return;
+    this.halves = bodies.map((body, k) => {
+      const has = PARTS.map((_, i) => i !== P.rifle && (split[i]! || side[i] === k));
+      const follow = PARTS.map((_, i): [number, Matrix4] => {
+        let near = i;
+        if (!has[i]) {
+          let best = Infinity;
+          has.forEach((ok, j) => {
+            const d = ok ? off.setFromMatrixPosition(frames[j]!).distanceTo(pos.setFromMatrixPosition(frames[i]!)) : Infinity;
+            if (d < best) {
+              best = d;
+              near = j;
+            }
+          });
+        }
+        return [split[near]! ? near + k * N : near, new Matrix4().copy(frames[near]!).invert().multiply(frames[i]!)];
+      });
+      this.pieces!.add(body.mesh);
+      return { body, follow };
+    });
+  }
+
+  /** Where part `i`'s joint frame is now, from physics body `at` (its own, or a stand-in's). */
+  private frameOf(at: number, out: Matrix4): Matrix4 {
+    const b = this.bodies[at];
+    if (!b) return out;
+    const t = b.translation();
+    const q = b.rotation();
+    out.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), ONE);
+    return out.multiply(centre.makeTranslation(off.set(...PARTS[at % N]!.center).negate()));
   }
 
   /** Everything part `i` is drawn from, in its box-centre frame, for cutting. */
@@ -662,6 +709,27 @@ export class Ragdoll {
   }
 
   draw(r: PartRenderer): void {
+    if (this.figure.body === 'operator' && operatorReady() && (this.halves || !this.pieces)) {
+      const pose = (follow: ((i: number) => [number, Matrix4 | null])) => {
+        PARTS.forEach((_, i) => {
+          const [at, rel] = follow(i);
+          this.frameOf(at, this.shown[i]!);
+          if (rel) this.shown[i]!.multiply(rel);
+        });
+        restHand(0, this.shown[P.armLL]!, this.fists[0]);
+        restHand(1, this.shown[P.armLR]!, this.fists[1]);
+      };
+      if (!this.halves) {
+        pose((i) => [i, null]);
+        r.pushBody(this.shown, this.fists, LIMP);
+      } else {
+        for (const { body, follow } of this.halves) {
+          pose((i) => follow[i]!);
+          body.pose(this.shown, this.fists, LIMP);
+        }
+      }
+      return;
+    }
     this.bodies.forEach((b, i) => {
       if (!b) return;
       const t = b.translation();
@@ -691,6 +759,10 @@ export class Ragdoll {
     for (const b of this.bodies) if (b) this.world.removeRigidBody(b);
     this.bodies.length = 0;
     this.pieces?.removeFromParent();
+    for (const h of this.halves ?? []) {
+      h.body.mesh.geometry.dispose();
+      h.body.mesh.skeleton.dispose();
+    }
     for (const mesh of this.pieceOf) mesh?.geometry.dispose();
     this.pieceOf.length = 0;
   }

@@ -35,6 +35,7 @@ import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment } from './strike/rifle';
+import { loadOperatorModel, setOperatorLight } from './strike/operatorModel';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
@@ -99,12 +100,13 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await loadSupercarModel(gunEnv);
+await Promise.all([loadSupercarModel(gunEnv), loadOperatorModel()]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
   setSupercarNight(settings.graphics.night);
   setBusLight(gunEnv, settings.graphics.night);
+  setOperatorLight(gunEnv, settings.graphics.night ? 0.12 : 1);
 }
 gunLight();
 const nightVision = new NightVision();

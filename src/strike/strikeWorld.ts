@@ -259,7 +259,7 @@ export class StrikeWorld {
 
   /** Create the people, vehicles and helicopters, and return the blimp. */
   private populate(scene: Scene, world: CollisionWorld['world']): Blimp {
-    scene.add(this.parts.mesh, this.parts.farMesh, ...this.parts.shapeMeshes);
+    scene.add(this.parts.mesh, this.parts.farMesh, ...this.parts.shapeMeshes, this.parts.bodies);
 
     for (const post of PEOPLE) {
       const p = new Person(world, post);
@@ -1145,6 +1145,7 @@ export class StrikeWorld {
   setView(camera: PerspectiveCamera | Camera, fogFar: number): void {
     const v = this.view;
     camera.updateMatrixWorld();
+    this.parts.eye.setFromMatrixPosition(camera.matrixWorld);
     v.pos.setFromMatrixPosition(camera.matrixWorld);
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     v.frustum.setFromProjectionMatrix(viewProj);
