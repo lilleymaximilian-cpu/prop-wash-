@@ -147,7 +147,7 @@ Get out of the car with **D-pad right** (keyboard **G**) and you're a special-op
 | Gun | What it's like |
 | --- | --- |
 | AR-15 carbine | The all-rounder: full auto at about 700 rounds a minute, light recoil. 30 / 40 / 60 rounds |
-| Compact SMG | Small, with a folding wire stock: about 1,000 rounds a minute, tiny recoil, quickest to aim, but weaker and wider far off. 30 / 45 / 60 rounds |
+| Compact .45 SMG | Slab-sided, with its barrel low in the nose, a raked stick magazine ahead of the trigger and a folding skeleton stock. Comes black with the holographic sight and a squared-off suppressor. About 1,150 rounds a minute, tiny recoil, quickest to aim, but weaker and wider far off. 30 / 45 / 60 rounds |
 | Combat shotgun | Magazine-fed semi-auto 12 gauge: nine pellets a shot (one shot per trigger pull), deadly up close, nothing past about 70 m, a big kick and a deep boom. 8 / 12 / 20 rounds |
 | Battle rifle | Long-barrelled 7.62 mm with a fixed stock: hits much harder, fires slower (about 550 a minute) and kicks harder. Comes with the 3× scope. 20 / 25 / 50 rounds |
 | Light machine gun | Belt-fed from a box, with a bipod, a carry handle and a cooling shroud: about 800 rounds a minute for a long time, but slow to aim and to reload. 100 / 150 / 200 rounds |

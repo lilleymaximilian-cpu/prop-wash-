@@ -844,7 +844,7 @@ export class DroneSound {
    * Suppressed. A suppressor traps the muzzle blast, not the bullet: what's
    * left is a short, hard "clap" of gas leaving the can (like a nail gun:
    * quick attack, no boom, gone in ~30 ms), the supersonic bullet's whip-crack
-   * (supersonic rounds only: everything but the 9 mm SMG), and, close by,
+   * (supersonic rounds only: everything but the .45 SMG), and, close by,
    * the bolt clacking back and slamming forward. The first shot after a
    * pause is louder: the "first-round pop" of air in the can burning.
    */

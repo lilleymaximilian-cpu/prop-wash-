@@ -185,9 +185,9 @@ export interface RifleSetup {
 
 /** Every gun with the sight it comes with (as strike/loadout.ts WEAPONS) and the standard fittings. */
 function defaultSetups(): Record<string, RifleSetup> {
-  const optics: Record<string, string> = { carbine: 'holo', smg: 'reddot', shotgun: 'reddot', battle: 'acog', lmg: 'holo', launcher: 'reddot', sniper: 'sniper' };
+  const optics: Record<string, string> = { carbine: 'holo', smg: 'holo', shotgun: 'reddot', battle: 'acog', lmg: 'holo', launcher: 'reddot', sniper: 'sniper' };
   const out: Record<string, RifleSetup> = {};
-  for (const [gun, optic] of Object.entries(optics)) out[gun] = { optic, muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' };
+  for (const [gun, optic] of Object.entries(optics)) out[gun] = { optic, muzzle: gun === 'smg' ? 'suppressor' : 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: gun === 'smg' ? 'black' : 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' };
   return out;
 }
 
@@ -222,6 +222,15 @@ function mergeKnown(target: Plain, saved: Plain): void {
   }
 }
 
+/** Saves from before the .45 SMG: a set-up never touched since gets the new gun's own fittings; a customised one is left alone. */
+function newSmg(s: Settings): void {
+  const old: RifleSetup = { optic: 'reddot', muzzle: 'brake', mag: 'std', grip: 'vertical', laser: 'on', finish: 'fde', barrel: 'std', stock: 'std', reticle: 'red', ammo: 'ball', torch: 'std' };
+  const untouched = (r: RifleSetup | undefined): r is RifleSetup => !!r && (Object.keys(old) as (keyof RifleSetup)[]).every((k) => r[k] === old[k]);
+  const fresh = defaultSetups().smg!;
+  if (untouched(s.rifleSetups.smg)) s.rifleSetups.smg = { ...fresh };
+  if (s.rifle.gun === 'smg' && untouched(s.rifle)) Object.assign(s.rifle, fresh);
+}
+
 function load(): Settings {
   const result = defaults();
   try {
@@ -229,6 +238,7 @@ function load(): Settings {
     if (raw) {
       const saved: unknown = JSON.parse(raw);
       if (isPlain(saved)) mergeKnown(result as unknown as Plain, saved);
+      newSmg(result);
     }
   } catch {
     // Corrupt or unavailable storage: fall back to defaults.
