@@ -2,6 +2,8 @@ import { CanvasTexture, Group, Sprite, SpriteMaterial, Vector3 } from 'three';
 import { mulberry32 } from './builder';
 
 const PUFFS = 14;
+/** Beyond this (m) a wisp is a few faint pixels. */
+const SEEN = 160;
 const LIFE = 4.5; // seconds each puff lives
 
 /** A thin wisp of rising cigarette smoke: a few soft sprites drifting up and fading. */
@@ -21,7 +23,12 @@ export class Smoke {
     }
   }
 
-  update(dt: number): void {
+  /** With `eye` (the camera), wisps too far off to make out aren't drawn. */
+  update(dt: number, eye?: Vector3): void {
+    if (eye) {
+      this.group.visible = this.group.position.distanceToSquared(eye) < SEEN * SEEN;
+      if (!this.group.visible) return;
+    }
     for (const p of this.puffs) {
       p.age = (p.age + dt) % LIFE;
       const t = p.age / LIFE;

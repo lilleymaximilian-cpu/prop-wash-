@@ -9,6 +9,7 @@ import {
   InstancedMesh,
   LOD,
   Matrix4,
+  Mesh,
   MeshLambertMaterial,
   Quaternion,
   Vector3,
@@ -201,6 +202,7 @@ export function buildTrees(collision: CollisionWorld): Group {
   }
 
   const group = new Group();
+  const cells = new Map<string, { near: Map<BufferGeometry, { m: Matrix4; shade: number }[]>; far: { geo: BufferGeometry; m: Matrix4; shade: number }[]; at: Tree[] }>();
   let seed = 7;
   for (const [key, list] of buckets) {
     const kind = key.split(':')[0] as Kind;
@@ -225,41 +227,64 @@ export function buildTrees(collision: CollisionWorld): Group {
       }
     });
     // Split into squares: off-screen squares are skipped, and far ones swap to
-    // the simple model. Shadows use the simple model too.
-    const cells = new Map<string, number[]>();
+    // the simple models.
     list.forEach((t, i) => {
       const k = `${Math.floor(t.x / SHADOW_CELL)},${Math.floor(t.z / SHADOW_CELL)}`;
-      const ids = cells.get(k);
-      if (ids) ids.push(i);
-      else cells.set(k, [i]);
+      let cell = cells.get(k);
+      if (!cell) cells.set(k, (cell = { near: new Map(), far: [], at: [] }));
+      const same = cell.near.get(geo) ?? [];
+      same.push({ m: mats[i]!, shade: shades[i]! });
+      cell.near.set(geo, same);
+      cell.far.push({ geo: far, m: mats[i]!, shade: shades[i]! });
+      cell.at.push(t);
     });
-    for (const ids of cells.values()) {
-      const cx = ids.reduce((a, i) => a + list[i]!.x, 0) / ids.length;
-      const cz = ids.reduce((a, i) => a + list[i]!.z, 0) / ids.length;
-      const cy = ids.reduce((a, i) => a + list[i]!.y, 0) / ids.length;
-      const lod = new LOD();
-      lod.position.set(cx, cy, cz);
-      const local = new Matrix4().makeTranslation(-cx, -cy, -cz);
-      const make = (g: BufferGeometry) => {
-        const mesh = new InstancedMesh(g, material, ids.length);
-        ids.forEach((id, k) => {
-          mesh.setMatrixAt(k, m.multiplyMatrices(local, mats[id]!));
-          mesh.setColorAt(k, c.setHSL(0, 0, shades[id]!));
-        });
-        mesh.computeBoundingSphere();
-        return mesh;
-      };
-      lod.addLevel(make(geo), 0);
-      lod.addLevel(make(far), FAR_TREES);
-      group.add(lod);
-      const caster = make(far);
-      caster.position.set(cx, cy, cz);
-      caster.castShadow = true;
-      caster.layers.set(SHADOW_LAYER);
-      group.add(caster);
-    }
   }
+  for (const { near, far, at } of cells.values()) {
+    const centre = at.reduce((v, t) => v.add(new Vector3(t.x, t.y, t.z)), new Vector3()).divideScalar(at.length);
+    const local = new Matrix4().makeTranslation(-centre.x, -centre.y, -centre.z);
+    const lod = new LOD();
+    lod.position.copy(centre);
+    const close = new Group();
+    for (const [g, list] of near) {
+      const mesh = new InstancedMesh(g, material, list.length);
+      list.forEach((t, k) => {
+        mesh.setMatrixAt(k, m.multiplyMatrices(local, t.m));
+        mesh.setColorAt(k, c.setHSL(0, 0, t.shade));
+      });
+      mesh.computeBoundingSphere();
+      close.add(mesh);
+    }
+    // Far off (and for shadows), every tree in the square is one mesh: one draw instead of up to ten.
+    const joined = joinTrees(far, local, c);
+    lod.addLevel(close, 0);
+    lod.addLevel(new Mesh(joined, material), FAR_TREES);
+    group.add(lod);
+    const caster = new Mesh(joined, material);
+    caster.position.copy(centre);
+    caster.castShadow = true;
+    caster.layers.set(SHADOW_LAYER);
+    group.add(caster);
+  }
+  // None of them move: placed once, then skipped when everything's position is worked out each frame.
+  group.updateMatrixWorld(true);
+  group.updateMatrixWorld = () => {};
   return group;
+}
+
+/** Trees placed and shaded into one geometry. */
+function joinTrees(trees: { geo: BufferGeometry; m: Matrix4; shade: number }[], local: Matrix4, c: Color): BufferGeometry {
+  const at = new Matrix4();
+  const parts = trees.map((t) => {
+    const g = t.geo.clone().applyMatrix4(at.multiplyMatrices(local, t.m));
+    c.setHSL(0, 0, t.shade);
+    const col = g.getAttribute('color');
+    for (let i = 0; i < col.count; i++) col.setXYZ(i, col.getX(i) * c.r, col.getY(i) * c.g, col.getZ(i) * c.b);
+    return g;
+  });
+  const joined = mergeGeometries(parts);
+  if (!joined) throw new Error('tree merge failed');
+  joined.computeBoundingSphere();
+  return joined;
 }
 
 /** Deterministic placement: a dense forest disc plus scattered trees, with clearances. */

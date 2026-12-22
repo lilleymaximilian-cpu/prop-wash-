@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -125,6 +126,11 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
   };
   const group = new Group();
   const surfaces: BufferGeometry[] = [];
+  const add = (parts: BufferGeometry[], mat: MeshLambertMaterial) => {
+    const mesh = new Mesh(mergeGeometries(parts)!, mat);
+    mesh.receiveShadow = true;
+    group.add(mesh);
+  };
   ROADS.forEach((road, i) => {
     const secs = sections(road);
     const lift = LIFT + i * 0.01;
@@ -138,6 +144,8 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
     }
     const pw = pavementWidth(road);
     if (pw > 0) {
+      // Both pavements and their kerbs go down as one piece.
+      const paving: BufferGeometry[] = [];
       for (const s of [-1, 1]) {
         const inner = (road.width / 2) * s;
         const outer = (road.width / 2 + pw) * s;
@@ -150,18 +158,20 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
             !nearJunction(...at(sec, inner), 1.5) &&
             ![inner, (inner + outer) / 2, outer].some((off) => onOtherCarriageway(...at(sec, off), i, 0.4)),
         );
-        const pave = new Mesh(strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, pw / TILE, kept), mats.pavement);
-        const kerb = new Mesh(strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept), mats.pavement);
-        pave.receiveShadow = kerb.receiveShadow = true;
-        group.add(pave, kerb);
+        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, pw / TILE, kept);
+        const kerb = strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept);
+        paving.push(pave, kerb);
       }
+      add(paving, mats.pavement);
     }
   });
-  for (const j of junctions()) {
-    const patch = new Mesh(disc(j), mats.plain);
-    patch.receiveShadow = true;
-    group.add(patch);
-  }
+  // Junction patches, joined up by quarter of the map.
+  const quarters: BufferGeometry[][] = [[], [], [], []];
+  for (const j of junctions()) quarters[(j.x < 0 ? 0 : 1) + (j.z < 0 ? 0 : 2)]!.push(disc(j));
+  for (const q of quarters) if (q.length > 0) add(q, mats.plain);
+  // None of it moves: placed once, then skipped when everything's position is worked out each frame.
+  group.updateMatrixWorld(true);
+  group.updateMatrixWorld = () => {};
   if (collision) {
     // The road surfaces collide too (finer than the 5 m terrain grid), so
     // cars drive on exactly the smooth road you see.
@@ -377,17 +387,30 @@ function speckle(g: CanvasRenderingContext2D, w: number, h: number, count: numbe
 }
 
 /** Centrelines sampled every 5 m, with each road's half-width plus pavements (for distanceToRoad). */
-let lines: { pts: Vector3[]; half: number }[] | null = null;
+let lines: { pts: Vector3[]; half: number; /** Circles round each run of segments: from, to, x, z, radius. */ runs: [number, number, number, number, number][] }[] | null = null;
+/** Segments per run: whole runs further off than the best so far are skipped. */
+const RUN = 8;
 
 /** Distance from (x, z) to the nearest road edge (≤ 0 = on the road or its pavement). */
 export function distanceToRoad(x: number, z: number): number {
   lines ??= ROADS.map((road) => {
     const curve = roadCurve(road);
-    return { pts: curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 5))), half: road.width / 2 + pavementWidth(road) };
+    const pts = curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 5)));
+    const runs: [number, number, number, number, number][] = [];
+    for (let i = 0; i < pts.length - 1; i += RUN) {
+      const to = Math.min(pts.length - 1, i + RUN);
+      const mid = pts[(i + to) >> 1]!;
+      let r = 0;
+      for (let k = i; k <= to; k++) r = Math.max(r, Math.hypot(pts[k]!.x - mid.x, pts[k]!.z - mid.z));
+      runs.push([i, to, mid.x, mid.z, r]);
+    }
+    return { pts, half: road.width / 2 + pavementWidth(road), runs };
   });
   let best = Infinity;
-  for (const { pts, half } of lines) {
-    for (let i = 0; i < pts.length - 1; i++) {
+  for (const { pts, half, runs } of lines) for (const [from, to, mx, mz, r] of runs) {
+    const reach = best + half + r;
+    if (reach <= 0 || (x - mx) * (x - mx) + (z - mz) * (z - mz) >= reach * reach) continue;
+    for (let i = from; i < to; i++) {
       const a = pts[i]!;
       const b = pts[i + 1]!;
       const dx = b.x - a.x;

@@ -53,8 +53,8 @@ export class DiveRings {
     let ground = -Infinity;
     for (let dx = -30; dx <= 30; dx += 6) for (let dz = -30; dz <= 30; dz += 6) ground = Math.max(ground, terrainHeight(DIVE.x + dx, DIVE.z + dz));
     const bottom = ground + BOTTOM;
-    const geo = new TorusGeometry(R, TUBE, 12, 96);
-    const glowGeo = new TorusGeometry(R, TUBE * 2.4, 8, 96);
+    const geo = new TorusGeometry(R, TUBE, 8, 64);
+    const glowGeo = new TorusGeometry(R, TUBE * 2.4, 6, 64);
     for (let i = 0; i < RINGS; i++) {
       const y = bottom + (RINGS - 1 - i) * GAP;
       this.heights.push(y);

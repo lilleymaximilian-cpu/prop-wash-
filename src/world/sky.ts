@@ -95,6 +95,8 @@ export class Sky {
           void main() {
             vDir = normalize(position);
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            // Right at the back, so it can be drawn last and skip every pixel something else covers.
+            gl_Position.z = gl_Position.w * 0.999999;
           }`,
         fragmentShader: `
           uniform vec3 horizon;
@@ -116,16 +118,19 @@ export class Sky {
             f = f * f * (3.0 - 2.0 * f);
             return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y);
           }
-          float fbm(vec2 p) {
+          // Layered noise. The shorter versions stop at bigger lumps (and add the average of what they leave out).
+          float fbm6(vec2 p) {
             float v = 0.0, a = 0.5;
             for (int i = 0; i < 6; i++) { v += a * n2(p); p = p * 2.02 + vec2(13.1, 7.7); a *= 0.5; }
             return v;
           }
-          // Cloud cover at a point: noise bent by more noise, so clouds come out in puffy heaps.
-          float dens(vec2 uv) {
-            vec2 w = vec2(fbm(uv * 0.7), fbm(uv * 0.7 + 5.2));
-            return smoothstep(1.0 - cover - 0.02, 1.0 - cover + 0.28, fbm(uv + w * puff * 1.6));
+          float fbm4(vec2 p) {
+            float v = 0.0234, a = 0.5;
+            for (int i = 0; i < 4; i++) { v += a * n2(p); p = p * 2.02 + vec2(13.1, 7.7); a *= 0.5; }
+            return v;
           }
+          // Cloud cover at a point: noise bent by more noise, so clouds come out in puffy heaps.
+          float thick(float n) { return smoothstep(1.0 - cover - 0.02, 1.0 - cover + 0.28, n); }
           void main() {
             vec3 d = normalize(vDir);
             float up = max(d.y, 0.0);
@@ -138,14 +143,19 @@ export class Sky {
             if (d.y > 0.0) {
               vec2 uv = d.xz / (d.y + 0.08) * 1.3 + vec2(time * 0.003, time * 0.001);
               // High, wispy cirrus streaks.
-              float ci = fbm(vec2(uv.x * 0.6, uv.y * 3.5) * 0.8 + 3.0);
-              float cia = smoothstep(0.55, 0.85, ci) * cirrus * smoothstep(0.0, 0.25, d.y);
-              col = mix(col, mix(vec3(1.0), sunCol, 0.25) * mix(1.0, 0.15, night), cia * 0.55);
+              if (cirrus > 0.0) {
+                float ci = fbm4(vec2(uv.x * 0.6, uv.y * 3.5) * 0.8 + 3.0);
+                float cia = smoothstep(0.55, 0.85, ci) * cirrus * smoothstep(0.0, 0.25, d.y);
+                col = mix(col, mix(vec3(1.0), sunCol, 0.25) * mix(1.0, 0.15, night), cia * 0.55);
+              }
               // Heaped cloud: lit on the sun side, grey underneath, silver at thin edges near the sun.
-              float a = dens(uv);
-              float toward = dens(uv + sunDir.xz * 0.07);
+              vec2 bent = uv + vec2(fbm4(uv * 0.7), fbm4(uv * 0.7 + 5.2)) * puff * 1.6;
+              float a = thick(fbm6(bent));
+              // (Clear sky between the clouds needs none of the shading.)
+              if (a > 0.002) {
+              float toward = thick(fbm6(bent + sunDir.xz * 0.07));
               float lightAmt = clamp(1.0 - (toward - a) * 1.6 - toward * 0.3 * (1.0 - dark), 0.0, 1.0);
-              float lumps = fbm(uv * 2.3 + 7.0);
+              float lumps = fbm4(uv * 2.3 + 7.0);
               vec3 base = mix(vec3(0.42, 0.45, 0.52), vec3(0.2, 0.21, 0.25), dark);
               vec3 top = mix(vec3(1.0, 0.99, 0.97), vec3(0.62, 0.64, 0.68), dark) * mix(vec3(1.0), sunCol, 0.35);
               vec3 cl = mix(base, top, lightAmt * 0.6 + 0.4 * smoothstep(0.3, 0.75, lumps) * (1.0 - dark * 0.5));
@@ -155,6 +165,7 @@ export class Sky {
               float fade = smoothstep(0.0, 0.12, d.y);
               cl = mix(horizon, cl, 0.55 + 0.45 * fade);
               col = mix(col, cl, a * fade * (night > 0.5 ? 0.85 : 0.97));
+              }
             } else {
               col = horizon;
             }
@@ -172,7 +183,8 @@ export class Sky {
           }`,
       }),
     );
-    this.dome.renderOrder = -1;
+    // After everything solid: the clouds are the dearest pixels in the game, so only the ones you see are worked out.
+    this.dome.renderOrder = 1000;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
 

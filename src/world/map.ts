@@ -1,3 +1,4 @@
+import { SmallThings } from './smallThings';
 import { type Mesh, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
@@ -219,6 +220,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE)];
   scene.add(buildTrees(collision));
 
+  // Pints, plaques, posters, screens: each a draw of its own, and invisible specks from across town.
+  const small = new SmallThings([...pub, ...spoons, ...parade, ...banjo.decor, ...offLicence.decor]);
+
   const { gates, group } = buildGates(GATES, collision);
   scene.add(group);
   const race = new Race(gates);
@@ -255,8 +259,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       shopGlass.update(dt);
       for (const it of interiorSpots) it.mesh.visible = it.c.distanceToSquared(cameraPos) < it.r2;
       race.updateLooks(time);
-      banjo.update(time, dt);
-      offLicence.update(dt);
+      banjo.update(time, dt, cameraPos);
+      offLicence.update(dt, cameraPos);
+      small.update(cameraPos);
       pubTv.update(dt, cameraPos);
       for (const f of fine) f.mesh.visible = f.c.distanceToSquared(cameraPos) < f.reach2;
     },

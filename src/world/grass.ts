@@ -35,7 +35,7 @@ const TILE = 12;
 const PER_TILE = 400;
 /** Above this height over the ground, the camera can't make out blades. */
 const SHOW_BELOW = 45;
-/** Time (ms) a frame may spend working out new tiles (at least one is always done). */
+/** Time (ms) a frame may spend working out new tiles (a tile can be spread over several frames). */
 const NEW_BUDGET_MS = 1.5;
 
 interface Tile {
@@ -66,6 +66,8 @@ export class Grass {
   private radius = -1;
   /** Still to be worked out round the current centre. */
   private pending = false;
+  /** The tile being worked out, and how far it's got. */
+  private work: { ix: number; iz: number; k: number; n: number; seed: number; clear: boolean; data: Float32Array } | null = null;
   private readonly time = { value: 0 };
   private readonly reach = { value: 1 };
 
@@ -132,17 +134,16 @@ export class Grass {
     want.sort((a, b) => a.d - b.d);
     const keep = new Set<Tile>();
     const start = performance.now();
-    let made = 0;
     this.pending = false;
     for (const w of want) {
       let tile = this.tiles.get(`${w.ix},${w.iz}`);
       if (!tile) {
-        if (made > 0 && performance.now() - start > NEW_BUDGET_MS) {
+        // Out of time this frame: the rest (or the rest of this tile) next frame.
+        tile = this.pending ? undefined : (this.tile(w.ix, w.iz, start + NEW_BUDGET_MS) ?? undefined);
+        if (!tile) {
           this.pending = true;
           continue;
         }
-        tile = this.tile(w.ix, w.iz);
-        made++;
       }
       keep.add(tile);
       if (tile.mesh && !this.shown.has(tile)) {
@@ -185,23 +186,30 @@ export class Grass {
     return mesh;
   }
 
-  /** The tufts in tile (ix, iz), worked out the first time it's needed. */
-  private tile(ix: number, iz: number): Tile {
+  /** The tufts in tile (ix, iz), worked out the first time it's needed. Null when time ran out: it carries on where it stopped next time. */
+  private tile(ix: number, iz: number, until: number): Tile | null {
     const key = `${ix},${iz}`;
     const have = this.tiles.get(key);
     if (have) return have;
-    const data = new Float32Array(PER_TILE * 8);
-    let n = 0;
-    // A cheap check first: the whole tile well clear of any road?
-    const cx = (ix + 0.5) * TILE;
-    const cz = (iz + 0.5) * TILE;
-    const clear = distanceToRoad(cx, cz) > TILE;
-    let seed = (ix * 73856093) ^ (iz * 19349663);
+    let w = this.work;
+    if (!w || w.ix !== ix || w.iz !== iz) {
+      // A cheap check first: the whole tile well clear of any road?
+      const cx = (ix + 0.5) * TILE;
+      const cz = (iz + 0.5) * TILE;
+      const clear = distanceToRoad(cx, cz) > TILE;
+      w = this.work = { ix, iz, k: 0, n: 0, seed: (ix * 73856093) ^ (iz * 19349663), clear, data: new Float32Array(PER_TILE * 8) };
+    }
+    const { clear, data } = w;
+    let { n, seed } = w;
     const rand = () => {
       seed = (seed * 1664525 + 1013904223) | 0;
       return ((seed >>> 0) % 100000) / 100000;
     };
-    for (let k = 0; k < PER_TILE; k++) {
+    for (let k = w.k; k < PER_TILE; k++) {
+      if (k % 40 === 39 && k > w.k + 40 && performance.now() > until) {
+        Object.assign(w, { k, n, seed });
+        return null;
+      }
       const x = ix * TILE + rand() * TILE;
       const z = iz * TILE + rand() * TILE;
       const yaw = rand() * Math.PI * 2;
@@ -223,6 +231,7 @@ export class Grass {
     }
     const tile = { data, n, mesh: this.meshFor(data, n) };
     this.tiles.set(key, tile);
+    this.work = null;
     return tile;
   }
 }

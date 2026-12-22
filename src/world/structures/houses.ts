@@ -108,7 +108,7 @@ function balcony(b: StaticBuilder, wallZ: number, floorY: number, depth: number,
  * On the roof, a glowing neon billboard reads BANJO'S HOUSE (both sides).
  * Returns the extra meshes to add to the scene and a per-frame update.
  */
-export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update: (time: number, dt: number) => void } {
+export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update: (time: number, dt: number, eye?: Vector3) => void } {
   const w = 18;
   const d = 13;
   const h = 8.5;
@@ -223,8 +223,8 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
 
   // Neon flicker: mostly steady, with the odd stutter.
   const neon = [front, back].map((m) => m.material as MeshBasicMaterial);
-  const update = (time: number, dt: number) => {
-    for (const s of smokes) s.update(dt);
+  const update = (time: number, dt: number, eye?: Vector3) => {
+    for (const s of smokes) s.update(dt, eye);
     const stutter = Math.sin(time * 23) > 0.97 || Math.sin(time * 1.3) > 0.995;
     for (const m of neon) m.color.setScalar(stutter ? 0.45 : 1);
   };
@@ -240,7 +240,7 @@ export function buildBanjosHouse(b: StaticBuilder): { decor: Object3D[]; update:
 /** Off-licence footprint depth (m), front to back. */
 const OFF_LICENCE_DEPTH = 7;
 
-export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: (dt: number) => void } {
+export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: (dt: number, eye?: Vector3) => void } {
   const w = 9;
   const d = OFF_LICENCE_DEPTH;
   const h = 3.8;
@@ -271,7 +271,7 @@ export function buildOffLicence(b: StaticBuilder): { decor: Object3D[]; update: 
   b.box(0, 3.65, -d / 2 - 0.3, 7.9, 1.1, 0.12, 0x101820);
 
   const smoke = new Smoke(b.toWorld(OFF_LICENCE_SPOT.x - 0.35, 1.55, OFF_LICENCE_SPOT.z - 0.15));
-  return { decor: [sign, smoke.group], update: (dt) => smoke.update(dt) };
+  return { decor: [sign, smoke.group], update: (dt, eye) => smoke.update(dt, eye) };
 }
 
 /**
