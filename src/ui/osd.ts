@@ -24,7 +24,7 @@ export interface OsdInfo {
   /** Flying the helicopter: ground speed, height above the ground and rotor speed (0–1). */
   heli?: { kmh: number; alt: number; rotor: number; gunner: boolean; weapons: string } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
-  foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string; magSize?: number } | null;
+  foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string; magSize?: number; blade?: boolean } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
   hint: string;
   /** In a Hot Pursuit round: its lines, in place of the race or strike lines. */
@@ -204,7 +204,9 @@ export class Osd {
     } else if (i.foot) {
       help = i.foot.dead
         ? ''
-        : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · HOLD X / H: LIGHT\nRB / 1–7 / WHEEL: SWITCH GUN · R3 / SPACE: PUNCH\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE';
+        : i.foot.blade
+        ? 'RT / L-CLICK: SWING (HOLD TO CHAIN CUTS)\nRB / 1–8 / WHEEL: BACK TO A GUN\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH\nY / C: VIEW · D-PAD → / G: BACK TO DRONE'
+        : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · HOLD X / H: LIGHT\nRB / 1–8 / WHEEL: SWITCH WEAPON · R3 / SPACE: PUNCH\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE';
       // "AR-15  30 / 90" or "AR-15  RELOADING".
       const m = /^(.*?)\s{2,}(\d+) \/ (.+)$/.exec(i.foot.ammo);
       if (m) this.setWeapon(m[1]!, String(Number(m[2])), `/ ${m[3]}`, '', i.foot.magSize ? [Number(m[2]), i.foot.magSize] : null);

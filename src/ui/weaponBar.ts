@@ -10,30 +10,30 @@ const SHOW_SEC = 2.2;
  */
 export class WeaponBar {
   private readonly el = document.createElement('div');
-  private readonly rows = new Map<WeaponId, HTMLDivElement>();
+  private readonly rows = new Map<WeaponId | 'katana', HTMLDivElement>();
   private until = 0;
 
   constructor(parent: HTMLElement) {
     this.el.className = 'weapon-bar';
-    WEAPON_IDS.forEach((id, i) => {
+    ([...WEAPON_IDS, 'katana'] as const).forEach((id, i) => {
       const row = document.createElement('div');
       row.className = 'weapon-bar-row';
       const key = document.createElement('span');
       key.className = 'weapon-bar-key';
       key.textContent = String(i + 1);
-      row.append(key, WEAPONS[id].short);
+      row.append(key, id === 'katana' ? 'KATANA' : WEAPONS[id].short);
       this.rows.set(id, row);
       this.el.appendChild(row);
     });
     const hint = document.createElement('div');
     hint.className = 'weapon-bar-hint';
-    hint.textContent = 'RB · 1–7 · WHEEL';
+    hint.textContent = 'RB · 1–8 · WHEEL';
     this.el.appendChild(hint);
     parent.appendChild(this.el);
   }
 
   /** Show the list with `gun` lit up. */
-  show(gun: WeaponId): void {
+  show(gun: WeaponId | 'katana'): void {
     for (const [id, row] of this.rows) row.classList.toggle('on', id === gun);
     this.until = performance.now() / 1000 + SHOW_SEC;
     this.el.classList.add('shown');

@@ -71,7 +71,7 @@ function paintFor(id: FinishId): Paint {
 let envMap: Texture | null = null;
 let envLevel = 1;
 const litMaterials = new Set<MeshStandardMaterial>();
-function lit(m: MeshStandardMaterial): void {
+export function lit(m: MeshStandardMaterial): void {
   if (!litMaterials.has(m)) surface(m);
   litMaterials.add(m);
   m.envMap = envMap;
@@ -441,7 +441,7 @@ function rightHand(g: Group): void {
  * magazines): back of the hand on the left, fingers curled round the grip
  * (or under the handguard), thumb up over the top, a watch on the wrist.
  */
-function leftHandGroup(): Group {
+function leftHandGroup(arm = true): Group {
   // Origin at the middle of the foregrip, its axis up Y, the muzzle towards −Z.
   const h = new Group();
   // Back of the hand on the left of the grip, the palm round its back edge.
@@ -468,10 +468,15 @@ function leftHandGroup(): Group {
   box(h, gloveArmour, 0.014, 0.016, 0.02, -0.05, -0.05, 0.04, 0.6); // cuff tab
   limb(h, gloveDark, new Vector3(-0.03, -0.034, 0.024), new Vector3(-0.046, -0.058, 0.052), 0.026, 0.03);
   box(h, watch, 0.024, 0.026, 0.02, -0.056, -0.06, 0.066, 0.4, 0, -0.5); // watch face on the wrist
+  if (!arm) return h;
   sleeveArm(h, new Vector3(-0.044, -0.062, 0.056), new Vector3(-0.3, -0.19, 0.4), 0.031, 0.041);
   limb(h, sleeveDark, new Vector3(-0.042, -0.06, 0.052), new Vector3(-0.052, -0.074, 0.074), 0.034, 0.035);
   return h;
 }
+
+/** A gloved left fist round a handle up Y, without its forearm (the katana's hands). */
+export const fistGroup = (): Group => leftHandGroup(false);
+export const sleeveMaterial = sleeve;
 
 function point(g: Object3D, x: number, y: number, z: number): Object3D {
   const o = new Object3D();

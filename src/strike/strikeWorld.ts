@@ -602,10 +602,13 @@ export class StrikeWorld {
   bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, headshot = false, shot?: Shot | null): Ragdoll {
     const gore = settings.graphics.gore;
     // A round, a punch or a bite: they collapse where they stand. A blast (fast) still throws them.
+    if (gore === 'low' && shot?.cut) shot = { ...shot, cut: undefined }; // bodies stay whole
     const hit = shot ?? (speed < 10 ? this.shotFrom(frames, from, headshot, 'other') : undefined);
     const ragdoll = new Ragdoll(this.collision.world, frames, paint, false, figure, { origin: from, speed, gib: false, gibChance: 0, shot: hit });
     this.ragdolls.push(ragdoll);
+    if (ragdoll.pieces) this.parts.mesh.parent?.add(ragdoll.pieces);
     if (gore === 'low') return ragdoll;
+    if (hit?.cut) this.cutBlood(hit);
     chest.setFromMatrixPosition(frames[1]!);
     dir.copy(chest).sub(from).normalize();
     this.fx.blood(chest, dir, this.floorBelow(chest), gore === 'extra' ? 150 : 50);
@@ -1355,6 +1358,32 @@ export class StrikeWorld {
     return { point, dir: point.clone().sub(from), weapon };
   }
 
+  /** A few sparks (steel on something hard). */
+  sparksAt(at: Vector3): void {
+    this.fx.sparks(at, this.floorBelow(at), 10);
+  }
+
+  /** The spray off a blade: a sheet along its path, and a little the other way. */
+  private cutBlood(shot: Shot): void {
+    const floor = this.floorBelow(shot.point);
+    this.fx.blood(shot.point, dir.copy(shot.dir).setY(shot.dir.y * 0.4 + 0.15).normalize(), floor, 60);
+    this.fx.blood(shot.point, dir.negate().setY(0.3).normalize(), floor, 15);
+  }
+
+  /**
+   * Everyone within `reach` of a blade swung from `from` facing `fwd` (level,
+   * unit): people on foot, in front, with nothing solid in between.
+   */
+  slashTargets(from: Vector3, fwd: Vector3, reach: number): { i: number; chest: Vector3 }[] {
+    const out: { i: number; chest: Vector3 }[] = [];
+    this.people.forEach((s, i) => {
+      if (!s.alive || s.reserve || Math.abs(s.at.x - from.x) > reach + 1 || Math.abs(s.at.z - from.z) > reach + 1 || this.vehicleOf(s)) return;
+      s.chest(chest);
+      if (bladeReaches(from, fwd, reach, chest) && this.collision.rayStatic(from, tmp.copy(chest).sub(from).normalize(), Math.max(0.05, from.distanceTo(chest) - 0.25)) === null) out.push({ i, chest: chest.clone() });
+    });
+    return out;
+  }
+
   /**
    * Kill someone: they become a ragdoll thrown from the blast (or, `shot`,
    * collapse where they stand). How much blood
@@ -1368,7 +1397,10 @@ export class StrikeWorld {
   private killPerson(s: Person, from: Vector3, speed: number, gib: boolean, falloff: number, shot?: Shot): void {
     const gore = settings.graphics.gore;
     const extra = gore === 'extra';
-    if (gore === 'low') gib = false;
+    if (gore === 'low') {
+      gib = false;
+      if (shot?.cut) shot = { ...shot, cut: undefined }; // bodies stay whole
+    }
     else if (extra) gib ||= falloff > 0.45;
     s.kill(gore === 'low' ? 0 : extra ? Math.max(0.7, falloff) : gib ? 0.9 : falloff * 0.8);
     // Nobody misses a Charva: dropping one doesn't send the street running.
@@ -1381,7 +1413,9 @@ export class StrikeWorld {
       shot,
     });
     this.ragdolls.push(ragdoll);
+    if (ragdoll.pieces) this.parts.mesh.parent?.add(ragdoll.pieces);
     if (gore === 'low') return;
+    if (shot?.cut) this.cutBlood(shot);
     s.chest(chest);
     dir.copy(chest).sub(from).normalize();
     const floor = this.floorBelow(chest);
@@ -1505,4 +1539,12 @@ function round(v: number, places: number): number {
 /** Is this point inside Spoons (the cinema pub downtown), with a little margin round the walls? */
 function inSpoons(p: { x: number; z: number }): boolean {
   return Math.abs(p.x - SPOONS.x) < 11.6 && Math.abs(p.z - SPOONS.z) < 10.6;
+}
+
+/** Is `at` (a chest) within a blade's arc: `reach` m from `from`, within about 60° either side of `fwd` (level, unit)? */
+export function bladeReaches(from: Vector3, fwd: Vector3, reach: number, at: Vector3): boolean {
+  const dx = at.x - from.x;
+  const dz = at.z - from.z;
+  const d = Math.hypot(dx, dz);
+  return d < reach && Math.abs(at.y - from.y) < 1.5 && (d < 0.4 || (dx * fwd.x + dz * fwd.z) / d > 0.5);
 }

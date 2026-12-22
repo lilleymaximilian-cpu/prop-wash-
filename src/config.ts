@@ -316,7 +316,7 @@ export const config = {
       sleepSpeed: 0.1,
       sleepAfter: 0.5,
       /** The round's push at the hit point (N·s) by gun. A 5 kg head takes ~2 m/s from 10; a 27 kg chest ~0.4. */
-      impulse: { smg: 6, carbine: 9, battle: 12, lmg: 11, shotgun: 14, sniper: 16, launcher: 9, rifle: 9, punch: 7, bite: 3, other: 8 } as Record<string, number>,
+      impulse: { katana: 4, smg: 6, carbine: 9, battle: 12, lmg: 11, shotgun: 14, sniper: 16, launcher: 9, rifle: 9, punch: 7, bite: 3, other: 8 } as Record<string, number>,
       /** Push multiplier by where it hit. */
       zone: { head: 1, neck: 0.6, chest: 1, stomach: 0.9, arm: 0.8, leg: 0.8 },
       /** How long the legs keep a little strength after the hit (s, random in range): none for head and neck. */

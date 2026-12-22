@@ -1052,6 +1052,66 @@ export class DroneSound {
     }
   }
 
+  /** A blade through the air: a quick rush of air sweeping up and away, with a thin steel edge to it. `level` 0–1 for distance. */
+  bladeSwing(level = 1): void {
+    if (!this.started || level < 0.02) return;
+    const t = this.ctx.currentTime;
+    const peak = t + 0.085;
+    for (const [f0, f1, q, v] of [[500, 2100, 1.1, 0.34], [2400, 6200, 2.2, 0.1]] as const) {
+      const src = this.noiseSource();
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.Q.value = q;
+      const k = 0.94 + Math.random() * 0.12;
+      f.frequency.setValueAtTime(f0 * k, t);
+      f.frequency.exponentialRampToValueAtTime(f1 * k, peak);
+      f.frequency.exponentialRampToValueAtTime(f0 * 1.2, t + 0.24);
+      const g = gain(this.ctx, 0, this.master);
+      src.connect(f).connect(g);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v * level, peak);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.26);
+      src.start(t, Math.random());
+      src.stop(t + 0.3);
+    }
+  }
+
+  /** The blade going through someone: a short wet slice, low and dull, no ring. */
+  bladeCut(): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    for (const [type, f0, f1, v, len] of [['bandpass', 3200, 700, 0.42, 0.09], ['lowpass', 520, 140, 0.75, 0.16]] as const) {
+      const src = this.noiseSource();
+      const f = this.ctx.createBiquadFilter();
+      f.type = type;
+      f.frequency.setValueAtTime(f0, t);
+      f.frequency.exponentialRampToValueAtTime(f1, t + len);
+      const g = gain(this.ctx, 0, this.master);
+      src.connect(f).connect(g);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len + 0.05);
+      src.start(t, Math.random());
+      src.stop(t + len + 0.08);
+    }
+  }
+
+  /** Steel on something hard, or (soft) the blade being drawn. */
+  bladeRing(strength: number): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    for (const [f, v, len] of [[2350, 0.09, 0.32], [3870, 0.06, 0.24], [6120, 0.035, 0.16]] as const) {
+      const o = this.ctx.createOscillator();
+      o.frequency.value = f * (0.985 + Math.random() * 0.03);
+      const g = gain(this.ctx, 0, this.master, o);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v * strength, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.start(t);
+      o.stop(t + len + 0.02);
+    }
+  }
+
   impact(strength: number): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;

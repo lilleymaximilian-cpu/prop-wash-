@@ -1,3 +1,4 @@
+import { BodyKatana, SWINGS } from '../strike/katana';
 import { Canopy } from '../strike/parachute';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { CanvasTexture, Group, Matrix4, Quaternion, Sprite, SpriteMaterial, Vector3, type Scene, SpotLight } from 'three';
@@ -73,6 +74,8 @@ export interface WalkerMsg {
   lk?: number;
   /** 1 under an open parachute. */
   pc?: number;
+  /** The katana's out: which cut, and how far into it (s, −1 at guard). */
+  kt?: number[];
   /** Health left, 0–100. */
   hp?: number;
 }
@@ -126,6 +129,8 @@ export class RemoteWalker {
     t.intensity = 70;
   }
 
+  private readonly katana = new BodyKatana();
+
   /** The P tag over their head. */
   private readonly label: Sprite;
 
@@ -150,7 +155,7 @@ export class RemoteWalker {
     this.group.visible = false;
     scene.add(this.group);
     this.rifle.visible = false;
-    scene.add(this.rifle);
+    scene.add(this.rifle, this.katana.group);
     this.pilot.armed = true;
     this.hitbox = new HitBox(world);
     this.hitbox.setEnabled(false);
@@ -233,6 +238,7 @@ export class RemoteWalker {
     this.pilot.punch = msg.pu;
     this.pilot.aiming = msg.w === 1;
     this.setRifle(msg.l);
+    this.setBlade(msg.kt);
     this.pilot.aimPitch = Number(msg.e) || 0;
     this.pilot.crouched = msg.c === 1;
     this.pilot.chute = msg.pc === 1;
@@ -244,6 +250,30 @@ export class RemoteWalker {
     this.pilot.vault = msg.v !== undefined && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : -1;
     this.samples.push({ t: now, pos: new Vector3(x, y, z), heading: msg.h });
     if (this.samples.length > HISTORY) this.samples.shift();
+  }
+
+  /** The katana: out or away, and any new cut they've started (played on from there here). */
+  private setBlade(kt: unknown): void {
+    const p = this.pilot;
+    const out = Array.isArray(kt) && kt.length === 2;
+    if (out && !p.bladeOut) p.blade.draw();
+    p.bladeOut = out;
+    if (!out) return;
+    const i = Number(kt[0]);
+    const t = Number(kt[1]);
+    if (!Number.isInteger(i) || i < 0 || i >= SWINGS.length || !(t >= 0)) return;
+    if (t < 0.45 && (i !== p.blade.swing || p.blade.t < 0)) {
+      p.blade.start(i, t);
+      this.swung = true;
+    }
+  }
+
+  /** Just started a cut (read once, for the sound). */
+  private swung = false;
+  takeSwing(): boolean {
+    const s = this.swung;
+    this.swung = false;
+    return s;
   }
 
   /** Their rifle, as set up in their Armoury (swapped when they change it). */
@@ -265,6 +295,7 @@ export class RemoteWalker {
     this.strike.figures.delete(this.pilot);
     this.group.visible = false;
     this.rifle.visible = false;
+    this.katana.group.visible = false;
   }
 
   /** Which way they're looking (rad, world), seated or not. */
@@ -300,7 +331,8 @@ export class RemoteWalker {
       return;
     }
     this.group.visible = this.visible;
-    this.rifle.visible = this.visible;
+    this.rifle.visible = this.visible && !this.pilot.bladeOut;
+    this.katana.group.visible = false;
     this.placeTorch(false);
     if (!this.visible) return;
     const s = this.samples;
@@ -324,7 +356,12 @@ export class RemoteWalker {
     // Mid-vault: keep the climb moving between messages (a vault lasts about 0.7 s).
     if (p.vault >= 0) p.vault = Math.min(1, p.vault + dt / 0.7);
     p.advance(dt, p.vault >= 0 ? 0 : speed);
+    if (p.bladeOut) p.blade.advance(dt, p.gait === 2);
     p.solve();
+    if (p.bladeOut && p.vault < 0) {
+      this.katana.group.visible = true;
+      this.katana.update(p.blade, p.torsoFrame, p.bladeHeld);
+    }
     this.group.position.copy(p.pos);
     this.placeTorch(p.torch);
     this.chuteOpen = p.chute ? Math.min(1, this.chuteOpen + dt * 2.5) : 0;
@@ -353,6 +390,7 @@ export class RemoteWalker {
     this.visible = false;
     this.group.visible = false;
     this.rifle.visible = false;
+    this.katana.group.visible = false;
     this.strike.figures.delete(this.pilot);
     this.hitbox.setEnabled(false);
     this.hitbox.body.setNextKinematicTranslation({ x: 0, y: -100, z: 0 });

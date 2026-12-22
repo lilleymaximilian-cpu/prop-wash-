@@ -1,9 +1,10 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Color, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { GROUP } from '../physics/collision';
 import { P, PARTS } from './humanoid';
 import { extraMatrix, type Figure } from './figure';
 import type { PartRenderer } from './partRenderer';
+import { SLICE_MATERIAL, sliceBox, sliceSolids, type Solid } from './slice';
 import { config } from '../config';
 
 /** How a body is thrown: away from `origin` at up to `speed` m/s. */
@@ -37,25 +38,28 @@ export interface Shot {
   weapon: string;
   /** The living body's velocity at death (m/s): running, they crumple forward; mid-air, they keep falling. */
   carry?: Vector3;
+  /** The katana: the plane the blade went through (its unit normal), through `point`. The body comes apart along it. */
+  cut?: Vector3;
 }
 
 /** Where on the body a round landed: decides how they go down. */
 export type Zone = 'head' | 'neck' | 'chest' | 'stomach' | 'arm' | 'leg';
 
-const WEAPON_IDS = ['other', 'smg', 'carbine', 'battle', 'lmg', 'shotgun', 'sniper', 'launcher', 'rifle', 'punch', 'bite'];
+const WEAPON_IDS = ['other', 'smg', 'carbine', 'battle', 'lmg', 'shotgun', 'sniper', 'launcher', 'rifle', 'punch', 'bite', 'katana'];
 
-/** A Shot as ten numbers for the network: point, direction, carry, gun. */
+/** A Shot as ten numbers for the network: point, direction, carry, gun (and three more for a blade's cut). */
 export function packShot(s: Shot): number[] {
   const r = (v: number) => Math.round(v * 1000) / 1000;
   const c = s.carry;
-  return [r(s.point.x), r(s.point.y), r(s.point.z), r(s.dir.x), r(s.dir.y), r(s.dir.z), r(c?.x ?? 0), r(c?.y ?? 0), r(c?.z ?? 0), Math.max(0, WEAPON_IDS.indexOf(s.weapon))];
+  return [r(s.point.x), r(s.point.y), r(s.point.z), r(s.dir.x), r(s.dir.y), r(s.dir.z), r(c?.x ?? 0), r(c?.y ?? 0), r(c?.z ?? 0), Math.max(0, WEAPON_IDS.indexOf(s.weapon)), ...(s.cut ? [r(s.cut.x), r(s.cut.y), r(s.cut.z)] : [])];
 }
 
 /** Back from packShot; null if it isn't one. */
 export function unpackShot(a: unknown): Shot | null {
-  if (!Array.isArray(a) || a.length !== 10 || !a.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
+  if (!Array.isArray(a) || (a.length !== 10 && a.length !== 13) || !a.every((v) => typeof v === 'number' && Number.isFinite(v))) return null;
   const n = a as number[];
-  return { point: new Vector3(n[0], n[1], n[2]), dir: new Vector3(n[3], n[4], n[5]), carry: new Vector3(n[6], n[7], n[8]), weapon: WEAPON_IDS[n[9]!] ?? 'other' };
+  const cut = n.length === 13 ? new Vector3(n[10], n[11], n[12]) : undefined;
+  return { cut: cut && cut.lengthSq() > 0.5 ? cut.normalize() : undefined, point: new Vector3(n[0], n[1], n[2]), dir: new Vector3(n[3], n[4], n[5]), carry: new Vector3(n[6], n[7], n[8]), weapon: WEAPON_IDS[n[9]!] ?? 'other' };
 }
 
 const pos = new Vector3();
@@ -121,6 +125,13 @@ function hash(x: number): number {
   return s - Math.floor(s);
 }
 
+/** Parts per body: a part cut in two has its second half this far on in the body list. */
+const N = PARTS.length;
+/** The two halves of a cut part slide off each other (and rest on the world like any debris). */
+const HALF_GROUPS = [(0x0040 << 16) | 0x0085, (0x0080 << 16) | 0x0045] as const;
+const half3 = new Vector3();
+const cutN = new Vector3();
+
 const inBody = new Vector3();
 const pi = new Vector3();
 const pq = new Quaternion();
@@ -152,8 +163,11 @@ export class Ragdoll {
   age = 0;
   /** Where the killing round landed (null: thrown by a blast). For the dev test panel. */
   readonly zone: Zone | null = null;
-  /** One body per part; null for a part they don't have (an unarmed person's rifle). */
-  private readonly bodies: (RAPIER.RigidBody | null)[] = [];
+  /** One body per part (null for a part they don't have, an unarmed person's rifle), then the second halves of parts cut in two. */
+  private bodies: (RAPIER.RigidBody | null)[] = [];
+  /** Cut by a blade: the pieces of every part it went through (add to the scene), or null. */
+  readonly pieces: Group | null = null;
+  private readonly pieceOf: (Mesh | null)[] = [];
   /** Ball joints held inside their limits each step: child part, parent part. */
   private readonly limited: [number, number][] = [];
   /** Joints the legs' last strength holds to their starting pose (child, parent, start rotation child-in-parent). */
@@ -202,18 +216,50 @@ export class Ragdoll {
       }
     }
 
+    const cut = shot?.cut;
+    if (cut && shot) {
+      // The blade goes through them wherever they are (a crawling zombie's chest is well below a standing cut).
+      const mid = new Vector3(...PARTS[P.torso]!.center).applyMatrix4(frames[P.torso]!);
+      const miss = cut.dot(off.copy(mid).sub(shot.point));
+      if (Math.abs(miss) > 0.2) shot.point.addScaledVector(cut, miss - Math.sign(miss) * 0.08);
+    }
+    this.bodies = new Array<RAPIER.RigidBody | null>(cut ? N * 2 : N).fill(null);
+    if (cut) this.pieces = new Group();
+    /** Which side of the blade each part (or, cut in two, its first half) is on: 0 the side the normal points to. */
+    const side: (0 | 1)[] = PARTS.map(() => 0);
+    const split: boolean[] = PARTS.map(() => false);
+
     PARTS.forEach((p, i) => {
       const bulk = figure.bulk[i]!;
-      if (i === P.rifle && !armed) {
-        this.bodies.push(null);
-        return;
-      }
+      if (i === P.rifle && !armed) return;
       // Body origin at the box centre, oriented like the part.
       m.copy(frames[i]!).multiply(centre.makeTranslation(...p.center));
       m.decompose(pos, rot, scl);
       const hx = (p.size[0] * build.x * bulk.x) / 2;
       const hy = (p.size[1] * build.y * bulk.y) / 2;
       const hz = (p.size[2] * build.z * bulk.z) / 2;
+      let halves: { points: Float32Array | null; mass: number; group: number }[] = [{ points: null, mass: 1, group: GROUP.debris }];
+      if (cut && shot) {
+        // The plane in this part's own frame.
+        cutN.copy(cut).applyQuaternion(qc.copy(rot).invert());
+        const d = cut.dot(off.copy(shot.point).sub(pos));
+        const r = sliceBox(half3.set(hx, hy, hz), cutN, d);
+        side[i] = r.share >= 0.5 ? 0 : 1;
+        // Only a sliver off: leave it whole. The rifle never cuts.
+        if (r.share > 0.07 && r.share < 0.93 && i !== P.rifle) {
+          split[i] = true;
+          side[i] = 0;
+          halves = [0, 1].map((k) => ({ points: r.points[k]!, mass: k ? 1 - r.share : r.share, group: HALF_GROUPS[k]! }));
+          sliceSolids(this.solids(i), cutN, d).forEach((g, k) => {
+            const mesh = new Mesh(g, SLICE_MATERIAL);
+            mesh.castShadow = mesh.receiveShadow = true;
+            mesh.matrixAutoUpdate = false;
+            this.pieceOf[i + k * N] = mesh;
+            this.pieces!.add(mesh);
+          });
+        }
+      }
+      halves.forEach((half, k) => {
       const body = world.createRigidBody(
         RAPIER.RigidBodyDesc.dynamic()
           .setTranslation(pos.x, pos.y + lift, pos.z)
@@ -222,14 +268,14 @@ export class Ragdoll {
           .setAngularDamping(shot ? cfg.angularDamping : 1.2)
           .setCcdEnabled(true),
       );
-      const desc = RAPIER.ColliderDesc.cuboid(hx, hy, hz)
-        .setFriction(shot ? cfg.friction : 0.9)
+      const desc = ((half.points && RAPIER.ColliderDesc.convexHull(half.points)) ?? RAPIER.ColliderDesc.cuboid(hx, hy, hz))
+        .setFriction(half.points ? 0.35 : shot ? cfg.friction : 0.9)
         .setRestitution(shot ? cfg.restitution : 0.05)
-        .setCollisionGroups(GROUP.debris);
+        .setCollisionGroups(half.group);
       // Real weights (about 80 kg in all), whatever the box sizes.
-      desc.setMass(massOf(i));
+      desc.setMass(massOf(i) * half.mass);
       world.createCollider(desc, body);
-      this.bodies.push(body);
+      this.bodies[i + k * N] = body;
       if (shot) {
         // Only the speed the living body already had: no throw, no spin.
         const c = shot.carry;
@@ -245,28 +291,98 @@ export class Ragdoll {
       body.setLinvel({ x: dir.x * speed + (c?.x ?? 0), y: dir.y * speed + speed * 0.45 + (c?.y ?? 0), z: dir.z * speed + (c?.z ?? 0) }, true);
       const spin = (speed / d) * 0.25;
       body.setAngvel({ x: (Math.random() - 0.5) * spin, y: (Math.random() - 0.5) * spin, z: (Math.random() - 0.5) * spin }, true);
+      });
     });
 
     PARTS.forEach((p, i) => {
       if (p.joint === 'root' || p.joint === 'loose') return;
       if (t.gib && !shot && p.limb && Math.random() < (t.gibChance ?? 0.5)) return;
-      const child = this.bodies[i];
+      // Cut through: the joint stays with the halves on its own side, and parts on opposite sides come apart.
+      let ci: number = i;
+      let pi_: number = p.parent;
+      if (cut && shot) {
+        const at = cut.dot(off.setFromMatrixPosition(frames[i]!).sub(shot.point)) >= 0 ? 0 : 1;
+        const k = split[i] && split[p.parent] ? at : split[i] ? side[p.parent]! : side[i]!;
+        if (!split[i] && !split[p.parent] && side[i] !== side[p.parent]) return;
+        if (split[i]) ci += k * N;
+        if (split[p.parent]) pi_ += k * N;
+      }
+      const child = this.bodies[ci];
       if (!child) return;
       const parent = PARTS[p.parent]!;
       // Joint point in each body's own frame: the child's pivot, relative to each box centre.
       const a1 = { x: (p.pivot[0] - parent.center[0]) * build.x, y: (p.pivot[1] - parent.center[1]) * build.y, z: (p.pivot[2] - parent.center[2]) * build.z };
       const a2 = { x: -p.center[0] * build.x, y: -p.center[1] * build.y, z: -p.center[2] * build.z };
       const data = p.joint === 'hinge' ? RAPIER.JointData.revolute(a1, a2, { x: 1, y: 0, z: 0 }) : RAPIER.JointData.spherical(a1, a2);
-      const joint = world.createImpulseJoint(data, this.bodies[p.parent]!, child, true);
+      const joint = world.createImpulseJoint(data, this.bodies[pi_]!, child, true);
       // Limits only take effect when set on the created joint (not on its JointData).
       if (p.limits && joint instanceof RAPIER.RevoluteImpulseJoint) joint.setLimits(p.limits[0], p.limits[1]);
       // Joined parts may overlap (a broad torso and its arms); they mustn't push each other apart.
       joint.setContactsEnabled(false);
-      if (LIMITS[i]) this.limited.push([i, p.parent]);
-      this.gaps.push([i, p.parent, new Vector3(a2.x, a2.y, a2.z), new Vector3(a1.x, a1.y, a1.z)]);
+      if (LIMITS[i]) this.limited.push([ci, pi_]);
+      this.gaps.push([ci, pi_, new Vector3(a2.x, a2.y, a2.z), new Vector3(a1.x, a1.y, a1.z)]);
     });
 
-    if (shot) this.zone = this.hit(frames, shot);
+    if (shot && cut) {
+      this.zone = 'stomach';
+      this.fallApart(frames, shot, cut, side, split);
+    } else if (shot) this.zone = this.hit(frames, shot);
+  }
+
+  /** Everything part `i` is drawn from, in its box-centre frame, for cutting. */
+  private solids(i: number): Solid[] {
+    const p = PARTS[i]!;
+    const { build, bulk, extras, shapes } = this.figure;
+    const whole = new Matrix4().makeScale(p.size[0] * build.x * bulk[i]!.x, p.size[1] * build.y * bulk[i]!.y, p.size[2] * build.z * bulk[i]!.z);
+    const bands = this.paint[i]!;
+    const out: Solid[] = [];
+    const k = bands.length;
+    bands.forEach((colour, b) => {
+      const local = whole.clone().multiply(new Matrix4().makeTranslation(0, -0.5 + (b + 0.5) / k, 0)).multiply(new Matrix4().makeScale(1, 1 / k, 1));
+      out.push({ shape: shapes?.[i], local, colour, inside: 'none' });
+    });
+    out.push({ shape: shapes?.[i], local: whole, colour: bands[0]!, inside: i === P.helmet ? 'stuff' : 'flesh', faceOnly: true });
+    for (const e of extras) if (e.part === i) out.push({ shape: e.shape, local: extraMatrix(e, new Matrix4(), off.set(...p.center), build), colour: e.colour, inside: 'stuff' });
+    return out;
+  }
+
+  /**
+   * Cut in two: no throw. What's above the blade slides off the way it was
+   * going and tips over; what's below stands a moment longer on its last
+   * strength, then the knees go. Cut from the top down, the halves peel apart.
+   */
+  private fallApart(frames: Matrix4[], shot: Shot, cut: Vector3, side: (0 | 1)[], split: boolean[]): void {
+    const flat = Math.abs(cut.y);
+    const upper = cut.y >= 0 ? 0 : 1;
+    dir.copy(shot.dir).setY(0);
+    if (dir.lengthSq() > 1e-6) dir.normalize();
+    const axis = right.set(dir.z, 0, -dir.x); // tipping over towards `dir`
+    // Flat across the ground between the halves, for a cut from the top down.
+    const away = n.copy(cut).setY(0);
+    if (away.lengthSq() > 1e-6) away.normalize();
+    const fwd = off.set(-away.z, 0, away.x);
+    this.bodies.forEach((b, j) => {
+      if (!b) return;
+      const i = j % N;
+      const s = split[i] ? (j >= N ? 1 : 0) : side[i]!;
+      const v = b.linvel();
+      const out = (s === 0 ? 1 : -1) * (1 - flat);
+      const top = s === upper ? flat : 0;
+      b.setLinvel({ x: v.x + away.x * out * 0.75 + dir.x * top * 1.15, y: v.y, z: v.z + away.z * out * 0.75 + dir.z * top * 1.15 }, true);
+      b.setAngvel({ x: axis.x * top * 1.6 - fwd.x * out * 0.9, y: 0, z: axis.z * top * 1.6 - fwd.z * out * 0.9 }, true);
+    });
+    // The legs hold for a moment, then buckle.
+    right.setFromMatrixColumn(frames[P.pelvis]!, 0).normalize();
+    this.holdFor = 0.4 * flat;
+    for (const [c, p] of this.gaps) {
+      const i = c % N;
+      if (i < P.legUL || i > P.legLR) continue;
+      const bc = this.bodies[c];
+      const bp = this.bodies[p];
+      if (!bc || !bp) continue;
+      if (this.holdFor > 0.1) this.held.push([c, p, relative(bp, bc, new Quaternion())]);
+      this.spin(c, right, (i === P.legUL || i === P.legUR ? 1 : -0.8) * 0.5);
+    }
   }
 
   /**
@@ -400,7 +516,7 @@ export class Ragdoll {
   private limit(c: number, p: number, dt: number): void {
     const bc = this.bodies[c];
     const bp = this.bodies[p];
-    const L = LIMITS[c];
+    const L = LIMITS[c % N];
     if (!bc || !bp || !L || (bc.isSleeping() && bp.isSleeping())) return;
     relative(bp, bc, qr);
     // Twist about the bone (Y), and the swing that's left.
@@ -530,7 +646,7 @@ export class Ragdoll {
 
   /** How fast the torso is moving (m/s): near 0 once the body has come to rest. */
   get speed(): number {
-    const v = this.bodies[1]!.linvel();
+    const v = (this.bodies[1] ?? this.bodies[0])!.linvel();
     return Math.hypot(v.x, v.y, v.z);
   }
 
@@ -550,6 +666,12 @@ export class Ragdoll {
       if (!b) return;
       const t = b.translation();
       const q = b.rotation();
+      const piece = this.pieceOf[i];
+      if (piece) {
+        piece.matrix.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), ONE);
+        piece.matrixWorldNeedsUpdate = true;
+        return;
+      }
       const p = PARTS[i]!;
       const { build, bulk, extras } = this.figure;
       m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size).multiply(build).multiply(bulk[i]!));
@@ -568,5 +690,8 @@ export class Ragdoll {
   dispose(): void {
     for (const b of this.bodies) if (b) this.world.removeRigidBody(b);
     this.bodies.length = 0;
+    this.pieces?.removeFromParent();
+    for (const mesh of this.pieceOf) mesh?.geometry.dispose();
+    this.pieceOf.length = 0;
   }
 }

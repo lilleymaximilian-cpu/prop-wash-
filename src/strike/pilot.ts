@@ -4,6 +4,7 @@ import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Ang
 import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
+import { BLADE_GRIP_L, BLADE_GRIP_R, KatanaMotion, SWINGS } from './katana';
 import { scientistFigure, scientistPaint } from './scientistLook';
 import { operatorFigure, operatorPaint, type OperatorKit } from './operatorLooks';
 
@@ -327,6 +328,11 @@ export class Pilot {
   hideArms = false;
   /** Carrying the AR-15: arms hold it across the chest at the ready. */
   armed = false;
+  /** The katana's out (instead of the rifle), and how it's being swung. */
+  bladeOut = false;
+  readonly blade = new KatanaMotion('body');
+  /** Where the hands hold the katana (torso frame), as last posed. */
+  readonly bladeHeld = new Matrix4();
   /** Rifle up at the shoulder, pointing where you're looking. */
   aiming = false;
   /** How far up the rifle points when aiming (rad, + = up). */
@@ -388,7 +394,8 @@ export class Pilot {
     else {
       pose(a, this.gait === 1 ? 'stroll' : 'idle', this.phase, 0);
     }
-    const gun = this.armed && this.punch < 0 && this.vault < 0;
+    const sword = this.bladeOut && this.vault < 0;
+    const gun = this.armed && !sword && !this.bladeOut && this.punch < 0 && this.vault < 0;
     if (gun) {
       pose(tmpAngles, this.aiming ? 'aim' : 'stand', 0, 0, this.aimPitch);
       for (const j of GUN_JOINTS) for (let k = 0; k < 3; k++) a[j * 3 + k] = tmpAngles[j * 3 + k]!;
@@ -402,7 +409,7 @@ export class Pilot {
       set(a, P.legUR, 0.35, 0, -0.06);
       set(a, P.legLL, -1.2);
       set(a, P.legLR, -0.85);
-      if (!gun) {
+      if (!gun && !sword) {
         set(a, P.armUL, 0.45, 0, 0.55);
         set(a, P.armUR, 0.45, 0, -0.55);
         set(a, P.armLL, 0.5);
@@ -413,6 +420,7 @@ export class Pilot {
     if (this.vault >= 0) this.vaultPose(a, this.vault);
     const c = this.air || this.vault >= 0 ? 0 : this.crouch;
     if (c > 0.001) this.crouchPose(a, c, gun && this.aiming);
+    if (sword) this.bladeBody(a);
     // Look up and down with the head (and a little with the chest).
     const look = Math.max(-0.7, Math.min(0.7, this.look));
     a[P.head * 3] = (a[P.head * 3] ?? 0) - look * 0.7;
@@ -435,6 +443,9 @@ export class Pilot {
     solve(this.root, a, this.frames);
     if (gun) {
       this.holdRifle(a);
+      solve(this.root, a, this.frames);
+    } else if (sword) {
+      this.holdBlade(a);
       solve(this.root, a, this.frames);
     }
   }
@@ -469,6 +480,43 @@ export class Pilot {
     set(a, P.armUR, 0.95 * s + 0.15, 0, -0.1);
     set(a, P.armLL, 1.45 + 0.35 * Math.max(0, s));
     set(a, P.armLR, 1.45 + 0.35 * Math.max(0, -s));
+  }
+
+  /** Swinging the katana: the shoulders and hips wind up and turn through the cut, stepping into it. */
+  private bladeBody(a: Angles): void {
+    const m = this.blade;
+    const way = SWINGS[m.swing]!.way;
+    const c = m.arc();
+    const add = (part: number, x: number, y = 0, z = 0) => {
+      a[part * 3] = (a[part * 3] ?? 0) + x;
+      a[part * 3 + 1] = (a[part * 3 + 1] ?? 0) + y;
+      a[part * 3 + 2] = (a[part * 3 + 2] ?? 0) + z;
+    };
+    const through = Math.max(0, c);
+    const turn = -way.x * c * 0.62;
+    // Bent back a touch for a cut from above, then folding down after it (the other way for a rising one).
+    add(P.torso, way.y * c * 0.26 - 0.05 - 0.1 * through, turn, -way.x * c * 0.07);
+    add(P.head, -way.y * c * 0.16 + 0.05, -turn * 0.75);
+    // Standing: one foot forward, the weight going onto it with the cut.
+    if (this.gait === 0 && !this.air && this.crouch < 0.3) {
+      add(P.legUL, 0.3 + 0.16 * through, 0, 0.09);
+      add(P.legLL, -0.3 - 0.2 * through);
+      add(P.legUR, -0.18 - 0.1 * through, 0, -0.09);
+      add(P.legLR, -0.16);
+    }
+  }
+
+  /** Both hands on the katana's handle: the right just behind the guard, the left at the end. */
+  private holdBlade(a: Angles): void {
+    const m = this.blade;
+    this.bladeHeld.compose(m.pos, m.quat, ONE);
+    reach(a, P.armUR, P.armLR, SHOULDER_R, gripL.copy(BLADE_GRIP_R).applyMatrix4(this.bladeHeld), POLE_R);
+    reach(a, P.armUL, P.armLL, SHOULDER_L, gripL.copy(BLADE_GRIP_L).applyMatrix4(this.bladeHeld), POLE_L);
+  }
+
+  /** The torso's frame (world), which the katana is held in. */
+  get torsoFrame(): Matrix4 {
+    return this.frames[P.torso]!;
   }
 
   /** Both hands on the rifle: the right round the pistol grip, the left on the foregrip (or handguard). */

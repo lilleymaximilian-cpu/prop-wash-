@@ -1,3 +1,5 @@
+import { bladeReaches } from '../strike/strikeWorld';
+import { packShot, unpackShot, type Shot } from '../strike/ragdoll';
 import { BoxGeometry, Color as Colour, InstancedMesh, MeshBasicMaterial, Vector3, type Color, type Matrix4, type Scene } from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Message } from '../net/room';
@@ -48,7 +50,7 @@ export interface HordeHooks {
   /** A Bloater bursting (or another big splash of gore) at `at`. */
   burst(at: Vector3): void;
   /** A body falls (ragdoll, with blood). */
-  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, head: boolean): void;
+  bodyDown(frames: Matrix4[], paint: Color[][], figure: Figure, from: Vector3, speed: number, head: boolean, shot?: Shot): void;
   blood(at: Vector3, dir: Vector3, amount: number): void;
   flash(text: string, seconds?: number): void;
   beep(kind: 'arm' | 'disarm' | 'gate' | 'lap' | 'error'): void;
@@ -1056,18 +1058,18 @@ export class Horde {
    * from `from`. Blood at once; the host decides the rest. Returns true if it's
    * (as far as this machine knows) a kill.
    */
-  shoot(z: Zombie, damage: number, isHead: boolean, from: Vector3, at: Vector3): boolean {
+  shoot(z: Zombie, damage: number, isHead: boolean, from: Vector3, at: Vector3, cut?: Shot): boolean {
     dir.copy(at).sub(from).normalize();
     this.hooks.blood(at, dir, isHead ? 40 : 16);
     if (this.hooks.inRoom() && !this.hooks.isHost()) {
-      this.hooks.send({ t: 'zb-h', i: z.id, d: Math.round(damage), h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z });
+      this.hooks.send({ t: 'zb-h', i: z.id, d: Math.round(damage), h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z, c: cut ? packShot(cut) : undefined });
       return z.hp - damage * (isHead ? z.type.headMultiplier : 1) <= 0;
     }
-    return this.hit(this.hooks.me(), z, damage, isHead, from);
+    return this.hit(this.hooks.me(), z, damage, isHead, from, cut);
   }
 
   /** Host: a hit counts, within limits. */
-  private hit(player: number, z: Zombie, damage: number, isHead: boolean, from: Vector3): boolean {
+  private hit(player: number, z: Zombie, damage: number, isHead: boolean, from: Vector3, cut?: Shot): boolean {
     const used = this.hitBudget.get(player) ?? 0;
     if (used > ZOMBIES.maxHitsPerSecond) return false;
     this.hitBudget.set(player, used + 1);
@@ -1088,8 +1090,8 @@ export class Horde {
     }
     this.addPoints(player, pts.kill + (isHead ? pts.headshot : 0) + z.type.bounty);
     this.kills.set(player, (this.kills.get(player) ?? 0) + 1);
-    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-d', i: z.id, h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z, p: player });
-    this.die(z, isHead, from);
+    if (this.hooks.inRoom()) this.hooks.send({ t: 'zb-d', i: z.id, h: isHead ? 1 : 0, x: from.x, y: from.y, z: from.z, p: player, c: cut ? packShot(cut) : undefined });
+    this.die(z, isHead, from, cut);
     return true;
   }
 
@@ -1098,7 +1100,7 @@ export class Horde {
     this.points.set(player, (this.points.get(player) ?? 0) + n);
   }
 
-  private die(z: Zombie, isHead: boolean, from: Vector3): void {
+  private die(z: Zombie, isHead: boolean, from: Vector3, cut?: Shot): void {
     this.zombies.delete(z.id);
     // Its last sound, and the wet hit (bigger for a headshot or a big one).
     if (!z.type.explode) this.hooks.voice(z.type.boss ? 'roar' : 'death', z.pos);
@@ -1130,7 +1132,7 @@ export class Horde {
       return;
     }
     this.release(z);
-    this.hooks.bodyDown(z.frames, z.paint, z.figure, from, isHead ? 3 : 6, isHead);
+    this.hooks.bodyDown(z.frames, z.paint, z.figure, from, isHead ? 3 : 6, isHead, cut && cut.point.distanceTo(z.pos) < 4 ? cut : undefined);
     if (isHead) this.hooks.blood(z.chest(tmp).add(dir.set(0, 0.45, 0)), dir.set(0, 1, 0), 80);
   }
 
@@ -1350,7 +1352,7 @@ export class Horde {
       case 'zb-d': {
         if (host) return;
         const z = this.zombies.get(Number(msg.i));
-        if (z) this.die(z, msg.h === 1, tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0).clone());
+        if (z) this.die(z, msg.h === 1, tmp.set(Number(msg.x) || 0, Number(msg.y) || 0, Number(msg.z) || 0).clone(), unpackShot(msg.c) ?? undefined);
         return;
       }
       case 'zb-b':
@@ -1396,6 +1398,16 @@ export class Horde {
     const boss = this.zombies.get(this.objective.bossId);
     const bossLine = boss && boss.type.boss ? `\nPATIENT ZERO ${Math.max(1, Math.round((boss.hp / boss.maxHp) * 100))}%` : '';
     return `${head} · ${pts} PTS\n${d.name.toUpperCase()} INFECTION ${Math.round(d.level)}%${obj ? `\n${obj}` : ''}${bossLine}${tip}`;
+  }
+
+  /** Every zombie within a blade's reach, with its chest. */
+  slashTargets(from: Vector3, fwd: Vector3, reach: number): { z: Zombie; chest: Vector3 }[] {
+    const out: { z: Zombie; chest: Vector3 }[] = [];
+    for (const z of this.zombies.values()) {
+      const chest = z.chest(new Vector3());
+      if (bladeReaches(from, fwd, reach + (z.type.box?.[0] ?? 1) * 0.3, chest)) out.push({ z, chest });
+    }
+    return out;
   }
 
   /** For the mini map: every zombie's position. */

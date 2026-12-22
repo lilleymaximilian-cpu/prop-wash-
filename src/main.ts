@@ -38,6 +38,7 @@ import { setGunEnvironment } from './strike/rifle';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
 import { WeaponBar } from './ui/weaponBar';
+import { BodyKatana, SWINGS, ViewKatana } from './strike/katana';
 import { type Blip, Minimap } from './ui/minimap';
 import { Mist } from './zombies/mist';
 import { Rifts } from './zombies/rifts';
@@ -762,7 +763,7 @@ const horde = new Horde({
     strike.fx.pool(at, floor, 2.2);
     sound.impact(0.7);
   },
-  bodyDown: (frames, paint, figure, from, speed, head) => strike.bodyDown(frames, paint, figure, from, speed, head),
+  bodyDown: (frames, paint, figure, from, speed, head, shot) => strike.bodyDown(frames, paint, figure, from, speed, head, shot),
   blood: (at, d, amount) => {
     if (settings.graphics.gore !== 'low') strike.fx.blood(at, d, strike.floorBelow(at), settings.graphics.gore === 'extra' ? amount * 2 : amount);
   },
@@ -1263,13 +1264,14 @@ function frame(now: number): void {
       walker.scoping = gun.scoped && gun.ads > 0.35 && gun.reloading === 0;
       gun.crouched = walker.crouched;
       walker.zoom = aimFov(walker.firstPerson) / FOV;
-      walker.shooting = gun.sinceShot < 0.5;
+      walker.shooting = bladeOut() ? walker.pilot.blade.swinging : gun.sinceShot < 0.5;
       if (zDowned) {
         // Down: on your knees, can't move, can still shoot.
         input.foot.moveX = input.foot.moveY = 0;
         input.foot.jump = input.foot.sprint = false;
         walker.pilot.crouched = true;
       }
+      bladeInput(dt, input.foot, input.pad);
       if (!uiOpen() && walker.update(dt, duelFrozen ? { ...input.foot, moveX: 0, moveY: 0, jump: false, sprint: false, fire: false, punch: false } : input.foot)) throwPunch(input.pad);
       hurtByCars(dt, input.pad);
     }
@@ -1298,6 +1300,7 @@ function frame(now: number): void {
   strike.threats.length = 0;
   if (strike.targetOnFoot) strike.threats.push(walker.pos);
   coop.walkerPositions(strike.threats);
+  if (coop.active) coop.swingsHeard((at) => sound.bladeSwing(Math.max(0, 1 - at.distanceTo(rig.camera.position) / 25)));
   // People off screen or lost in the fog aren't drawn (last frame's camera is close enough).
   // Nothing past the fog can be seen, so don't draw it: the far plane stops just beyond it.
   if (scene.fog instanceof Fog) {
@@ -1490,7 +1493,7 @@ function frame(now: number): void {
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
-    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: Number.isFinite(gun.magSize) ? gun.magSize : undefined } : null,
+    foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: !bladeOut() && Number.isFinite(gun.magSize) ? gun.magSize : undefined, blade: bladeOut() } : null,
     hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint()),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
@@ -2285,6 +2288,7 @@ function rideNear(): number {
 
 /** The rifle's magazine for the OSD. */
 function ammoLine(): string {
+  if (bladeOut()) return 'KATANA  READY';
   return gun.reloading > 0 ? `${gun.weapon.short}  RELOADING` : `${gun.weapon.short}  ${String(gun.mag).padStart(2, '0')} / ${Number.isFinite(gun.reserve) ? gun.reserve : '∞'}`;
 }
 
@@ -3508,6 +3512,9 @@ function throwPunch(pad: Gamepad | null): void {
   if (result) punchLanded(result);
 }
 
+/** What's in your hands, for the kill cards. */
+const weaponName = (): string => (bladeOut() ? 'Katana' : gun.weapon.label);
+
 /** What your punch (or round) got, on the OSD (and the radio for the special targets). */
 function punchLanded(r: StrikeResult, shot = false, head = false, card?: [weapon: string, line: string]): void {
   if (shot) crosshair.hit(true);
@@ -3515,11 +3522,11 @@ function punchLanded(r: StrikeResult, shot = false, head = false, card?: [weapon
   const hit = shot ? recentHit() : null;
   if (hit) head ||= hit.head;
   const range = hit ? shotLine(hit.dist, head, r.hostiles + r.vips + r.specials.length > 0) : '';
-  if (shot && hitAnything(r)) myKill(r.specials[0] ?? (r.charvas ? 'CHARVA' : r.vips ? 'VIP' : r.hostiles ? 'HOSTILE' : 'CIVILIAN'), head, [card?.[0] ?? gun.weapon.label, hit ? `${Math.round(hit.dist)} M` : ''].filter(Boolean).join(' · '));
+  if (shot && hitAnything(r)) myKill(r.specials[0] ?? (r.charvas ? 'CHARVA' : r.vips ? 'VIP' : r.hostiles ? 'HOSTILE' : 'CIVILIAN'), head, [card?.[0] ?? weaponName(), hit ? `${Math.round(hit.dist)} M` : ''].filter(Boolean).join(' · '));
   if (r.specials[0]) {
     // A special target gets their own kill card, as with a bomb, for a few seconds.
     if (card) aftermathUi.show(r, card[0], card[1]);
-    else aftermathUi.show(r, shot ? gun.weapon.label : 'Bare hands', shot ? (head ? 'HEADSHOT CONFIRMED' : 'KILL CONFIRMED') : 'KNOCKOUT CONFIRMED');
+    else aftermathUi.show(r, shot ? weaponName() : 'Bare hands', shot ? (head ? 'HEADSHOT CONFIRMED' : 'KILL CONFIRMED') : 'KNOCKOUT CONFIRMED');
     if (range) osd.flash(range, 3);
     if (knockoutCard) clearTimeout(knockoutCard);
     knockoutCard = setTimeout(() => {
@@ -3593,18 +3600,158 @@ function shotLine(dist: number, head: boolean, enemy: boolean): string {
  */
 function switchGun(step: number, pick: number): void {
   const now = myLoadout().gun;
-  const i = WEAPON_IDS.indexOf(now);
-  const id = pick >= 0 ? WEAPON_IDS[pick] : WEAPON_IDS[(i + step + WEAPON_IDS.length) % WEAPON_IDS.length];
+  // The katana sits after the last gun (key 8). On foot only, and never in the gun arenas.
+  const N = WEAPON_IDS.length;
+  const canBlade = bladeAllowed();
+  const slots = canBlade ? N + 1 : N;
+  const i = bladeOut() ? N : WEAPON_IDS.indexOf(now);
+  const slot = pick >= 0 ? pick : (i + step + slots) % slots;
+  if (slot === N && !sniper.fighting) {
+    if (!canBlade) return osd.flash('NO KATANA IN HERE', 1.5);
+    weaponBar.show('katana');
+    if (!bladeOut()) drawBlade(true);
+    return;
+  }
+  const id = WEAPON_IDS[slot];
   if (!id) return;
   if (sniper.fighting) {
     osd.flash('BOLT RIFLE ONLY IN A SNIPER ROUND', 1.5);
     return;
   }
   weaponBar.show(id);
-  if (id === now) return;
+  const away = bladeOut();
+  if (away) drawBlade(false);
+  if (id === now) return away ? sound.reload('seat') : undefined;
   selectGun(id);
   gun.setLoadout(rifleLoadout());
   sound.reload('seat');
+}
+
+// ---- The katana ------------------------------------------------------------
+
+const viewKatana = new ViewKatana();
+viewPass.holder.add(viewKatana.group);
+const bodyKatana = new BodyKatana();
+scene.add(bodyKatana.group);
+/** How far the blade reaches from your chest to theirs (m). */
+const BLADE_REACH = 2.35;
+/** Damage to a zombie too big to go down in one cut, and to another player. */
+const BLADE_DAMAGE = 420;
+/** A cut asked for while the last one's still going: starts as soon as it can. */
+let bladeWant = 0;
+let bladeWasHeld = false;
+const cutWay = new Vector3();
+const cutFrom = new Vector3();
+const UP_Y = new Vector3(0, 1, 0);
+
+const bladeOut = (): boolean => walker.pilot.bladeOut;
+const bladeAllowed = (): boolean => walking && !inArena && !warehouse.active && !duel.active && !sniper.fighting;
+
+/** Draw the katana, or put it away. */
+function drawBlade(on: boolean): void {
+  const p = walker.pilot;
+  if (p.bladeOut === on) return;
+  p.bladeOut = on;
+  bladeWant = 0;
+  if (!on) return;
+  p.blade.draw();
+  viewKatana.motion.draw();
+  sound.bladeRing(0.5);
+}
+
+/** The katana, before your body moves: start and run its cuts, and land them. */
+function bladeInput(dt: number, f: ControlState['foot'], pad: Gamepad | null): void {
+  const p = walker.pilot;
+  if (!p.bladeOut) return;
+  if (!bladeAllowed()) return drawBlade(false);
+  if (uiOpen() || zDowned) return;
+  const pressed = f.fire && !bladeWasHeld;
+  bladeWasHeld = f.fire;
+  // No fists with a sword in them: the punch button swings it too.
+  if (pressed || f.punch) bladeWant = 0.3;
+  else bladeWant = f.fire ? 0.05 : Math.max(0, bladeWant - dt);
+  f.punch = false;
+  const m = p.blade;
+  if (bladeWant > 0 && m.canSwing && p.vault < 0) {
+    const next = (m.swing + 1) % SWINGS.length;
+    m.start(next);
+    viewKatana.motion.start(next);
+    bladeWant = 0;
+    sound.bladeSwing();
+  }
+  const running = p.gait === 2 && !p.air;
+  viewKatana.motion.advance(dt, running);
+  if (m.advance(dt, running)) slash(pad);
+}
+
+/** The blade is passing in front of you: cut whoever it reaches, along the angle it's really travelling. */
+function slash(pad: Gamepad | null): void {
+  const p = walker.pilot;
+  const swing = SWINGS[p.blade.swing]!;
+  const fwd = footDir.set(Math.sin(walker.yaw), 0, -Math.cos(walker.yaw));
+  const side = lightSide.set(-fwd.z, 0, fwd.x);
+  const way = cutWay.copy(side).multiplyScalar(swing.way.x).addScaledVector(UP_Y, swing.way.y).normalize();
+  const from = p.chest(cutFrom);
+  from.y += 0.1;
+  /** The cut through someone whose chest is here: the plane the blade swept, just off centre so no two are the same. */
+  const cutAt = (chest: Vector3): Shot => {
+    const point = chest.clone();
+    point.y += swing.high + (Math.random() - 0.5) * 0.06;
+    if (Math.abs(way.y) > 0.9) point.addScaledVector(side, (Math.random() - 0.5) * 0.1);
+    const plane = new Vector3().crossVectors(way, fwd).normalize();
+    // Never dead level: the top half needs a slope to slide off.
+    if (Math.abs(plane.y) > 0.97) plane.addScaledVector(side, 0.16).normalize();
+    return { point, dir: way.clone().multiplyScalar(0.9).addScaledVector(fwd, 0.45).normalize(), weapon: 'katana', cut: plane };
+  };
+  let hits = 0;
+  if (horde.active) {
+    for (const { z, chest } of horde.slashTargets(from, fwd, BLADE_REACH)) {
+      hits++;
+      const shot = cutAt(chest);
+      if (horde.shoot(z, BLADE_DAMAGE * zDamageMul, false, from.clone(), shot.point, shot)) myKill(z.type.name.toUpperCase(), false, 'KATANA');
+    }
+  }
+  for (const { i, chest } of strike.slashTargets(from, fwd, BLADE_REACH)) {
+    hits++;
+    lastHit = null;
+    const result = coop.punch(i, from.clone(), true, false, cutAt(chest));
+    if (result) punchLanded(result, true, false, ['Katana', 'CUT DOWN']);
+  }
+  if (coop.active) {
+    for (const { player, chest } of coop.slashPlayers(from, fwd, BLADE_REACH)) {
+      if (collision.rayStatic(from, footAt.copy(chest).sub(from).normalize(), Math.max(0.05, from.distanceTo(chest) - 0.25)) !== null) continue;
+      hits++;
+      coop.shootPlayer(player, 100, from.clone(), false, false, cutAt(chest));
+      osd.flash(`P${player} CUT DOWN`, 1.5);
+    }
+  }
+  if (hits) {
+    sound.bladeCut();
+    crosshair.hit(true);
+    rumble(pad, 0.5, 0.9, 110);
+    return;
+  }
+  // Nobody there: a bin, a shop window or a wall may be.
+  const hit = ownRay(from, fwd, 1.7, -1);
+  if (!hit) return;
+  footAt.copy(from).addScaledVector(fwd, hit.toi);
+  const pane = map.shopGlass.byCollider(hit.handle);
+  const bin = map.bins.byCollider(hit.handle);
+  if (pane >= 0) smashGlass(pane, true);
+  else if (bin >= 0) knockBin(bin, way.x + fwd.x, way.z + fwd.z, 4, true);
+  else {
+    strike.sparksAt(footAt);
+    sound.bladeRing(1);
+  }
+  rumble(pad, 0.4, 0.4, 70);
+}
+
+/** Draw the katana for this frame: over the view in first person, in your hands otherwise. */
+function placeBlade(dt: number, first: boolean, lookX: number): void {
+  viewKatana.group.visible = first && walker.pilot.vault < 0;
+  bodyKatana.group.visible = !first && walker.pilot.vault < 0;
+  if (first) viewKatana.update(dt, gunSpeed(), lookX);
+  else bodyKatana.update(walker.pilot.blade, walker.pilot.torsoFrame, walker.pilot.bladeHeld);
 }
 
 /**
@@ -3620,6 +3767,8 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const first = ride ? carView === 'bonnet' : walker.firstPerson;
   weaponLight.intensity = 0;
   walker.pilot.torch = false;
+  viewKatana.group.visible = bodyKatana.group.visible = false;
+  if (ride && p.bladeOut) drawBlade(false);
   if (!alive) {
     gun.view.group.visible = false;
     gun.body.group.visible = false;
@@ -3630,6 +3779,20 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     return;
   }
   if (!uiOpen() && (f.gunStep !== 0 || f.gunPick >= 0)) switchGun(f.gunStep, f.gunPick);
+  if (p.bladeOut) {
+    gun.update(dt, NO_TRIGGER, false);
+    gun.view.group.visible = false;
+    gun.body.group.visible = false;
+    scopeView.update(null, 0);
+    gunFx.laser(null, laserEnd);
+    seek(dt, false);
+    rig.camera.updateMatrixWorld();
+    viewPass.sync(rig.camera, VIEW_FOV + 8);
+    p.hideArms = first;
+    placeBlade(dt, first, f.lookX);
+    crosshair.update(dt, !uiOpen() && !walker.sprinting, 5, false);
+    return;
+  }
   const canShoot = !uiOpen() && !walker.sprinting && p.punch < 0 && !sniper.holdFire && !duel.holdFire && !duelFrozen;
   const shots = gun.update(dt, uiOpen() ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
@@ -3961,7 +4124,7 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, 
     return;
   }
   if (walkerHp <= 0) {
-    walkerKilled(head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by, head, hit);
+    walkerKilled(hit?.cut ? `CUT DOWN BY P${by}` : head ? `HEADSHOT BY P${by}` : `SHOT BY P${by}`, from, 4.5, by, head, hit);
     return;
   }
   sound.impact(0.35);

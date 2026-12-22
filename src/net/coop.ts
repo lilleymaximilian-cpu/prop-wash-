@@ -2,6 +2,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { Vector3, type Matrix4, type Quaternion, type Scene } from 'three';
 import { config } from '../config';
 import { ALL_BOMB_IDS, type BombId, type BombSpec } from '../loadout';
+import { bladeReaches } from '../strike/strikeWorld';
 import type { ShotHit, StrikePlan, StrikeResult, StrikeWorld, WorldSync } from '../strike/strikeWorld';
 import { RemoteDrone, type NetLook } from './remoteDrone';
 import { RemoteWalker, type SeatFrame, type WalkerMsg } from './remoteWalker';
@@ -455,6 +456,22 @@ export class Coop {
     return best;
   }
 
+  /** The other players on foot within a blade's reach (see bladeReaches): number and chest. */
+  slashPlayers(from: Vector3, fwd: Vector3, reach: number): { player: number; chest: Vector3 }[] {
+    const out: { player: number; chest: Vector3 }[] = [];
+    for (const w of this.walkers.values()) {
+      if (!w.shown) continue;
+      const chest = w.chest(new Vector3());
+      if (bladeReaches(from, fwd, reach, chest)) out.push({ player: w.player, chest });
+    }
+    return out;
+  }
+
+  /** Where other players have just swung a katana. */
+  swingsHeard(cb: (at: Vector3) => void): void {
+    for (const w of this.walkers.values()) if (w.takeSwing()) cb(w.position);
+  }
+
   /** You shot player `target`'s drone down: tell them. */
   shootDrone(target: number): void {
     this.room?.send({ t: 'shotD', target });
@@ -828,6 +845,7 @@ export class Coop {
       hs: num(msg.hs),
       c: num(msg.c),
       pc: num(msg.pc),
+      kt: Array.isArray(msg.kt) ? msg.kt.map((v) => num(v)) : undefined,
       v: typeof msg.v === 'number' && Number.isFinite(msg.v) ? msg.v : undefined,
       sl: num(msg.sl),
       tl: num(msg.tl),
@@ -924,6 +942,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.chute) msg.pc = 1;
   if (p.vault >= 0) msg.v = r3(p.vault);
   if (p.sliding) msg.sl = 1;
+  if (p.bladeOut) msg.kt = [p.blade.swing, r3(p.blade.t)];
   if (p.torch) msg.tl = 1;
   if (p.outfit === 'scientist') msg.lk = 1;
   else if (p.outfit === 'arctic') msg.lk = 2;
