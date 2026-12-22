@@ -1,7 +1,7 @@
 import './style.css';
 import { setBusLight } from './strike/busModel';
 import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
-import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector2, Vector3 } from 'three';
 import type { Message } from './net/room';
 import { config } from './config';
 import { Controls, type Action, type ControlState } from './input/controls';
@@ -55,6 +55,7 @@ import { Missiles, type MissileTarget } from './strike/missile';
 import { flashLight } from './strike/flashLight';
 import { buildRifle } from './strike/rifle';
 import { packShot, type Ragdoll, type Shot } from './strike/ragdoll';
+import { PerfMonitor, type PerfScene } from './dev/perf';
 import { RagdollTest } from './dev/ragdollTest';
 import { carSeats, seatLabel } from './physics/carSeats';
 import type { RemoteCar } from './net/remoteCar';
@@ -66,7 +67,9 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
-import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, SPOONS, WAREHOUSE } from './world/layout';
+import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
+import { roadCurve } from './world/roadCurve';
+import { SPOONS_UP } from './world/structures/spoons';
 import { PUB_AT } from './world/structures/pub';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
 import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
@@ -1076,6 +1079,7 @@ function frame(now: number): void {
   // The first frame's timestamp can be slightly earlier than `last` (set with performance.now()), so never go negative.
   const dt = Math.max(0, Math.min(config.sim.maxFrameTime, (now - last) / 1000));
   last = now;
+  perf.frame(now);
   killFeed.visible = settings.graphics.killFeed;
   dmgUi.update(dt, rig.camera, walker.pos, Math.max(0, walkerHp) / (horde.active ? zMaxHp : 100), walking && walkerDeadFor === null);
   HitBox.viewer.copy(rig.camera.position);
@@ -1092,7 +1096,7 @@ function frame(now: number): void {
     if (horde.active) map.setInfected(true);
   }
   // Draw fewer pixels while the framerate is struggling (Graphics → Auto resolution).
-  if (settings.graphics.autoRes && autoRes.update(dt)) {
+  if (settings.graphics.autoRes && testScale === null && autoRes.update(dt)) {
     renderer.setPixelRatio(pixelRatio());
     frozenDrawn = false;
   }
@@ -1470,6 +1474,7 @@ function frame(now: number): void {
     frozenMenu = menu.version;
     frozenDrawn = false;
   }
+  perf.drawing();
   if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
@@ -1480,6 +1485,7 @@ function frame(now: number): void {
       if (!horde.victory.active && !horde.rising.active) viewPass.render(renderer);
     });
   }
+  perf.drawn();
   frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
   if (inHangar || aftermath || uiOpen()) pointer.hide();
@@ -1516,6 +1522,7 @@ function frame(now: number): void {
   updateMinimap(dt, uiOpen() || inHangar || onTitle || aftermath !== null || crashedFor !== null, herePos());
   prompt.update(input.pad, !sound.running);
   tester.update(input);
+  perf.end();
   requestAnimationFrame(frame);
 }
 
@@ -4398,6 +4405,7 @@ function callout(r: StrikeResult): string {
 /** Render resolution: the preset's (never more than the screen's), scaled down by auto resolution when it's on. */
 function pixelRatio(): number {
   const cap = Math.min(window.devicePixelRatio, graphicsPreset().pixelRatio);
+  if (testScale !== null) return cap * testScale;
   return settings.graphics.autoRes ? cap * autoRes.scale : cap;
 }
 
@@ -4449,5 +4457,105 @@ last = performance.now();
 startOnFoot();
 // Dev only (npm run dev): F9 opens the death test (see dev/ragdollTest.ts). Never in the website build.
 const ragdollTest = import.meta.env.DEV ? new RagdollTest(strike, () => ({ pos: walker.pos, heading: walker.pilot.heading })) : null;
+
+/** The performance test (dev/perf.ts) has the resolution: a share of the preset's, or null when it isn't running. */
+let testScale: number | null = null;
+const perf = new PerfMonitor({
+  renderer,
+  scene,
+  scenes: perfScenes(),
+  people: () => {
+    let active = 0;
+    let near = 0;
+    for (const s of strike.people) {
+      if (!s.alive || s.reserve) continue;
+      active++;
+      if (s.at.distanceToSquared(rig.camera.position) < 3600) near++;
+    }
+    return { active, near, zombies: horde.active ? horde.zombies.size : 0, vehicles: strike.vehicles.length };
+  },
+  traffic: () => coop.traffic(),
+  resolution: (scale) => {
+    testScale = scale;
+    renderer.setPixelRatio(pixelRatio());
+    frozenDrawn = false;
+  },
+  about: () => {
+    const size = renderer.getDrawingBufferSize(new Vector2());
+    return `Quality ${graphicsPreset().label}, ${size.x} x ${size.y} pixels, ${settings.graphics.night ? 'night' : 'day'}, ${coop.active ? `${coop.players.length} players` : 'solo'}, ${navigator.userAgent.includes('Chrome') ? 'Chrome' : navigator.userAgent.includes('Safari') ? 'Safari' : 'other browser'}`;
+  },
+  finished: () => respawn(),
+});
+
+/** Where the performance test goes: the same spots every time, the view turning once round in each. */
+function perfScenes(): PerfScene[] {
+  const at = new Vector3();
+  const onFoot = (x: number, z: number, up: number) => {
+    menu.close();
+    if (sniper.active) sniper.endRound();
+    respawn();
+    walker.view = 'third';
+    putOnFoot(x, terrainHeight(x, z) + up, z, 0);
+  };
+  const turn = (t: number) => {
+    walker.yaw = t * Math.PI * 2;
+    walker.pitch = -0.1;
+  };
+  const stand = (name: string, x: number, z: number, up = 0.5): PerfScene => ({
+    name,
+    begin: () => {
+      onFoot(x, z, up);
+      return true;
+    },
+    hold: turn,
+  });
+  const road = roadCurve(ROADS[13]!);
+  const street = stand('Multiplayer street', -198.5, -95);
+  return [
+    stand('Pub street', -198.5, -95),
+    stand('City centre', DOWNTOWN.mid, DOWNTOWN.south - 6),
+    stand('Inside Spoons', SPOONS.x, SPOONS.z, SPOONS_UP + 0.3),
+    {
+      // Everyone in view at once: back along the pub street, looking down it.
+      name: 'Crowd in view',
+      begin: () => {
+        onFoot(-205.4, -58, 0.5);
+        return true;
+      },
+      hold: (t) => {
+        walker.yaw = 0 + 0.25 * Math.sin(t * Math.PI * 2);
+        walker.pitch = -0.05;
+      },
+    },
+    {
+      // 25 m/s down the town's road: new things coming into view all the time.
+      name: 'Fast through town',
+      begin: () => {
+        onFoot(-180, -92, 0.5);
+        return true;
+      },
+      hold: (t) => {
+        road.getPointAt(0.05 + 0.9 * t, at);
+        at.y = terrainHeight(at.x, at.z) + 0.5;
+        const ahead = road.getTangentAt(0.05 + 0.9 * t);
+        const h = Math.atan2(ahead.x, -ahead.z);
+        walker.place(at, h);
+      },
+    },
+    {
+      name: 'Sniper 1v1',
+      begin: () => {
+        menu.close();
+        if (coop.isGuest) return false;
+        if (coop.active && coop.players.length > 1) sniper.startRoom(coop.players);
+        else sniper.startSolo();
+        return true;
+      },
+      hold: turn,
+      end: () => sniper.endRound(),
+    },
+    { ...street, begin: () => coop.active && coop.players.length > 1 && street.begin() },
+  ];
+}
 
 requestAnimationFrame(frame);

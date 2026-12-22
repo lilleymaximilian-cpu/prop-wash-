@@ -132,6 +132,20 @@ export class Room {
     if (conn?.open) conn.send({ ...msg, from: msg.from ?? this.me });
   }
 
+  /** Bytes in and out over every connection since it opened, from the browser's own counters (for the performance overlay). */
+  async traffic(): Promise<{ in: number; out: number }> {
+    const total = { in: 0, out: 0 };
+    for (const conn of this.links.values()) {
+      const stats = await conn.peerConnection?.getStats();
+      stats?.forEach((s: { type: string; bytesReceived?: number; bytesSent?: number }) => {
+        if (s.type !== 'data-channel') return;
+        total.in += s.bytesReceived ?? 0;
+        total.out += s.bytesSent ?? 0;
+      });
+    }
+    return total;
+  }
+
   close(): void {
     if (this.closed) return;
     this.closed = true;

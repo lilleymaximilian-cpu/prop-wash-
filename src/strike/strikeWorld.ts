@@ -179,7 +179,7 @@ export class StrikeWorld {
   readonly people: Person[] = [];
   /** Counts frames, for taking turns. */
   private turn = 0;
-  private readonly vehicles: Vehicle[] = [];
+  readonly vehicles: Vehicle[] = [];
   /** The players' cars, for road traffic to stop behind (filled in each frame by the game). */
   readonly playerCars: Obstacle[] = [];
   private readonly obstacles: Obstacle[] = [];

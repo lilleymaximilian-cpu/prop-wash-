@@ -153,6 +153,11 @@ export class Coop {
     return this.room !== null && this.room.open && this.room.me > 0;
   }
 
+  /** Bytes sent and received so far (for the performance overlay), null when not in a room. */
+  async traffic(): Promise<{ in: number; out: number } | null> {
+    return this.active && this.room ? this.room.traffic() : null;
+  }
+
   get isHost(): boolean {
     return this.active && this.room?.role === 'host';
   }
