@@ -437,3 +437,4 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 /* The performance test: nothing over the picture. */
 body.perf-bare * { visibility: hidden !important; }
 body.perf-bare #app > canvas { visibility: visible !important; }
+body.perf-nomap .minimap { display: none !important; }

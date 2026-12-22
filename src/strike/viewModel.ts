@@ -21,7 +21,7 @@ const sunDir = new Vector3();
  * world, as most shooters do. The world is seen through a wide lens (75°),
  * which up close stretches the gun badly: the stock balloons and the barrel
  * shrinks to a stub. Drawing the gun with a narrower lens keeps it in true
- * proportion, and drawing it last (on a cleared depth buffer) means it
+ * proportion, and drawing it last (in front of everything) means it
  * never pokes into walls.
  *
  * The gun hangs off `holder`, which follows the main camera, so its world
@@ -99,11 +99,17 @@ export class ViewModelPass {
 
   /** Draw the rifle over what's already drawn (call straight after the world). */
   render(renderer: WebGLRenderer): void {
-    if (!this.holder.children.some((c) => c.visible)) return;
+    // (Its lights are always there: only something to draw counts.)
+    if (!this.holder.children.some((c) => c.visible && !(c as Light).isLight && c.children.length > 0)) return;
     const auto = renderer.autoClear;
     renderer.autoClear = false;
-    renderer.clearDepth();
+    // The gun takes the nearest sliver of the depth range, which nothing in
+    // the world reaches past the first centimetre or two. Clearing the depth
+    // instead would make a Mac's graphics chip put the picture away and start again.
+    const gl = renderer.getContext();
+    gl.depthRange(0, 0.05);
     renderer.render(this.scene, this.camera);
+    gl.depthRange(0, 1);
     renderer.autoClear = auto;
   }
 

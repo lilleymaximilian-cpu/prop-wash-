@@ -58,6 +58,8 @@ export class Osd {
   private readonly helpTip: HTMLDivElement;
   private readonly vit: { el: HTMLDivElement; num: HTMLSpanElement; label: HTMLSpanElement; bar: HTMLDivElement; segs: HTMLElement[] };
   private readonly wp: { el: HTMLDivElement; title: HTMLSpanElement; big: HTMLSpanElement; small: HTMLSpanElement; sub: HTMLDivElement; bar: HTMLDivElement };
+  /** When the FPS readout last changed (twice a second is plenty). */
+  private fpsAt = 0;
   private lastPanel = '';
   private readonly last: Record<string, string> = {};
   private flashText = '';
@@ -184,7 +186,10 @@ export class Osd {
       }
     }
     this.set('tl', `${mode} · ${formatTimer(i.flightTime)}`);
-    this.set('tr', `${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
+    if (now - this.fpsAt > 0.5) {
+      this.fpsAt = now;
+      this.set('tr', `${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
+    }
     const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.chips(i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);

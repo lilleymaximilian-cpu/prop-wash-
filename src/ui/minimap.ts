@@ -40,6 +40,8 @@ export class Minimap {
   private readonly dpr: number;
   private angle = 0;
   private range = 0;
+  /** What the picture up now was drawn for. */
+  private drawn = { at: 0, x: 0, z: 0, angle: 0, range: 0 };
 
   constructor(
     parent: HTMLElement,
@@ -71,6 +73,14 @@ export class Minimap {
       d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2;
       this.angle += d * Math.min(1, dt * 14);
     }
+    // Drawn again only once it would look different: a slight turn, half a pixel's
+    // movement, or a tenth of a second for the marks. Never more than 30 times a second.
+    const d = this.drawn;
+    const now = performance.now();
+    const age = now - d.at;
+    const moved = Math.abs(this.angle - d.angle) > 0.004 || Math.hypot(v.x - d.x, v.z - d.z) > this.range / SIZE || Math.abs(this.range - d.range) > 0.3;
+    if (age < 30 || (!moved && age < 100)) return;
+    this.drawn = { at: now, x: v.x, z: v.z, angle: this.angle, range: this.range };
     this.draw(v);
   }
 

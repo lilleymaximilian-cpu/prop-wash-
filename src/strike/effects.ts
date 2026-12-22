@@ -43,6 +43,8 @@ interface Decal {
   radius: number;
   target: number;
   colour: Color;
+  /** Its place on the graphics card is up to date. */
+  sent?: boolean;
 }
 
 interface Blast {
@@ -413,8 +415,8 @@ export class Effects {
       n++;
     }
     this.bits.count = n;
-    this.bits.instanceMatrix.needsUpdate = true;
-    if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
+    this.bits.visible = n > 0;
+    if (n) resend(this.bits, n);
   }
 
   private decal(at: Vector3, floor: number, radius: number, colour: Color, startFraction = 1): void {
@@ -424,15 +426,29 @@ export class Effects {
   }
 
   private updateDecals(dt: number): void {
+    // Nothing to send unless one is new or still spreading.
+    const n = this.decals.length;
+    this.decalMesh.visible = n > 0;
+    if (!n || (this.decalMesh.count === n && this.decals.every((d) => d.sent && d.target - d.radius < 0.001))) return;
     this.decals.forEach((d, i) => {
       d.radius += (d.target - d.radius) * (1 - Math.exp(-dt / 2.5));
       m.compose(d.pos, q.setFromAxisAngle(UP, d.yaw), s.set(d.radius, 1, d.radius));
       this.decalMesh.setMatrixAt(i, m);
       this.decalMesh.setColorAt(i, d.colour);
+      d.sent = true;
     });
     this.decalMesh.count = this.decals.length;
-    this.decalMesh.instanceMatrix.needsUpdate = true;
-    if (this.decalMesh.instanceColor) this.decalMesh.instanceColor.needsUpdate = true;
+    resend(this.decalMesh, n);
+  }
+}
+
+/** Send only the first `n` of a list, not all of its (mostly empty) room. */
+function resend(mesh: InstancedMesh, n: number): void {
+  for (const [a, w] of [[mesh.instanceMatrix, 16], [mesh.instanceColor, 3]] as const) {
+    if (!a) continue;
+    a.clearUpdateRanges();
+    a.addUpdateRange(0, n * w);
+    a.needsUpdate = true;
   }
 }
 

@@ -19,10 +19,24 @@ const slice = new Matrix4();
 const sliced = new Matrix4();
 const sliceScale = new Vector3();
 
+/** Room a batch starts with. */
+const START = 1024;
+
+/** The same shape under a name of its own, so batches sharing it don't undo each other's set-up at every draw. */
+function own(geometry: BufferGeometry): BufferGeometry {
+  const g = new BufferGeometry();
+  g.index = geometry.index;
+  for (const [name, a] of Object.entries(geometry.attributes)) g.setAttribute(name, a);
+  return g;
+}
+
 /** One batch of instanced unit cubes, refilled each frame. */
 class Batch {
   readonly mesh: InstancedMesh;
   n = 0;
+  /** Room in it now. Kept near what's in use, as some browsers copy the whole list whenever part of it changes. */
+  private room: number;
+  private roomy = 0;
 
   constructor(
     private readonly capacity: number,
@@ -31,7 +45,8 @@ class Batch {
     shadows: boolean,
     private readonly hideEmpty = false,
   ) {
-    this.mesh = new InstancedMesh(geometry, material, capacity);
+    this.room = Math.min(START, capacity);
+    this.mesh = new InstancedMesh(own(geometry), material, this.room);
     this.mesh.castShadow = shadows;
     this.mesh.receiveShadow = true;
     // Instances are spread over the whole map; the default bounding sphere would cull them wrongly.
@@ -41,13 +56,34 @@ class Batch {
   }
 
   push(m: Matrix4, c: Color): void {
-    if (this.n >= this.capacity) return;
+    if (this.n >= this.room) {
+      if (this.room >= this.capacity) return;
+      this.resize(Math.min(this.capacity, this.room * 2));
+    }
     this.mesh.setMatrixAt(this.n, m);
     this.mesh.setColorAt(this.n, c);
     this.n++;
   }
 
+  private resize(room: number): void {
+    this.room = room;
+    const mesh = this.mesh;
+    mesh.dispose(); // lets go of the old lists; the new ones are sent at the next draw
+    const matrices = new InstancedBufferAttribute(new Float32Array(this.room * 16), 16);
+    matrices.array.set(mesh.instanceMatrix.array.subarray(0, room * 16));
+    mesh.instanceMatrix = matrices;
+    const colours = new InstancedBufferAttribute(new Float32Array(this.room * 3), 3);
+    colours.array.set(mesh.instanceColor!.array.subarray(0, room * 3));
+    mesh.instanceColor = colours;
+  }
+
   end(): void {
+    // Mostly empty for a good few seconds (after a crowd): back to a smaller list.
+    this.roomy = this.room > START && this.n < this.room / 4 ? this.roomy + 1 : 0;
+    if (this.roomy > 240) {
+      this.roomy = 0;
+      this.resize(Math.max(START, this.n * 2));
+    }
     const mesh = this.mesh;
     mesh.count = this.n;
     if (this.hideEmpty) mesh.visible = this.n > 0;
