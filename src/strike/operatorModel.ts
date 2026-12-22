@@ -1,5 +1,5 @@
 import {
-  Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Texture, Vector3, Vector4,
+  Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Texture, Vector3,
 } from 'three';
 import { P } from './humanoid';
 
@@ -8,8 +8,8 @@ import { P } from './humanoid';
  * operator.bin: a detailed version and a light one for further away) that
  * bends with the same joints as everyone else, plus wrists (so the gloves can
  * turn to hold whatever they're holding), a trigger finger and ankles. Everything is drawn
- * in one go: each vertex carries a material number, and the shader works out
- * the cloth, webbing, leather and so on from that, so there are no textures.
+ * in one go: each vertex carries its material's colours, and the shader works
+ * out the cloth, webbing, leather and so on from that, so there are no textures.
  */
 
 /** Which body part each bone follows. After them come the hands, the trigger finger and the feet, which are worked out. */
@@ -26,34 +26,46 @@ const HOLD = [new Vector3(-0.004, -0.045, -0.34), new Vector3(0.002, -0.07, 0.07
 const FOREARM_END = new Vector3(0, -WRIST, 0);
 
 type Kind = 'plain' | 'weave' | 'camo';
-/** colour, worn-edge colour, roughness, metalness, how much the edges show wear, surface. Order matches the file. */
+/**
+ * colour, worn-edge colour, roughness, metalness, how much the edges show wear,
+ * surface. Order matches the file. The kit is picked out from the clothes on
+ * purpose: black vest and gloves over grey camo, olive pouches and headset,
+ * tan straps' edges and patches, so he reads as a man in gear and not one dark shape.
+ */
 const LOOK: readonly [number, number, number, number, number, Kind][] = [
-  [0x24272b, 0x4a4f55, 0.93, 0, 0.35, 'camo'], // shirt
-  [0x2b2e32, 0x555a60, 0.93, 0, 0.35, 'camo'], // trousers
-  [0x1b1d20, 0x4a4e53, 0.92, 0, 0.32, 'weave'], // plate carrier
-  [0x25282c, 0x565b61, 0.92, 0, 0.32, 'weave'], // pouches
-  [0x15171a, 0x44484d, 0.86, 0, 0.3, 'weave'], // straps
-  [0x1c1f22, 0x6b7177, 0.62, 0, 0.6, 'plain'], // helmet
-  [0x111315, 0x54585d, 0.48, 0, 0.5, 'plain'], // plastic
-  [0x2b2d30, 0xa0a4a8, 0.38, 0.85, 0.6, 'plain'], // metal
-  [0x17191c, 0x3c4045, 0.92, 0, 0.3, 'weave'], // mask
-  [0x1c1e21, 0x5a5f64, 0.72, 0, 0.4, 'plain'], // gloves
-  [0x33383d, 0x6b7178, 0.9, 0, 0.4, 'weave'], // glove backs
-  [0x26282b, 0x6b6660, 0.78, 0, 0.5, 'plain'], // boots
-  [0x0e0f10, 0x3b3c3d, 0.92, 0, 0.5, 'plain'], // soles
+  [0x515457, 0x707478, 0.93, 0, 0.2, 'camo'], // shirt
+  [0x484b4d, 0x686c70, 0.93, 0, 0.2, 'camo'], // trousers
+  [0x101214, 0x3e4349, 0.9, 0, 0.45, 'weave'], // plate carrier
+  [0x3f4534, 0x7a8066, 0.9, 0, 0.4, 'weave'], // pouches
+  [0x0c0d0f, 0x3a3e43, 0.8, 0, 0.35, 'weave'], // straps
+  [0x24282c, 0x767d84, 0.55, 0, 0.6, 'plain'], // helmet
+  [0x08090a, 0x43474c, 0.38, 0, 0.5, 'plain'], // plastic
+  [0x4a4e53, 0xc2c6ca, 0.3, 0.85, 0.6, 'plain'], // metal
+  [0x0b0c0e, 0x2c3035, 0.92, 0, 0.3, 'weave'], // mask
+  [0x0d0e10, 0x44494e, 0.62, 0, 0.45, 'plain'], // gloves
+  [0x5b636b, 0x8b939b, 0.88, 0, 0.35, 'weave'], // glove backs
+  [0x5a4a37, 0x92805f, 0.75, 0, 0.5, 'plain'], // boots
+  [0x0b0b0b, 0x35332f, 0.92, 0, 0.5, 'plain'], // soles
   [0xb98062, 0xc99074, 0.55, 0, 0.2, 'plain'], // skin
-  [0x07090b, 0x07090b, 0.06, 0.2, 0, 'plain'], // glasses
-  [0x0d3a2a, 0x0d3a2a, 0.05, 0.4, 0, 'plain'], // night vision lenses
-  [0x2c3029, 0x5c6158, 0.6, 0, 0.4, 'plain'], // headset
-  [0x3d4335, 0x666c5c, 0.92, 0, 0.3, 'weave'], // patches
+  [0x040506, 0x040506, 0.05, 0.25, 0, 'plain'], // glasses
+  [0x18c07a, 0x18c07a, 0.05, 0.3, 0, 'plain'], // night vision lenses
+  [0x4a5138, 0x858c6c, 0.55, 0, 0.45, 'plain'], // headset
+  [0x8a7a58, 0xb5a582, 0.92, 0, 0.3, 'weave'], // patches
 ];
+/** He's drawn this much bigger than his skeleton, with whatever he's holding: a grown man's head looks small beside the townspeople's, and made him look short. */
+export const OPERATOR_SIZE = 1.09;
+/** `out` = that enlargement about `base` (his feet, or his seat). */
+export function enlarge(base: Vector3, out: Matrix4): Matrix4 {
+  const k = 1 - OPERATOR_SIZE;
+  return out.makeScale(OPERATOR_SIZE, OPERATOR_SIZE, OPERATOR_SIZE).setPosition(base.x * k, base.y * k, base.z * k);
+}
 const KIND: Record<Kind, number> = { plain: 0, weave: 1, camo: 2 };
 
 const VERTEX = `
 attribute vec4 mark;
-uniform vec3 uCol[${LOOK.length}];
-uniform vec3 uEdge[${LOOK.length}];
-uniform vec4 uSurf[${LOOK.length}];
+attribute vec4 tint;
+attribute vec4 worn;
+attribute vec4 surf;
 varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark;
 #ifdef CUT
 attribute float side; varying float vSide;
@@ -80,12 +92,8 @@ function makeMaterial(cut: boolean): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, side: cut ? DoubleSide : FrontSide });
   if (cut) m.defines = { ...m.defines, CUT: '' };
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.uCol = { value: LOOK.map((l) => new Color(l[0]).multiplyScalar(l[5] === 'camo' ? 0.5 : l[4] > 0 ? 0.55 : 1)) };
-    sh.uniforms.uEdge = { value: LOOK.map((l) => new Color(l[1]).multiplyScalar(0.7)) };
-    sh.uniforms.uSurf = { value: LOOK.map((l) => new Vector4(l[2], l[3], l[4], KIND[l[5]])) };
     sh.vertexShader = VERTEX + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      int oId = int(mark.w * 255.0 + 0.5);
-      vRest = position; vCol = uCol[oId]; vEdge = uEdge[oId]; vSurf = uSurf[oId]; vMark = mark.xyz;
+      vRest = position; vCol = tint.rgb * tint.rgb; vEdge = worn.rgb * worn.rgb; vSurf = vec4(surf.xyz, surf.w * 2.0); vMark = mark.xyz;
       #ifdef CUT
       vSide = side;
       #endif`);
@@ -102,13 +110,13 @@ function makeMaterial(cut: boolean): MeshStandardMaterial {
           float cA = oNoise(vRest * 15.0 + 3.0) * 0.62 + oNoise(vRest * 37.0) * 0.38;
           float cB = oNoise(vRest * 18.0 + 40.0) * 0.62 + oNoise(vRest * 44.0 + 9.0) * 0.38;
           float w = oPx * 14.0 + 0.012;
-          oCol = mix(oCol, vCol * 0.55, smoothstep(0.52, 0.52 + w, cA));
-          oCol = mix(oCol, vCol * 1.5, smoothstep(0.6, 0.6 + w, cB));
+          oCol = mix(oCol, vCol * 0.42, smoothstep(0.5, 0.5 + w, cA));
+          oCol = mix(oCol, vCol * 0.1, smoothstep(0.585, 0.585 + w, cB));
         }
         if (vSurf.z > 0.0) oCol *= 0.8 + 0.4 * oBig;
         float oWear = smoothstep(0.14, 0.62, vMark.y + (oMid - 0.5) * 0.3) * vSurf.z;
         oCol = mix(oCol, vEdge, oWear);
-        oCol *= mix(1.0, 0.5, smoothstep(0.05, 0.7, vMark.z)) * mix(0.32, 1.0, vMark.x);
+        oCol *= mix(1.0, 0.5, smoothstep(0.05, 0.7, vMark.z)) * mix(0.16, 1.0, vMark.x);
         diffuseColor.rgb = oCol;
         #ifdef CUT
         if (!gl_FrontFacing) diffuseColor.rgb = mix(vec3(0.2, 0.008, 0.008), vec3(0.34, 0.03, 0.025), oMid);
@@ -124,6 +132,9 @@ function makeMaterial(cut: boolean): MeshStandardMaterial {
           float oD = dot(oX, oR) * faceDirection;
           normal = normalize(abs(oD) * normal - sign(oD) * (dFdx(oH) * oR + dFdy(oH) * oS));
         }`)
+      // Cloth and webbing hardly shine: the usual sheen laid a grey haze over everything dark.
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
+        material.specularColor *= mix(1.0, 0.22, smoothstep(0.35, 0.8, vSurf.x) * (1.0 - vSurf.y));`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMark.x; reflectedLight.indirectSpecular *= vMark.x * vMark.x;');
   };
   m.customProgramCacheKey = () => (cut ? 'operator-cut' : 'operator');
@@ -155,6 +166,7 @@ const feet = [new Matrix4(), new Matrix4()] as const;
 /** The trigger finger curled in with the others. */
 const curled = new Matrix4();
 const CURL = -1.45;
+const LOOKS = ['tint', 'worn', 'surf'] as const;
 let detailed: BufferGeometry | null = null;
 let simple: BufferGeometry | null = null;
 let whole: MeshStandardMaterial | null = null;
@@ -172,7 +184,18 @@ function read(buf: ArrayBuffer, at: number): BufferGeometry {
   o += n * 8;
   g.setAttribute('position', new BufferAttribute(position, 3));
   g.setAttribute('normal', new BufferAttribute(new Int8Array(buf, o, n * 4), 4, true));
-  g.setAttribute('mark', new BufferAttribute(new Uint8Array(buf, o + n * 4, n * 4), 4, true));
+  const mark = new Uint8Array(buf, o + n * 4, n * 4);
+  g.setAttribute('mark', new BufferAttribute(mark, 4, true));
+  // Each vertex carries its own colours rather than looking them up by number on the graphics card, which not every browser gets right.
+  const table = LOOK.map((l) => {
+    const root = (c: number) => new Color(c).toArray().map((x) => Math.round(Math.sqrt(x) * 255));
+    return { tint: [...root(l[0]), 255], worn: [...root(l[1]), 255], surf: [l[2] * 255, l[3] * 255, l[4] * 255, (KIND[l[5]] / 2) * 255].map(Math.round) };
+  });
+  for (const name of LOOKS) {
+    const a = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) a.set(table[mark[i * 4 + 3]!]![name], i * 4);
+    g.setAttribute(name, new BufferAttribute(a, 4, true));
+  }
   g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(buf, o + n * 8, n * 4), 4));
   g.setAttribute('skinWeight', new BufferAttribute(new Uint8Array(buf, o + n * 12, n * 4), 4, true));
   g.setIndex(new BufferAttribute(new Uint16Array(buf, o + n * 16, k), 1));
@@ -255,9 +278,22 @@ export function joinHand(s: 0 | 1, lower: Matrix4, hand: Matrix4): void {
 export interface Manner {
   trigger?: boolean;
   limp?: boolean;
+  /** The enlargement to draw him with (see enlarge); left out, it's worked out from where the lowest part of him is. */
+  grown?: Matrix4;
 }
 
 /** Every bone's place (world) in this pose. */
+const low = new Vector3();
+const big = new Matrix4();
+function grownFrom(frames: readonly Matrix4[]): Matrix4 {
+  low.setFromMatrixPosition(frames[P.pelvis]!);
+  let y = low.y - 0.08;
+  for (const p of [P.torso, P.head, P.armLL, P.armLR, P.legLL, P.legLR]) y = Math.min(y, frames[p]!.elements[13]! - 0.08);
+  for (const p of [P.legLL, P.legLR]) y = Math.min(y, v.set(0, -0.405, 0).applyMatrix4(frames[p]!).y - 0.065);
+  low.y = y;
+  return enlarge(low, big);
+}
+
 function bonesOf(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, out: readonly Matrix4[]): void {
   FOLLOWS.forEach((p, i) => out[i]!.copy(frames[p]!));
   hands.forEach((h, i) => out[HANDS + i]!.copy(h));
@@ -273,6 +309,8 @@ function bonesOf(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4],
     const bend = how.limp ? -0.35 : -0.75 * (1 - k) + level * k;
     out[FEET + i]!.copy(shin).multiply(foot).multiply(m.makeRotationX(bend));
   });
+  const grown = how.grown ?? grownFrom(frames);
+  for (const o of out) o.premultiply(grown);
 }
 
 /** One soldier's body in the scene. */
@@ -339,7 +377,7 @@ export function cutOperator(frames: readonly Matrix4[], point: Vector3, normal: 
   const index = g.index!.array;
   return [1, -1].map((s) => {
     const half = new BufferGeometry();
-    for (const name of ['position', 'normal', 'mark', 'skinIndex', 'skinWeight']) half.setAttribute(name, g.getAttribute(name));
+    for (const name of ['position', 'normal', 'mark', 'skinIndex', 'skinWeight', ...LOOKS]) half.setAttribute(name, g.getAttribute(name));
     half.setAttribute('side', new BufferAttribute(s > 0 ? side : side.map((x) => -x), 1));
     const keep: number[] = [];
     for (let i = 0; i < index.length; i += 3) {

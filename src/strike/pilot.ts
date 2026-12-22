@@ -1,7 +1,7 @@
 import { Box3, Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { extraMatrix, face, type Extra, type Figure } from './figure';
 import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
-import { WRIST, gunHand, handleHand, joinHand, operatorReady, restHand, wristFor } from './operatorModel';
+import { enlarge, WRIST, gunHand, handleHand, joinHand, operatorReady, restHand, wristFor } from './operatorModel';
 import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
@@ -382,6 +382,9 @@ export class Pilot {
   readonly frames = PARTS.map(() => new Matrix4());
   /** Where the gloves are (world), for the sculpted body: left, right. */
   readonly hands: [Matrix4, Matrix4] = [new Matrix4(), new Matrix4()];
+  /** The sculpted body is drawn a little bigger than its joints, about his feet (or his seat): what he's holding goes with it. */
+  readonly grown = new Matrix4();
+  private readonly held = new Matrix4();
   /** Finger on the trigger. */
   trigger = false;
   /** Sat (or stood) in a vehicle, from the last sit() rather than solve(). */
@@ -563,6 +566,7 @@ export class Pilot {
       }
     }
     this.grip(gun ? 'gun' : sword ? 'blade' : null);
+    if (this.sculpted) enlarge(gripL.copy(this.pos), this.grown);
   }
 
   /**
@@ -631,7 +635,8 @@ export class Pilot {
 
   /** The torso's frame (world), which the katana is held in. */
   get torsoFrame(): Matrix4 {
-    return this.frames[P.torso]!;
+    const t = this.frames[P.torso]!;
+    return this.sculpted ? this.held.multiplyMatrices(this.grown, t) : t;
   }
 
   /** Both hands on the rifle: the right round the pistol grip, the left on the foregrip (or handguard). */
@@ -671,6 +676,7 @@ export class Pilot {
     solve(this.root, a, this.frames);
     this.seated = true;
     this.grip(aim || kind !== 'drive' ? 'gun' : null);
+    if (this.sculpted) enlarge(gripL.setFromMatrixPosition(this.frames[P.pelvis]!), this.grown);
   }
 
   /** How far the hips are down from standing now (m): the body is drawn that much lower. */
@@ -778,6 +784,7 @@ export class Pilot {
     const over = buttOf(o) - ref;
     this.shoved = Math.max(0, over);
     if (over > 0) o.matrix.multiply(shove.makeTranslation(0, 0, -over));
+    if (this.sculpted) o.matrix.premultiply(this.grown);
     o.matrixWorldNeedsUpdate = true;
   }
 
