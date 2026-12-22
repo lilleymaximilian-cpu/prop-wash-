@@ -1481,6 +1481,8 @@ function frame(now: number): void {
   } else if (!frozen || !frozenDrawn) {
     viewPass.lightLevel = settings.graphics.night || zombieNight ? 0.3 : 1;
     viewPass.sync(rig.camera, viewFov);
+    rig.camera.updateMatrixWorld();
+    map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
       if (!horde.victory.active && !horde.rising.active) viewPass.render(renderer);
     });

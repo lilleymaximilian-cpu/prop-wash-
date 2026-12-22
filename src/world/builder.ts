@@ -1,3 +1,4 @@
+import { worthHidingBehind, type Solid } from './behind';
 import {
   BoxGeometry,
   BufferAttribute,
@@ -65,6 +66,8 @@ const ONE = new Vector3(1, 1, 1);
  */
 export class StaticBuilder {
   private readonly parts: BufferGeometry[] = [];
+  /** The big solid blocks among the parts (see behind.ts). */
+  readonly solids: Solid[] = [];
   private readonly frame = new Matrix4();
   private readonly frameRot = new Quaternion();
   private readonly rand: () => number;
@@ -137,6 +140,7 @@ export class StaticBuilder {
     if (!opts.pitchDeg && !opts.rollDeg && Math.max(sx, sz) >= 1.2) sy = this.reachGround(center, rot, sx, sy, sz);
     const geo = new BoxGeometry(sx, sy, sz).applyMatrix4(new Matrix4().compose(center, rot, ONE));
     this.add(geo, color, opts.jitter);
+    if (worthHidingBehind(sx, sy, sz)) this.solids.push({ c: center.clone(), h: new Vector3(sx / 2, sy / 2, sz / 2), q: rot.clone() });
     if (opts.collide !== false) this.collision?.addBox(center, new Vector3(sx / 2, sy / 2, sz / 2), rot);
     return this;
   }

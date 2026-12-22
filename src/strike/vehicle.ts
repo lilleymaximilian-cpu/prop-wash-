@@ -261,6 +261,8 @@ interface Debris {
 export class Vehicle {
   readonly group = new Group();
   readonly kind: VehicleKind;
+  /** A ball this big (m) round where it stands holds all of it. */
+  readonly radius: number;
   readonly handle: number;
   readonly crew: Person[] = [];
   hp: number;
@@ -327,6 +329,7 @@ export class Vehicle {
   ) {
     const kind: VehicleKind = KINDS[kindId];
     this.kind = kind;
+    this.radius = Math.hypot(kind.half[0], kind.half[1] + 1, kind.half[2]) + 1.5;
     this.hp = kind.hp;
     this.heading = home.heading;
     const paints = kind.paints;

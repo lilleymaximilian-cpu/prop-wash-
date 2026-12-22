@@ -14,6 +14,7 @@ import { buildPub, PUB_AT, pubTv } from './structures/pub';
 import { buildCombatZone } from './structures/combatZone';
 import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
+import { Behind } from './behind';
 import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
@@ -66,6 +67,8 @@ export interface GameMap {
   shopGlass: ShopGlass;
   /** The dive tower's rings over the forest. */
   diveRings: DiveRings;
+  /** Leaves out what's behind solid buildings (see behind.ts): update it with the camera just before drawing. */
+  behind: Behind;
   /** A daytime picture of the whole map from straight above, north up (see topDown.ts), for the mini map. */
   topDown(): HTMLCanvasElement;
   /** Per-frame updates: sky/shadows follow the camera and drone, gates pulse, smoke drifts. */
@@ -74,8 +77,9 @@ export interface GameMap {
 
 /** Builds the whole outdoor map into `scene` and `collision`. */
 export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: CollisionWorld): GameMap {
-  scene.add(buildTerrain(renderer, collision));
-  scene.add(buildRoads(renderer, collision));
+  const land = buildTerrain(renderer, collision);
+  const roads = buildRoads(renderer, collision);
+  scene.add(land, roads);
 
   // All static structures go through one builder, so they merge into a few big meshes (one per patch of map).
   const b = new StaticBuilder(collision, 7);
@@ -207,6 +211,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(...buildSniperArena(b));
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
+  // (The arena's own walls aren't always there: nothing hides behind them.)
+  const solids = b.solids.slice();
   const rifleExtras = buildRifleArena(b);
   scene.add(rifleExtras);
   // (After the sniper platform, so saved launch-pad choices keep pointing at the same pads.)
@@ -234,7 +240,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   });
   const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE)];
   const fineMeshes = new Set<Object3D>(fine.map((f) => f.mesh));
-  scene.add(buildTrees(collision));
+  const trees = buildTrees(collision);
+  scene.add(trees);
+  const behind = new Behind(solids, ground);
+  for (const o of [land, roads, chunks, trees]) behind.addStill(o);
 
   // Pints, plaques, posters, screens: each a draw of its own, and invisible specks from across town.
   const small = new SmallThings([...pub, ...spoons, ...parade, ...banjo.decor, ...offLicence.decor]);
@@ -260,8 +269,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       lamps.setNight(on);
       setSpoonsNight(on);
     },
+    behind,
     topDown: () =>
       bakeTopDown(renderer, scene, () => {
+        behind.clear();
         sky.setNight(false);
         lamps.setNight(false);
         return sky.wholeMap(TOP_DOWN.half);
