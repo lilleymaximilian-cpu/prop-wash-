@@ -53,10 +53,16 @@ for (const zone of FLAT_ZONES) zoneHeights.set(zone, heightWithZones(zone.x, zon
 
 function heightWithZones(x: number, z: number, levels: Map<FlatZone, number>): number {
   let h = naturalHeight(x, z);
-  for (const [zone, level] of levels) {
+  // (The levels were put in in the zones' own order, so the first `size` of them are the ones worked out.)
+  for (let i = 0, n = levels.size; i < n; i++) {
+    const zone = FLAT_ZONES[i]!;
     const far = zone.radius + ZONE_BLEND;
-    if ((x - zone.x) * (x - zone.x) + (z - zone.z) * (z - zone.z) >= far * far) continue;
-    const w = 1 - smoothstep(zone.radius, zone.radius + ZONE_BLEND, Math.hypot(x - zone.x, z - zone.z));
+    const dx = x - zone.x;
+    const dz = z - zone.z;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= far * far) continue;
+    const level = levels.get(zone)!;
+    const w = 1 - smoothstep(zone.radius, zone.radius + ZONE_BLEND, Math.sqrt(d2));
     if (w > 0) h += (level - h) * w;
   }
   return h;

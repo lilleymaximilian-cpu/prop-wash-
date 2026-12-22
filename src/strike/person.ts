@@ -4,7 +4,7 @@ import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from '../config';
 import { pavedHeight } from '../world/roads';
 import { terrainHeight } from '../world/terrain';
-import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
+import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, placeBox, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
   bossFigure, charvaFigure, gluttonFigure, GLUTTON_BLACK, GLUTTON_BLUE, GLUTTON_HAIR, CHARVA_BLACK, civilianFigure, TALL_HAIR, hoodieFigure, scranginiFigure, soldierFigure, specialFigure, withFace, type FaceStyle, type Figure, type Outfit,
@@ -973,17 +973,17 @@ export class Person {
    * and the camo bands, each part in its main colour.
    */
   draw(r: PartRenderer, detail: 0 | 1 | 2 = 2): void {
-    this.frames.forEach((f, i) => {
-      if (i === P.rifle && !this.armed) return;
+    for (let i = 0; i < this.frames.length; i++) {
+      if (i === P.rifle && !this.armed) continue;
       const paint = this.paint[i]!;
-      partMatrix(i, f, m, this.figure.bulk[i]);
+      partMatrix(i, this.frames[i]!, m, this.figure.bulk[i]);
       if (detail > 0 || paint.length === 1) r.pushPart(i, m, paint);
       else r.push(m, paint[paint.length >> 1]!);
-    });
+    }
     const smallest = detail === 2 ? 0 : detail === 1 ? 0.09 : 0.2;
     for (const e of this.figure.extras) {
       if (smallest > 0 && Math.max(e.size[0], e.size[1], e.size[2]) < smallest) continue;
-      r.pushSmall(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
+      r.pushSmall(placeBox(this.frames[e.part]!, e.at, e.size[0], e.size[1], e.size[2], prop), e.colour);
     }
     if (this.side === 'scrangini') {
       // The sword is big enough to see from a way off.

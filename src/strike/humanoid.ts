@@ -1,4 +1,4 @@
-import { Euler, Matrix4, Quaternion, Vector3 } from 'three';
+import { Euler, Matrix4, Vector3 } from 'three';
 
 /*
  * A low-poly soldier as a chain of boxes. Each part has a pivot (its joint)
@@ -316,9 +316,6 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
 }
 
 const euler = new Euler();
-const q = new Quaternion();
-const v = new Vector3();
-const ONE = new Vector3(1, 1, 1);
 const local = new Matrix4();
 
 /**
@@ -326,22 +323,37 @@ const local = new Matrix4();
  * root matrix (feet position and heading) and joint angles.
  */
 export function solve(root: Matrix4, a: Angles, out: Matrix4[]): void {
-  PARTS.forEach((p, i) => {
+  for (let i = 0; i < PARTS.length; i++) {
+    const p = PARTS[i]!;
     euler.set(a[i * 3] ?? 0, a[i * 3 + 1] ?? 0, a[i * 3 + 2] ?? 0, 'XYZ');
-    local.compose(v.set(...p.pivot), q.setFromEuler(euler), ONE);
-    const parent = p.parent < 0 ? root : out[p.parent];
-    out[i]!.multiplyMatrices(parent!, local);
-  });
+    local.makeRotationFromEuler(euler).setPosition(p.pivot[0], p.pivot[1], p.pivot[2]);
+    out[i]!.multiplyMatrices(p.parent < 0 ? root : out[p.parent]!, local);
+  }
 }
 
-const scale = new Vector3();
-const offset = new Matrix4();
+/** `out` = `frame` moved to `at` and scaled by `sx`, `sy`, `sz`: how every box on a body is placed, so done the short way. */
+export function placeBox(frame: Matrix4, at: readonly [number, number, number], sx: number, sy: number, sz: number, out: Matrix4): Matrix4 {
+  const f = frame.elements;
+  const o = out.elements;
+  const x = at[0];
+  const y = at[1];
+  const z = at[2];
+  for (let r = 0; r < 3; r++) {
+    const a = f[r]!;
+    const b = f[r + 4]!;
+    const c = f[r + 8]!;
+    o[r + 12] = a * x + b * y + c * z + f[r + 12]!;
+    o[r] = a * sx;
+    o[r + 4] = b * sy;
+    o[r + 8] = c * sz;
+  }
+  o[3] = o[7] = o[11] = 0;
+  o[15] = 1;
+  return out;
+}
 
 /** The drawn box of part `i`: its pivot frame, moved to the box centre and scaled to its size (× `bulk`). */
 export function partMatrix(i: number, frame: Matrix4, out: Matrix4, bulk?: Vector3): Matrix4 {
-  const p = PARTS[i]!;
-  scale.set(...p.size);
-  if (bulk) scale.multiply(bulk);
-  offset.makeTranslation(...p.center).scale(scale);
-  return out.multiplyMatrices(frame, offset);
+  const { size, center } = PARTS[i]!;
+  return bulk ? placeBox(frame, center, size[0] * bulk.x, size[1] * bulk.y, size[2] * bulk.z, out) : placeBox(frame, center, size[0], size[1], size[2], out);
 }

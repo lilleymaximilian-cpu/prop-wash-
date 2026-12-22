@@ -467,7 +467,8 @@ function speckle(g: CanvasRenderingContext2D, w: number, h: number, count: numbe
 }
 
 /** Centrelines sampled every 5 m, with each road's half-width plus pavements (for distanceToRoad). */
-let lines: { pts: Vector3[]; half: number; /** Circles round each run of segments: from, to, x, z, radius. */ runs: [number, number, number, number, number][] }[] | null = null;
+/** Every road's centre line as plain numbers (x, z, ...), and circles round each run of segments: from, to, x, z, radius. */
+let lines: { pts: Float64Array; half: number; runs: Float64Array }[] | null = null;
 /** Segments per run: whole runs further off than the best so far are skipped. */
 const RUN = 8;
 
@@ -476,27 +477,34 @@ export function distanceToRoad(x: number, z: number): number {
   lines ??= ROADS.map((road) => {
     const curve = roadCurve(road);
     const pts = curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 5)));
-    const runs: [number, number, number, number, number][] = [];
+    const runs: number[] = [];
     for (let i = 0; i < pts.length - 1; i += RUN) {
       const to = Math.min(pts.length - 1, i + RUN);
       const mid = pts[(i + to) >> 1]!;
       let r = 0;
       for (let k = i; k <= to; k++) r = Math.max(r, Math.hypot(pts[k]!.x - mid.x, pts[k]!.z - mid.z));
-      runs.push([i, to, mid.x, mid.z, r]);
+      runs.push(i, to, mid.x, mid.z, r);
     }
-    return { pts, half: road.width / 2 + pavementWidth(road), runs };
+    return { pts: new Float64Array(pts.flatMap((p) => [p.x, p.z])), half: road.width / 2 + pavementWidth(road), runs: new Float64Array(runs) };
   });
   let best = Infinity;
-  for (const { pts, half, runs } of lines) for (const [from, to, mx, mz, r] of runs) {
-    const reach = best + half + r;
-    if (reach <= 0 || (x - mx) * (x - mx) + (z - mz) * (z - mz) >= reach * reach) continue;
-    for (let i = from; i < to; i++) {
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-      best = Math.min(best, Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz)) - half);
+  for (let l = 0; l < lines.length; l++) {
+    const { pts, half, runs } = lines[l]!;
+    for (let k = 0; k < runs.length; k += 5) {
+      const reach = best + half + runs[k + 4]!;
+      const ox = x - runs[k + 2]!;
+      const oz = z - runs[k + 3]!;
+      if (reach <= 0 || ox * ox + oz * oz >= reach * reach) continue;
+      for (let i = runs[k]! * 2, to = runs[k + 1]! * 2; i < to; i += 2) {
+        const ax = pts[i]!;
+        const az = pts[i + 1]!;
+        const dx = pts[i + 2]! - ax;
+        const dz = pts[i + 3]! - az;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+        const ex = x - (ax + t * dx);
+        const ez = z - (az + t * dz);
+        best = Math.min(best, Math.sqrt(ex * ex + ez * ez) - half);
+      }
     }
   }
   return best;
