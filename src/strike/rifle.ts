@@ -176,6 +176,11 @@ const gloveArmour = new MeshStandardMaterial({ color: 0x3b3e40, metalness: 0.1, 
 const glovePalm = new MeshStandardMaterial({ color: 0x5a5245, metalness: 0, roughness: 0.75 });
 const sleeve = new MeshStandardMaterial({ color: 0x2a2d31, metalness: 0, roughness: 0.95 });
 const sleeveDark = new MeshStandardMaterial({ color: 0x1c1e21, metalness: 0, roughness: 0.95 });
+/** First-person sleeves to match what the player's wearing: the arctic smock's white, or black. */
+export function setSleeves(snow: boolean): void {
+  sleeve.color.set(snow ? 0x7c858d : 0x2a2d31);
+  sleeveDark.color.set(snow ? 0x434b52 : 0x1c1e21);
+}
 const watch = new MeshStandardMaterial({ color: 0x15161a, metalness: 0.3, roughness: 0.5 });
 const whiteDot = new MeshBasicMaterial({ color: 0xd8ffd0, toneMapped: false });
 for (const m of [rubber, bronze, brass, gold, slot, can, optic, opticInner, opticGrey, glass, scopeLens, glove, gloveDark, gloveArmour, glovePalm, sleeve, sleeveDark, watch]) lit(m);

@@ -377,7 +377,7 @@ export class Pilot {
     if (look === this.outfit) return;
     this.outfit = look;
     this.paint = look === 'scientist' ? scientistPaint() : look === 'soldier' ? pilotPaint() : operatorPaint(look);
-    this.figure = look === 'scientist' ? scientistFigure() : look === 'soldier' ? pilotFigure() : operatorFigure(look);
+    this.figure = look === 'scientist' ? scientistFigure() : look === 'soldier' ? pilotFigure() : { ...operatorFigure(look), ...(look === 'arctic' ? { body: 'arctic' as const } : {}) };
   }
   readonly frames = PARTS.map(() => new Matrix4());
   /** Where the gloves are (world), for the sculpted body: left, right. */
@@ -416,7 +416,7 @@ export class Pilot {
 
   /** Drawn as the sculpted soldier (once its model has loaded). */
   get sculpted(): boolean {
-    return this.figure.body === 'operator' && operatorReady();
+    return operatorReady(this.figure.body);
   }
 
   /** The rifle model in the rifle joint's frame, as it's being held. */
@@ -780,7 +780,7 @@ export class Pilot {
     o.matrix.multiplyMatrices(this.frames[P.rifle]!, this.gunOffset);
     // Long stocks would reach back through the face and chest: slide the gun forward so every butt ends where the carbine's does.
     // Bulkier outfits (the lab coat, winter kit) sit further forward, so the butt stops at their chest.
-    const ref = this.outfit === 'scientist' ? BUTT_REF - 0.13 : this.outfit === 'soldier' ? BUTT_REF : BUTT_REF - 0.06;
+    const ref = this.outfit === 'scientist' ? BUTT_REF - 0.13 : this.sculpted ? BUTT_REF : BUTT_REF - 0.06;
     const over = buttOf(o) - ref;
     this.shoved = Math.max(0, over);
     if (over > 0) o.matrix.multiply(shove.makeTranslation(0, 0, -over));
@@ -795,7 +795,7 @@ export class Pilot {
 
   draw(r: PartRenderer): void {
     if (this.sculpted) {
-      if (!this.hideHead && !this.hideArms) r.pushBody(this.frames, this.hands, this);
+      if (!this.hideHead && !this.hideArms) r.pushBody(this.figure.body!, this.frames, this.hands, this);
       return;
     }
     this.frames.forEach((f, i) => {

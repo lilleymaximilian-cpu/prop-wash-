@@ -223,7 +223,7 @@ export class Ragdoll {
     }
 
     const cut = shot?.cut;
-    const sculpted = figure.body === 'operator' && operatorReady();
+    const sculpted = operatorReady(figure.body);
     if (cut && shot) {
       // The blade goes through them wherever they are (a crawling zombie's chest is well below a standing cut).
       const mid = new Vector3(...PARTS[P.torso]!.center).applyMatrix4(frames[P.torso]!);
@@ -343,7 +343,7 @@ export class Ragdoll {
    * part's skin follows the nearest one it does have, as it was joined.
    */
   private halve(frames: Matrix4[], point: Vector3, cut: Vector3, side: (0 | 1)[], split: boolean[]): void {
-    const bodies = cutOperator(frames, point, cut);
+    const bodies = cutOperator(this.figure.body!, frames, point, cut);
     if (!bodies) return;
     this.halves = bodies.map((body, k) => {
       const has = PARTS.map((_, i) => i !== P.rifle && (split[i]! || side[i] === k));
@@ -709,7 +709,8 @@ export class Ragdoll {
   }
 
   draw(r: PartRenderer): void {
-    if (this.figure.body === 'operator' && operatorReady() && (this.halves || !this.pieces)) {
+    const kind = this.figure.body;
+    if (operatorReady(kind) && (this.halves || !this.pieces)) {
       const pose = (follow: ((i: number) => [number, Matrix4 | null])) => {
         PARTS.forEach((_, i) => {
           const [at, rel] = follow(i);
@@ -721,7 +722,7 @@ export class Ragdoll {
       };
       if (!this.halves) {
         pose((i) => [i, null]);
-        r.pushBody(this.shown, this.fists, LIMP);
+        r.pushBody(kind, this.shown, this.fists, LIMP);
       } else {
         for (const { body, follow } of this.halves) {
           pose((i) => follow[i]!);

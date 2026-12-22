@@ -1,5 +1,5 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, SphereGeometry, Vector3 } from 'three';
-import { OperatorBody, type Manner } from './operatorModel';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, MeshLambertMaterial, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
+import { OperatorBody, type Manner, type Sculpt } from './operatorModel';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 /**
@@ -70,6 +70,9 @@ class Batch {
  * for people beyond the shadow area (set `far` before drawing them), which
  * don't, so the shadow pass only draws the ones whose shadows you can see.
  */
+/** Stands in until a body is dressed. */
+const nothing = new MeshStandardMaterial();
+
 export class PartRenderer {
   readonly mesh: InstancedMesh;
   readonly farMesh: InstancedMesh;
@@ -124,15 +127,15 @@ export class PartRenderer {
   }
 
   /** Draw a sculpted soldier in this pose. */
-  pushBody(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how?: Manner): void {
+  pushBody(kind: Sculpt, frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how?: Manner): void {
     let b = this.pool[this.used++];
     if (!b) {
-      b = new OperatorBody();
+      b = new OperatorBody(new BufferGeometry(), nothing);
       this.pool.push(b);
       this.bodies.add(b.mesh);
     }
     b.pose(frames, hands, how);
-    b.detail(b.mesh.boundingSphere!.center.distanceTo(this.eye) < NEAR_BODY);
+    b.wear(kind, b.mesh.boundingSphere!.center.distanceTo(this.eye) < NEAR_BODY);
     b.mesh.castShadow = !this.far;
     b.mesh.visible = true;
   }

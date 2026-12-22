@@ -1,11 +1,11 @@
 import {
-  Bone, BufferAttribute, BufferGeometry, Color, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Texture, Vector3,
+  Bone, BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FrontSide, Matrix4, MeshStandardMaterial, Quaternion, Skeleton, SkinnedMesh, Sphere, Sprite, SpriteMaterial, Texture, Vector3,
 } from 'three';
 import { P } from './humanoid';
 
 /**
  * The special forces soldier's body: one sculpted mesh (public/models/
- * operator.bin: a detailed version and a light one for further away) that
+ * operator.bin, and arctic.bin for the arctic one: a detailed version and a light one for further away) that
  * bends with the same joints as everyone else, plus wrists (so the gloves can
  * turn to hold whatever they're holding), a trigger finger and ankles. Everything is drawn
  * in one go: each vertex carries its material's colours, and the shader works
@@ -32,7 +32,8 @@ type Kind = 'plain' | 'weave' | 'camo';
  * purpose: black vest and gloves over grey camo, olive pouches and headset,
  * tan straps' edges and patches, so he reads as a man in gear and not one dark shape.
  */
-const LOOK: readonly [number, number, number, number, number, Kind][] = [
+type Look = readonly [number, number, number, number, number, Kind][];
+const SOLDIER: Look = [
   [0x515457, 0x707478, 0.93, 0, 0.2, 'camo'], // shirt
   [0x484b4d, 0x686c70, 0.93, 0, 0.2, 'camo'], // trousers
   [0x101214, 0x3e4349, 0.9, 0, 0.45, 'weave'], // plate carrier
@@ -52,6 +53,30 @@ const LOOK: readonly [number, number, number, number, number, Kind][] = [
   [0x4a5138, 0x858c6c, 0.55, 0, 0.45, 'plain'], // headset
   [0x8a7a58, 0xb5a582, 0.92, 0, 0.3, 'weave'], // patches
 ];
+/** The same list for the arctic soldier: snow camo, grey webbing, and his own things where he has no such part (fur, goggles, rope). */
+const ARCTIC: Look = [
+  [0xdfe4e8, 0xf4f6f8, 0.95, 0, 0.12, 'camo'], // over-smock, hood
+  [0xd3d9de, 0xeef1f4, 0.95, 0, 0.12, 'camo'], // trousers
+  [0x555c62, 0x9aa1a7, 0.92, 0, 0.35, 'weave'], // plate carrier
+  [0x6b7379, 0xadb4b9, 0.92, 0, 0.35, 'weave'], // pouches
+  [0x2b3035, 0x6f767c, 0.86, 0, 0.35, 'weave'], // straps
+  [0xd9dee2, 0xf4f6f8, 0.95, 0, 0.12, 'camo'], // helmet cover
+  [0x15181b, 0x5a6066, 0.45, 0, 0.5, 'plain'], // plastic
+  [0x5c6268, 0xd0d4d8, 0.32, 0.85, 0.6, 'plain'], // metal
+  [0x23282d, 0x565d64, 0.94, 0, 0.3, 'weave'], // knitted balaclava
+  [0x23272b, 0x646b72, 0.75, 0, 0.4, 'plain'], // gloves
+  [0xaab1b7, 0xd6dade, 0.9, 0, 0.3, 'weave'], // glove backs
+  [0x4a5157, 0x9a9f9f, 0.78, 0, 0.5, 'plain'], // boots
+  [0x141617, 0x55585a, 0.92, 0, 0.5, 'plain'], // soles
+  [0xb34a1c, 0xe08a52, 0.85, 0, 0.3, 'weave'], // rope
+  [0x7a6a57, 0xfff2df, 1.0, 0, 0.85, 'plain'], // fur
+  [0xd8720a, 0xd8720a, 0.05, 0.75, 0, 'plain'], // goggle lens
+  [0x101316, 0x50565c, 0.5, 0, 0.4, 'plain'], // goggle frame, axe shaft
+  [0x767d82, 0xa8aeb2, 0.92, 0, 0.3, 'weave'], // patches
+];
+/** The sculpted soldiers. They share one skeleton, so only the mesh and its colours differ. */
+export type Sculpt = 'operator' | 'arctic';
+const FILES: Record<Sculpt, Look> = { operator: SOLDIER, arctic: ARCTIC };
 /** He's drawn this much bigger than his skeleton, with whatever he's holding: a grown man's head looks small beside the townspeople's, and made him look short. */
 export const OPERATOR_SIZE = 1.09;
 /** `out` = that enlargement about `base` (his feet, or his seat). */
@@ -66,13 +91,13 @@ attribute vec4 mark;
 attribute vec4 tint;
 attribute vec4 worn;
 attribute vec4 surf;
-varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark;
+varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark; varying float vUp;
 #ifdef CUT
 attribute float side; varying float vSide;
 #endif
 `;
 const FRAGMENT = `
-varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark;
+varying vec3 vRest; varying vec3 vCol; varying vec3 vEdge; varying vec4 vSurf; varying vec3 vMark; varying float vUp;
 #ifdef CUT
 varying float vSide;
 #endif
@@ -88,12 +113,14 @@ let env: Texture | null = null;
 let level = 1;
 const materials: MeshStandardMaterial[] = [];
 
-function makeMaterial(cut: boolean): MeshStandardMaterial {
+function makeMaterial(kind: Sculpt, cut: boolean): MeshStandardMaterial {
+  const snow = kind === 'arctic';
   const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, side: cut ? DoubleSide : FrontSide });
   if (cut) m.defines = { ...m.defines, CUT: '' };
+  if (snow) m.defines = { ...m.defines, SNOW: '' };
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = VERTEX + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-      vRest = position; vCol = tint.rgb * tint.rgb; vEdge = worn.rgb * worn.rgb; vSurf = vec4(surf.xyz, surf.w * 2.0); vMark = mark.xyz;
+      vRest = position; vCol = tint.rgb * tint.rgb; vEdge = worn.rgb * worn.rgb; vSurf = vec4(surf.xyz, surf.w * 2.0); vMark = mark.xyz; vUp = normal.y;
       #ifdef CUT
       vSide = side;
       #endif`);
@@ -110,13 +137,26 @@ function makeMaterial(cut: boolean): MeshStandardMaterial {
           float cA = oNoise(vRest * 15.0 + 3.0) * 0.62 + oNoise(vRest * 37.0) * 0.38;
           float cB = oNoise(vRest * 18.0 + 40.0) * 0.62 + oNoise(vRest * 44.0 + 9.0) * 0.38;
           float w = oPx * 14.0 + 0.012;
+          #ifdef SNOW
+          oCol = mix(oCol, vCol * vec3(0.42, 0.46, 0.5), smoothstep(0.575, 0.575 + w, cA));
+          oCol = mix(oCol, vCol * vec3(0.13, 0.15, 0.17), smoothstep(0.665, 0.665 + w, cB));
+          oCol *= 0.9 + 0.16 * oBig;
+          #else
           oCol = mix(oCol, vCol * 0.42, smoothstep(0.5, 0.5 + w, cA));
           oCol = mix(oCol, vCol * 0.1, smoothstep(0.585, 0.585 + w, cB));
-        }
-        if (vSurf.z > 0.0) oCol *= 0.8 + 0.4 * oBig;
+          oCol *= 0.8 + 0.4 * oBig;
+          #endif
+        } else if (vSurf.z > 0.0) oCol *= 0.8 + 0.4 * oBig;
         float oWear = smoothstep(0.14, 0.62, vMark.y + (oMid - 0.5) * 0.3) * vSurf.z;
         oCol = mix(oCol, vEdge, oWear);
         oCol *= mix(1.0, 0.5, smoothstep(0.05, 0.7, vMark.z)) * mix(0.16, 1.0, vMark.x);
+        #ifdef SNOW
+        // Frost: caught on whatever faces up, and caked round the boots.
+        if (vSurf.z > 0.0 && vSurf.z < 0.8) {
+          float oFrost = max(smoothstep(0.35, 0.95, vUp) * smoothstep(0.45, 1.0, oBig + 0.25 * oMid), smoothstep(0.1, 0.02, vRest.y + (oBig - 0.5) * 0.12) * 0.6) * (0.75 + 0.25 * oMid);
+          oCol = mix(oCol, vec3(0.8, 0.86, 0.92), oFrost * 0.7);
+        }
+        #endif
         diffuseColor.rgb = oCol;
         #ifdef CUT
         if (!gl_FrontFacing) diffuseColor.rgb = mix(vec3(0.2, 0.008, 0.008), vec3(0.34, 0.03, 0.025), oMid);
@@ -137,7 +177,7 @@ function makeMaterial(cut: boolean): MeshStandardMaterial {
         material.specularColor *= mix(1.0, 0.22, smoothstep(0.35, 0.8, vSurf.x) * (1.0 - vSurf.y));`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vMark.x; reflectedLight.indirectSpecular *= vMark.x * vMark.x;');
   };
-  m.customProgramCacheKey = () => (cut ? 'operator-cut' : 'operator');
+  m.customProgramCacheKey = () => (cut ? `${kind}-cut` : kind);
   materials.push(m);
   light(m);
   return m;
@@ -167,14 +207,24 @@ const feet = [new Matrix4(), new Matrix4()] as const;
 const curled = new Matrix4();
 const CURL = -1.45;
 const LOOKS = ['tint', 'worn', 'surf'] as const;
-let detailed: BufferGeometry | null = null;
-let simple: BufferGeometry | null = null;
-let whole: MeshStandardMaterial | null = null;
-let halved: MeshStandardMaterial | null = null;
+interface Loaded {
+  detailed: BufferGeometry;
+  simple: BufferGeometry;
+  whole: MeshStandardMaterial;
+  halved: MeshStandardMaterial;
+}
+const loaded: Partial<Record<Sculpt, Loaded>> = {};
+const asked: Partial<Record<Sculpt, Promise<void>>> = {};
 
-export const operatorReady = (): boolean => detailed !== null;
+/** Is this soldier's model here? The first time anyone asks for one that isn't, it starts loading. */
+export function operatorReady(kind?: Sculpt): kind is Sculpt {
+  if (!kind) return false;
+  if (loaded[kind]) return true;
+  void loadOperatorModel(kind);
+  return false;
+}
 
-function read(buf: ArrayBuffer, at: number): BufferGeometry {
+function read(buf: ArrayBuffer, at: number, look: Look): BufferGeometry {
   const [n, k] = new Uint32Array(buf, at, 2) as unknown as [number, number];
   const g = new BufferGeometry();
   let o = at + 8;
@@ -187,7 +237,7 @@ function read(buf: ArrayBuffer, at: number): BufferGeometry {
   const mark = new Uint8Array(buf, o + n * 4, n * 4);
   g.setAttribute('mark', new BufferAttribute(mark, 4, true));
   // Each vertex carries its own colours rather than looking them up by number on the graphics card, which not every browser gets right.
-  const table = LOOK.map((l) => {
+  const table = look.map((l) => {
     const root = (c: number) => new Color(c).toArray().map((x) => Math.round(Math.sqrt(x) * 255));
     return { tint: [...root(l[0]), 255], worn: [...root(l[1]), 255], surf: [l[2] * 255, l[3] * 255, l[4] * 255, (KIND[l[5]] / 2) * 255].map(Math.round) };
   });
@@ -202,28 +252,35 @@ function read(buf: ArrayBuffer, at: number): BufferGeometry {
   return g;
 }
 
-/** Load the model once at boot. If it fails, the soldier is drawn from simple shapes as before. */
-export async function loadOperatorModel(): Promise<void> {
+/** Load a soldier's model, once (at boot for the ones in use). Until it's here, or if it fails, he's drawn from simple shapes. */
+export function loadOperatorModel(kind: Sculpt): Promise<void> {
+  return (asked[kind] ??= load(kind));
+}
+
+async function load(kind: Sculpt): Promise<void> {
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}models/operator.bin`);
+    const res = await fetch(`${import.meta.env.BASE_URL}models/${kind}.bin`);
     if (!res.ok) throw new Error(`${res.status}`);
     const buf = await res.arrayBuffer();
     const first = new Uint32Array(buf, 0, 1)[0]!;
     const f = new Float32Array(buf, 8, (BONES + 2) * 16 + 16);
-    for (let i = 0; i < BONES + 2; i++) (i < BONES ? inverses : rest).push(new Matrix4().fromArray(f, i * 16));
-    const pts = [0, 1, 2, 3].map((i) => new Vector3().fromArray(f, (BONES + 2) * 16 + i * 4));
-    wrists[0].copy(pts[0]!);
-    wrists[1].copy(pts[1]!);
-    curled.makeRotationAxis(pts[3]!, CURL).setPosition(pts[2]!).multiply(new Matrix4().makeTranslation(pts[2]!.clone().negate()));
-    feet.forEach((foot, i) => foot.copy(inverses[8 + i * 2]!).multiply(new Matrix4().copy(inverses[FEET + i]!).invert()));
+    if (!inverses.length) {
+      for (let i = 0; i < BONES + 2; i++) (i < BONES ? inverses : rest).push(new Matrix4().fromArray(f, i * 16));
+      const pts = [0, 1, 2, 3].map((i) => new Vector3().fromArray(f, (BONES + 2) * 16 + i * 4));
+      wrists[0].copy(pts[0]!);
+      wrists[1].copy(pts[1]!);
+      curled.makeRotationAxis(pts[3]!, CURL).setPosition(pts[2]!).multiply(new Matrix4().makeTranslation(pts[2]!.clone().negate()));
+      feet.forEach((foot, i) => foot.copy(inverses[8 + i * 2]!).multiply(new Matrix4().copy(inverses[FEET + i]!).invert()));
+    }
     const start = 8 + f.byteLength;
-    const near = read(buf, start);
-    simple = read(buf, start + first);
-    whole = makeMaterial(false);
-    halved = makeMaterial(true);
-    detailed = near;
+    loaded[kind] = {
+      detailed: read(buf, start, FILES[kind]),
+      simple: read(buf, start + first, FILES[kind]),
+      whole: makeMaterial(kind, false),
+      halved: makeMaterial(kind, true),
+    };
   } catch (e) {
-    console.warn('soldier model failed to load; using the simple one', e);
+    console.warn(`${kind} model failed to load; using the simple one`, e);
   }
 }
 
@@ -313,13 +370,60 @@ function bonesOf(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4],
   for (const o of out) o.premultiply(grown);
 }
 
+let fog: DataTexture | null = null;
+/** A soft round blur, for breath. */
+function fogTexture(): DataTexture {
+  if (fog) return fog;
+  const n = 32;
+  const px = new Uint8Array(n * n * 4).fill(255);
+  for (let i = 0; i < n * n; i++) px[i * 4 + 3] = 255 * Math.max(0, 1 - Math.hypot((i % n) - 15.5, Math.floor(i / n) - 15.5) / 15.5) ** 2;
+  fog = new DataTexture(px, n, n);
+  fog.needsUpdate = true;
+  return fog;
+}
+
+/** Seconds between breaths, and how long each hangs in the air. */
+const BREATH = 3.1;
+const HANG = 1.5;
+/** The arctic soldier's breath: a puff in front of his mask every few seconds, left hanging where he breathed it. */
+class Breath {
+  readonly sprite = new Sprite(new SpriteMaterial({ map: fogTexture(), transparent: true, depthWrite: false, opacity: 0 }));
+  private readonly from = new Vector3();
+  private readonly drift = new Vector3();
+  private last = -1;
+
+  constructor() {
+    this.sprite.raycast = () => {};
+    this.sprite.visible = false;
+  }
+
+  update(head: Matrix4, on: boolean): void {
+    const t = performance.now() / 1000;
+    const n = Math.floor(t / BREATH);
+    if (n !== this.last) {
+      this.last = n;
+      this.from.set(0, 0.09, -0.17).applyMatrix4(head);
+      this.drift.set(0, -0.15, -1).transformDirection(head);
+    }
+    const k = (t - n * BREATH) / HANG;
+    this.sprite.visible = on && k < 1;
+    if (!this.sprite.visible) return;
+    this.sprite.position.copy(this.from).addScaledVector(this.drift, 0.3 * Math.sqrt(k));
+    this.sprite.position.y += 0.08 * k * k;
+    this.sprite.scale.setScalar(0.1 + 0.3 * Math.sqrt(k));
+    this.sprite.material.opacity = 0.75 * Math.min(1, k * 8) * (1 - k) * (0.3 + 0.7 * level);
+  }
+}
+
 /** One soldier's body in the scene. */
 export class OperatorBody {
   readonly mesh: SkinnedMesh;
   private readonly bones = Array.from({ length: BONES }, () => new Bone());
   private readonly places = this.bones.map((b) => b.matrixWorld);
+  private breath: Breath | null = null;
+  private limp = false;
 
-  constructor(geometry = detailed!, material = whole!) {
+  constructor(geometry: BufferGeometry, material: MeshStandardMaterial) {
     this.mesh = new SkinnedMesh(geometry, material);
     this.mesh.bindMode = 'detached';
     this.mesh.bind(new Skeleton(this.bones, inverses), new Matrix4());
@@ -331,12 +435,18 @@ export class OperatorBody {
   /** Put it in the pose of `frames` (world, one per body part) with the hands at `hands`. */
   pose(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner = {}): void {
     bonesOf(frames, hands, how, this.places);
+    this.limp = !!how.limp;
     this.mesh.boundingSphere!.center.setFromMatrixPosition(frames[P.torso]!);
   }
 
-  /** The detailed version, or the light one for far away. */
-  detail(near: boolean): void {
-    this.mesh.geometry = near ? detailed! : simple!;
+  /** Dress as this soldier: the detailed version, or the light one for far away. */
+  wear(kind: Sculpt, near: boolean): void {
+    const l = loaded[kind]!;
+    this.mesh.geometry = near ? l.detailed : l.simple;
+    this.mesh.material = l.whole;
+    const breathing = kind === 'arctic' && near && !this.limp;
+    if (breathing && !this.breath) this.mesh.add((this.breath = new Breath()).sprite);
+    this.breath?.update(this.places[FOLLOWS.indexOf(P.head)]!, breathing);
   }
 }
 
@@ -346,9 +456,10 @@ export class OperatorBody {
  * on the other side are left out; those the blade crosses are trimmed exactly
  * in the shader, and the inside shows as flesh.
  */
-export function cutOperator(frames: readonly Matrix4[], point: Vector3, normal: Vector3): [OperatorBody, OperatorBody] | null {
-  if (!detailed || !halved) return null;
-  const g = detailed;
+export function cutOperator(kind: Sculpt, frames: readonly Matrix4[], point: Vector3, normal: Vector3): [OperatorBody, OperatorBody] | null {
+  const l = loaded[kind];
+  if (!l) return null;
+  const g = l.detailed;
   const at = g.getAttribute('position');
   const si = g.getAttribute('skinIndex').array as Uint8Array;
   const sw = g.getAttribute('skinWeight').array as Uint8Array;
@@ -385,6 +496,6 @@ export function cutOperator(frames: readonly Matrix4[], point: Vector3, normal: 
       if (side[a]! * s > 0 || side[b]! * s > 0 || side[c]! * s > 0) keep.push(a, b, c);
     }
     half.setIndex(new BufferAttribute(new Uint16Array(keep), 1));
-    return new OperatorBody(half, halved!);
+    return new OperatorBody(half, l.halved);
   }) as [OperatorBody, OperatorBody];
 }
