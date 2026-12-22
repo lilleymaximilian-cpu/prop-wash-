@@ -2,6 +2,7 @@ import { HitBox } from './hitbox';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from '../config';
+import { pavedHeight } from '../world/roads';
 import { terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
@@ -381,6 +382,9 @@ function dress(side: Side): Look {
   // VIPs' brows stay a natural colour under the dyed hair.
   const face = randomFace(side, skin, hair, side === 'vip' ? pick(HAIR.slice(0, 4)) : undefined);
   const bands = PARTS.map((_, i) => {
+    // The jumper's stripes run on from the shoulder to the cuff; the hands are bare.
+    if (side === 'vip' && (i === P.armLL || i === P.armLR)) return [skin, skin, RAINBOW[0]!, RAINBOW[0]!, RAINBOW[1]!, RAINBOW[2]!];
+    if (side === 'vip' && (i === P.armUL || i === P.armUR)) return [RAINBOW[3]!, RAINBOW[4]!, RAINBOW[5]!];
     if (side === 'vip' && JUMPER_PARTS.has(i)) return RAINBOW;
     switch (i) {
       case P.head: return [skin];
@@ -393,6 +397,9 @@ function dress(side: Side): Look {
   });
   return { bands, face };
 }
+
+/** Where feet go: on top of the road or pavement, or the bare ground. */
+const footing = (x: number, z: number) => terrainHeight(x, z) + pavedHeight(x, z);
 
 const DEG = Math.PI / 180;
 const UP = new Vector3(0, 1, 0);
@@ -460,6 +467,13 @@ let blockedAhead: (from: Vector3, dir: Vector3, dist: number) => boolean = () =>
 export function setBlockedAhead(fn: typeof blockedAhead): void {
   blockedAhead = fn;
 }
+/** Finds the solid floor just under a point (set by StrikeWorld), for yards, paths and steps laid over the ground. */
+let floorUnder: (at: Vector3) => number = () => NaN;
+export function setFloorUnder(fn: typeof floorUnder): void {
+  floorUnder = fn;
+}
+/** The highest step up from the bare ground that people take (m). */
+const STEP_UP = 0.35;
 const fleeDir = new Vector3();
 const eye = new Vector3();
 
@@ -626,7 +640,8 @@ export class Person {
     this.hitbox?.setEnabled(true);
     const p = this.post;
     if (p.kind === 'guard') {
-      this.pos.set(p.x, p.y ?? terrainHeight(p.x, p.z), p.z);
+      this.pos.set(p.x, p.y ?? footing(p.x, p.z), p.z);
+      this.felt.x = NaN;
       this.heading = p.heading;
     } else if (p.kind === 'patrol') {
       this.pos.set(p.a[0], 0, p.a[1]);
@@ -758,7 +773,7 @@ export class Person {
         this.heading = Math.atan2(tmp.x, -tmp.z) / DEG;
         this.phase += CHARVA_SPEED * dt * 2.3;
       }
-      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+      this.pos.y = this.feel();
       kind = 'run';
       look = 0;
     } else if (this.fleeFor > 0) {
@@ -785,7 +800,7 @@ export class Person {
       const diff = ((this.fleeHeading - this.heading + 540) % 360) - 180;
       this.heading += Math.sign(diff) * Math.min(Math.abs(diff), 400 * dt);
       this.phase += speed * dt * 2.3;
-      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+      this.pos.y = this.feel();
       kind = 'flee';
       look = 0.6 * Math.sin(time * 2.1 + this.lookSeed); // glancing back over their shoulder
       if (this.fleeFor <= 0 && p.kind === 'guard') this.order = { x: p.x, z: p.z, face: p.heading, stance: 'walk' };
@@ -806,14 +821,14 @@ export class Person {
         this.heading = p.heading;
       }
       look = 0;
-      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+      this.pos.y = this.feel();
     } else if (o && (o.stance === 'hide' || (o.stance === 'peek' && !this.aimAt))) {
       // Behind cover facing the threat: down on one knee to hide, up to look over it.
       const diff = ((o.face - this.heading + 540) % 360) - 180;
       this.heading += Math.sign(diff) * Math.min(Math.abs(diff), 300 * dt);
       crouch = o.stance === 'hide' ? 1 : 0;
       kind = o.stance === 'hide' ? 'kneel' : 'stand';
-      this.pos.y = terrainHeight(this.pos.x, this.pos.z);
+      this.pos.y = this.feel();
     } else if (this.aimAt) {
       // Stop, turn to face the target (quickly but not instantly) and aim up at it.
       tmp.copy(this.aimAt).sub(this.pos);
@@ -853,8 +868,10 @@ export class Person {
         kind = p.jog ? 'jog' : this.armed ? 'walk' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' || (this.side === 'civilian' && this.onPhone) ? 'phone' : this.side === 'scrangini' ? 'swagger' : 'stroll';
         look *= 0.3;
       }
-      this.pos.y = p.y ?? terrainHeight(this.pos.x, this.pos.z);
+      this.pos.y = p.y ?? this.feel();
     }
+    // Someone who stands in one place finds his feet once.
+    if (p.kind === 'guard' && p.y === undefined && !this.order && Number.isNaN(this.felt.x)) this.pos.y = this.feel();
     if (this.handsUp > 0) {
       this.handsUp -= dt;
       kind = 'surrender';
@@ -875,6 +892,26 @@ export class Person {
     solve(this.root, this.angles, this.frames);
     // The hit capsule comes down with him when he kneels; the head ball follows his head.
     this.hitbox?.place(tmp, q, this.frames[P.head]!);
+  }
+
+  /** Where the floor was last felt for, and how far above the bare ground it was. */
+  private readonly felt = { x: NaN, z: NaN, up: 0 };
+
+  /** The height his feet belong at: road, pavement, a paved yard or the grass. Only looks again once he's moved a little. */
+  private feel(): number {
+    const { x, z } = this.pos;
+    const f = this.felt;
+    const ground = terrainHeight(x, z);
+    if (!(Math.abs(x - f.x) + Math.abs(z - f.z) < 0.25)) {
+      f.x = x;
+      f.z = z;
+      f.up = pavedHeight(x, z);
+      if (!f.up) {
+        const up = floorUnder(eye.set(x, ground + 1, z)) - ground;
+        f.up = up > 0 && up < STEP_UP ? up : 0;
+      }
+    }
+    return ground + f.up;
   }
 
   /** Down behind cover or on the move between it: can't see out or shoot. */

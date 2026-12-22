@@ -108,6 +108,63 @@ export function onOtherCarriageway(x: number, z: number, own: number, margin = 0
   return false;
 }
 
+/** Collider shapes at a pavement's edges (m): the kerb's slope, and the bank down to the grass behind. */
+const KERB_SLOPE = 0.12;
+const PAVE_RAMP = 0.5;
+
+/** A stretch of road, or of the pavement on one side of it (`side` ±1), for pavedHeight. */
+interface Paved {
+  x: number;
+  z: number;
+  ux: number;
+  uz: number;
+  len: number;
+  inner: number;
+  outer: number;
+  lift: number;
+  side: number;
+}
+/** Every stretch, by the 8 m squares it touches. */
+const paved = new Map<number, Paved[]>();
+const CELL = 8;
+const cellOf = (i: number, j: number) => (i + 500) * 1000 + j + 500;
+
+function note(a: Vector3, b: Vector3, half: number, outer: number, lift: number, side: number): void {
+  const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+  const e: Paved = { x: a.x, z: a.z, ux: (b.x - a.x) / len, uz: (b.z - a.z) / len, len, inner: half, outer, lift, side };
+  const r = Math.max(half, outer) + 0.5;
+  for (let i = Math.floor((Math.min(a.x, b.x) - r) / CELL); i <= Math.floor((Math.max(a.x, b.x) + r) / CELL); i++) {
+    for (let j = Math.floor((Math.min(a.z, b.z) - r) / CELL); j <= Math.floor((Math.max(a.z, b.z) + r) / CELL); j++) {
+      const k = cellOf(i, j);
+      const list = paved.get(k);
+      if (list) list.push(e);
+      else paved.set(k, [e]);
+    }
+  }
+}
+
+/** How far the road or pavement at (x, z) stands above the bare ground (m), 0 on the grass: where people's feet go. */
+export function pavedHeight(x: number, z: number): number {
+  let best = 0;
+  for (const e of paved.get(cellOf(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    const dx = x - e.x;
+    const dz = z - e.z;
+    const along = dx * e.ux + dz * e.uz;
+    if (along < -0.2 || along > e.len + 0.2) continue;
+    const off = dz * e.ux - dx * e.uz;
+    if (!e.side) {
+      if (Math.abs(off) <= e.inner) best = Math.max(best, e.lift);
+      continue;
+    }
+    const d = off * e.side;
+    const top = e.lift + PAVEMENT.kerb;
+    // A heel over the back edge still counts, easing down to the grass.
+    if (d >= e.inner - 0.1 && d <= e.outer + 0.4) best = Math.max(best, d > e.outer + 0.1 ? (top * (e.outer + 0.4 - d)) / 0.3 : top);
+  }
+  if (best < JUNCTION_LIFT) for (const j of junctions()) if (Math.abs(x - j.x) < j.radius && Math.hypot(x - j.x, z - j.z) < j.radius) return JUNCTION_LIFT;
+  return best;
+}
+
 const nearJunction = (x: number, z: number, margin: number) =>
   junctions().some((j) => Math.hypot(x - j.x, z - j.z) < j.radius + margin);
 
@@ -127,6 +184,7 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
   };
   const group = new Group();
   const surfaces: BufferGeometry[] = [];
+  paved.clear();
   const add = (parts: BufferGeometry[], mat: MeshLambertMaterial) => {
     const mesh = new Mesh(mergeGeometries(parts)!, mat);
     mesh.receiveShadow = true;
@@ -143,6 +201,9 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
     if (collision) for (const [edge, out] of [[-road.width / 2, -road.width / 2 - EDGE_RAMP], [road.width / 2, road.width / 2 + EDGE_RAMP]] as const) {
       surfaces.push(strip(secs, edge < 0 ? out : edge, edge < 0 ? edge : out, edge < 0 ? -0.03 : lift, edge < 0 ? lift : -0.03, 0, 1));
     }
+    secs.forEach((sec, k) => {
+      if (secs[k + 1]) note(sec.p, secs[k + 1]!.p, road.width / 2, 0, lift, 0);
+    });
     const pw = pavementWidth(road);
     if (pw > 0) {
       // Both pavements and their kerbs go down as one piece.
@@ -162,6 +223,14 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
         const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, pw / TILE, kept);
         const kerb = strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept);
         paving.push(pave, kerb);
+        // What you stand on is what you see: the kerb (sloped a little so wheels climb it), the paving, and off the back of it to the grass.
+        if (collision) {
+          surfaces.push(strip(secs, inner, inner + KERB_SLOPE * s, lift, top, 0, 1, kept), pave);
+          surfaces.push(strip(secs, outer, outer + PAVE_RAMP * s, top, -0.03, 0, 1, kept));
+        }
+        secs.forEach((sec, k) => {
+          if (kept[k] && kept[k + 1]) note(sec.p, secs[k + 1]!.p, road.width / 2, road.width / 2 + pw, lift, s);
+        });
       }
       add(paving, mats.pavement);
     }
@@ -312,10 +381,12 @@ function roadMaterial(renderer: WebGLRenderer, cv: HTMLCanvasElement): MeshLambe
  *   plain  no markings (junction patches)
  */
 function asphaltCanvas(kind: 'rural' | 'town' | 'plain'): HTMLCanvasElement {
-  const [cv, g] = canvas(128, 512);
+  // Four times as fine across as the drawing's own units, so the grit is round, not stretched into streaks.
+  const [cv, g] = canvas(512, 512);
   g.fillStyle = '#424242';
-  g.fillRect(0, 0, 128, 512);
-  speckle(g, 128, 512, 3000, 45, 95);
+  g.fillRect(0, 0, 512, 512);
+  speckle(g, 512, 512, 9000, 50, 84);
+  g.scale(4, 1);
   if (kind !== 'plain') {
     // Wheel tracks: slightly darker, polished bands.
     g.fillStyle = 'rgba(20,20,22,0.18)';
@@ -348,10 +419,16 @@ function asphaltCanvas(kind: 'rural' | 'town' | 'plain'): HTMLCanvasElement {
 
 /** One pavement tile: pale concrete slabs with dark joints. */
 function pavementCanvas(): HTMLCanvasElement {
-  const [cv, g] = canvas(128, 512);
+  const [cv, g] = canvas(512, 512);
   g.fillStyle = '#a7a49c';
-  g.fillRect(0, 0, 128, 512);
-  speckle(g, 128, 512, 2000, 140, 185);
+  g.fillRect(0, 0, 512, 512);
+  speckle(g, 512, 512, 9000, 146, 178);
+  // Each slab a slightly different age.
+  for (let y = 0; y < 512; y += 64) {
+    g.fillStyle = `rgba(70,66,58,${(Math.random() * 0.12).toFixed(3)})`;
+    g.fillRect(0, y, 512, 64);
+  }
+  g.scale(4, 1);
   g.fillStyle = 'rgba(60,58,54,0.6)';
   for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 128, 2);
   g.fillRect(63, 0, 2, 512);

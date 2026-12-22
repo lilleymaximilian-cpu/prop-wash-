@@ -6,6 +6,7 @@ import type { Message } from '../net/room';
 import { HitBox } from '../strike/hitbox';
 import { CLOSE_UP, PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
+import { pavedHeight } from '../world/roads';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
 import { BARRICADES, ECONOMY, OBJECTIVE, POWERUPS, ZOMBIES, type PerkId, type PowerKind } from './config';
@@ -970,7 +971,7 @@ export class Horde {
       if (f <= z.pos.y + reach && f <= cap) z.floor = f;
       else z.floor = Math.min(z.pos.y, cap);
     }
-    let ground = Math.max(z.floor, terrainHeight(z.pos.x, z.pos.z));
+    let ground = Math.max(z.floor, terrainHeight(z.pos.x, z.pos.z) + pavedHeight(z.pos.x, z.pos.z));
     // Scrambling over a fence: up as it reaches it, down the other side.
     if (z.scramble > 0) {
       const a = (z.heading * Math.PI) / 180;

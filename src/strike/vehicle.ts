@@ -26,6 +26,7 @@ import { roadNet, type Exit } from '../world/roadLinks';
 import {
   apcHull, apcTurret, bicycle, car, collectWheels, jeep, mrap, offroader, placeWheel, samHull, samLauncher, tankHull, tankTurret, tanker, technical, truck, van,
 } from '../world/structures/vehicles';
+import { pavedHeight } from '../world/roads';
 import { terrainHeight } from '../world/terrain';
 import type { PoseKind } from './humanoid';
 import type { Person } from './person';
@@ -922,8 +923,16 @@ export class Vehicle {
     return ways[ways.length - 1]!;
   }
 
+  /** How far above the bare ground it's riding (m). */
+  private ride = 0.1;
+
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
   private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' ? 0.03 : 0.1): void {
+    // Wheels on the tarmac, which lies a little above the ground (easing up onto a junction's patch).
+    const want = Math.max(lift, pavedHeight(x, z));
+    const gone = Math.hypot(x - this.group.position.x, z - this.group.position.z);
+    this.ride = gone > 3 ? want : this.ride + (want - this.ride) * Math.min(1, gone * 0.6);
+    lift = this.ride;
     this.heading = heading;
     const h = heading * DEG;
     const base = this.bus ? 2.8 : 2;

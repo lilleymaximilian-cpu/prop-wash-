@@ -15,7 +15,7 @@ import { CLOSE_UP, PartRenderer } from './partRenderer';
 import { P } from './humanoid';
 import type { Figure } from './figure';
 import { BusService } from './busService';
-import { Person, setBlockedAhead } from './person';
+import { Person, setBlockedAhead, setFloorUnder } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll, type Shot } from './ragdoll';
 import { Vehicle, vehicleMass, type Obstacle } from './vehicle';
@@ -253,6 +253,10 @@ export class StrikeWorld {
     this.targets.add(this.blimp.handle);
     this.fighters = new Fighters(this.people, collision);
     setBlockedAhead((from, d, dist) => collision.rayStatic(from, d, dist) !== null);
+    setFloorUnder((at) => {
+      const d = collision.rayStatic(at, DOWN, 1.5);
+      return d === null ? NaN : at.y - d;
+    });
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at), (damage, from) => this.onPlayerShot(damage, from));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
     for (const s of this.people) if (s.hitbox) this.targets.add(s.hitbox.handle).add(s.hitbox.headHandle);

@@ -110,18 +110,18 @@ function fit(out: { pos: number[]; col: number[] }, size: readonly [number, numb
 
 const make = (part: number, seg: number, sub: number, ...stacks: Ring[][]): BufferGeometry => {
   const out = { pos: [] as number[], col: [] as number[] };
-  stacks.forEach((r, i) => skin(r, i ? 8 : seg, i ? 1 : sub, out, part * 1.7));
+  stacks.forEach((r, i) => skin(r, i ? 10 : seg, i ? 1 : sub, out, part * 1.7));
   return fit(out, PARTS[part]!.size);
 };
 
 /** `s`: −1 for the left arm, 1 for the right; the shoulder leans in to meet the chest. */
 const upperArm = (s: number) => make(P.armUL, 10, 1, [
-  { y: 0.182, w: 0.034, d: 0.034, x: s * -0.036, s: 1.03 },
-  { y: 0.17, w: 0.054, d: 0.056, x: s * -0.026, s: 1.03 },
-  { y: 0.14, w: 0.063, d: 0.067, x: s * -0.013, s: 1.02 },
-  { y: 0.085, w: 0.06, x: s * -0.004, d: 0.068, fold: 0.4 },
-  { y: 0.0, w: 0.054, d: 0.06, fold: 0.7 },
-  { y: -0.09, w: 0.05, d: 0.054, fold: 0.9, s: 0.97 },
+  { y: 0.176, w: 0.03, d: 0.034, x: s * -0.062, s: 1.03 },
+  { y: 0.16, w: 0.047, d: 0.052, x: s * -0.048, s: 1.03 },
+  { y: 0.125, w: 0.057, d: 0.062, x: s * -0.028, s: 1.02 },
+  { y: 0.07, w: 0.056, x: s * -0.013, d: 0.063, fold: 0.4 },
+  { y: 0.0, w: 0.052, d: 0.058, fold: 0.7 },
+  { y: -0.09, w: 0.048, d: 0.053, fold: 0.9, s: 0.97 },
   { y: -0.175, w: 0.044, d: 0.048, s: 0.9 },
 ]);
 const foreArm = () => make(P.armLL, 10, 1, [
@@ -170,9 +170,9 @@ const torso = () => make(P.torso, 14, 2, [
   { y: -0.2, w: 0.18, d: 0.127, n: 3, fold: 0.5 },
   { y: -0.08, w: 0.176, d: 0.125, n: 3, fold: 0.45 },
   { y: 0.06, w: 0.195, d: 0.13, n: 3.2, fold: 0.25 },
-  { y: 0.15, w: 0.222, d: 0.128, n: 3, s: 1.01 },
-  { y: 0.2, w: 0.236, d: 0.112, n: 2.8, s: 1.03 },
-  { y: 0.232, w: 0.2, d: 0.095, n: 2.5, s: 1.04 },
+  { y: 0.15, w: 0.23, d: 0.126, n: 3, s: 1.01 },
+  { y: 0.2, w: 0.25, d: 0.112, n: 2.7, s: 1.03 },
+  { y: 0.232, w: 0.215, d: 0.094, n: 2.4, s: 1.04 },
   { y: 0.256, w: 0.125, d: 0.083, n: 2.3, s: 1.02 },
   { y: 0.278, w: 0.076, d: 0.074, s: 0.9 },
   { y: 0.292, w: 0.066, d: 0.068, s: 0.7 },
@@ -198,14 +198,22 @@ const head = () => make(P.head, 16, 2, [
   { y: 0.145, w: 0.066, d: 0.08, z: 0.006 },
   { y: 0.16, w: 0.03, d: 0.04, z: 0.006 },
 ]);
-/** Hair, or a helmet: a close cap, lower at the back than over the brow. */
-const cap = () => make(P.helmet, 14, 2, [
-  { y: -0.056, w: 0.104, d: 0.1, z: 0.026, s: 0.7, n: 2.6 },
-  { y: -0.05, w: 0.111, d: 0.121, z: 0.009, s: 0.86, n: 2.6, front: 3.2 },
-  { y: -0.015, w: 0.115, d: 0.128, z: 0.006, n: 2.6, front: 3, fold: 0.25 },
-  { y: 0.022, w: 0.107, d: 0.12, z: 0.008, n: 2.4, fold: 0.35, s: 1.04 },
-  { y: 0.05, w: 0.08, d: 0.092, z: 0.01, fold: 0.3, s: 1.08 },
-  { y: 0.063, w: 0.034, d: 0.04, z: 0.01, s: 1.08 },
+/** Hair, or a helmet: close to the head, tucked in at the bottom edge, lower at the back than over the brow, with locks running through it. */
+const cap = () => make(P.helmet, 20, 2, [
+  { y: -0.05, w: 0.094, d: 0.09, z: 0.028, s: 0.66, n: 2.5 },
+  { y: -0.036, w: 0.101, d: 0.112, z: 0.012, s: 0.82, n: 2.5, front: 2.8 },
+  { y: -0.012, w: 0.104, d: 0.122, z: 0.006, n: 2.3, front: 2.6, fold: 0.6, s: 0.94 },
+  { y: 0.022, w: 0.1, d: 0.118, z: 0.006, n: 2.2, fold: 0.8, s: 1.02 },
+  { y: 0.05, w: 0.085, d: 0.101, z: 0.007, n: 2.1, fold: 0.8, s: 1.08 },
+  { y: 0.072, w: 0.058, d: 0.07, z: 0.008, n: 2, fold: 0.6, s: 1.12 },
+  { y: 0.083, w: 0.024, d: 0.03, z: 0.008, n: 2, s: 1.14 },
+], [
+  // Down over the ears and the back of the head to the nape.
+  { y: -0.02, w: 0.101, d: 0.078, z: 0.046, s: 0.94 },
+  { y: -0.07, w: 0.1, d: 0.066, z: 0.056, s: 0.9 },
+  { y: -0.11, w: 0.092, d: 0.05, z: 0.062, s: 0.84 },
+  { y: -0.15, w: 0.07, d: 0.036, z: 0.06, s: 0.74 },
+  { y: -0.165, w: 0.055, d: 0.02, z: 0.055, s: 0.64 },
 ]);
 
 /** The shapes, and which one each body part uses (none for the rifle). */

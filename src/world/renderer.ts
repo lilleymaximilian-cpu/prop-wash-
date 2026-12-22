@@ -1,4 +1,4 @@
-import { Fog, PCFShadowMap, Scene, WebGLRenderer } from 'three';
+import { Fog, PCFSoftShadowMap, Scene, WebGLRenderer } from 'three';
 import { config } from '../config';
 import { graphicsPreset } from '../settings';
 
@@ -9,7 +9,7 @@ export function createRenderer(parent: HTMLElement): { renderer: WebGLRenderer; 
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.shadowMap.enabled = true;
   // Plain PCF: hardware-filtered shadow edges, much cheaper per pixel than PCFSoft for little visible difference.
-  renderer.shadowMap.type = PCFShadowMap;
+  renderer.shadowMap.type = PCFSoftShadowMap;
   parent.appendChild(renderer.domElement);
   window.addEventListener('resize', () => renderer.setSize(window.innerWidth, window.innerHeight));
 

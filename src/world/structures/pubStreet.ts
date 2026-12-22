@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { BufferGeometry, Color, Float32BufferAttribute, Vector3 } from 'three';
 import type { StaticBuilder } from '../builder';
 import { PARADE, ROADS, pavementWidth } from '../layout';
 import { PAVEMENT } from '../roads';
@@ -71,6 +71,30 @@ export function buildPubStreet(b: StaticBuilder): void {
   /** Set the builder's frame at a spot on the pavement (y = pavement top) or the road (`onRoad`). */
   const frame = (sp: Spot, onRoad = false) => b.setFrame(sp.x, terrainHeight(sp.x, sp.z) + (onRoad ? ROAD_Y : PAVE_Y), sp.z, sp.heading);
   const kerbside = half + 0.6;
+  /** A painted line `w` wide along the road from `from` to `to`, `off` out from the middle. */
+  const line = (from: number, to: number, off: number, side: number, w: number): BufferGeometry => {
+    const pos: number[] = [];
+    const nor: number[] = [];
+    const col: number[] = [];
+    const idx: number[] = [];
+    const c = new Color(YELLOW);
+    const n = Math.ceil(to - from);
+    for (let i = 0; i <= n; i++) {
+      for (const e of [-w / 2, w / 2]) {
+        const sp = spot(from + ((to - from) * i) / n, off + e, side);
+        pos.push(sp.x, terrainHeight(sp.x, sp.z) + ROAD_Y + 0.02, sp.z);
+        nor.push(0, 1, 0);
+        col.push(c.r, c.g, c.b);
+      }
+      if (i < n) for (const t of side * shopSide > 0 ? [0, 2, 1, 1, 2, 3] : [0, 1, 2, 1, 3, 2]) idx.push(i * 2 + t);
+    }
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    return g;
+  };
   const wallside = half + pw - 0.5;
 
   // --- Zebra crossing outside the shops, with a beacon either end and zigzags each side.
@@ -102,11 +126,9 @@ export function buildPubStreet(b: StaticBuilder): void {
 
   // --- Double yellow lines along both kerbs past the shops (not over the crossing's zigzags).
   for (const side of [-1, 1]) {
-    for (let s = -60; s <= 60; s += 2) {
-      if (Math.abs(s - cross) < 15) continue;
-      frame(spot(s, half - 0.35, side), true);
-      b.box(0, 0.012, -0.08, 2.05, 0.02, 0.07, YELLOW, nc);
-      b.box(0, 0.012, 0.08, 2.05, 0.02, 0.07, YELLOW, nc);
+    // Painted as one unbroken ribbon each, so they follow the bend and the slope.
+    for (const [from, to] of [[-60, cross - 15], [cross + 15, 60]] as const) {
+      for (const off of [half - 0.43, half - 0.27]) b.raw(line(from, to, off, side, 0.07));
     }
   }
 
