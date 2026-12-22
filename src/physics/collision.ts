@@ -52,6 +52,14 @@ export class CollisionWorld {
   private readonly hit: SweepHit = { toi: 0, normal: new Vector3(), collider: -1, local: new Vector3() };
   private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   private dirty = true;
+  constructor() {
+    // After every step Rapier goes through each body and collider looking for ones a soft body
+    // made or broke. With thousands of walls that cost as much as the simulation, and there are
+    // no soft bodies here: everything is added and removed through the world's own calls, which
+    // keep its lists right themselves.
+    (this.world as unknown as { mapNewSoftBodies: () => void }).mapNewSoftBodies = () => {};
+  }
+
   /**
    * Every static collider hangs off this one fixed body. Rapier never pairs up
    * colliders on the same body, so the thousands of overlapping building,

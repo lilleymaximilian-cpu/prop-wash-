@@ -1,3 +1,4 @@
+import { LATE } from './drawOrder';
 import {
   BackSide,
   Color,
@@ -184,7 +185,7 @@ export class Sky {
       }),
     );
     // After everything solid: the clouds are the dearest pixels in the game, so only the ones you see are worked out.
-    this.dome.renderOrder = 1000;
+    this.dome.renderOrder = LATE.sky;
     this.dome.frustumCulled = false;
     scene.add(this.dome);
 

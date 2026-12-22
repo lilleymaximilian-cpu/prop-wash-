@@ -1,3 +1,4 @@
+import { LATE } from './drawOrder';
 import {
   BufferAttribute,
   BufferGeometry,
@@ -17,6 +18,11 @@ import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
 const SIZE = 1400;
+/** The last answers from terrainHeight, by spot. */
+const MEMO = 4096;
+const memoX = new Float64Array(MEMO).fill(NaN);
+const memoZ = new Float64Array(MEMO).fill(NaN);
+const memoH = new Float64Array(MEMO);
 /** Grid cells per side (5 m cells). */
 const SEGMENTS = 280;
 /** Width of the blend from a flat zone back to natural terrain (m). */
@@ -48,6 +54,8 @@ for (const zone of FLAT_ZONES) zoneHeights.set(zone, heightWithZones(zone.x, zon
 function heightWithZones(x: number, z: number, levels: Map<FlatZone, number>): number {
   let h = naturalHeight(x, z);
   for (const [zone, level] of levels) {
+    const far = zone.radius + ZONE_BLEND;
+    if ((x - zone.x) * (x - zone.x) + (z - zone.z) * (z - zone.z) >= far * far) continue;
     const w = 1 - smoothstep(zone.radius, zone.radius + ZONE_BLEND, Math.hypot(x - zone.x, z - zone.z));
     if (w > 0) h += (level - h) * w;
   }
@@ -111,6 +119,8 @@ interface RoadSample {
 }
 
 const roadGrid = new Map<number, RoadSample[]>();
+/** For each grid cell, the samples of each road within reach of it (worked out the first time it's asked for). */
+const nearCache = new Map<number, RoadSample[][]>();
 const cellKey = (cx: number, cz: number) => (cx + 1000) * 4000 + (cz + 1000);
 
 ROADS.forEach((road, ri) => {
@@ -198,6 +208,15 @@ const PAD_REACH = 26;
 
 /** Ground height at (x, z), including flattened zones, the smoothed roads and the building pads. Use this to place anything on the ground. */
 export function terrainHeight(x: number, z: number): number {
+  // Much of the town stands still and asks about the same spot every frame: the last answers are kept.
+  const slot = ((Math.imul(Math.floor(x * 64), 73856093) ^ Math.imul(Math.floor(z * 64), 19349663)) >>> 0) % MEMO;
+  if (memoX[slot] === x && memoZ[slot] === z) return memoH[slot]!;
+  memoX[slot] = x;
+  memoZ[slot] = z;
+  return (memoH[slot] = workOutHeight(x, z));
+}
+
+function workOutHeight(x: number, z: number): number {
   const h = roadedHeight(x, z);
   let bestW = 0;
   let bestLevel = 0;
@@ -221,29 +240,46 @@ export function terrainHeight(x: number, z: number): number {
   return bestW > 0 ? h + (bestLevel - h) * bestW : h;
 }
 
+function samplesNear(cx: number, cz: number): RoadSample[][] {
+  const key = cellKey(cx, cz);
+  let near = nearCache.get(key);
+  if (near) return near;
+  const byRoad = new Map<number, RoadSample[]>();
+  // Two cells either way: the shoulders reach up to ~27 m from a road's middle.
+  for (let i = -2; i <= 2; i++) {
+    for (let j = -2; j <= 2; j++) {
+      for (const s of roadGrid.get(cellKey(cx + i, cz + j)) ?? []) {
+        const list = byRoad.get(s.road);
+        if (list) list.push(s);
+        else byRoad.set(s.road, [s]);
+      }
+    }
+  }
+  near = [...byRoad.values()];
+  nearCache.set(key, near);
+  return near;
+}
+
 /** Ground height with the flattened zones and the smoothed roads, before the building pads. */
 function roadedHeight(x: number, z: number): number {
   const h = baseHeight(x, z);
   const cx = Math.floor(x / ROAD_CELL);
   const cz = Math.floor(z / ROAD_CELL);
   // Each road near here pulls the ground towards its profile (nearest sample per road).
-  const best = new Map<number, { s: RoadSample; d: number }>();
-  // Two cells either way: the shoulders reach up to ~27 m from a road's middle.
-  for (let i = -2; i <= 2; i++) {
-    for (let j = -2; j <= 2; j++) {
-      const list = roadGrid.get(cellKey(cx + i, cz + j));
-      if (!list) continue;
-      for (const s of list) {
-        const d = (s.x - x) ** 2 + (s.z - z) ** 2;
-        const cur = best.get(s.road);
-        if (!cur || d < cur.d) best.set(s.road, { s, d });
-      }
-    }
-  }
-  if (best.size === 0) return h;
+  const near = samplesNear(cx, cz);
+  if (near.length === 0) return h;
   let pull = 0;
   let wsum = 0;
-  for (const { s } of best.values()) {
+  for (const samples of near) {
+    let s = samples[0]!;
+    let sd = Infinity;
+    for (const q of samples) {
+      const d = (q.x - x) * (q.x - x) + (q.z - z) * (q.z - z);
+      if (d < sd) {
+        sd = d;
+        s = q;
+      }
+    }
     const along = (x - s.x) * s.sz - (z - s.z) * s.sx;
     // Distance off the road: sideways, plus how far past a road's end we are.
     const across = Math.hypot((x - s.x) * s.sx + (z - s.z) * s.sz, Math.max(0, Math.abs(along) - s.gap));
@@ -318,6 +354,7 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
     for (let tx = 0; tx < TILES; tx++) {
       const mesh = new Mesh(terrainTile(geo, tx, ty), material);
       mesh.receiveShadow = true;
+      mesh.renderOrder = LATE.ground;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
     }

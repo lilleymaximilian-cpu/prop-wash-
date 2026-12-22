@@ -1,3 +1,4 @@
+import { LATE } from './drawOrder';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   BufferAttribute,
@@ -170,6 +171,8 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
   for (const j of junctions()) quarters[(j.x < 0 ? 0 : 1) + (j.z < 0 ? 0 : 2)]!.push(disc(j));
   for (const q of quarters) if (q.length > 0) add(q, mats.plain);
   // None of it moves: placed once, then skipped when everything's position is worked out each frame.
+  // Drawn late (see LATE), so road behind a building or a car is skipped, not painted over.
+  for (const m of group.children) m.renderOrder = LATE.roads;
   group.updateMatrixWorld(true);
   group.updateMatrixWorld = () => {};
   if (collision) {
