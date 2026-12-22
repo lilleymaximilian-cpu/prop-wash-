@@ -744,13 +744,14 @@ export class Ragdoll {
       const p = PARTS[i]!;
       const { build, bulk, extras } = this.figure;
       m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), scl.set(...p.size).multiply(build).multiply(bulk[i]!));
-      r.pushBands(m, this.paint[i]!, this.figure.shapes?.[i]);
+      r.pushPart(i, m, this.paint[i]!, this.figure.shapes?.[i]);
       // Extras ride on their part: offset from the part's box centre, scaled with the build.
       for (const e of extras) {
         if (e.part !== i) continue;
         m.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), ONE);
         m.multiply(extraMatrix(e, extra, off.set(...p.center), build));
-        r.pushShape(e.shape, m, e.colour);
+        if (e.shape) r.pushShape(e.shape, m, e.colour);
+        else r.pushSmall(m, e.colour);
       }
     });
   }

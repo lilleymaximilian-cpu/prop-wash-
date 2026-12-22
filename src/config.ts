@@ -18,7 +18,7 @@ export const config = {
       /** Throttle change per second while W/S is held (keyboard throttle stays where you leave it). */
       throttleRatePerSec: 0.7,
       /** How fast yaw/pitch/roll ramp toward full deflection (and back to centre) per second. */
-      stickRampPerSec: 5,
+      stickRampPerSec: 9,
     },
   },
 

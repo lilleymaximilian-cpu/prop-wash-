@@ -171,10 +171,12 @@ export class Controls {
   private wheel = 0;
   /** Mouse buttons held (left = fire, right = aim on foot). */
   private readonly mouse = { left: false, right: false };
+  /** Left clicked since the last frame, even if it's already been let go. */
+  private clicked = false;
 
   constructor() {
     window.addEventListener('mousedown', (e) => {
-      if (e.button === 0) this.mouse.left = true;
+      if (e.button === 0) this.mouse.left = this.clicked = true;
       if (e.button === 2) this.mouse.right = true;
     });
     window.addEventListener('mouseup', (e) => {
@@ -182,7 +184,7 @@ export class Controls {
       if (e.button === 2) this.mouse.right = false;
     });
     window.addEventListener('blur', () => {
-      this.mouse.left = this.mouse.right = false;
+      this.mouse.left = this.mouse.right = this.clicked = false;
     });
     // The mouse wheel over the game switches guns on foot.
     window.addEventListener(
@@ -318,7 +320,7 @@ export class Controls {
       s.drive.lookY = 0;
       s.drive.lookBack = key('KeyB') > 0;
       s.drive.aim = this.mouse.right || key('KeyV') > 0;
-      s.drive.fire = this.mouse.left || key('KeyK') > 0;
+      s.drive.fire = this.mouse.left || this.clicked || key('KeyK') > 0;
       const f = s.foot;
       f.moveX = key('KeyD') - key('KeyA');
       f.moveY = key('KeyW') - key('KeyS');
@@ -331,7 +333,7 @@ export class Controls {
       const jump = key('KeyJ') > 0;
       f.jump = jump && !this.prevJump;
       this.prevJump = jump;
-      f.fire = this.mouse.left || key('KeyK') > 0;
+      f.fire = this.mouse.left || this.clicked || key('KeyK') > 0;
       f.aim = this.mouse.right || key('KeyV') > 0;
       const reload = key('KeyQ') > 0;
       f.reload = reload && !this.prevReload;
@@ -369,6 +371,8 @@ export class Controls {
       this.prevHeld[a] = held;
     }
     this.menuNav.update(dt, pad, (code) => this.keyboard.isDown(code));
+    this.keyboard.endFrame();
+    this.clicked = false;
     return s;
   }
 }

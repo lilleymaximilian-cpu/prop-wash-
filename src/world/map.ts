@@ -1,5 +1,5 @@
 import { SmallThings } from './smallThings';
-import { type Mesh, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { type Mesh, type Object3D, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
@@ -33,6 +33,8 @@ import { buildSafeHouse } from './structures/safeHouse';
 import { ECONOMY, HOUSE_PERKS } from '../zombies/config';
 import { buildSniperArena, sniperStart } from './structures/sniperArena';
 import { buildRifleArena } from './structures/rifleArena';
+import { buildCountryside } from './countryside';
+import { RIFLE_ARENA } from './structures/rifleArena';
 import { buildTerrain, terrainHeight } from './terrain';
 import { buildTrees } from './trees';
 import { Grass } from './grass';
@@ -185,7 +187,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   posts.onOut = (i, out) => lamps.setOut(i, out);
   scene.add(posts.group);
 
-  scene.add(buildTunnel(b));
+  scene.add(...buildTunnel(b, collision));
+  scene.add(buildCountryside(b)); // yards, drives, hedges and field walls
 
   const cables = buildPowerLines(b, collision);
   scene.add(cables);
@@ -204,22 +207,33 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(...buildSniperArena(b));
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
-  scene.add(buildRifleArena(b));
+  const rifleExtras = buildRifleArena(b);
+  scene.add(rifleExtras);
   // (After the sniper platform, so saved launch-pad choices keep pointing at the same pads.)
   const diveRings = new DiveRings(collision);
   scene.add(diveRings.group);
   spawns.push({ name: 'Dive tower', x: diveRings.pad.x, y: diveRings.pad.y + MAX_HALF_HEIGHT + 0.05, z: diveRings.pad.z, headingDeg: 270 });
 
-  // 60 m squares: small enough that the sun's shadow pass (which only reaches
+  // 90 m squares: few enough to draw quickly, small enough that the sun's shadow pass (which only reaches
   // 70 m round you) redraws little beyond what can actually cast a shadow you see.
-  const chunks = b.buildChunks(60);
+  const chunks = b.buildChunks(90);
   scene.add(chunks);
+  // The rifle arena hangs high over the corner of the map: only there once you're near it, not a slab in the sky.
+  const inArena = (o: Object3D) => {
+    const g = (o as Mesh).geometry;
+    if (!g) return false;
+    if (!g.boundingSphere) g.computeBoundingSphere();
+    const c = g.boundingSphere!.center;
+    return Math.abs(c.x - RIFLE_ARENA.x) < 60 && Math.abs(c.z - RIFLE_ARENA.z) < 45;
+  };
+  const arenaMeshes = [...chunks.children.filter(inArena), rifleExtras];
   // Fine trim per square, with the centre and reach of each, for hiding it when far off.
   const lod = (list: Mesh[], range: number) => list.map((mesh) => {
     const s = mesh.geometry.boundingSphere!;
     return { mesh, c: s.center.clone(), reach2: (range + s.radius) ** 2 };
   });
   const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE)];
+  const fineMeshes = new Set<Object3D>(fine.map((f) => f.mesh));
   scene.add(buildTrees(collision));
 
   // Pints, plaques, posters, screens: each a draw of its own, and invisible specks from across town.
@@ -266,6 +280,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       small.update(cameraPos);
       pubTv.update(dt, cameraPos);
       for (const f of fine) f.mesh.visible = f.c.distanceToSquared(cameraPos) < f.reach2;
+      const nearArena = Math.hypot(cameraPos.x - RIFLE_ARENA.x, cameraPos.z - RIFLE_ARENA.z) < 170;
+      for (const m of arenaMeshes) if (!nearArena) m.visible = false;
+      else if (!fineMeshes.has(m)) m.visible = true;
     },
   };
 }

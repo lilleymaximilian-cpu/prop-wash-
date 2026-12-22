@@ -206,6 +206,78 @@ const PADS: Pad[] = [
 ];
 const PAD_REACH = 26;
 
+/*
+ * The ridge the tunnel goes through: a grassy spur running down off the northern hills and across
+ * the road. The ground here rises to it everywhere except along the road itself, which stays at
+ * road level in a cutting; over the tunnel the cutting is roofed with a lid of the same grass
+ * (structures/tunnel.ts), so from outside it's one hill.
+ */
+const TUN_LEN = Math.hypot(TUNNEL.b[0] - TUNNEL.a[0], TUNNEL.b[1] - TUNNEL.a[1]);
+const TUN_UX = (TUNNEL.b[0] - TUNNEL.a[0]) / TUN_LEN;
+const TUN_UZ = (TUNNEL.b[1] - TUNNEL.a[1]) / TUN_LEN;
+/** How high the ridge stands over the land it crosses (m). */
+const RIDGE = 23;
+/** The cutting: flat out to this far from the road's middle, up to the full slope by CUT_TOP. */
+const CUT_FLOOR = 8.5;
+export const CUT_TOP = 25;
+
+/** Where (x, z) is along the tunnel (m from the west portal) and across it (m, + = south side). */
+export function tunnelFrame(x: number, z: number): { s: number; d: number } {
+  const dx = x - TUNNEL.a[0];
+  const dz = z - TUNNEL.a[1];
+  return { s: dx * TUN_UX + dz * TUN_UZ, d: dz * TUN_UX - dx * TUN_UZ };
+}
+
+/** How far the ridge lifts the land at a spot, before the cutting is taken out. */
+function ridgeLift(s: number, d: number): number {
+  if (s < -40 || s > TUN_LEN + 40 || d > 95 || d < -190) return 0;
+  // Its flanks wander a little, so it isn't a loaf.
+  const wob = 7 * Math.sin(d / 23 + 0.7) + 4 * Math.sin(d / 11);
+  const w = Math.abs(d) < CUT_TOP ? 0 : Math.min(1, (Math.abs(d) - CUT_TOP) / 20);
+  const along = smoothstep(-23 - wob * w, 28 + 8 * w, s) * smoothstep(-23 + wob * w, 28 + 8 * w, TUN_LEN - s);
+  // Down to nothing on the town side; the other way it runs on into the hills behind.
+  const across = d > 0 ? 1 - smoothstep(12, 78 + 8 * Math.sin(s / 31), d) : 1 - 0.9 * smoothstep(40, 185, -d);
+  const knolls = 1 + 0.12 * Math.sin(s / 27 + 1) * Math.cos(d / 33) + 0.06 * Math.sin(s / 11 + d / 14);
+  return RIDGE * along * across * knolls;
+}
+
+/** The hill's surface at (x, z) over the tunnel: the lid's own height, null when not over it. */
+export function lidHeight(x: number, z: number): number | null {
+  const { s, d } = tunnelFrame(x, z);
+  return s < 0 || s > TUN_LEN || Math.abs(d) > CUT_TOP ? null : lidAt(s, d);
+}
+
+/** Height of the lid at `s` along and `d` across. */
+export function lidAt(s: number, d: number): number {
+  const x = TUNNEL.a[0] + TUN_UX * s - TUN_UZ * d;
+  const z = TUNNEL.a[1] + TUN_UZ * s + TUN_UX * d;
+  return workOutHeight(x, z, true);
+}
+
+/** The top of the ground at (x, z), counting the hill over the tunnel (trees, grass, poles stand on this). */
+export function surfaceHeight(x: number, z: number): number {
+  return lidHeight(x, z) ?? terrainHeight(x, z);
+}
+
+/** Height of the ground as drawn: straight across each 5 m triangle, so anything laid on it hugs it. */
+export function drawnHeight(x: number, z: number): number {
+  const c = SIZE / SEGMENTS;
+  const i = Math.floor((x + SIZE / 2) / c);
+  const j = Math.floor((z + SIZE / 2) / c);
+  const x0 = i * c - SIZE / 2;
+  const z0 = j * c - SIZE / 2;
+  const fx = (x - x0) / c;
+  const fz = (z - z0) / c;
+  const b = terrainHeight(x0, z0 + c);
+  const d = terrainHeight(x0 + c, z0);
+  if (fx + fz <= 1) {
+    const a = terrainHeight(x0, z0);
+    return a + (d - a) * fx + (b - a) * fz;
+  }
+  const e = terrainHeight(x0 + c, z0 + c);
+  return e + (b - e) * (1 - fx) + (d - e) * (1 - fz);
+}
+
 /** Ground height at (x, z), including flattened zones, the smoothed roads and the building pads. Use this to place anything on the ground. */
 export function terrainHeight(x: number, z: number): number {
   // Much of the town stands still and asks about the same spot every frame: the last answers are kept.
@@ -216,8 +288,13 @@ export function terrainHeight(x: number, z: number): number {
   return (memoH[slot] = workOutHeight(x, z));
 }
 
-function workOutHeight(x: number, z: number): number {
-  const h = roadedHeight(x, z);
+function workOutHeight(x: number, z: number, whole = false): number {
+  let h = roadedHeight(x, z);
+  const { s, d } = tunnelFrame(x, z);
+  const lift = ridgeLift(s, d);
+  // Out past each portal the cutting opens out, so its banks lie back from the road.
+  const open = Math.max(0, -s, s - TUN_LEN) * 0.35;
+  if (lift > 0) h += whole ? lift : lift * smoothstep(CUT_FLOOR + open, CUT_TOP + open, Math.abs(d));
   let bestW = 0;
   let bestLevel = 0;
   for (const p of PADS) {
@@ -300,6 +377,33 @@ const LUSH = new Color(0x4a6a26);
 const DRY = new Color(0x948a5c);
 const STRAW = new Color(0x8f8a4a);
 const DARK = new Color(0x3a4f26);
+/** The fields round the edge of the map: pasture, hay, barley, fresh plough, rough grazing. */
+const CROPS = [0x5c7a30, 0x8d8a48, 0x46662a, 0x7a6a44, 0x6d7d3a, 0x9a9150].map((c) => new Color(c));
+const HEATHER = new Color(0x5d5038);
+/** The rings and spokes the fields are cut into (hedged by countryside.ts). */
+export const FIELDS = { inner: 325, middle: 395, outer: 465, spokes: 22 };
+/** Angle of spoke `i` where it crosses radius `r`: they bend, so the fields aren't slices of cake. */
+export const spokeAngle = (i: number, r: number): number => ((i + 0.3 * Math.sin(i * 2.4)) / FIELDS.spokes) * Math.PI * 2 + 0.0011 * (r - 325) * Math.sin(i * 1.7);
+
+function farmland(x: number, z: number, r: number, out: Color): void {
+  if (r > FIELDS.outer) {
+    // Open moor above the fields: heather in big loose drifts.
+    const drift = 0.5 + 0.3 * Math.sin(x / 47 + Math.sin(z / 39) * 1.6) + 0.2 * Math.sin(z / 21 - x / 33);
+    out.lerp(HEATHER, smoothstep(FIELDS.outer, FIELDS.outer + 60, r) * smoothstep(0.35, 0.85, drift) * 0.6);
+    return;
+  }
+  if (r < FIELDS.inner) return;
+  let i = 0;
+  const a = (Math.atan2(z, x) + Math.PI * 2) % (Math.PI * 2);
+  while (i < FIELDS.spokes && a > spokeAngle(i, r)) i++;
+  i %= FIELDS.spokes;
+  const crop = CROPS[(i * 7 + (r > FIELDS.middle ? 3 : 0)) % CROPS.length]!;
+  // The hill the tunnel's in stays rough grass.
+  const { s, d } = tunnelFrame(x, z);
+  if (ridgeLift(s, d) > 1) return;
+  // Faint rows across each field.
+  out.lerp(crop, 0.6 + 0.08 * Math.sin((x * Math.cos(i) + z * Math.sin(i)) / 3.2));
+}
 const SOIL = new Color(0x6a5a3e);
 
 /**
@@ -314,11 +418,16 @@ export function groundColour(x: number, z: number, y: number, out: Color): Color
   out.copy(GRASS).lerp(LUSH, lush * 0.7);
   out.lerp(STRAW, Math.max(0, patch - 0.55) * 0.9 + fine * 0.08);
   out.lerp(DRY, Math.min(1, Math.max(0, y / 40)) * 0.7);
-  const worn = Math.max(0, Math.sin(x / 23 + 1.3) * Math.sin(z / 29 - 0.7) - 0.82) * 4;
+  const r = Math.hypot(x, z);
+  const worn = Math.max(0, Math.sin(x / 23 + 1.3) * Math.sin(z / 29 - 0.7) - 0.82) * 4 * (1 - smoothstep(200, 300, r));
+  if (r > 300) farmland(x, z, r, out);
   out.lerp(SOIL, Math.min(0.6, worn));
   const inForest = 1 - smoothstep(FOREST.radius * 0.6, FOREST.radius * 1.2, Math.hypot(x - FOREST.x, z - FOREST.z));
   return out.lerp(DARK, inForest * 0.7);
 }
+
+/** The ground's own grass material, for the hill over the tunnel (made by buildTerrain). */
+export let groundMaterial: MeshLambertMaterial;
 
 /** Ground tiles per side: each is drawn (or skipped when off screen) on its own. */
 const TILES = 7;
@@ -349,6 +458,7 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const material = new MeshLambertMaterial({ map: tex, vertexColors: true });
+  groundMaterial = material;
   const group = new Group();
   for (let ty = 0; ty < TILES; ty++) {
     for (let tx = 0; tx < TILES; tx++) {

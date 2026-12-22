@@ -35,8 +35,8 @@ export function renderPortraits(sides: readonly SpecialSide[], width = 360, heig
     const key = new DirectionalLight(0xfff2dd, 2.4);
     key.position.set(-2, 3, -3);
     scene.add(key);
-    const parts = new PartRenderer(400);
-    scene.add(parts.mesh);
+    const parts = new PartRenderer(400, 0, 0, 1);
+    scene.add(parts.mesh, ...parts.shapeMeshes);
 
     const person = new Person(world, POSTS[side]);
     const dog = side === 'gremlin' ? new Dog(scene, world) : null;
@@ -44,6 +44,7 @@ export function renderPortraits(sides: readonly SpecialSide[], width = 360, heig
     for (let i = 0; i < 40; i++) person.update(1 / 60, i / 60);
     dog?.carry(person.frames[P.torso]!);
     parts.begin();
+    parts.close = true;
     person.draw(parts);
     parts.end();
 

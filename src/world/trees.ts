@@ -20,7 +20,8 @@ import type { CollisionWorld } from '../physics/collision';
 import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
 import { FLAT_ZONES, FOREST, GATES, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
-import { terrainHeight } from './terrain';
+import { onYard } from './countryside';
+import { CUT_TOP, FIELDS, surfaceHeight, spokeAngle, tunnelFrame } from './terrain';
 import { SHADOW_LAYER } from './sky';
 
 const FOREST_TREES = 520;
@@ -42,7 +43,7 @@ interface Tree {
  * broadleaf canopies. Trunks and canopies all get colliders (cylinder + cone or ball).
  */
 /** Size (m) of the squares the tree shadows are split into. */
-const SHADOW_CELL = 60;
+const SHADOW_CELL = 84;
 /** Beyond this distance (m) a square of trees switches to the simple models. */
 const FAR_TREES = 110;
 
@@ -293,7 +294,7 @@ function placeTrees(): Tree[] {
   const out: Tree[] = [];
   const tryPlace = (x: number, z: number) => {
     if (!isClear(x, z) || out.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < MIN_SPACING ** 2)) return;
-    out.push({ x, z, y: terrainHeight(x, z), scale: 0.8 + rand() * 0.6, pine: rand() < 0.6 });
+    out.push({ x, z, y: surfaceHeight(x, z), scale: 0.8 + rand() * 0.6, pine: rand() < 0.6 });
   };
   for (let i = 0; i < FOREST_TREES * 3 && out.length < FOREST_TREES; i++) {
     const a = rand() * Math.PI * 2;
@@ -306,17 +307,36 @@ function placeTrees(): Tree[] {
     const r = 60 + rand() * 380;
     tryPlace(Math.cos(a) * r, Math.sin(a) * r);
   }
+  // Small woods: over the tunnel's hill, and tucked into the corners of the fields.
+  const wood = (x: number, z: number, radius: number, n: number) => {
+    for (let i = 0; i < n; i++) {
+      const a = rand() * Math.PI * 2;
+      const r = Math.sqrt(rand()) * radius;
+      tryPlace(x + Math.cos(a) * r, z + Math.sin(a) * r);
+    }
+  };
+  wood(205, -262, 30, 34);
+  wood(165, -275, 24, 22);
+  wood(140, -228, 15, 9);
+  for (let i = 1; i < FIELDS.spokes; i += 3) {
+    const r = i % 2 ? FIELDS.middle : FIELDS.outer;
+    const a = spokeAngle(i, r);
+    wood(Math.cos(a) * r, Math.sin(a) * r, 17, 15);
+  }
   return out;
 }
+
+const TUNNEL_LEN = Math.hypot(TUNNEL.b[0] - TUNNEL.a[0], TUNNEL.b[1] - TUNNEL.a[1]);
 
 function isClear(x: number, z: number): boolean {
   for (const zone of FLAT_ZONES) if (Math.hypot(x - zone.x, z - zone.z) < zone.radius + 6) return false;
   for (const h of SAFE_HOUSES) if (Math.hypot(x - h.x, z - h.z) < 12) return false; // the safe houses and their gardens
   if (Math.abs(x - POWER_LINE.x) < 9) return false;
   if (distanceToRoad(x, z) < 4) return false;
-  const [ax, az] = TUNNEL.a;
-  const [bx, bz] = TUNNEL.b;
-  if (distToSegment(x, z, { x: ax, z: az }, { x: bx, z: bz }) < 30) return false; // the tunnel embankment
+  if (onYard(x, z, 2.5)) return false;
+  // Clear of the tunnel's portals and the cutting's edge, but the hill over it is wooded.
+  const { s, d } = tunnelFrame(x, z);
+  if (Math.abs(d) < CUT_TOP + 6 && (s < 18 || s > TUNNEL_LEN - 18) && s > -40 && s < TUNNEL_LEN + 40) return false;
   for (let i = 0; i < GATES.length; i++) {
     const a = GATES[i];
     const b = GATES[(i + 1) % GATES.length];

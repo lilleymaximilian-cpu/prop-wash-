@@ -304,8 +304,9 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
   } else if (kind === 'sit' || kind === 'drive') {
     set(a, P.legUL, 1.5, 0, -0.08);
     set(a, P.legUR, 1.5, 0, 0.08);
-    set(a, P.legLL, -1.45);
-    set(a, P.legLR, -1.45);
+    // At a wheel the legs reach forward to the pedals (a car's floor is close under the seat).
+    set(a, P.legLL, kind === 'drive' ? -0.35 : -1.45);
+    set(a, P.legLR, kind === 'drive' ? -0.35 : -1.45);
     // Hands forward on a wheel or weapon.
     set(a, P.armUL, 0.9, 0, 0.15);
     set(a, P.armUR, 0.9, 0, -0.15);

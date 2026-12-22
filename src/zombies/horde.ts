@@ -4,7 +4,7 @@ import { BoxGeometry, Color as Colour, InstancedMesh, MeshBasicMaterial, Vector3
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Message } from '../net/room';
 import { HitBox } from '../strike/hitbox';
-import { PartRenderer } from '../strike/partRenderer';
+import { CLOSE_UP, PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { terrainHeight } from '../world/terrain';
 import type { Person } from '../strike/person';
@@ -122,7 +122,7 @@ export class Horde {
   private nextId = 1;
   private sendIn = 0;
   private readonly pool: HitBox[] = [];
-  private readonly renderer = new PartRenderer(7000, 7000);
+  private readonly renderer = new PartRenderer(7000, 7000, 0, 40);
   /** The fungus and eyes, unlit so they glow at night (one draw call). */
   private readonly glowMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ toneMapped: false }), 4000);
   private glowN = 0;
@@ -203,7 +203,7 @@ export class Horde {
     this.glowMesh.frustumCulled = false;
     this.glowMesh.setColorAt(0, new Colour());
     this.glowMesh.count = 0;
-    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh, this.glowMesh);
+    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh, ...this.renderer.shapeMeshes, this.glowMesh);
     this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = false;
     this.results = new ResultsScreen(hooks.ui);
     // Closing the results early ends the run there and then (solo or host; a guest just closes them).
@@ -304,6 +304,7 @@ export class Horde {
 
   private showRenderer(on: boolean): void {
     this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = on;
+    if (!on) for (const mesh of this.renderer.shapeMeshes) mesh.visible = false;
   }
 
   // ---- The round loop (host) ---------------------------------------------
@@ -1032,7 +1033,9 @@ export class Horde {
     r.begin();
     this.glowN = 0;
     for (const z of this.zombies.values()) {
-      r.far = z.pos.distanceTo(viewer) > 70;
+      const d = z.pos.distanceTo(viewer);
+      r.far = d > 70;
+      r.close = d < CLOSE_UP;
       z.draw(r, this.glowPush);
     }
     r.far = false;

@@ -85,6 +85,8 @@ export class Walker {
   get onGround(): boolean {
     return this.vy === 0;
   }
+  /** The middle of the third-person view, eased along behind you. */
+  private readonly follow = new Vector3();
   readonly cam = new Vector3();
   private camReady = false;
 
@@ -510,6 +512,10 @@ export class Walker {
     right.set(Math.cos(this.yaw), 0, Math.sin(this.yaw));
     pivot.copy(p.pos);
     pivot.y += HEIGHT - p.drop;
+    // Steps, kerbs and your own movement are eased a little; where you look is not, so the view turns the instant you do.
+    if (!this.camReady || pivot.distanceToSquared(this.follow) > 4) this.follow.copy(pivot);
+    else pivot.copy(this.follow.lerp(pivot, 1 - Math.exp(-dt * 24)));
+    this.camReady = true;
     pivot.addScaledVector(right, leanOut);
     // Back along the view, out over the shoulder; pulled in if a wall is behind you.
     // Aiming in third person: in tight over the shoulder.
@@ -521,11 +527,7 @@ export class Walker {
     const wall = this.collision.rayStatic(pivot, offset, len + 0.3);
     const dist = wall === null ? len : Math.max(0.3, wall - 0.3);
     at.copy(pivot).addScaledVector(offset, dist);
-    if (!this.camReady) this.cam.copy(at);
-    else this.cam.lerp(at, Math.min(1, dt * 18));
-    // Never let the smoothing drag the camera into the wall.
-    if (wall !== null && this.cam.distanceTo(pivot) > dist) this.cam.copy(at);
-    this.camReady = true;
+    this.cam.copy(at);
     eye.copy(this.cam);
     target.copy(pivot).addScaledVector(right, SHOULDER + 0.1 * this.ads).addScaledVector(fwd, 12);
   }

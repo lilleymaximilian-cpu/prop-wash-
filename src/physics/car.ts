@@ -617,7 +617,7 @@ export class Car {
 
     // Steering: less lock at speed, and no more turn than the tyres can hold.
     const lock = ((s.maxSteerDeg * Math.PI) / 180) / (1 + Math.abs(this.speed) / 18);
-    this.steer += ((input?.steer ?? 0) * lock - this.steer) * Math.min(1, dt * 14);
+    this.steer += ((input?.steer ?? 0) * lock - this.steer) * Math.min(1, dt * 22);
     // The car's actual motion, which may not be the way it's pointing.
     vel.copy(fwd).multiplyScalar(this.speed).addScaledVector(right, this.side);
     if (!this.airborne) {
@@ -754,6 +754,8 @@ export class Car {
       this.pitchRate *= keep;
       this.rollRate *= keep;
     }
+    // The springs can lift it no faster than it could be climbing: running into a wall or a bank bumps it, never launches it.
+    this.vy = Math.min(this.vy, 3 + Math.abs(this.speed) * 0.55);
     this.pos.y += this.vy * dt;
     this.pitch += this.pitchRate * dt;
     this.roll += this.rollRate * dt;

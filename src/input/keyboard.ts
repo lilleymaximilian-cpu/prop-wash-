@@ -12,6 +12,8 @@ const FLIGHT_KEYS = ['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowDown', 'Ar
 
 export class Keyboard {
   private readonly down = new Set<string>();
+  /** Pressed since the last frame: a tap that's already over by the time a frame looks still counts, once. */
+  private readonly tapped = new Set<string>();
   /** Time (s) of the last flight-key event, used to pick the active device. */
   lastActivity = -Infinity;
 
@@ -27,6 +29,7 @@ export class Keyboard {
       const code = translateKey(e.code);
       if (!code) return;
       this.down.add(code);
+      this.tapped.add(code);
       if (FLIGHT_KEYS.includes(code)) this.lastActivity = performance.now() / 1000;
     });
     window.addEventListener('keyup', (e) => {
@@ -35,16 +38,24 @@ export class Keyboard {
       if (FLIGHT_KEYS.includes(code)) this.lastActivity = performance.now() / 1000;
     });
     // Releasing keys while the window is unfocused never fires keyup.
-    window.addEventListener('blur', () => this.down.clear());
+    window.addEventListener('blur', () => {
+      this.down.clear();
+      this.tapped.clear();
+    });
   }
 
   isDown(code: string): boolean {
-    return this.down.has(code);
+    return this.down.has(code) || this.tapped.has(code);
   }
 
   /** True while any flight key is held. */
   get anyFlightKey(): boolean {
     return FLIGHT_KEYS.some((k) => this.down.has(k));
+  }
+
+  /** This frame's keys have been read: taps are used up. */
+  endFrame(): void {
+    this.tapped.clear();
   }
 
   update(dt: number): void {

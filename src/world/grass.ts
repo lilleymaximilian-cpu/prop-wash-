@@ -14,7 +14,8 @@ import {
 import type { CollisionWorld } from '../physics/collision';
 import { graphicsPreset } from '../settings';
 import { distanceToRoad } from './roads';
-import { groundColour, terrainHeight } from './terrain';
+import { onYard } from './countryside';
+import { groundColour, surfaceHeight, terrainHeight } from './terrain';
 
 /*
  * Grass you can see blades of, close round the camera: tufts of a few bent
@@ -216,7 +217,8 @@ export class Grass {
       const size = 0.55 + rand() * 0.45;
       const tint = rand();
       if (!clear && distanceToRoad(x, z) < 0.4) continue;
-      const y = terrainHeight(x, z);
+      if (onYard(x, z)) continue;
+      const y = surfaceHeight(x, z);
       // Something built over the ground here (a floor, a slab, a wall)? No grass.
       probe.set(x, y + 3, z);
       const hit = this.collision.rayStatic(probe, DOWN, 3.5);

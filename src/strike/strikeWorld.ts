@@ -11,7 +11,7 @@ import { Fighters } from './fighters';
 import { Gunfire } from './gunfire';
 import { Blimp, PUNCTURE, type BlimpState } from './blimp';
 import { Helicopter, PATROLS } from './helicopter';
-import { PartRenderer } from './partRenderer';
+import { CLOSE_UP, PartRenderer } from './partRenderer';
 import { P } from './humanoid';
 import type { Figure } from './figure';
 import { BusService } from './busService';
@@ -177,6 +177,8 @@ export class StrikeWorld {
   readonly totals = { hostiles: 0, vips: 0, specials: 0, civilians: 0, vehicles: 0, score: 0 };
 
   readonly people: Person[] = [];
+  /** Counts frames, for taking turns. */
+  private turn = 0;
   private readonly vehicles: Vehicle[] = [];
   /** The players' cars, for road traffic to stop behind (filled in each frame by the game). */
   readonly playerCars: Obstacle[] = [];
@@ -191,7 +193,7 @@ export class StrikeWorld {
   private readonly eliminations = new Map<Person, number>();
   /** Dogs carried in someone's arms, by owner. */
   private readonly dogs = new Map<Person, Dog>();
-  private readonly parts = new PartRenderer(14000, 14000, 2500);
+  private readonly parts = new PartRenderer(14000, 14000, 2500, 60);
   /** What the camera can see, for leaving out people who are off screen or too far away to make out (see setView). */
   private readonly view = { pos: new Vector3(), frustum: new Frustum(), zoom: 1, far: Infinity, set: false };
   readonly fx: Effects;
@@ -1041,9 +1043,14 @@ export class StrikeWorld {
       if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
       if (s.alive) {
         // Their speed as they go, for how they fall if they're killed.
+        // Someone you can't see, and a way off, only moves every third frame (as far as they'd have gone).
+        s.owed += dt;
+        if (!s.inView && dt > 0 && (this.turn + s.lot) % 3) continue;
+        const step = s.owed;
+        s.owed = 0;
         tmp.copy(s.at);
-        s.update(dt, time);
-        if (dt > 0) s.velocity.copy(s.at).sub(tmp).divideScalar(dt);
+        s.update(step, time);
+        if (step > 0) s.velocity.copy(s.at).sub(tmp).divideScalar(step);
       } else if (this.authority && !s.held && !this.vehicleOf(s) && !this.footmen.has(s) && (s.deadFor += dt) >= (s.side === 'charva' ? cfg.charvaRespawnSec : cfg.respawnSec)) s.revive();
     }
     for (const [owner, dog] of this.dogs) {
@@ -1127,9 +1134,11 @@ export class StrikeWorld {
     this.collision.step(dt, falling.length ? (h) => falling.forEach((r) => r.update(h)) : undefined);
     this.fx.update(dt);
 
+    this.turn++;
     this.parts.begin();
     for (const s of this.people) if (s.alive && !s.reserve) this.drawPerson(s);
     this.parts.far = false;
+    this.parts.close = true;
     for (const r of this.ragdolls) r.draw(this.parts);
     for (const r of this.tumbles) r.draw(this.parts);
     for (const f of this.figures) f.draw(this.parts);
@@ -1169,12 +1178,16 @@ export class StrikeWorld {
     }
     s.rootAt(personSphere.center);
     const d = v.pos.distanceTo(personSphere.center);
+    // Behind you but close (heard, bumped into, about to turn up): still kept up to date every frame.
+    s.inView = d < 45;
     if (d > v.far) return;
     personSphere.center.y += 0.5;
     if (!v.frustum.intersectsSphere(personSphere)) return;
+    s.inView = true;
     this.parts.far = d > config.graphics.shadowRange + 15;
     // Distance as it looks on screen: through a scope, far people are drawn as if close.
     const seen = d / v.zoom;
+    this.parts.close = seen < CLOSE_UP;
     s.draw(this.parts, seen < 30 ? 2 : seen < 90 ? 1 : 0);
   }
 

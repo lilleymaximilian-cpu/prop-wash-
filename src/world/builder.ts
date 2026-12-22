@@ -435,9 +435,17 @@ export class StaticBuilder {
     return { center, rot: this.frameRot.clone().multiply(local) };
   }
 
-  /** Normalise a part to non-indexed position+normal+colour so all parts can merge. */
+  /** A ready-made shape in world coordinates that brings its own vertex colours (hedges, walls). No collider. */
+  raw(geo: BufferGeometry): this {
+    const g = indexed(geo);
+    g.deleteAttribute('uv');
+    this.parts.push(g);
+    return this;
+  }
+
+  /** Normalise a part to indexed position+normal+colour so all parts can merge. */
   private add(geo: BufferGeometry, color: ColorRepresentation, jitter = 0): void {
-    const g = geo.index ? geo.toNonIndexed() : geo;
+    const g = indexed(geo);
     g.deleteAttribute('uv');
     const c = new Color(color).multiplyScalar(1 - jitter / 2 + this.rand() * jitter);
     const n = g.getAttribute('position').count;
@@ -446,6 +454,12 @@ export class StaticBuilder {
     g.setAttribute('color', new BufferAttribute(colors, 3));
     this.parts.push(g);
   }
+}
+
+/** Every part shares corners through an index (a box is 24 points to work out rather than 36). */
+function indexed(geo: BufferGeometry): BufferGeometry {
+  if (!geo.index) geo.setIndex([...Array(geo.getAttribute('position').count).keys()]);
+  return geo;
 }
 
 /**

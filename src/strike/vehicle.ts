@@ -145,17 +145,17 @@ export const KINDS = {
   car: {
     name: 'CAR', hp: 0.3, half: [0.9, 0.8, 2.1], hull: car, paints: CAR_PAINTS, speed: 11, fireAt: [0, 1.0, -1.4], secondary: 2.2, civilian: true,
     wheels: { at: wheelsAt([-0.82, 0.82], [-1.3, 1.3], 0.33), r: 0.33, w: 0.22 },
-    seats: [{ hip: [0.38, 0.95, 0.1], exposed: false, pose: 'drive' }, { hip: [-0.38, 0.95, 0.1], exposed: false, pose: 'drive' }],
+    seats: [{ hip: [0.38, 0.5, 0.25], exposed: false, pose: 'drive' }, { hip: [-0.38, 0.5, 0.25], exposed: false, pose: 'drive' }],
   },
   van: {
     name: 'VAN', hp: 0.35, half: [1.0, 1.2, 2.65], hull: van, paints: VAN_PAINTS, speed: 10, fireAt: [0, 1.4, -2.0], secondary: 2.4, civilian: true,
     wheels: { at: wheelsAt([-0.88, 0.88], [-1.75, 1.6], 0.36), r: 0.36, w: 0.24 },
-    seats: [{ hip: [0.45, 1.25, -1.2], exposed: false, pose: 'drive' }],
+    seats: [{ hip: [0.45, 0.95, -1.2], exposed: false, pose: 'drive' }],
   },
   supercar: {
     name: 'SUPERCAR', hp: 0.3, half: [1.0, 0.58, 2.35], hull: (b, p) => supercarProto(b, p, placeWheel), paints: SUPERCAR_PAINTS, speed: 16, fireAt: [0, 0.9, 1.2], secondary: 2.6, civilian: true,
     wheels: { at: wheelsAt([-0.855, 0.855], [-1.45, 1.4], 0.36), r: 0.36, w: 0.28 },
-    seats: [{ hip: [0.36, 0.62, -0.1], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.62, -0.1], exposed: false, pose: 'drive' }],
+    seats: [{ hip: [0.36, 0.08, 0.15], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.08, 0.15], exposed: false, pose: 'drive' }],
   },
   // The town's double-decker. Drawn from its own model (busModel.ts), so there's no hull to build here.
   bus: {

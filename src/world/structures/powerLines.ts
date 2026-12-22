@@ -4,7 +4,7 @@ import type { CollisionWorld } from '../../physics/collision';
 import type { StaticBuilder } from '../builder';
 import { POWER_LINE } from '../layout';
 import { distanceToRoad } from '../roads';
-import { terrainHeight } from '../terrain';
+import { surfaceHeight } from '../terrain';
 
 const POLE_H = 11;
 const ARM_Y = 10.2;
@@ -29,7 +29,7 @@ export function buildPowerLines(b: StaticBuilder, collision: CollisionWorld): Me
     // A pole that would stand in a road or on its pavement moves along the line until it's clear.
     let z = z0;
     for (let k = 1; k < 16 && distanceToRoad(POWER_LINE.x, z) < 1.5; k++) z = z0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 1.5;
-    const y = terrainHeight(POWER_LINE.x, z);
+    const y = surfaceHeight(POWER_LINE.x, z);
     b.setFrame(POWER_LINE.x, y, z);
     b.cylinder(0, -0.5, 0, 0.16, POLE_H + 0.5, 0x6b4f35, { jitter: 0.15 });
     b.box(0, ARM_Y, 0, 3.2, 0.18, 0.18, 0x5b4330);

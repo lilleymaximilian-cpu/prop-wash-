@@ -291,7 +291,7 @@ export class Zombie {
     this.frames.forEach((f, i) => {
       if (i === P.rifle || this.missing.has(i)) return;
       partMatrix(i, f, m, this.figure.bulk[i]);
-      r.pushBands(m, this.paint[i]!);
+      r.pushPart(i, m, this.paint[i]!);
     });
     for (const e of this.figure.extras) {
       if (this.missing.has(e.part)) continue;
@@ -300,7 +300,7 @@ export class Zombie {
       m.scale(tmp.set(...e.size));
       prop.multiplyMatrices(this.frames[e.part]!, m);
       if (glow && GLOWING.has(e.colour.getHex())) glow(prop, e.colour);
-      else r.push(prop, e.colour);
+      else r.pushSmall(prop, e.colour);
     }
   }
 

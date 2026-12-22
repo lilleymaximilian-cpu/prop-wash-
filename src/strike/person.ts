@@ -106,7 +106,7 @@ function civilianLook(skin: number): Look {
   let shins: number[] = [shoe, lower, lower, lower];
   let pelvis = lower;
   let torso = [top];
-  let forearm = chance(0.4) ? [skin] : [top];
+  let forearm = chance(0.4) ? [skin] : [skin, top, top, top];
   let hiVis = false;
   let tie: number | null = null;
   let old = false;
@@ -166,7 +166,7 @@ function civilianLook(skin: number): Look {
       const c = pick([0x1a2a5a, 0x2a2a2e, 0x6a1a2a, 0x2a5a3a, 0x8a8a8e, 0x5a2a6a]);
       top = sleeves = lower = pelvis = c;
       torso = [c, c, 0xf0f0ec, c];
-      forearm = [c];
+      forearm = [skin, c, c, c];
       shins = [0xf0f0ec, c, c, c];
       break;
     }
@@ -511,6 +511,10 @@ export class Person {
   private fleeHeading = 0;
   /** Seconds until the next look ahead for walls. */
   private fleeLook = 0;
+  /** On screen or close by last frame; time (s) not yet acted on; and whose turn it is (see StrikeWorld). */
+  inView = true;
+  owed = 0;
+  readonly lot = Math.floor(Math.random() * 3);
   /** Boss only: seconds left with his hands up after being robbed. */
   handsUp = 0;
   /** Older people walk more slowly. */
@@ -936,13 +940,13 @@ export class Person {
       if (i === P.rifle && !this.armed) return;
       const paint = this.paint[i]!;
       partMatrix(i, f, m, this.figure.bulk[i]);
-      if (detail > 0 || paint.length === 1) r.pushBands(m, paint);
+      if (detail > 0 || paint.length === 1) r.pushPart(i, m, paint);
       else r.push(m, paint[paint.length >> 1]!);
     });
     const smallest = detail === 2 ? 0 : detail === 1 ? 0.09 : 0.2;
     for (const e of this.figure.extras) {
       if (smallest > 0 && Math.max(e.size[0], e.size[1], e.size[2]) < smallest) continue;
-      r.push(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
+      r.pushSmall(prop.multiplyMatrices(this.frames[e.part]!, m.makeTranslation(...e.at).scale(propScale.set(...e.size))), e.colour);
     }
     if (this.side === 'scrangini') {
       // The sword is big enough to see from a way off.
