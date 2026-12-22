@@ -65,6 +65,14 @@ const SEATS: Record<string, CarSeat[]> = {
     { hip: [-0.6, 1.3, -1.8], pose: DRIVE, closed: true, eye: 2.2 },
     { hip: [0, 1.9, 0.6], pose: SIT, closed: true, eye: 2.9, label: 'IN THE TURRET' },
   ],
+  // The bus: the cab, then the best seats in town (top deck, right at the front), then downstairs.
+  bus: [
+    { hip: [0.5, 1.12, -4.0], pose: DRIVE },
+    { hip: [-0.46, 2.95, -4.1], pose: SIT, label: 'TOP DECK, FRONT' },
+    { hip: [0.46, 2.95, -4.1], pose: SIT, label: 'TOP DECK, FRONT' },
+    { hip: [-0.9, 2.95, 3.9], pose: SIT, label: 'TOP DECK, BACK' },
+    { hip: [-0.9, 1.0, 0.8], pose: SIT, label: 'DOWNSTAIRS' },
+  ],
   mrap: [
     { hip: [-0.55, 1.75, -1.1], pose: DRIVE, closed: true },
     { hip: [0.55, 1.75, -1.1], pose: SIT, closed: true },

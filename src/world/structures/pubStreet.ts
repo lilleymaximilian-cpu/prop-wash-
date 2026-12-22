@@ -170,7 +170,7 @@ export function buildPubStreet(b: StaticBuilder): void {
   // --- Street trees in grilles along the far side's kerb, clear of the crossing and the bus stop.
   let k = 0;
   for (let s = -70; s <= 70; s += 13) {
-    if (Math.abs(s - cross) < 8 || Math.abs(s + 26) < 4 || Math.abs(s - 28) < 4) continue;
+    if (Math.abs(s - cross) < 8 || Math.abs(s + 26) < 4 || (s > 0 && s < 62)) continue; // (none where the bus pulls in and out)
     frame(spot(s, kerbside + 0.1, -1));
     const h = 3.4 + (k % 3) * 0.5;
     const g = [0x3f6e2c, 0x4a7a32, 0x376426][k++ % 3]!;

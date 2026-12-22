@@ -34,7 +34,7 @@ const YELLOW = 0xf2c21a;
 const nc = { collide: false };
 
 const FRONT = -10.15; // the buildings' front faces, in line with Spoons
-const KERB = -16.7; // the avenue's kerb (the road here is 7 m wide)
+const KERB = -14.7; // the avenue's kerb (the road here is 11 m wide)
 const PAVE_TOP = 0.29; // the pavement's surface
 
 // The two neighbours' footprints (x0..x1, z from FRONT back to BACK).

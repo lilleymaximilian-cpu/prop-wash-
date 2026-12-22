@@ -1,4 +1,5 @@
 import './style.css';
+import { setBusLight } from './strike/busModel';
 import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
 import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector3 } from 'three';
 import type { Message } from './net/room';
@@ -102,6 +103,7 @@ await loadSupercarModel(gunEnv);
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
   setSupercarNight(settings.graphics.night);
+  setBusLight(gunEnv, settings.graphics.night);
 }
 gunLight();
 const nightVision = new NightVision();
@@ -213,8 +215,8 @@ const coop = new Coop({
 });
 
 /** The car you can drive (Hangar → Car), and whether you're in it rather than flying. */
-// The tank is only ever borrowed: a reload never starts you in it.
-if (settings.car.model === 'tank') settings.car.model = 'supercar';
+// The tank and the bus are only ever borrowed: a reload never starts you in one.
+if (borrowed()) settings.car.model = 'supercar';
 const car = new Car(scene, collision);
 /** The helicopter parked at the base, which anyone can climb into and fly (strike/stolenHeli.ts). */
 const heli = new StolenHeli(scene, collision, new Vector3(HELI_PARK.x, terrainHeight(BASE.x, BASE.z) + HELI_PARK.raised, HELI_PARK.z), (HELI_PARK.headingDeg * Math.PI) / 180, {
@@ -1239,7 +1241,12 @@ function frame(now: number): void {
     ownCarObstacle.z = car.pos.z;
     ownCarObstacle.r = car.halfWidth;
     strike.playerCars.push(ownCarObstacle);
+    if (car.kind === 'bus') for (const f of [-4.2, 4.2]) {
+      car.local(f, 0, carAim);
+      strike.playerCars.push({ x: carAim.x, z: carAim.z, r: car.halfWidth, player: true });
+    }
   }
+  if (walking) strike.playerCars.push({ x: walker.pilot.pos.x, z: walker.pilot.pos.z, r: 0.5, player: true, walker: true });
   if (coop.active) coop.carObstacles(strike.playerCars);
   if (walking) {
     if (walkerDeadFor !== null) {
@@ -1275,7 +1282,7 @@ function frame(now: number): void {
     // Riding: you hear the car you're in, from its speed.
     const v = Math.abs(ride.forwardSpeed);
     sound.setEngine(uiOpen() ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
-  } else sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank);
+  } else sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank, car.kind === 'bus');
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
   showOffroader();
 
@@ -1331,7 +1338,7 @@ function frame(now: number): void {
   else if (gunner) gunnerCamera(dt, uiOpen() ? 0 : input.foot.lookX, uiOpen() ? 0 : input.foot.lookY);
   else if (tankCam) tankCamera(dt, tankCam);
   else if (driving && driveGun) rideCamera(car, 0);
-  else if (driving) carCamera(dt, uiOpen() ? 0 : input.drive.lookX, uiOpen() ? 0 : input.drive.lookY, !uiOpen() && input.drive.lookBack, car, null);
+  else if (driving) carCamera(dt, uiOpen() ? 0 : input.drive.lookX, uiOpen() ? 0 : input.drive.lookY, !uiOpen() && input.drive.lookBack, car, cabEye());
   else if (ride && riding) rideCamera(ride, riding.seat);
   else if (walking) {
     car.showBody(true);
@@ -1479,12 +1486,12 @@ function frame(now: number): void {
     soundOff: !sound.running,
     heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'DOOR GUN' : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
-      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: car.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : driveGun ? ammoLine() : undefined, tank: car.isTank }
+      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: car.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : driveGun ? ammoLine() : undefined, tank: car.isTank, bus: car.kind === 'bus' }
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: Number.isFinite(gun.magSize) ? gun.magSize : undefined } : null,
-    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? 'D-PAD ↑ / F: GET IN THE CAR' : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint()),
+    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint()),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -1823,7 +1830,7 @@ function respawn(): void {
     return;
   }
   drone.reset(currentSpawn());
-  if (settings.car.model === 'tank') {
+  if (borrowed()) {
     settings.car.model = beforeTank;
     saveSettings();
     car.setLook(beforeTank);
@@ -2150,13 +2157,15 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
   }
   // In bonnet view the body is hidden: the camera sits where the driver's eyes
   // would be, and the car's own panels would otherwise fill the screen.
-  v.showBody(carView === 'chase');
+  // (The bus is modelled inside too, so there you see the real thing.)
+  const bus = v.kind === 'bus';
+  v.showBody(carView === 'chase' || bus);
   if (carView === 'bonnet') {
     // From the driver's seat (or a passenger's): turn your head.
     if (eye) {
       carFrom.copy(eye);
       v.local(30, 0, carAt).sub(v.local(0, 0, carCentre)).add(eye);
-      carAt.y -= 0.3;
+      carAt.y -= bus ? 4 : 0.3; // (down over the bus's dash)
     } else {
       v.local(0.3, v.height * 0.85, carFrom);
       v.local(30, v.height * 0.75, carAt);
@@ -2169,7 +2178,7 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
     // down lifts the camera up over the car into a near top-down view.
     const top = Math.max(0, Math.min(1, -lookPitch / 0.45));
     v.local(0, v.height * 0.7, carCentre);
-    v.local(-d.chaseBack * (1 - 0.75 * top), d.chaseUp + v.height * 0.5 + top * 16, carFrom);
+    v.local(-(bus ? 15 : d.chaseBack) * (1 - 0.75 * top), d.chaseUp + v.height * (bus ? 0.85 : 0.5) + top * (bus ? 22 : 16), carFrom);
     carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
     // Never behind a wall: pulled in towards the car if something's between them.
@@ -2209,10 +2218,17 @@ function pursuitActive(): boolean {
   return pursuit.active;
 }
 
+/** The driver's eyes in the bus's cab, for the seat view (null in anything else: the car's own guess is used). */
+function cabEye(): Vector3 | null {
+  if (car.kind !== 'bus') return null;
+  return rideEye.set(0.5, 1.88, -3.82).applyMatrix4(car.frame(rideFrame));
+}
+
 /** What the driving camera follows: your car or the one you're riding in. */
 interface CamCar {
   local(forward: number, up: number, out: Vector3): Vector3;
   readonly height: number;
+  readonly kind: string;
   showBody(on: boolean): void;
 }
 
@@ -2345,9 +2361,9 @@ function switchPanel(): OsdInfo['switches'] {
   const offroad = offroaderGap() < config.driving.enterDistance;
   const ride = rideNear();
   const take = near || offroad || ride ? null : takeableNear();
-  const takeLabel = take ? `TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
+  const takeLabel = take?.kind === 'bus' ? 'DRIVE THE BUS' : take ? `TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
   const heliNear = heliGap() < HELI_REACH;
-  const carLabel = heliNear ? (heliSeat() === 'gunner' ? 'HELICOPTER GUNNER SEAT' : 'FLY THE HELICOPTER') : near ? 'GET IN THE CAR' : offroad ? 'TAKE THE OFF-ROADER' : ride ? `RIDE WITH P${ride}` : take ? takeLabel : walking ? 'CAR (WALK UP TO IT)' : 'CAR (FLY UP TO IT)';
+  const carLabel = heliNear ? (heliSeat() === 'gunner' ? 'HELICOPTER GUNNER SEAT' : 'FLY THE HELICOPTER') : near ? (car.kind === 'bus' ? 'DRIVE THE BUS' : 'GET IN THE CAR') : offroad ? 'TAKE THE OFF-ROADER' : ride ? `RIDE WITH P${ride}` : take ? takeLabel : walking ? 'CAR (WALK UP TO IT)' : 'CAR (FLY UP TO IT)';
   if (walking) {
     return {
       now: 'ON FOOT',
@@ -2373,7 +2389,7 @@ function rideHint(): string {
   const player = rideNear();
   if (player) return coop.hasDriver(player) ? `D-PAD ↑ / F: RIDE WITH P${player}` : `D-PAD ↑ / F: DRIVE P${player}'S CAR`;
   const take = takeableNear();
-  return take ? `D-PAD ↑ / F: TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
+  return take?.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : take ? `D-PAD ↑ / F: TAKE THE ${config.cars[TAKE_AS[take.kind] ?? 'hatch'].label.toUpperCase()}` : '';
 }
 
 /** Another player took your car while you were out of it: it's theirs now, gone from yours until you respawn or take another. */
@@ -2483,8 +2499,9 @@ function leaveRide(): void {
   if (!riding || !rc) return;
   const seat = carSeats(rc.kind)[riding.seat];
   rc.frame(rideFrame);
-  const z = seat ? seat.hip[2] : 0;
-  let side = seat && seat.hip[0] < 0 ? -1 : 1;
+  const bus = rc.kind === 'bus';
+  const z = bus ? -4.14 : seat ? seat.hip[2] : 0;
+  let side = bus || (seat && seat.hip[0] < 0) ? -1 : 1;
   const centre = new Vector3(0, 0.9, z).applyMatrix4(rideFrame);
   const across = new Vector3(1, 0, 0).transformDirection(rideFrame);
   across.y = 0;
@@ -2526,7 +2543,7 @@ function ownRay(from: Vector3, dir: Vector3, max: number, ignore: number): Retur
   } else if (ride) {
     ownCentre.setFromMatrixPosition(ride.frame(ownFrame));
     ownCentre.y += ride.height / 2;
-    radius = 3.6;
+    radius = ride.kind === 'bus' ? 6.3 : 3.6;
   }
   rayFrom.copy(from);
   let gone = 0;
@@ -2578,9 +2595,10 @@ function rideCamera(ride: GunCar, index: number): void {
   const cp = Math.cos(walker.pitch);
   const fwd = carAt.set(Math.sin(walker.yaw) * cp, Math.sin(walker.pitch), -Math.cos(walker.yaw) * cp);
   ride.frame(rideFrame);
-  ride.showBody(carView === 'chase');
+  const bus = ride.kind === 'bus';
+  ride.showBody(carView === 'chase' || bus);
   // In seat view you're inside it: the dash, the doors, the roof and pillars round you, the windows open to shoot through.
-  ride.showInterior(carView === 'bonnet', index);
+  ride.showInterior(carView === 'bonnet' && !bus, index);
   if (carView === 'bonnet') {
     p.eye(carFrom);
     // Never above the roof of a closed cab.
@@ -2591,7 +2609,7 @@ function rideCamera(ride: GunCar, index: number): void {
     ride.local(0, ride.height + 0.6, carCentre);
     carCentre.x += Math.cos(walker.yaw) * 1.1;
     carCentre.z += Math.sin(walker.yaw) * 1.1;
-    carCam.copy(carCentre).addScaledVector(fwd, -6.5);
+    carCam.copy(carCentre).addScaledVector(fwd, bus ? -11 : -6.5);
     carCam.y += 1.3;
     carCam.y = Math.max(carCam.y, terrainHeight(carCam.x, carCam.z) + 1);
     carFrom.copy(carCentre);
@@ -2650,7 +2668,7 @@ function nearCar(): boolean {
 }
 
 /** Road vehicles you can get into, and the car each becomes when you do. */
-const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap' };
+const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', bus: 'bus' };
 const TAKE_KINDS = Object.keys(TAKE_AS);
 
 /** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */
@@ -2668,8 +2686,8 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   const id = TAKE_AS[h.kind];
   if (!id) return;
   carBack();
-  // Out of the tank again when you respawn: back to the car you had before.
-  if (id === 'tank' && settings.car.model !== 'tank') beforeTank = carId();
+  // Out of the tank (or the bus) again when you respawn: back to the car you had before.
+  if ((id === 'tank' || id === 'bus') && !borrowed()) beforeTank = carId();
   settings.car.model = id;
   saveSettings();
   coop.takeVehicle(h.i);
@@ -2687,7 +2705,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
     tankTurret = 0;
     car.setTurret(0);
   }
-  osd.flash(id === 'tank' ? 'TANK TAKEN  ·  RB CANNON  ·  LB MACHINE GUN  ·  RIGHT STICK TURRET' : `${config.cars[id].label.toUpperCase()} TAKEN`, id === 'tank' ? 4 : 2);
+  osd.flash(id === 'tank' ? 'TANK TAKEN  ·  RB CANNON  ·  LB MACHINE GUN  ·  RIGHT STICK TURRET' : id === 'bus' ? 'YOU HAVE THE BUS' : `${config.cars[id].label.toUpperCase()} TAKEN`, id === 'tank' ? 4 : 2);
   sound.beep('arm');
 }
 
@@ -3031,6 +3049,10 @@ let coaxWait = 0;
 let cannonHeld = false;
 /** The car you had before you took the tank (you get it back when you respawn). */
 let beforeTank: CarId = 'supercar';
+/** In a vehicle that's only yours until you respawn. */
+function borrowed(): boolean {
+  return settings.car.model === 'tank' || settings.car.model === 'bus';
+}
 /** The other player's tank you're the gunner of (to hand its turret back when you get out). */
 let gunnerOf: RemoteCar | null = null;
 let tankSeatWas: 'driver' | 'gunner' | null = null;
@@ -3354,10 +3376,12 @@ function getInCar(): void {
 function getOutOnFoot(): void {
   const moving = car.velocity(new Vector3());
   const right = new Vector3(Math.cos(car.heading), 0, Math.sin(car.heading));
-  const centre = car.local(0, 0.9, new Vector3());
+  // The bus: out of its own doors, at the front on the pavement side.
+  const bus = car.kind === 'bus';
+  const centre = car.local(bus ? 4.14 : 0, 0.9, new Vector3());
   const out = car.width / 2 + 0.55;
   // Out of the driver's door (the side the wheel is on); the other side if there's a wall there.
-  let side = (carSeats(car.kind)[0]?.hip[0] ?? -1) < 0 ? -1 : 1;
+  let side = bus || (carSeats(car.kind)[0]?.hip[0] ?? -1) < 0 ? -1 : 1;
   const blocked = (s: number) => (collision.rayStatic(centre, footDir.copy(right).multiplyScalar(s), out + 0.4) ?? Infinity) < out + 0.4;
   if (blocked(side) && !blocked(-side)) side = -side;
   const at = centre.addScaledVector(right, side * out);
@@ -3975,7 +3999,7 @@ function throughVehicle(at: Vector3, dir: Vector3, handle: number): { player: nu
 /** What the vehicle you're in can take from other players' rounds before it's destroyed. */
 let vehicleHp = 0;
 function vehicleMax(): number {
-  return flying || gunner ? 1500 : inTank() ? 30000 : 600;
+  return flying || gunner ? 1500 : inTank() ? 30000 : driving && car.kind === 'bus' ? 1700 : 600;
 }
 
 /** A soldier in the woodland combat zone shot you on foot. */

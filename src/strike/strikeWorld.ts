@@ -14,6 +14,7 @@ import { Helicopter, PATROLS } from './helicopter';
 import { PartRenderer } from './partRenderer';
 import { P } from './humanoid';
 import type { Figure } from './figure';
+import { BusService } from './busService';
 import { Person, setBlockedAhead } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll, type Shot } from './ragdoll';
@@ -138,6 +139,8 @@ const WITNESS_NEAR = 18;
 /** ...and up to this far, if they've a clear view of it. */
 const WITNESS_FAR = 55;
 const DOWN = new Vector3(0, -1, 0);
+/** The bus is long: other traffic sees it as circles at its front and back as well as its middle (m behind the middle). */
+const BUS_CIRCLES = [-4.2, 4.2];
 const tmp = new Vector3();
 const DEG = Math.PI / 180;
 const viewProj = new Matrix4();
@@ -178,6 +181,7 @@ export class StrikeWorld {
   /** The players' cars, for road traffic to stop behind (filled in each frame by the game). */
   readonly playerCars: Obstacle[] = [];
   private readonly obstacles: Obstacle[] = [];
+  private readonly busObstacles: Obstacle[] = [];
   private readonly obstaclePool: Obstacle[] = [];
   private readonly ragdolls: Ragdoll[] = [];
   /** Living players tumbling after jumping out of a moving car: kept until they get up (not culled with the dead). */
@@ -231,6 +235,8 @@ export class StrikeWorld {
   /** Zombie mode: no soldiers, military vehicles, helicopters or road traffic (see setCalm). */
   private calmOn = false;
   private readonly calmHeld = new Set<Person>();
+  private bus!: Vehicle;
+  private busService!: BusService;
 
   constructor(
     scene: Scene,
@@ -284,6 +290,12 @@ export class StrikeWorld {
       if (squad.men.length) this.squads.push(squad);
       this.vehicles.push(v);
     }
+    this.bus = this.vehicles.find((v) => v.kindId === 'bus')!;
+    this.busService = new BusService((post) => {
+      const p = new Person(world, post);
+      this.people.push(p);
+      return p;
+    });
     for (const patrol of PATROLS) {
       const heli = new Helicopter(scene, world, patrol);
       for (let i = 0; i < 2; i++) {
@@ -466,7 +478,7 @@ export class StrikeWorld {
     this.vehicles.forEach((v, i) => {
       if (v.destroyed || v.taken || !kinds.includes(v.kindId)) return;
       const p = v.group.position;
-      const gap = Math.max(0, Math.hypot(at.x - p.x, at.z - p.z) - v.kind.half[0] - 0.4) + Math.abs(at.y - p.y) * 0.3;
+      const gap = v === this.bus ? v.distanceTo(at) : Math.max(0, Math.hypot(at.x - p.x, at.z - p.z) - v.kind.half[0] - 0.4) + Math.abs(at.y - p.y) * 0.3;
       if (gap > reach || (best && gap >= best.gap)) return;
       const [x, z, h] = v.pose;
       best = { i, kind: v.kindId, x, z, heading: h, gap };
@@ -1048,6 +1060,16 @@ export class StrikeWorld {
       });
       const self = obstacles.length;
       for (const c of this.playerCars) obstacles.push(c);
+      if (!this.bus.destroyed && !this.bus.taken) {
+        const owner = this.vehicles.indexOf(this.bus);
+        BUS_CIRCLES.forEach((z, k) => {
+          const p = this.bus.toWorld([0, 0, z], tmp);
+          const o = (this.busObstacles[k] ??= { x: 0, z: 0, r: this.bus.kind.half[0], player: false, owner });
+          o.x = p.x;
+          o.z = p.z;
+          obstacles.push(o);
+        });
+      }
       this.vehicles.forEach((v, i) => v.queue(dt, obstacles, i < self ? i : -1));
     }
     for (const v of this.vehicles) {
@@ -1065,6 +1087,7 @@ export class StrikeWorld {
         this.squadHome(v);
       }
     }
+    this.busService.update(this.bus, dt);
     for (const heli of this.helicopters) {
       if (this.calmOn) continue;
       heli.update(dt, (p) => this.floorBelow(p), (at) => {
@@ -1278,7 +1301,7 @@ export class StrikeWorld {
   /** The vehicle (or helicopter) someone is riding in, if any. */
   private vehicleOf(s: Person): Vehicle | Helicopter | undefined {
     if (s.post.kind !== 'crew') return undefined;
-    return this.helicopters.find((h) => h.crew.includes(s)) ?? this.vehicles.find((v) => v.crew.includes(s));
+    return this.helicopters.find((h) => h.crew.includes(s)) ?? this.vehicles.find((v) => v.crew.includes(s)) ?? (s.riding ? this.bus : undefined);
   }
 
   /**
@@ -1388,6 +1411,7 @@ export class StrikeWorld {
     v.wreck(from);
     const centre = v.toWorld([0, v.kind.half[1], 0], new Vector3());
     const killed = v.crew.filter((c) => c.alive && !c.reserve);
+    if (v === this.bus) killed.push(...this.busService.onBoard);
     for (const c of killed) this.killPerson(c, centre, cfg.throwSpeed * 0.7, false, 0.8);
     this.fires.get(v)?.stop();
     const big = v.kind.secondary > 5;

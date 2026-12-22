@@ -21,7 +21,7 @@ const JOIN = 8;
 export function buildRoadGraph(): RoadNode[] {
   // Each road as a list of points, T-junction points spliced in first. Dirt
   // tracks are left out: they're narrow and run between trees.
-  const lines = ROADS.filter((r) => !r.dirt).map((r) => ({ pts: r.points.map(([x, z]) => ({ x, z })), loop: r.loop === true }));
+  const lines = ROADS.filter((r) => !r.dirt && !r.apron).map((r) => ({ pts: r.points.map(([x, z]) => ({ x, z })), loop: r.loop === true }));
   for (const [i, line] of lines.entries()) {
     if (line.loop) continue;
     for (const end of [line.pts[0]!, line.pts[line.pts.length - 1]!]) {

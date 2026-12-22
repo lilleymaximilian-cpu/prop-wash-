@@ -573,6 +573,40 @@ export class Person {
     this.revive();
   }
 
+  /** One of the bus's passengers: stood on a pavement, but free to run. */
+  busUser = false;
+  /** Sat on the bus (busService.ts places them each frame). */
+  riding = false;
+  /** Being walked along by the bus's timetable this frame. */
+  private marching = false;
+
+  /** Stand (or walk, having come `moved` m since last frame) at a spot: the bus's passengers, on and off. */
+  stage(x: number, y: number, z: number, heading: number, moved: number): void {
+    const p = this.post;
+    if (p.kind !== 'guard') return;
+    p.x = x;
+    p.y = y;
+    p.z = z;
+    p.heading = heading;
+    this.pos.set(x, y, z);
+    this.heading = heading;
+    this.marching = moved > 0;
+    this.phase += moved * 3.2;
+    if (this.riding) this.hitbox?.setEnabled(true);
+    this.riding = false;
+  }
+
+  /** Sat on the bus at `hip` (bus coordinates). */
+  ride(bus: Matrix4, hip: [number, number, number]): void {
+    if (!this.riding) this.hitbox?.setEnabled(false);
+    this.riding = true;
+    this.marching = false;
+    this.order = null;
+    this.fleeFor = 0;
+    this.seat(bus, hip, 'sit');
+    this.pos.setFromMatrixPosition(this.root);
+  }
+
   /** Back to the post, alive and unhurt. */
   revive(): void {
     this.alive = true;
@@ -628,7 +662,7 @@ export class Person {
   /** Ordinary bystanders (civilians and VIPs) on the ground run from a killing they see. Soldiers and the special targets don't. */
   get skittish(): boolean {
     const p = this.post;
-    return this.alive && (this.side === 'civilian' || this.side === 'vip') && p.kind !== 'crew' && p.y === undefined;
+    return this.alive && (this.side === 'civilian' || this.side === 'vip') && p.kind !== 'crew' && !this.riding && (p.y === undefined || this.busUser);
   }
 
   /** Zombie mode: show how sick they are (0–1): skin going grey-green, then blotched. */
@@ -688,8 +722,9 @@ export class Person {
   /** Walk, turn and look around. Crew are moved by their vehicle via seat(). */
   update(dt: number, time: number): void {
     const p = this.post;
-    if (!this.alive || p.kind === 'crew') return;
+    if (!this.alive || p.kind === 'crew' || this.riding) return;
     let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : p.kind === 'guard' && p.act ? p.act : 'idle';
+    if (this.marching) kind = 'stroll';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink' || kind === 'chat' || kind === 'call') this.phase += dt * 0.9;
     const o = this.order;

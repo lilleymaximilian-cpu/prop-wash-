@@ -13,6 +13,9 @@ import {
   Vector3,
   type Scene,
 } from 'three';
+import { BUS, busParts, busWhole, charBus, openDoors, type BusParts } from './busModel';
+import { doorsOpen, DWELL } from './busTimes';
+import { BUS_STOPS, busRoute, newPose } from '../world/busRoute';
 import { conceptOn, supercarParts, supercarWhole } from './supercarModel';
 import { supercarProto } from '../world/structures/supercars';
 import { GROUP } from '../physics/collision';
@@ -153,6 +156,12 @@ export const KINDS = {
     wheels: { at: wheelsAt([-0.88, 0.88], [-1.45, 1.4], 0.36), r: 0.36, w: 0.3 },
     seats: [{ hip: [0.36, 0.62, -0.1], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.62, -0.1], exposed: false, pose: 'drive' }],
   },
+  // The town's double-decker. Drawn from its own model (busModel.ts), so there's no hull to build here.
+  bus: {
+    name: 'BUS', hp: 0.85, half: [1.28, 2.1, 5.45], hull: () => {}, speed: 10, fireAt: [0, 2.0, 3.6], secondary: 4.4, civilian: true,
+    wheels: { at: wheelsAt([-1.05, 1.05], [...BUS.axles], BUS.wheelR), r: BUS.wheelR, w: 0.3 },
+    seats: [{ hip: [0.5, 1.12, -4.0], exposed: false, pose: 'drive' }],
+  },
   bike: {
     name: 'BICYCLE', hp: 0.05, half: [0.3, 0.9, 0.95], hull: bicycle, paints: BIKE_PAINTS, speed: 5, fireAt: [0, 0.5, 0], secondary: 0, civilian: true,
     wheels: { at: [[0, 0.35, -0.55], [0, 0.35, 0.55]], r: 0.35, w: 0.04 },
@@ -213,6 +222,7 @@ const QUEUE_GAP = 6;
 const QUEUE_PATIENCE = 7;
 const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
 const tmp = new Vector3();
+const pose = newPose();
 const inverse = new Matrix4();
 const qa = new Quaternion();
 const qb = new Quaternion();
@@ -221,6 +231,7 @@ const qb = new Quaternion();
 export function vehicleMass(id: KindId): number {
   const kind = KINDS[id] as VehicleKind | undefined;
   if (!kind) return 1400;
+  if (id === 'bus') return 12500;
   const [hx, hy, hz] = kind.half;
   const dense = 100 + kind.hp * 230;
   return 8 * hx * hy * hz * dense;
@@ -233,6 +244,10 @@ export interface Obstacle {
   r: number;
   /** A player's car (waited for however long it takes) rather than other traffic. */
   player: boolean;
+  /** A player on foot: only the bus stops for them. */
+  walker?: boolean;
+  /** Part of vehicle `owner` (the bus is long: one circle isn't enough), never squeezed past. */
+  owner?: number;
 }
 
 /** A loose bit flying off a wreck: a wheel or a torn panel. */
@@ -254,7 +269,11 @@ export class Vehicle {
   /** Taken by a player (who now drives their own copy of it): gone from the road until it's restored. */
   taken = false;
 
-  private readonly hull: Mesh;
+  private readonly hull: Object3D;
+  /** The bus: its doors and wheels, how fast it's going (m/s), and how far its wheels have turned (rad). */
+  private readonly bus: BusParts | null = null;
+  private busSpeed = 0;
+  private roll = 0;
   private readonly turret: Mesh | null = null;
   private readonly body: RAPIER.RigidBody;
   private turretBody: RAPIER.RigidBody | null = null;
@@ -310,7 +329,8 @@ export class Vehicle {
     this.heading = home.heading;
     const paints = kind.paints;
     this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : 0x4b5320);
-    this.hull = build(kind.hull, this.paint);
+    if (kindId === 'bus') this.bus = busWhole();
+    this.hull = this.bus?.body ?? build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {
       const t = build(kind.turret.draw, this.paint);
@@ -358,6 +378,7 @@ export class Vehicle {
     this.hp = this.kind.hp;
     this.destroyed = false;
     this.taken = false;
+    this.busSpeed = 0;
     this.group.visible = true;
     this.deadFor = 0;
     this.wreckAge = Infinity;
@@ -554,7 +575,7 @@ export class Vehicle {
     if (this.skid) return out.set(this.skid.vx, 0, this.skid.vz);
     if (!this.curve || this.turning > 0 || this.halted) return out.set(0, 0, 0);
     const h = this.heading * DEG;
-    const v = this.kind.speed * this.pace;
+    const v = this.bus ? this.busSpeed : this.kind.speed * this.pace;
     return out.set(Math.sin(h) * v, 0, -Math.cos(h) * v);
   }
 
@@ -632,11 +653,12 @@ export class Vehicle {
     for (let i = 0; i < obstacles.length; i++) {
       if (i === self) continue;
       const o = obstacles[i]!;
-      if (!o.player && this.impatient > 0) continue;
+      if (o.owner === self || (o.walker && !this.bus)) continue;
+      if (!o.player && this.impatient > 0 && o.owner === undefined) continue;
       const dx = o.x - p.x;
       const dz = o.z - p.z;
       const along = dx * fx + dz * fz;
-      if (along < hz * 0.5 || along > hz + o.r + QUEUE_GAP) continue;
+      if (along < hz * 0.5 || along > hz + o.r + (this.bus ? 3 + this.busSpeed * 0.9 : QUEUE_GAP)) continue;
       if (Math.abs(dx * -fz + dz * fx) < hx + o.r * 0.6) return true;
     }
     return false;
@@ -686,8 +708,8 @@ export class Vehicle {
     const r = ROADS[road]!;
     this.road = road;
     this.curve = net.curves[road]!;
-    this.length = net.lengths[road]!;
-    this.loop = !!r.loop;
+    this.length = this.bus ? busRoute().length : net.lengths[road]!;
+    this.loop = !!r.loop || !!this.bus;
     // Bikes ride near the kerb; everything else in the middle of its lane.
     this.lane = Math.min(LANE, r.width / 4) * (this.kindId === 'bike' ? 1.6 : 1);
   }
@@ -731,6 +753,7 @@ export class Vehicle {
     const curve = this.curve;
     const r = this.route;
     if (!curve || !r) return;
+    if (this.bus) return this.driveBus(dt, this.bus);
     const step = (this.kind.speed * this.pace * dt) / this.length;
     let turnK = 0;
     if (r.roam && this.turning <= 0) {
@@ -762,9 +785,51 @@ export class Vehicle {
     tmp.copy(tan).multiplyScalar(this.dir);
     let heading = Math.atan2(tmp.x, -tmp.z) / DEG;
     if (this.turning > 0) heading += 180 * turnK;
-    let x = p.x - nx * side * this.lane;
-    let z = p.z - nz * side * this.lane;
-    // Just turned into another road: start from where it was and ease round the corner.
+    let x = p.x + nx * side * this.lane;
+    let z = p.z + nz * side * this.lane;
+    [x, z, heading] = this.easeCorner(dt, x, z, heading);
+    this.placeAt(x, z, heading);
+  }
+
+  /**
+   * The bus: round its route at the speed the road ahead allows, standing at
+   * each stop with its doors open (`turning` is the time left there, `legs`
+   * the stops served), with its wheels turning and steering.
+   */
+  private driveBus(dt: number, bus: BusParts): void {
+    const L = this.length;
+    let s = this.u * L;
+    busRoute().at(s, pose);
+    if (this.turning > 0) {
+      this.busSpeed = 0;
+      this.turning -= dt;
+      if (this.turning <= 0) {
+        this.turning = 0;
+        this.legs++;
+      }
+    } else {
+      const want = pose.limit * (this.pace < 0.05 ? 0 : this.pace);
+      this.busSpeed += Math.max(-4.5 * dt, Math.min(1.1 * dt, want - this.busSpeed));
+      const step = Math.max(0, this.busSpeed) * dt;
+      const to = BUS_STOPS[this.legs % BUS_STOPS.length]!.s;
+      const ahead = (((to - s) % L) + L) % L;
+      if (step > 0 && ahead <= step) {
+        s = to;
+        this.busSpeed = 0;
+        this.turning = DWELL;
+      } else s += step;
+      this.roll += step / BUS.wheelR;
+      this.u = (((s / L) % 1) + 1) % 1;
+      busRoute().at(s, pose);
+    }
+    openDoors(bus, doorsOpen(this.turning));
+    for (const w of bus.wheels) w.obj.rotation.set(-this.roll, w.z < 0 ? -pose.steer : 0, 0);
+    const [x, z, heading] = this.easeCorner(dt, pose.x, pose.z, pose.h / DEG);
+    this.placeAt(x, z, heading, pose.lift);
+  }
+
+  /** Just turned into another road (or been knocked off this one): start from where it was and ease round to where it should be. */
+  private easeCorner(dt: number, x: number, z: number, heading: number): Vec3 {
     if (this.cornerFrom) {
       const f = this.cornerFrom;
       this.corner = { x: f.x - x, z: f.z - z, h: ((((f.h - heading) % 360) + 540) % 360) - 180, t: 0 };
@@ -781,7 +846,7 @@ export class Vehicle {
         heading += k.h * e;
       }
     }
-    this.placeAt(x, z, heading);
+    return [x, z, heading];
   }
 
   /**
@@ -857,13 +922,17 @@ export class Vehicle {
   }
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
-  private placeAt(x: number, z: number, heading: number): void {
+  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : 0.1): void {
     this.heading = heading;
     const h = heading * DEG;
-    const fx = Math.sin(h) * 2;
-    const fz = -Math.cos(h) * 2;
-    const pitch = Math.atan2(terrainHeight(x + fx, z + fz) - terrainHeight(x - fx, z - fz), 4);
-    this.group.position.set(x, terrainHeight(x, z) + 0.1, z);
+    const base = this.bus ? 2.8 : 2;
+    const fx = Math.sin(h) * base;
+    const fz = -Math.cos(h) * base;
+    const front = terrainHeight(x + fx, z + fz);
+    const back = terrainHeight(x - fx, z - fz);
+    const pitch = Math.atan2(front - back, base * 2);
+    // The bus stands on its axles: its middle can be well off the ground over a dip.
+    this.group.position.set(x, (this.bus ? (front + back) / 2 : terrainHeight(x, z)) + lift, z);
     this.group.quaternion.setFromAxisAngle(UP, -h).multiply(qa.setFromAxisAngle(RIGHT, pitch));
     this.group.updateMatrixWorld();
     this.body.setNextKinematicTranslation(this.group.position);
@@ -871,7 +940,8 @@ export class Vehicle {
   }
 
   private setTint(c: Color): void {
-    for (const mesh of [this.hull, this.turret]) if (mesh) (mesh.material as MeshLambertMaterial).color.copy(c);
+    if (this.bus) return charBus(this.bus, c === CHARRED);
+    for (const mesh of [this.hull, this.turret]) if (mesh) ((mesh as Mesh).material as MeshLambertMaterial).color.copy(c);
   }
 }
 
@@ -897,7 +967,7 @@ export interface LooseWheel {
  * its own part, to turn, steer and ride up and down on the suspension.
  */
 export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group; wheels: LooseWheel[] } {
-  const fancy = kindId === 'supercar' && conceptOn() ? supercarParts(paint) : null;
+  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' && conceptOn() ? supercarParts(paint) : null;
   if (fancy) {
     for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
     return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };
@@ -920,6 +990,7 @@ export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group;
 
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
 export function vehicleModel(kindId: KindId, paint: number): Group {
+  if (kindId === 'bus') return busWhole().body;
   const fancy = kindId === 'supercar' && conceptOn() ? supercarWhole(paint) : null;
   if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];

@@ -152,13 +152,15 @@ export interface Road {
   pavement?: number;
   /** The last point joins back to the first. */
   loop?: boolean;
+  /** Just extra tarmac opening out a junction for the bus: no markings, lamps or traffic of its own. */
+  apron?: boolean;
 }
 
 export const ROADS: Road[] = [
   // Main road: base → past the bando → start area → checkpoint → house street.
   { width: 7, pavement: 1.8, points: [[230, 150], [198, 150], [170, 128], [140, 92], [90, 70], [40, 46], [0, 42], [-42, 34], [-90, 10], [-120, -14]] },
   // House street, in front of Banjo's house.
-  { width: 6, pavement: 1.8, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
+  { width: 9, pavement: 1.8, points: [[-190, -18], [-150, -20], [-120, -14], [-80, -24], [-60, -40]] },
   // Warehouse road: from the main road north to the junction by the warehouse's west door.
   { width: 7, pavement: 1.8, points: [[20, 44], [22, 0], [26, -50], [28, -95]] },
   // East road: warehouse → under the power line → up to the base.
@@ -166,11 +168,12 @@ export const ROADS: Road[] = [
   // Dirt track into the forest clearing.
   { width: 4, dirt: true, points: [[-60, 22], [-72, 60], [-92, 95], [-100, 115]] },
   // 5: Downtown ring: avenues and the two outer cross streets, one loop.
-  { width: 8, town: true, loop: true, points: [[-110, -195], [-45, -195], [20, -195], [20, -230], [20, -265], [-45, -265], [-110, -265], [-110, -230]] },
+  // Wide, with its corners rounded off, so the bus gets round.
+  { width: 11, town: true, loop: true, points: [[-110.0, -208.0], [-109.0, -203.0], [-106.2, -198.8], [-102.0, -196.0], [-97.0, -195.0], [-45, -195], [7.0, -195.0], [12.0, -196.0], [16.2, -198.8], [19.0, -203.0], [20.0, -208.0], [20, -230], [20.0, -252.0], [19.0, -257.0], [16.2, -261.2], [12.0, -264.0], [7.0, -265.0], [-45, -265], [-97.0, -265.0], [-102.0, -264.0], [-106.2, -261.2], [-109.0, -257.0], [-110.0, -252.0], [-110, -230]] },
   // 6: Downtown middle cross street.
   { width: 7, town: true, points: [[-45, -195], [-45, -230], [-45, -265]] },
   // 7: Town road: end of the house street north to downtown.
-  { width: 7, pavement: 1.8, points: [[-60, -40], [-62, -90], [-70, -140], [-78, -195]] },
+  { width: 9, pavement: 1.8, points: [[-60, -40], [-62, -90], [-70, -140], [-78, -195]] },
   // 8: Downtown east to the warehouse road.
   { width: 7, pavement: 1.8, points: [[20, -230], [36, -205], [40, -165], [30, -128], [28, -95]] },
   // 9: South ring road: main road → south past the meadow → round the forest → west of the houses.
@@ -178,12 +181,12 @@ export const ROADS: Road[] = [
   // 10: Lane from the start area south to the ring road.
   { width: 6, pavement: 1.8, points: [[0, 42], [4, 90], [-6, 150], [-10, 226]] },
   // 11: Dirt track from downtown up to the hilltop lookout.
-  { width: 4, dirt: true, points: [[-110, -265], [-150, -300], [-215, -320], [-270, -340], [-298, -350]] },
+  { width: 4, dirt: true, points: [[-106.2, -261.2], [-150, -300], [-215, -320], [-270, -340], [-298, -350]] },
   // 12: Tunnel road: downtown's north-east corner, straight through the tunnel, round and down to the east road.
   {
     width: 7,
     pavement: 1.8,
-    points: [[20, -265], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
+    points: [[8, -265], [22, -264.2], [40, -262], [55.8, -258], [80.3, -253], TUNNEL.a, [160, -236.7], [225, -223.3], TUNNEL.b, [304.7, -207], [322, -185], [318, -130], [290, -75], [246, -20]],
   },
   // 13: West road: the far end of the house street north past the houses to downtown's west side.
   { width: 14, pavement: 3, points: [[-190, -18], [-206, -70], [-200, -125], [-172, -170], [-140, -200], [-110, -230]] },
@@ -202,6 +205,9 @@ export const ROADS: Road[] = [
   { width: 7, pavement: 1.8, points: [[61, 56], [62, 100], [62, 140], [60, 223]] },
   // 20: Cross street from the south street over to the base road.
   { width: 7, pavement: 1.8, points: [[62, 140], [110, 142], [168, 150]] },
+  // 21, 22: Flares that open out the two junctions the bus turns at (town road and west road into the ring).
+  { width: 8, apron: true, points: [[-56, -193.5], [-65, -191.5], [-71, -185], [-73, -174]] },
+  { width: 8, apron: true, points: [[-122, -218], [-115.5, -226], [-111.5, -235], [-110.5, -246]] },
 ];
 
 /**

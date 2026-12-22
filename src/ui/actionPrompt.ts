@@ -39,6 +39,7 @@ function short(action: string): string {
     : a === 'FLY THE HELICOPTER' ? 'Fly helicopter'
     : a.includes('DOOR GUN') ? 'Door gun'
     : a.includes('GUNNER SEAT') ? 'Gunner seat'
+    : a === 'DRIVE THE BUS' ? 'Drive bus'
     : a.startsWith('TAKE THE ') ? `Take ${a.slice(9).toLowerCase()}`
     : a.charAt(0) + a.slice(1).toLowerCase();
   return t.replace(/\bp(\d)/g, 'P$1');

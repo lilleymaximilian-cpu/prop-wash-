@@ -11,7 +11,7 @@ import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 export type CarId = keyof typeof config.cars;
 export const CAR_IDS = Object.keys(config.cars) as CarId[];
 /** The cars you can pick in the Hangar: the tank has to be stolen. */
-export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank');
+export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank' && id !== 'bus');
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
 /** A car every player must use for now (Hot Pursuit's supercar), whatever the Hangar says; null for the Hangar's. */
@@ -79,6 +79,7 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
   offroader: { freq: 1.1, damping: 0.4, bump: 0.32 },
   technical: { freq: 1.2, damping: 0.38, bump: 0.23 },
   mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
+  bus: { freq: 1.15, damping: 0.6, bump: 0.2 },
 };
 /** Bounce off what it hits: this much of the speed into it comes back, gently at a nudge, hardly at all flat out. */
 const BOUNCE_SLOW = 0.35;

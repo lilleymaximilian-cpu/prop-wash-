@@ -411,4 +411,8 @@ const START: { kind: KindId; route: Route; crew?: Side[] }[] = [
 ];
 
 /** Every vehicle roams: it turns off at junctions instead of shuttling up and down one road. */
-export const CONVOYS = START.map((c) => ({ ...c, route: { ...c.route, roam: true } }));
+export const CONVOYS: typeof START = [
+  ...START.map((c) => ({ ...c, route: { ...c.route, roam: true } })),
+  // The number 13: it keeps to its own route (world/busRoute.ts), starting out on the west road.
+  { kind: 'bus', route: { road: 13, from: 0.03, to: 1 }, crew: ['civilian'] },
+];

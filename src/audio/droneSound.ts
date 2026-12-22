@@ -222,7 +222,7 @@ export class DroneSound {
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.
    */
-  setEngine(revs: number | null, load = 0, speed = 0, skid = 0, heavy = false): void {
+  setEngine(revs: number | null, load = 0, speed = 0, skid = 0, heavy = false, diesel = false): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
     const e = this.engine;
@@ -250,7 +250,8 @@ export class DroneSound {
     // A V8: 800 rpm idle to a 7000 rpm redline. The voice's fundamental is one whole
     // firing cycle (two turns of the crank), so the uneven bangs come round at rpm / 120;
     // the eight firings a cycle are the main note. A little wander keeps it alive.
-    const rpm = 800 + revs * 6200;
+    // (The bus is a big slow diesel: a low clatter that never revs past 2300.)
+    const rpm = diesel ? 620 + revs * 1700 : 800 + revs * 6200;
     const cycle = (rpm / 120) * (1 + (Math.random() - 0.5) * 0.006);
     const fire = cycle * 8;
     e.tone.frequency.setTargetAtTime(cycle, t, 0.035);

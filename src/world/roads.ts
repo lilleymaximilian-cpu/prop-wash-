@@ -70,7 +70,7 @@ export function junctions(): Junction[] {
   const all = ROADS.map((r) => sections(r));
   const found: Junction[] = [];
   ROADS.forEach((road, i) => {
-    if (road.loop) return;
+    if (road.loop || road.apron) return;
     const secs = all[i]!;
     for (const end of [secs[0]!, secs[secs.length - 1]!]) {
       ROADS.forEach((other, j) => {
@@ -128,7 +128,7 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
   ROADS.forEach((road, i) => {
     const secs = sections(road);
     const lift = LIFT + i * 0.01;
-    const surface = new Mesh(strip(secs, -road.width / 2, road.width / 2, lift, lift, 0, 1), road.dirt ? mats.dirt : road.town ? mats.town : mats.rural);
+    const surface = new Mesh(strip(secs, -road.width / 2, road.width / 2, lift, lift, 0, 1), road.dirt ? mats.dirt : road.apron ? mats.plain : road.town ? mats.town : mats.rural);
     surface.receiveShadow = true;
     group.add(surface);
     surfaces.push(surface.geometry);

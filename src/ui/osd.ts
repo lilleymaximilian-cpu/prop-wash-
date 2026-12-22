@@ -20,7 +20,7 @@ export interface OsdInfo {
   /** Carrying a bomb: strike tally instead of the race line. */
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
   /** Driving: speed and camera, in place of the drone's telemetry. */
-  car: { kmh: number; view: string; canGetOut: boolean; tank?: boolean; passenger?: number; ammo?: string; hp?: number } | null;
+  car: { kmh: number; view: string; canGetOut: boolean; tank?: boolean; bus?: boolean; passenger?: number; ammo?: string; hp?: number } | null;
   /** Flying the helicopter: ground speed, height above the ground and rotor speed (0–1). */
   heli?: { kmh: number; alt: number; rotor: number; gunner: boolean; weapons: string } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
@@ -199,7 +199,7 @@ export class Osd {
       if (i.car.passenger && i.car.tank) help = `GUNNER IN P${i.car.passenger}'S TANK\nRT / L-CLICK: CANNON · LT / R-CLICK: MACHINE GUN\nR STICK / MOUSE: TURN THE TURRET\nD-PAD → / G: GET OUT`;
       else if (i.car.passenger) help = `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`;
       else help = `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? 'R-STICK: TURRET · RB / L-CLICK: CANNON · LB / R-CLICK: MACHINE GUN' : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`;
-      this.setWeapon(i.car.ammo ?? (i.car.tank ? 'TANK' : 'CAR'), pad(Math.round(i.car.kmh), 3), 'KM/H', '', null);
+      this.setWeapon(i.car.ammo ?? (i.car.tank ? 'TANK' : i.car.bus ? 'BUS' : 'CAR'), pad(Math.round(i.car.kmh), 3), 'KM/H', '', null);
       this.setHealth(i.car.hp ?? null);
     } else if (i.foot) {
       help = i.foot.dead

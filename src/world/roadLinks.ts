@@ -62,12 +62,12 @@ export function roadNet(): RoadNet {
     if (!node.at.has(road)) node.at.set(road, u);
   };
   ROADS.forEach((a, ai) => {
-    if (a.dirt || a.loop) return;
+    if (a.dirt || a.loop || a.apron) return;
     for (const end of [0, 1]) {
       const pts = samples[ai]!;
       const p = pts[end ? pts.length - 1 : 0]!;
       ROADS.forEach((b, bi) => {
-        if (bi === ai || b.dirt) return;
+        if (bi === ai || b.dirt || b.apron) return;
         const hit = nearest(samples[bi]!, p.x, p.z);
         if (hit.d > b.width / 2 + 2) return;
         join(p.x, p.z, ai, end);

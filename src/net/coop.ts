@@ -396,7 +396,13 @@ export class Coop {
 
   /** The other players' cars, as things on the road for traffic to stop behind. */
   carObstacles(out: Obstacle[]): void {
-    for (const c of this.cars.values()) if (c.hasData && c.present) out.push({ x: c.pos.x, z: c.pos.z, r: c.halfWidth, player: true });
+    for (const c of this.cars.values()) if (c.hasData && c.present) {
+      out.push({ x: c.pos.x, z: c.pos.z, r: c.halfWidth, player: true });
+      if (c.kind === 'bus') for (const f of [-4.2, 4.2]) {
+        const p = c.local(f, 0, new Vector3());
+        out.push({ x: p.x, z: p.z, r: c.halfWidth, player: true });
+      }
+    }
   }
 
   /** Your car hit player `target`'s at `at` (at `speed` m/s): shove theirs by `dv`, spinning it by `spin` rad/s. */
