@@ -1,6 +1,7 @@
 import { Fog, PCFSoftShadowMap, Scene, WebGLRenderer } from 'three';
 import { config } from '../config';
 import { graphicsPreset } from '../settings';
+import { SHADOW_LAYER } from './sky';
 
 /** Creates the WebGL renderer and scene, and keeps the canvas sized to the window. */
 export function createRenderer(parent: HTMLElement): { renderer: WebGLRenderer; scene: Scene } {
@@ -12,6 +13,14 @@ export function createRenderer(parent: HTMLElement): { renderer: WebGLRenderer; 
   renderer.shadowMap.enabled = true;
   // Plain PCF: hardware-filtered shadow edges, much cheaper per pixel than PCFSoft for little visible difference.
   renderer.shadowMap.type = PCFSoftShadowMap;
+  // three.js casts shadows only from what the player's camera can see, so
+  // stand-ins that exist just to cast one (SHADOW_LAYER) are let in for that pass alone.
+  const castShadows = renderer.shadowMap.render;
+  renderer.shadowMap.render = (lights, world, camera) => {
+    camera.layers.enable(SHADOW_LAYER);
+    castShadows.call(renderer.shadowMap, lights, world, camera);
+    camera.layers.disable(SHADOW_LAYER);
+  };
   parent.appendChild(renderer.domElement);
   window.addEventListener('resize', () => renderer.setSize(window.innerWidth, window.innerHeight));
 
