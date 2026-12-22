@@ -237,7 +237,7 @@ class LoadScreen {
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 /** Resolves after the browser has drawn the current state (two animation frames). */
-const nextPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+export const nextPaint = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
 
 /**
  * Resolves on a click, Enter or Space, or A / Start on any controller. While

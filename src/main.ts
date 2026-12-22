@@ -18,7 +18,7 @@ import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
 import { SPECIAL_SIDES, StrikeWorld, specialName, type StrikeResult } from './strike/strikeWorld';
 import { AftermathOverlay, multiKillName } from './ui/aftermath';
-import { loadScreen } from './ui/loadScreen';
+import { nextPaint, loadScreen } from './ui/loadScreen';
 import { ConnectPrompt } from './ui/connectPrompt';
 import { ControllerTest } from './ui/controllerTest';
 import { CrashFx } from './ui/crashFx';
@@ -4452,7 +4452,7 @@ function applyLoadout(): void {
 
 // Compile every shader now, behind the boot screen, so the first seconds of flight don't stutter.
 await loadScreen.step('SHADER WARM-UP');
-warmUp();
+await warmUp();
 await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
@@ -4468,7 +4468,7 @@ const ragdollTest = import.meta.env.DEV ? new RagdollTest(strike, () => ({ pos: 
  * these is a freeze. It really draws them, into a corner behind the boot
  * screen: shaders aren't finished until they're used.
  */
-function warmUp(): void {
+async function warmUp(): Promise<void> {
   const view = renderer.getViewport(new Vector4());
   renderer.setViewport(0, 0, 16, 16);
   viewPass.sync(rig.camera, VIEW_FOV);
@@ -4492,7 +4492,10 @@ function warmUp(): void {
   for (let i = 0; i < 4; i++) map.update(performance.now() / 1000, 0, lawn, lawn);
   strike.figures.delete(walker.pilot);
   // The sets of lights the game is ever drawn with: zombie night, night with headlights, the rifle arena, day.
-  for (const [night, headlights, arena] of [[true, false, false], [true, true, false], [false, false, true], [false, false, false]] as const) {
+  // Asked for all together first (browsers make them side by side), then each set drawn once.
+  const sets = [[true, false, false], [true, true, false], [false, false, true], [false, false, false]] as const;
+  for (const [i, [night, headlights, arena]] of [...sets, ...sets].entries()) {
+    if (i) await nextPaint();
     map.setNight(night);
     for (const c of [car, pursuit.aiCar]) c.setHeadlights(false, headlights);
     showRifleArenaLights(arena);
@@ -4512,8 +4515,8 @@ function warmUp(): void {
     for (const o of off) o.visible = false;
     for (const o of hidden) o.visible = true;
     for (const o of culled) o.frustumCulled = false;
-    renderer.compile(scene, rig.camera);
-    renderer.render(scene, rig.camera);
+    if (i < sets.length) renderer.compile(scene, rig.camera);
+    else renderer.render(scene, rig.camera);
     for (const o of off) o.visible = true;
     for (const o of hidden) o.visible = false;
     for (const o of culled) o.frustumCulled = true;
