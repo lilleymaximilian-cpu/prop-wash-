@@ -1,6 +1,6 @@
 import {
-  BoxGeometry, BufferGeometry, CanvasTexture, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
-  Object3D, SRGBColorSpace, TorusGeometry, Color, type Texture,
+  BoxGeometry, BufferGeometry, CylinderGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
+  Object3D, SRGBColorSpace, TorusGeometry, Color, Texture,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -17,7 +17,7 @@ const HW = BUS.width / 2;
 const Y0 = 0.3;
 const Y1 = 4.02;
 /** Livery sheet: pixels per metre, and where each view of the bus sits on it. */
-const S = 190;
+const S = 150;
 const SIDE_W = Math.round(BUS.length * S);
 const SIDE_H = Math.round((Y1 - Y0) * S);
 const END_W = Math.round(BUS.width * S);
@@ -355,11 +355,17 @@ function drawRoof(c: Ctx): void {
   }
 }
 
-function liverySheet(): CanvasTexture {
+/**
+ * The painted sheet, handed to the graphics card as plain pixels: Safari can
+ * pass on a big canvas as an empty picture, and since the sheet's clear parts
+ * are the holes for the windows, that made the whole shell vanish. Null if
+ * the browser gives nothing back at all (the bus is then plain yellow).
+ */
+function liverySheet(): Texture | null {
   const cv = document.createElement('canvas');
   cv.width = TW;
   cv.height = TH;
-  const c = cv.getContext('2d')!;
+  const c = cv.getContext('2d', { willReadFrequently: true })!;
   const view = (x: number, y: number, mirror: number, draw: () => void) => {
     c.save();
     c.translate(x, y);
@@ -379,7 +385,12 @@ function liverySheet(): CanvasTexture {
   view(SIDE_W, 0, 0, () => drawFront(c));
   view(SIDE_W, SIDE_H, 0, () => drawRear(c));
   view(0, SIDE_H * 2, 0, () => drawRoof(c));
-  const t = new CanvasTexture(cv);
+  const pixels = c.getImageData(0, 0, TW, TH);
+  cv.width = cv.height = 0; // let the browser have the canvas's memory back
+  // The middle of the roof is always solid paint.
+  if (pixels.data[(Math.round(TH - ROOF_H / 2) * TW + (SIDE_W >> 1)) * 4 + 3]! < 200) return null;
+  const t = new Texture(pixels as unknown as HTMLImageElement);
+  t.needsUpdate = true;
   t.colorSpace = SRGBColorSpace;
   t.anisotropy = 8;
   return t;
@@ -693,8 +704,9 @@ let burnt: { paint: MeshStandardMaterial; trim: MeshStandardMaterial } | null = 
 
 function materials(): Mats {
   if (!mats) {
+    const livery = liverySheet();
     mats = {
-      paint: new MeshStandardMaterial({ map: liverySheet(), alphaTest: 0.5, side: DoubleSide, roughness: 0.32, metalness: 0.05 }),
+      paint: new MeshStandardMaterial({ map: livery, color: livery ? 0xffffff : 0xf6bd00, alphaTest: livery ? 0.5 : 0, side: DoubleSide, roughness: 0.32, metalness: 0.05 }),
       trim: new MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.05 }),
       glass: new MeshStandardMaterial({ color: 0x16211f, transparent: true, opacity: 0.34, roughness: 0.04, metalness: 0.1, depthWrite: false }),
       lamp: new MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, roughness: 0.2 }),
