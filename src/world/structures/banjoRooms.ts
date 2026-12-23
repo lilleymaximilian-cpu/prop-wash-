@@ -12,6 +12,7 @@ const G = 0.4;
 const F = 3.8;
 const C = 3.4;
 const PINK = 0xff3df2;
+const GLOW = 0xf6f8ff;
 const BLACK = 0x17181a;
 const STEEL = 0x9aa0a6;
 const OAK = 0xa8794a;
@@ -130,7 +131,7 @@ export function furnishBanjos(b: StaticBuilder, v: StaticBuilder, l: StaticBuild
     for (let z = -2; z < 1.8; z += 0.4) v.box(-1.3, G + 0.034, z, 0.9, 0.014, 0.05, PINK, nc);
     // Oak slats up the wall between the hall and the living room, right through both floors, with a line of light behind.
     for (let z = -3.7; z < -1.8; z += 0.13) v.box(0.875, 4.0, z, 0.03, 7.1, 0.075, OAK, { collide: false, jitter: 0.07 });
-    l.box(0.885, 4.0, -1.74, 0.012, 7.1, 0.03, PINK, nc);
+    l.box(0.885, 4.0, -1.74, 0.012, 7.1, 0.03, GLOW, nc);
     for (let z = 0.4; z < 2.8; z += 0.13) v.box(-3.815, G + 1.35 - Math.max(0, (1.9 - z) * 0.55), z, 0.02, 2.5 - Math.max(0, (1.9 - z) * 1.1), 0.075, OAK, { collide: false, jitter: 0.07 });
     // Hooks by the garage door.
     v.box(-5.06, G + 1.75, -2.15, 0.03, 0.12, 0.5, WALNUT, nc);
@@ -359,7 +360,7 @@ export function furnishBanjos(b: StaticBuilder, v: StaticBuilder, l: StaticBuild
     for (let k = 0; k < 12; k++) v.box(-6.3 + k * 0.2, G + 0.52, 4.41, 0.13, 0.94, 0.03, OAK, nc);
     soft(v, -5.2, G + 1.07, 4.18, 2.55, 0.06, 0.64, 0x2a211b, 0.02);
     b.collider(-5.2, G + 0.55, 4.15, 2.45, 1.1, 0.55);
-    l.box(-5.2, G + 1.02, 4.44, 2.4, 0.02, 0.02, PINK, nc);
+    l.box(-5.2, G + 1.02, 4.44, 2.4, 0.02, 0.02, GLOW, nc);
     for (const dx of [-0.12, 0, 0.12]) {
       v.cylinder(-5.2 + dx, G + 1.1, 4.15, 0.018, 0.3, BRASS, nc);
       soft(v, -5.2 + dx, G + 1.46, 4.17, 0.045, 0.16, 0.03, [PINK, 0xf2c230, 0x2b8a9c][Math.round(dx * 8) + 1]!, 0.01);
@@ -367,7 +368,7 @@ export function furnishBanjos(b: StaticBuilder, v: StaticBuilder, l: StaticBuild
     for (const xx of [-6.0, -5.2, -4.4]) stool(xx, G, 4.85, 0.8, 0x7a2a2a);
     for (const y of [1.35, 1.8, 2.25]) {
       v.box(-5.0, G + y, 3.22, 2.6, 0.03, 0.2, BLACK, nc);
-      l.box(-5.0, G + y + 0.02, 3.14, 2.6, 0.012, 0.012, PINK, nc);
+      l.box(-5.0, G + y + 0.02, 3.14, 2.6, 0.012, 0.012, GLOW, nc);
       for (let k = 0; k < 15; k++) {
         const c = [0x2f5d2a, 0x8a4a1a, 0xc8dce4, 0x7a1f2a, 0xd8a840, 0x2a5a8a][(k * 5 + Math.round(y * 10)) % 6]!;
         const bx = -6.15 + k * 0.165;
@@ -469,7 +470,7 @@ export function furnishBanjos(b: StaticBuilder, v: StaticBuilder, l: StaticBuild
       soft(v, x + 0.55, F + 0.68, z + dz, 0.36, 0.17, 0.6, 0x5a6a9a, 0.08, { roll: 24 });
     }
     for (let k = 0; k < 8; k++) soft(v, 10.3, F + 0.95, z - 1.4 + k * 0.4, 0.12, 1.15, 0.38, 0x3a4468, 0.05);
-    l.box(10.355, F + 1.56, z, 0.02, 0.03, 3.1, PINK, nc);
+    l.box(10.355, F + 1.56, z, 0.02, 0.03, 3.1, GLOW, nc);
     b.collider(x, F + 0.28, z, 2.5, 0.56, 2.4);
     for (const s of [-1, 1]) {
       soft(v, 10.05, F + 0.3, z + s * 1.55, 0.44, 0.4, 0.5, WALNUT, 0.02);
@@ -534,10 +535,10 @@ export function furnishBanjos(b: StaticBuilder, v: StaticBuilder, l: StaticBuild
   }
 
   function music(): void {
-    // Decks on a black stand under a pink light, speaker stacks, a drum kit, and a wall of banjos.
+    // Decks on a black stand under a line of light, speaker stacks, a drum kit, and a wall of banjos.
     const X = -11.25;
     v.box(X, F + 0.46, 6.2, 0.7, 0.92, 2.3, 0x1c1a20, nc);
-    for (let k = 0; k < 9; k++) l.box(X + 0.356, F + 0.14 + k * 0.088, 6.2, 0.008, 0.024, 2.1 - Math.abs(k - 4) * 0.32, k % 2 ? PINK : 0x3de0ff, nc);
+    for (let k = 0; k < 9; k++) l.box(X + 0.356, F + 0.14 + k * 0.088, 6.2, 0.008, 0.024, 2.1 - Math.abs(k - 4) * 0.32, k % 2 ? GLOW : 0x3de0ff, nc);
     soft(v, X, F + 0.95, 6.2, 0.78, 0.05, 2.4, BLACK, 0.01);
     b.collider(X, F + 0.48, 6.2, 0.76, 0.98, 2.4);
     for (const s of [-1, 1]) {
@@ -599,7 +600,7 @@ export function furnishBanjos(b: StaticBuilder, v: StaticBuilder, l: StaticBuild
       books(x, F + 0.24, z, 0.36, Math.round(x * 10) + 400, 'x');
     }
     for (let i = 0; i < 4; i++) for (let k = 0; k < 3; k++) for (let s = 0; s < 3; s++) v.box(-11.93, F + 1.75 + k * 0.32, 3.55 + i * 0.0 + s * 0.1 + i * 1.62, 0.05, 0.3, 0.05, (i + k) % 2 ? 0x2a1c30 : 0x5a3064, nc);
-    l.box(-8.6, 6.6, 6.2, 5.0, 0.02, 0.05, PINK, nc);
+    l.box(-8.6, 6.6, 6.2, 5.0, 0.02, 0.05, GLOW, nc);
     l.box(-8.6, 6.6, 8.6, 5.0, 0.02, 0.05, 0x3de0ff, nc);
     for (const z of [4.2, 7.4]) down(-8.5, 6.63, z);
     curtain('x', 3.34, -11.4, -10.85, F + 0.03, 6.45, 0x2a1c30);
@@ -833,9 +834,9 @@ function drawPictures(v: StaticBuilder, l: StaticBuilder, pics: Pictures): void 
   const bar = pics.draw(400, 96, (g, w, h) => {
     g.fillStyle = '#0d0f14';
     g.fillRect(0, 0, w, h);
-    g.shadowColor = '#ff3df2';
+    g.shadowColor = '#ffffff';
     g.shadowBlur = 16;
-    g.fillStyle = '#ff9df8';
+    g.fillStyle = '#ffffff';
     g.font = 'italic bold 56px Georgia, serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';

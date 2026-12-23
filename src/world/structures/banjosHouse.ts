@@ -50,18 +50,20 @@ const COPING = 0xb9b6ae;
 const DECK = 0x8f6a47;
 /** Banjo's pink. */
 export const PINK = 0xff3df2;
+/** The colour of his light strips and neon: a clean white. */
+const GLOW = 0xf6f8ff;
 const STEEL = 0x8d9298;
 
 type AddGlass = (centre: Vector3, size: Vector3, rot: Quaternion) => void;
 
 // ---- Things that light up after dark ----
 
-const pinkGlow = new MeshBasicMaterial({ color: PINK, toneMapped: false });
+const whiteGlow = new MeshBasicMaterial({ color: GLOW, toneMapped: false });
 const poolWater = new MeshBasicMaterial({ transparent: true, opacity: 0.72, depthWrite: false });
 const poolHalo = new MeshBasicMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false, toneMapped: false });
 poolHalo.visible = false;
 export function setBanjoNight(on: boolean): void {
-  pinkGlow.color.set(PINK).multiplyScalar(on ? 1 : 0.62);
+  whiteGlow.color.set(GLOW).multiplyScalar(on ? 1 : 0.92);
   poolWater.color.setHex(on ? 0x59f2ff : 0x9ad8e6);
   poolHalo.visible = on;
 }
@@ -97,7 +99,7 @@ export function buildBanjosHouse(b: StaticBuilder, addGlass: AddGlass, doors: Do
   const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), Math.PI);
   const neon: MeshBasicMaterial[] = [];
   for (const side of [-1, 1]) {
-    const s = makeSign("BANJO'S HOUSE", 7.4, 1.35, '#0c0c14', '#ff3df2', true);
+    const s = makeSign("BANJO'S HOUSE", 7.4, 1.35, '#0c0c14', '#ffffff', true);
     s.position.copy(b.toWorld(5.8, 8.05, HOUSE_Z - 5.6 + side * 0.11));
     s.quaternion.copy(b.rotation);
     if (side < 0) s.quaternion.multiply(turn);
@@ -107,7 +109,7 @@ export function buildBanjosHouse(b: StaticBuilder, addGlass: AddGlass, doors: Do
 
   const glowing = glow.build();
   glowing.geometry.deleteAttribute('color');
-  glowing.material = pinkGlow;
+  glowing.material = whiteGlow;
   glowing.castShadow = glowing.receiveShadow = false;
   decor.push(glowing);
 
@@ -411,9 +413,9 @@ function frontGarden(b: StaticBuilder, glow: StaticBuilder, doors: Doors): void 
   }
   addBin(b, -13.55, 0.18, 1.7, 'wheelie', 0x2b2b2f, 0x1a1a1a, 90);
   addBin(b, -13.55, 0.18, 2.5, 'wheelie', 0x2b2b2f, 0x2a4f8c, 90);
-  // Pink light under the coping of the front wall.
-  glow.box(-1.6, 0.875, -15.735, 2.5, 0.03, 0.02, PINK, nc);
-  glow.box(-12.3, 0.875, -15.735, 3.3, 0.03, 0.02, PINK, nc);
+  // Light under the coping of the front wall.
+  glow.box(-1.6, 0.875, -15.735, 2.5, 0.03, 0.02, GLOW, nc);
+  glow.box(-12.3, 0.875, -15.735, 3.3, 0.03, 0.02, GLOW, nc);
 }
 
 // ---- The house ----
@@ -662,8 +664,8 @@ function windows(b: StaticBuilder, v: StaticBuilder, addGlass: AddGlass, doors: 
           box(l, a + 0.05, y - 0.15, -0.035, 0.34, 0.07, 0.02, STEEL);
           box(l, free, y, 0.05, 0.03, 0.3, 0.04, STEEL);
           const [rx, rz] = P(a + 0.05, -0.04);
-          ring(l, rx, y + 0.62, rz, 0.13, 0.022, PINK, {}, 24); // a banjo for a knocker
-          box(l, a + 0.05, y + 0.86, -0.035, 0.035, 0.28, 0.02, PINK);
+          ring(l, rx, y + 0.62, rz, 0.13, 0.022, GLOW, {}, 24); // a banjo for a knocker
+          box(l, a + 0.05, y + 0.86, -0.035, 0.035, 0.28, 0.02, GLOW);
         } else {
           for (const o of [-0.026, 0.026]) for (const dy of [-hh * 0.27, hh * 0.24]) box(l, a, y + dy, o, lw - 0.28, hh * 0.4, 0.01, new Color(colour).multiplyScalar(0.9).getHex());
           for (const o of [-1, 1]) {
@@ -823,14 +825,14 @@ function linings(v: StaticBuilder): void {
 
 function outside(b: StaticBuilder, glow: StaticBuilder, doors: Doors, pics: Pictures): void {
   void doors;
-  // Porch: two wide steps, a floating timber canopy with a pink line round it.
+  // Porch: two wide steps, a floating timber canopy with a line of light round it.
   b.box(-1.0, 0.2, -4.9, 3.0, 0.4, 1.9, 0x9b978e);
   b.box(-1.0, 0.16, -6.02, 3.4, 0.32, 0.42, 0x9b978e);
   for (const x of [-1.75, -1.0, -0.25]) b.box(x, 0.405, -4.9, 0.72, 0.012, 1.84, 0xb5b0a5, { collide: false, jitter: 0.05 });
   b.box(-0.75, 0.415, -4.35, 0.9, 0.02, 0.5, 0x2a2622, nc); // mat
   b.box(-0.85, 3.12, -5.0, 3.6, 0.16, 2.0, FRAME, nc);
   for (let x = -2.55; x < 0.95; x += 0.2) b.box(x, 3.03, -5.0, 0.15, 0.02, 1.9, TIMBER[Math.round((x + 9) * 5) % 4]!, { collide: false, jitter: 0.08 });
-  glow.box(-0.85, 3.12, -6.015, 3.6, 0.04, 0.02, PINK, nc);
+  glow.box(-0.85, 3.12, -6.015, 3.6, 0.04, 0.02, GLOW, nc);
   // The number.
   const num = pics.draw(128, 128, (g, w, h) => {
     g.fillStyle = '#17181a';
@@ -846,12 +848,12 @@ function outside(b: StaticBuilder, glow: StaticBuilder, doors: Doors, pics: Pict
   // A big neon banjo on the timber, left of the tall window.
   const bx = -4.25;
   const z = -4.14;
-  for (const r of [0.42, 0.33]) ring(glow, bx, 4.5, z, r, 0.022, PINK, {}, 36);
-  for (const dx of [-0.055, 0.055]) glow.box(bx + dx, 5.72, z, 0.03, 1.62, 0.03, PINK, nc);
-  for (let k = 0; k < 6; k++) glow.box(bx, 5.1 + k * 0.24, z, 0.1, 0.02, 0.025, PINK, nc);
-  for (const s of [-1, 1]) glow.box(bx + s * 0.1, 6.62, z, 0.03, 0.26, 0.03, PINK, { collide: false, rollDeg: -s * 12 });
-  glow.box(bx, 6.76, z, 0.28, 0.03, 0.03, PINK, nc);
-  for (const s of [-1, 0, 1]) glow.box(bx + s * 0.05, 4.5, z, 0.012, 0.5, 0.02, PINK, nc);
+  for (const r of [0.42, 0.33]) ring(glow, bx, 4.5, z, r, 0.022, GLOW, {}, 36);
+  for (const dx of [-0.055, 0.055]) glow.box(bx + dx, 5.72, z, 0.03, 1.62, 0.03, GLOW, nc);
+  for (let k = 0; k < 6; k++) glow.box(bx, 5.1 + k * 0.24, z, 0.1, 0.02, 0.025, GLOW, nc);
+  for (const s of [-1, 1]) glow.box(bx + s * 0.1, 6.62, z, 0.03, 0.26, 0.03, GLOW, { collide: false, rollDeg: -s * 12 });
+  glow.box(bx, 6.76, z, 0.28, 0.03, 0.03, GLOW, nc);
+  for (const s of [-1, 0, 1]) glow.box(bx + s * 0.05, 4.5, z, 0.012, 0.5, 0.02, GLOW, nc);
   b.box(bx, 5.5, -4.09, 0.06, 2.9, 0.03, FRAME, nc);
 
   // The roof sign's frame.
@@ -875,7 +877,7 @@ function outside(b: StaticBuilder, glow: StaticBuilder, doors: Doors, pics: Pict
     b.collider(cx, F1 + 0.54, cz, ax ? L : 0.07, 1.08, ax ? 0.07 : L, { seeThrough: true });
   };
   glassRail(1.12, -6.5, 10.36, -6.5);
-  glow.box(5.8, C0 + 0.05, -6.615, 9.5, 0.035, 0.02, PINK, nc);
+  glow.box(5.8, C0 + 0.05, -6.615, 9.5, 0.035, 0.02, GLOW, nc);
   for (let x = 1.25; x < 10.3; x += 0.2) b.box(x, F1 + 0.012, -5.75, 0.17, 0.024, 1.55, DECK, { collide: false, jitter: 0.12 });
   // Two chairs and a table out there.
   for (const [x, yaw] of [[8.3, -18], [9.6, 18]] as const) lounger(b, x, F1 + 0.024, -5.65, yaw);
@@ -985,7 +987,7 @@ function backGarden(b: StaticBuilder, glow: StaticBuilder, decor: Object3D[]): v
     b.box(x, (PATIO + top) / 2, z, len, top - PATIO, 0.3, 0x3a3d42, { yawDeg: yaw });
     b.box(x, top + 0.03, z, len + 0.04, 0.06, 0.42, 0xd6d1c5, { yawDeg: yaw, collide: false });
     b.box(cx + Math.cos(a) * (R - 0.01), (PATIO + top) / 2, cz + Math.sin(a) * (R - 0.01), len, top - PATIO, 0.03, tile, { yawDeg: yaw, collide: false, jitter: 0.1 });
-    glow.box(cx + Math.cos(a) * (R + 0.37), top - 0.03, cz + Math.sin(a) * (R + 0.37), len + 0.09, 0.03, 0.02, PINK, { yawDeg: yaw, collide: false });
+    glow.box(cx + Math.cos(a) * (R + 0.37), top - 0.03, cz + Math.sin(a) * (R + 0.37), len + 0.09, 0.03, 0.02, GLOW, { yawDeg: yaw, collide: false });
   }
   const nx0 = cx + R * Math.cos(wide) - 0.05;
   const nl = neck.x1 - nx0;
@@ -995,14 +997,14 @@ function backGarden(b: StaticBuilder, glow: StaticBuilder, decor: Object3D[]): v
     b.box(nm, (PATIO + top) / 2, z, nl, top - PATIO, 0.3, 0x3a3d42);
     b.box(nm + 0.05, top + 0.03, z, nl + 0.1, 0.06, 0.42, 0xd6d1c5, nc);
     b.box(nm, (PATIO + top) / 2, cz + s * (neck.half - 0.01), nl, top - PATIO, 0.03, tile, nc);
-    glow.box(nm + 0.1, top - 0.03, z + s * 0.17, nl, 0.03, 0.02, PINK, nc);
+    glow.box(nm + 0.1, top - 0.03, z + s * 0.17, nl, 0.03, 0.02, GLOW, nc);
   }
   // The head of the banjo: a wider end with tuning pegs (they're the lights), and steps in.
   b.box(neck.x1 + 0.3, (PATIO + top) / 2, cz, 0.6, top - PATIO, 2.5, 0x3a3d42);
   b.box(neck.x1 + 0.3, top + 0.03, cz, 0.72, 0.06, 2.62, 0xd6d1c5, nc);
   for (const s of [-1, 1]) for (const dx of [0.12, 0.48]) {
     cone(b, neck.x1 + dx, top + 0.06, cz + s * 1.0, 0.05, 0.05, 0.2, STEEL, 10);
-    ball(glow, neck.x1 + dx, top + 0.34, cz + s * 1.0, 0.1, PINK);
+    ball(glow, neck.x1 + dx, top + 0.34, cz + s * 1.0, 0.1, GLOW);
   }
   b.box(neck.x1 + 0.8, PATIO + 0.16, cz, 0.42, 0.32, 1.6, 0xa8a398);
   b.box(neck.x1 - 0.2, PATIO + 0.17, cz, 0.42, 0.34, 1.68, tile);
