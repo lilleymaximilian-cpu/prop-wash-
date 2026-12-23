@@ -1,3 +1,4 @@
+import { connectedPads } from '../input/padStyle';
 /** The end of a zombie run, as everyone sees it (sent by the host as 'zb-res'). */
 export interface RunResults {
   won: boolean;
@@ -67,7 +68,7 @@ export class ResultsScreen {
     if (hint) hint.textContent = 'PRESS ANY KEY OR BUTTON TO CONTINUE';
     const poll = () => {
       if (this.el.hidden) return;
-      const pad = navigator.getGamepads?.().find((p) => p && p.connected);
+      const pad = connectedPads()[0];
       const down = !!pad?.buttons.some((b) => b.pressed);
       if (down && !this.padWas) this.dismiss();
       else requestAnimationFrame(poll);

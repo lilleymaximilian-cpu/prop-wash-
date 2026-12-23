@@ -1,8 +1,10 @@
+import { onPadKind, padKey, padText } from '../input/padStyle';
 import { PadAxis, PadButton } from '../input/gamepad';
 import { ACTIONS, ACTION_KEY, type Action, type ControlState } from '../input/controls';
 import { saveSettings, settings, THROTTLE_SOURCE_LABELS, THROTTLE_SOURCES, type ThrottleSource } from '../settings';
 
 const BUTTON_LABELS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'LS', 'RS', 'D↑', 'D↓', 'D←', 'D→', 'Guide'];
+const PS_LABELS = ['✕', '○', '□', '△', 'L1', 'R1', 'L2', 'R2', 'Create', 'Options', 'L3', 'R3', 'D↑', 'D↓', 'D←', 'D→', 'PS', 'Touchpad'];
 
 const ACTION_LABELS: Record<Action, string> = {
   arm: 'Arm (B)',
@@ -31,7 +33,7 @@ export class ControllerTest {
     this.root.className = 'ct';
     this.root.hidden = true;
     this.root.innerHTML = `
-      <h1>Controller test <span class="ct-close">View / T to close</span></h1>
+      <h1>Controller test <span class="ct-close">T to close</span></h1>
       <div class="ct-status"></div>
       <div class="ct-row">
         ${stickHtml('left', 'Left stick')}
@@ -50,7 +52,7 @@ export class ControllerTest {
         ${barHtml('roll', 'Roll', true)}
       </div>
       <div class="ct-actions">
-        ${ACTIONS.map((a) => `<div class="chip" data-action="${a}">${ACTION_LABELS[a]} <kbd>${keyName(ACTION_KEY[a])}</kbd></div>`).join('')}
+        ${ACTIONS.map((a) => `<div class="chip" data-action="${a}"><span></span> <kbd>${keyName(ACTION_KEY[a])}</kbd></div>`).join('')}
       </div>
       <h2>Settings</h2>
       <div class="ct-settings">
@@ -78,7 +80,7 @@ export class ControllerTest {
     };
 
     const btnWrap = this.q<HTMLDivElement>('.ct-buttons');
-    for (const label of BUTTON_LABELS) {
+    for (const label of PS_LABELS) {
       const b = document.createElement('div');
       b.className = 'btn';
       b.textContent = label;
@@ -86,6 +88,15 @@ export class ControllerTest {
       this.buttonEls.push(b);
     }
     this.bindSettings();
+    onPadKind((kind) => {
+      const names = kind === 'ps' ? PS_LABELS : BUTTON_LABELS;
+      this.buttonEls.forEach((el, i) => {
+        el.textContent = names[i] ?? '';
+        el.style.display = names[i] ? '' : 'none';
+      });
+      for (const a of ACTIONS) this.q(`.chip[data-action="${a}"] span`).textContent = padText(ACTION_LABELS[a]);
+      for (const id of ['lt', 'rt']) this.q(`[data-trigger="${id}"] .label`).textContent = padKey(id.toUpperCase());
+    });
   }
 
   private bindSettings(): void {

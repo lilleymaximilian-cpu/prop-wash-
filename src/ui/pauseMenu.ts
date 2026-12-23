@@ -1,3 +1,4 @@
+import { PAD_SYMBOLS, padKindChanged } from '../input/padStyle';
 import { SKY_MOODS } from '../world/sky';
 import { BINDABLE, bind, boundKey, keyLabel, resetBinds } from '../input/keyBinds';
 import { music } from '../audio/music';
@@ -1018,6 +1019,18 @@ function controllerPage(hooks: PauseMenuHooks): MenuPage {
         set: (i) => {
           inp.throttleSource = THROTTLE_SOURCES[i] ?? 'rightTrigger';
           saveSettings();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Button symbols',
+        hint: 'Auto shows the names on the controller you’re using: Xbox (A B X Y) or PlayStation (✕ ○ □ △).',
+        options: ['Auto', 'Xbox', 'PlayStation'],
+        get: () => PAD_SYMBOLS.indexOf(inp.padSymbols),
+        set: (i) => {
+          inp.padSymbols = PAD_SYMBOLS[i] ?? 'auto';
+          saveSettings();
+          padKindChanged();
         },
       },
       deadzone('deadzoneLeft', 'Left deadzone'),

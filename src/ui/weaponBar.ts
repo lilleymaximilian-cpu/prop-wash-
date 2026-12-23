@@ -1,3 +1,4 @@
+import { onPadKind, padText } from '../input/padStyle';
 import { WEAPONS, WEAPON_IDS, type WeaponId } from '../strike/loadout';
 
 /** How long the list stays up after a switch (s). */
@@ -27,7 +28,7 @@ export class WeaponBar {
     });
     const hint = document.createElement('div');
     hint.className = 'weapon-bar-hint';
-    hint.textContent = 'RB · 1–8 · WHEEL';
+    onPadKind(() => (hint.textContent = padText('RB · 1–8 · WHEEL')));
     this.el.appendChild(hint);
     parent.appendChild(this.el);
   }

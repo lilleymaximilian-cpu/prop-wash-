@@ -1,3 +1,4 @@
+import { connectedPads, notePad, onPadKind, padKey, padText } from '../input/padStyle';
 import './loadScreen.css';
 import { music } from '../audio/music';
 import { TRACKS } from '../audio/tracks';
@@ -78,11 +79,16 @@ class LoadScreen {
         <h1><span class="bl-word">${[...'SHIFTERS'].map((c) => `<span>${c}</span>`).join('')}</span></h1>
         <div class="bl-sub"><span>FPV SIMULATOR</span><b>CO-OP READY</b></div></div>
       <div class="bl-load"><div class="bl-steps"></div><div class="bl-ring"><svg viewBox="0 0 170 170"></svg><div class="bl-pct"><span>0</span><small>LOADING</small></div></div></div>
-      <div class="bl-deploy"><div class="bl-hint">ALL SYSTEMS READY<br>ENTER · CLICK · START</div><div class="bl-btn"><b>A</b>DEPLOY</div></div>
+      <div class="bl-deploy"><div class="bl-hint">ALL SYSTEMS READY<br>ENTER · CLICK · <span></span></div><div class="bl-btn"><b></b>DEPLOY</div></div>
       <div class="bl-bars"></div><div class="bl-flash"></div>
       <div class="bl-tc"><div><span class="bl-rec"></span>LIVE FEED · CAM 04 · <b>OPERATOR P1</b></div><div>TC <span class="bl-clock"></span> · 5.8 GHZ · <b>SIGNAL 98%</b></div></div>
-      <div class="bl-btm"><em>INTEL</em><span class="bl-roll">${[...TIPS, ...TIPS].map((t) => t.toUpperCase()).join(' <i>///</i> ')}</span></div>
+      <div class="bl-btm"><em>INTEL</em><span class="bl-roll"></span></div>
       <div class="bl-music">&#9834; CLICK FOR SOUNDTRACK</div>`;
+    onPadKind(() => {
+      this.root.querySelector('.bl-hint span')!.textContent = padKey('START');
+      this.root.querySelector('.bl-btn b')!.textContent = padKey('A');
+      this.root.querySelector('.bl-roll')!.innerHTML = [...TIPS, ...TIPS].map((t) => padText(t).toUpperCase()).join(' <i>///</i> ');
+    });
     document.body.appendChild(this.root);
     this.q = <T extends Element>(sel: string) => this.root.querySelector(sel) as T;
 
@@ -279,8 +285,9 @@ function waitForLaunch(swallow: () => boolean): Promise<void> {
     // button has been pressed, so the press that connects it launches too.
     const poll = () => {
       if (finished) return;
-      for (const pad of navigator.getGamepads?.() ?? []) {
-        if (pad && (pad.buttons[0]?.pressed || pad.buttons[9]?.pressed)) return go();
+      for (const pad of connectedPads()) {
+        notePad(pad.id);
+        if (pad.buttons[0]?.pressed || pad.buttons[9]?.pressed) return go();
       }
       requestAnimationFrame(poll);
     };

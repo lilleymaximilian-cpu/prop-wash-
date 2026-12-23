@@ -365,7 +365,7 @@ export class Controls {
     }
 
     for (const a of ACTIONS) {
-      const held = (pad?.buttons[ACTION_BUTTON[a]]?.pressed ?? false) || this.keyboard.isDown(ACTION_KEY[a]);
+      const held = (pad?.buttons[ACTION_BUTTON[a]]?.pressed ?? false) || (a === 'map' && (pad?.buttons[PadButton.Touchpad]?.pressed ?? false)) || this.keyboard.isDown(ACTION_KEY[a]);
       s.pressed[a] = held && !this.prevHeld[a];
       s.held[a] = held;
       this.prevHeld[a] = held;

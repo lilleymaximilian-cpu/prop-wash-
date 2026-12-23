@@ -1,3 +1,5 @@
+import { connectedPads, notePad } from './padStyle';
+
 /**
  * Finds and tracks one gamepad through the Gamepad API.
  *
@@ -19,28 +21,19 @@ export class GamepadReader {
 
   /** Fresh snapshot of the tracked pad, or null if none is connected. Call once per frame. */
   poll(): Gamepad | null {
-    const pads = navigator.getGamepads();
-    if (this.index !== null) {
-      const pad = pads[this.index];
-      if (pad && pad.connected) return pad;
-      this.index = null;
-    }
-    // Nothing tracked (or it vanished): adopt the first connected pad, preferring the standard mapping.
-    let fallback: Gamepad | null = null;
-    for (const pad of pads) {
-      if (!pad || !pad.connected) continue;
-      if (pad.mapping === 'standard') {
-        this.index = pad.index;
-        return pad;
-      }
-      fallback ??= pad;
-    }
-    if (fallback) this.index = fallback.index;
-    return fallback;
+    const pads = connectedPads();
+    let pad = pads.find((p) => p.index === this.index);
+    // Nothing tracked (or it vanished): the first connected pad, preferring the standard mapping.
+    pad ??= pads.find((p) => p.mapping === 'standard') ?? pads[0];
+    // Two plugged in: whichever you pick up and press.
+    if (pads.length > 1 && !pad?.buttons.some((b) => b.pressed)) pad = pads.find((p) => p.mapping === 'standard' && p.buttons.some((b) => b.pressed)) ?? pad;
+    this.index = pad?.index ?? null;
+    if (pad) notePad(pad.id);
+    return pad ?? null;
   }
 }
 
-/** Indices of the W3C "standard" gamepad mapping, as used by Xbox controllers in Chrome. */
+/** Indices of the W3C "standard" gamepad mapping, as used by Xbox and PlayStation controllers (A is ✕, B ○, X □, Y △; see padStyle.ts). */
 export const PadButton = {
   A: 0,
   B: 1,
@@ -59,6 +52,8 @@ export const PadButton = {
   DLeft: 14,
   DRight: 15,
   Guide: 16,
+  /** Pressing the touchpad (PlayStation only). */
+  Touchpad: 17,
 } as const;
 
 export const PadAxis = { LX: 0, LY: 1, RX: 2, RY: 3 } as const;

@@ -1,3 +1,4 @@
+import { padKey } from '../input/padStyle';
 import type { StrikeResult } from '../strike/strikeWorld';
 
 /** DOUBLE KILL, TRIPLE KILL...: targets (soldiers, VIPs, the special target) killed by one bomb, or '' for fewer than two. */
@@ -53,7 +54,7 @@ export class AftermathOverlay {
         <div class="am-bomb">${bomb.toUpperCase()}</div>
         ${lines.map((l) => `<div>${l}</div>`).join('')}
       </div>
-      ${punch ? '' : '<div class="am-skip">A / B — SKIP</div>'}`;
+      ${punch ? '' : `<div class="am-skip">${padKey('A')} / ${padKey('B')} — SKIP</div>`}`;
     this.el.hidden = false;
   }
 

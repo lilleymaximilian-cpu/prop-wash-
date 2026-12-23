@@ -1,3 +1,4 @@
+import { padText } from '../input/padStyle';
 import type { Drone } from '../physics/drone';
 
 /** What a lesson can see each frame. */
@@ -259,6 +260,6 @@ export class Tutorial {
   private show(html: string): void {
     if (html === this.lastHtml) return;
     this.lastHtml = html;
-    this.el.innerHTML = html;
+    this.el.innerHTML = padText(html);
   }
 }

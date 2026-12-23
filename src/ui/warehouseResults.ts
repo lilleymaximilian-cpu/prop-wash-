@@ -1,3 +1,4 @@
+import { connectedPads, padText } from '../input/padStyle';
 import type { SoloResults } from '../modes/warehouseSolo';
 
 /**
@@ -39,7 +40,7 @@ export function showWarehouseResults(r: SoloResults, done: () => void): void {
   addEventListener('pointerdown', close);
   const poll = () => {
     if (closed) return;
-    for (const pad of navigator.getGamepads?.() ?? []) if (pad?.buttons.some((b) => b.pressed)) close();
+    for (const pad of connectedPads()) if (pad.buttons.some((b) => b.pressed)) close();
     requestAnimationFrame(poll);
   };
   requestAnimationFrame(poll);
@@ -54,7 +55,7 @@ export function showDuelResult(text: string, won: boolean, rematch: () => void, 
       <div class="wh-tag">RIFLE 1V1 · WAREHOUSE</div>
       <h1 class="${won ? 'won' : 'lost'}">${won ? 'VICTORY' : 'DEFEAT'}</h1>
       <div class="wh-row"><span>Result</span><b>${text}</b></div>
-      <div class="wh-go">A / ENTER: REMATCH  ·  B / ESC: LEAVE</div>
+      <div class="wh-go">${padText('A / ENTER: REMATCH  ·  B / ESC: LEAVE')}</div>
     </div>`;
   document.body.appendChild(el);
   const opened = performance.now();
@@ -71,7 +72,7 @@ export function showDuelResult(text: string, won: boolean, rematch: () => void, 
     if (yes) {
       if (asked) return;
       asked = true;
-      el.querySelector('.wh-go')!.textContent = 'REMATCH ASKED  ·  WAITING FOR YOUR OPPONENT  ·  B / ESC: LEAVE';
+      el.querySelector('.wh-go')!.textContent = padText('REMATCH ASKED  ·  WAITING FOR YOUR OPPONENT  ·  B / ESC: LEAVE');
       rematch();
       return;
     }
@@ -85,9 +86,9 @@ export function showDuelResult(text: string, won: boolean, rematch: () => void, 
   addEventListener('keydown', key);
   const poll = () => {
     if (closed) return;
-    for (const pad of navigator.getGamepads?.() ?? []) {
-      if (pad?.buttons[0]?.pressed) pick(true);
-      if (pad?.buttons[1]?.pressed) pick(false);
+    for (const pad of connectedPads()) {
+      if (pad.buttons[0]?.pressed) pick(true);
+      if (pad.buttons[1]?.pressed) pick(false);
     }
     requestAnimationFrame(poll);
   };

@@ -6,7 +6,7 @@ Browser FPV acro drone simulator. Vite + TypeScript + three.js. The flight model
 npm install && npm run dev
 ```
 
-Open in Chrome, plug in an Xbox controller and press any button on it. Click the page once to turn on sound (browsers only start audio after a click or key press, and controller buttons don't count). Until sound is on, a banner at the top of the screen says so.
+Open in Chrome or Safari, connect an Xbox or PlayStation (PS5 / PS4) controller by USB or Bluetooth and press any button on it. Click the page once to turn on sound (browsers only start audio after a click or key press, and controller buttons don't count). Until sound is on, a banner at the top of the screen says so.
 
 ## Controls
 
@@ -36,6 +36,8 @@ The OSD shows flight mode and camera (top left), the flight timer and FPS (top r
 **Mini map** (top right, under the time): a round map that turns with you, so the way you're looking is always up, with an **N** on its rim. It's a real picture of the map from straight above (roads, buildings, trees and shadows), taken once while the game loads. You're the white arrow in the middle; your team are green dots (with their P number), soldiers are red dots, military vehicles red blocks, helicopters red crosses, VIPs small gold dots and the special targets gold diamonds; your parked car is a blue block. Teammates, special targets and your car stay pinned to the rim when they're out of range, so you can see which way they are. It zooms out as you go faster: about 120 m on foot, 200 m in a car and 260 m in the air. It's darker at night, and off in a sniper battle the other player doesn't show. Turn it off with Settings → Graphics → **Mini map**.
 
 A small box on the left says what you are right now (DRONE, ON FOOT, DRIVING or PASSENGER) and which button does what from there: **D-pad up** (keyboard **F**) into a car or back to the drone, **D-pad right** (**G**) on foot or out of the car, **Y** (**C**) to change the view (FPV / chase camera, first / third person, chase / bonnet view), and as a passenger **A** (**R**) to change seat. A row you can't use yet is greyed out and says why (e.g. CAR (WALK UP TO IT) until you're close enough). Turn it off with Settings → Graphics → **Button prompts**.
+
+**PlayStation controllers:** ✕ is A, ○ is B, □ is X, △ is Y, L1/R1 are LB/RB, L2/R2 are LT/RT, Create is View and Options is Start. Pressing the touchpad opens the map too. On-screen prompts switch to the PlayStation names by themselves; Settings → Controller → Button symbols forces Xbox or PlayStation. Code: `src/input/padStyle.ts` (it also puts the buttons in order for browsers that report a PlayStation pad raw).
 
 The pause menu is fully controller-driven (D-pad or stick to move, left/right to adjust, A select, B back, Start close):
 

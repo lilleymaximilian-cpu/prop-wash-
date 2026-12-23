@@ -1,3 +1,4 @@
+import { padText } from '../input/padStyle';
 import { config } from '../config';
 import type { PursuitRole } from '../modes/pursuit';
 import { drawBaseMap, MAP_PX } from './dossier';
@@ -61,7 +62,7 @@ export class Briefing {
         ];
     const asset = hunter ? 'FPV STRIKE DRONE' : 'GETAWAY VEHICLE';
     const opposition = info.runner ? (hunter ? `${info.runner} AT THE WHEEL` : 'HUNTER PILOTS') : hunter ? 'COMPUTER DRIVER' : 'COMPUTER-FLOWN DRONE';
-    this.el.innerHTML = `
+    this.el.innerHTML = padText(`
       <div class="ds-card">
         <div class="ds-band">CLASSIFIED // OPERATION HOT PURSUIT // EYES ONLY</div>
         <div class="ds-head">
@@ -88,7 +89,7 @@ export class Briefing {
             </div>
           </div>
         </div>
-      </div>`;
+      </div>`);
     this.map ??= drawBaseMap();
     const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
     const g = canvas?.getContext('2d');
@@ -120,7 +121,7 @@ export class Briefing {
           'The OSD counts hits, hit rate and headshots.',
           'Host a room in Multiplayer to fight a friend 1v1.',
         ];
-    this.el.innerHTML = `
+    this.el.innerHTML = padText(`
       <div class="ds-card">
         <div class="ds-band">CLASSIFIED // OPERATION LONG SHOT // EYES ONLY</div>
         <div class="ds-head">
@@ -146,7 +147,7 @@ export class Briefing {
             </div>
           </div>
         </div>
-      </div>`;
+      </div>`);
     const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
     const g = canvas?.getContext('2d');
     if (g) drawPlatform(g);
@@ -165,7 +166,7 @@ export class Briefing {
       'No health regeneration. Ammo and a med kit are dropped between waves.',
       'Everyone carries the same AR-15: 4 body hits or 2 headshots kill.',
     ];
-    this.el.innerHTML = `
+    this.el.innerHTML = padText(`
       <div class="ds-card">
         <div class="ds-band">CLASSIFIED // OPERATION CLEAN SWEEP // EYES ONLY</div>
         <div class="ds-head">
@@ -191,7 +192,7 @@ export class Briefing {
             </div>
           </div>
         </div>
-      </div>`;
+      </div>`);
     const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
     const g = canvas?.getContext('2d');
     if (g) drawWarehouse(g);
@@ -210,7 +211,7 @@ export class Briefing {
       'Find three clues, gather the cure parts, hold the lab while it brews.',
       'Kill Patient Zero to release the cure and save the town.',
     ];
-    this.el.innerHTML = `
+    this.el.innerHTML = padText(`
       <div class="ds-card">
         <div class="ds-band">CLASSIFIED // OPERATION OUTBREAK // EYES ONLY</div>
         <div class="ds-head">
@@ -236,7 +237,7 @@ export class Briefing {
             </div>
           </div>
         </div>
-      </div>`;
+      </div>`);
     this.map ??= drawBaseMap();
     const canvas = this.el.querySelector<HTMLCanvasElement>('.ds-map');
     const g = canvas?.getContext('2d');

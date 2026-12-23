@@ -1,3 +1,4 @@
+import { padText } from '../input/padStyle';
 import type { Drone } from '../physics/drone';
 import type { Race } from '../world/race';
 
@@ -259,7 +260,7 @@ export class Osd {
   private text(el: HTMLElement, key: string, t: string): void {
     if (this.last[key] === t) return;
     this.last[key] = t;
-    el.textContent = t;
+    el.textContent = padText(t);
   }
 
   private setPanel(sw: OsdInfo['switches']): void {
@@ -278,7 +279,7 @@ export class Osd {
       row.className = r.ok ? 'osd-switch-row' : 'osd-switch-row off';
       const k = document.createElement('span');
       k.className = 'osd-key';
-      k.textContent = r.keys;
+      k.textContent = padText(r.keys);
       row.append(k, r.label);
       this.panel.appendChild(row);
     }
@@ -287,7 +288,7 @@ export class Osd {
   private set(k: keyof Osd['parts'], text: string): void {
     if (this.last[k] === text) return;
     this.last[k] = text;
-    this.parts[k].textContent = text;
+    this.parts[k].textContent = padText(text);
   }
 }
 

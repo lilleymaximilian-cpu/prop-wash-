@@ -34,6 +34,8 @@ export interface InputSettings {
   /** Invert flags per raw stick axis (LX, LY, RX, RY). */
   invert: { lx: boolean; ly: boolean; rx: boolean; ry: boolean };
   throttleSource: ThrottleSource;
+  /** Which button names to show: by the controller in use, or always Xbox / PlayStation ones (input/padStyle.ts). */
+  padSymbols: 'auto' | 'xbox' | 'ps';
   /** Look speed through a sight or scope, times the automatic zoom-matched speed (1 = matched). */
   scopeSpeed: number;
   /** How fast the right stick turns your view with a gun (on foot, in a car, on the chain gun), 1 = default. */
@@ -143,6 +145,7 @@ function defaults(): Settings {
       deadzoneRight: config.input.deadzoneRight,
       invert: { lx: false, ly: false, rx: false, ry: false },
       throttleSource: config.input.throttleSource,
+      padSymbols: 'auto',
       scopeSpeed: 1,
       lookSpeed: 1,
     },

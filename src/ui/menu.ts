@@ -1,3 +1,4 @@
+import { onPadKind, padKey, padText } from '../input/padStyle';
 import type { NavKey } from '../input/menuNav';
 import { MenuScene } from './menuScene';
 
@@ -104,6 +105,10 @@ export class Menu {
     this.el.className = 'menu';
     this.el.hidden = true;
     parent.appendChild(this.el);
+    onPadKind(() => {
+      this.html = '';
+      if (this.isOpen) this.render();
+    });
     this.el.addEventListener('mousemove', (e) => this.pointer(e, false));
     this.el.addEventListener('click', (e) => this.pointer(e, true));
   }
@@ -284,7 +289,7 @@ export class Menu {
     this.scene.show(this.page?.cards !== undefined);
     if (html !== this.html) {
       this.html = html;
-      this.el.innerHTML = html;
+      this.el.innerHTML = padText(html);
       this.version++;
     }
   }
@@ -337,7 +342,7 @@ function titleHtml(page: MenuPage, index: number, rows: string[], hint: string):
         ${rows.join('')}
         <div class="menu-hint">${hint}</div>
       </div>
-      ${foot(key('A', 'Select') + key('▲ ▼', 'Move') + key('‹ ›', 'Adjust') + key('LB RB', 'Tabs'))}`;
+      ${foot(key(padKey('A'), 'Select') + key('▲ ▼', 'Move') + key('‹ ›', 'Adjust') + key('LB RB', 'Tabs'))}`;
   }
   const cardHtml = cards.map((c, i) => {
     const item = page.items[i];
@@ -349,7 +354,7 @@ function titleHtml(page: MenuPage, index: number, rows: string[], hint: string):
         <div class="tt-name">${item?.label ?? ''}</div>
         <div class="tt-blurb">${c.blurb}</div>
         ${best ? `<div class="tt-best">${best}</div>` : ''}
-        <div class="tt-go">A · ${c.go}</div>
+        <div class="tt-go">${padKey('A')} · ${c.go}</div>
       </div>
     </div>`;
   });
@@ -363,5 +368,5 @@ function titleHtml(page: MenuPage, index: number, rows: string[], hint: string):
       <div class="tt-panel tt-squad"><div><em>SQUAD</em><span>${p.squad()}</span></div><div class="tt-edit">MULTIPLAYER TAB</div></div>
     </div>
     <div class="tt-ticker"><b>INTEL</b><div class="tt-scroll"><span>${p.ticker()}</span></div></div>` : ''}
-    ${foot(key('A', 'Select') + key('▲ ▼', 'Mode') + key('LB RB', 'Tabs'))}`;
+    ${foot(key(padKey('A'), 'Select') + key('▲ ▼', 'Mode') + key('LB RB', 'Tabs'))}`;
 }

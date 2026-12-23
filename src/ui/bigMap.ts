@@ -1,3 +1,4 @@
+import { connectedPads, onPadKind, padText } from '../input/padStyle';
 import { TOP_DOWN } from '../world/topDown';
 
 /** The patch of the overhead picture the full map shows: everything that's built on. */
@@ -47,7 +48,7 @@ export class BigMap {
     this.g = this.canvas.getContext('2d')!;
     const help = document.createElement('div');
     help.className = 'bigmap-help';
-    help.textContent = 'SCROLL / LT RT: ZOOM · DRAG: MOVE · CLICK / A: WAYPOINT · RIGHT-CLICK / X: CLEAR · M / B: CLOSE';
+    onPadKind(() => (help.textContent = padText('LT RT / SCROLL: ZOOM · DRAG: MOVE · A / CLICK: WAYPOINT · X / RIGHT-CLICK: CLEAR · B / M: CLOSE')));
     this.el.append(this.canvas, help);
     parent.append(this.el);
     this.readout = document.createElement('div');
@@ -157,7 +158,7 @@ export class BigMap {
 
   /** While open: the left stick moves the cursor, A sets, X clears, B / View closes. Returns true to close. */
   handle(stick: { x: number; y: number }, dt: number): boolean {
-    const pad = navigator.getGamepads?.().find((p) => p && p.connected) ?? null;
+    const pad = connectedPads()[0] ?? null;
     const down = (i: number) => pad?.buttons[i]?.pressed ?? false;
     const edge = (i: number) => down(i) && !this.prevPad[i];
     let close = false;
