@@ -41,7 +41,7 @@ interface Slide {
 const BASE = import.meta.env.BASE_URL;
 const SLIDES: Slide[] = [
   { img: 'menu/freeroam.jpg', key: 'OPEN WORLD', title: 'FREE ROAM', blurb: 'Fly the drone, steal anything with wheels or rotors, and hunt targets across town.', at: [0.54, 0.16], lock: 'RECON', detail: 'IDENT CONFIRMED' },
-  { img: 'menu/zombies.jpg', key: 'OPERATION OUTBREAK', title: 'ZOMBIES', blurb: 'Survive the rounds, cure the town and bring down Patient Zero.', at: [0.44, 0.34], lock: 'PATIENT ZERO', detail: 'THREAT LEVEL: EXTREME', zombie: true },
+  { img: 'menu/zombies.jpg', key: 'OPERATION OUTBREAK', title: 'ZOMBIES', blurb: 'Survive the rounds, cure the town and bring down Patient Zero.', at: [0.67, 0.29], lock: 'PATIENT ZERO', detail: 'THREAT LEVEL: EXTREME', zombie: true },
   { img: 'menu/sniper.jpg', key: 'DECK IN THE SKY', title: 'SNIPER 1V1', blurb: 'One gap. One shot. First clean headshot takes the round.', at: [0.62, 0.42], lock: 'TARGET DECK', detail: 'RANGE 412 M' },
   { img: 'menu/pursuit.jpg', key: 'HOT PURSUIT', title: 'HOT PURSUIT', blurb: 'Run down the getaway supercar before it reaches the border.', at: [0.52, 0.55], lock: 'GETAWAY', detail: 'SPEED 214 KM/H' },
 ];

@@ -209,6 +209,7 @@ body:has(.menu.title:not([hidden])) .connect-prompt { top: auto; bottom: 3px; pa
 .tt-blurb { font-size: 12px; color: #c8d0bc; margin-top: 7px; line-height: 1.4; max-width: 68%; }
 .tt-best { margin-top: 7px; font-size: 10px; letter-spacing: 2px; color: var(--accent); }
 .tt-go { margin-top: 9px; font-size: 12px; letter-spacing: 3px; color: #000; background: var(--accent); padding: 6px 12px; width: max-content; }
+.tt-img[style*='zombies'] { background-position: 82% 27%; }
 .tt-card.sel { flex-grow: 3; border-color: #3ddc8488; border-left-color: var(--accent); background: linear-gradient(90deg, #17512fe0, #000b 75%); box-shadow: 0 0 30px #3ddc8426; }
 .tt-card.sel .tt-img { filter: none; }
 .tt-card.sel .tt-badges { display: flex; }
