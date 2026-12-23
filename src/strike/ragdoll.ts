@@ -4,6 +4,7 @@ import { GROUP } from '../physics/collision';
 import { P, PARTS } from './humanoid';
 import { extraMatrix, type Figure } from './figure';
 import { cutOperator, operatorReady, restHand, type OperatorBody } from './operatorModel';
+import { bossReady } from '../zombies/bossBody';
 import type { PartRenderer } from './partRenderer';
 import { SLICE_MATERIAL, sliceBox, sliceSolids, type Solid } from './slice';
 import { config } from '../config';
@@ -729,6 +730,18 @@ export class Ragdoll {
           body.pose(this.shown, this.fists, LIMP);
         }
       }
+      return;
+    }
+    if (this.figure.boss && bossReady()) {
+      const { build } = this.figure;
+      PARTS.forEach((p, i) => {
+        const b = this.bodies[i];
+        if (!b) return;
+        const t = b.translation();
+        const q = b.rotation();
+        this.shown[i]!.compose(pos.set(t.x, t.y, t.z), rot.set(q.x, q.y, q.z, q.w), build).multiply(m.makeTranslation(-p.center[0], -p.center[1], -p.center[2]));
+      });
+      r.pushBoss(this.shown, 0.1);
       return;
     }
     this.bodies.forEach((b, i) => {

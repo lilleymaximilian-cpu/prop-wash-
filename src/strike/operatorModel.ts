@@ -227,6 +227,12 @@ function light(m: MeshStandardMaterial): void {
   m.envMapIntensity = 0.32 * level;
 }
 
+/** Give another material the soldiers' reflections, kept in step with day and night. */
+export function followOperatorLight(m: MeshStandardMaterial): void {
+  materials.push(m);
+  light(m);
+}
+
 /** Reflections (as the guns have), turned down at night. */
 export function setOperatorLight(tex: Texture, k: number): void {
   env = tex;

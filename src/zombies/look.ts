@@ -270,10 +270,12 @@ export function zombieLook(seed: number, type: ZombieType, from?: Living): Zombi
     const j = 0.94 + Math.random() * 0.12;
     const [bx, by, bz] = type.build.map((v) => v * j) as [number, number, number];
     const figure: Figure = {
-      build: base.build.clone().multiply(new Vector3(bx, by, bz)),
+      // The boss is always his full size, whoever he'd have been (some townspeople are half size).
+      build: type.skin === 'boss' ? new Vector3(bx, by, bz) : base.build.clone().multiply(new Vector3(bx, by, bz)),
       bulk: base.bulk.map((v) => v.clone()),
       extras,
       shapes: base.shapes,
+      boss: type.skin === 'boss',
     };
     // Make sure every part has paint (some looks leave the rifle out).
     while (paint.length < PARTS.length) paint.push([new Color(skin)]);

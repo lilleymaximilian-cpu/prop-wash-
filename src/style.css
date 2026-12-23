@@ -266,7 +266,7 @@ body:has(.menu.title:not([hidden])) .connect-prompt { top: auto; bottom: 3px; pa
 .victory-flash.on { animation: victory-flash 1.4s ease-out forwards; }
 @keyframes victory-flash { 0% { opacity: 0.95; } 100% { opacity: 0; } }
 /* During the victory cutscene the HUD gets out of the way. */
-body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cutscene .xh { opacity: 0 !important; transition: opacity 0.5s; }
+body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cutscene .xh, body.cutscene .act-prompt { opacity: 0 !important; transition: opacity 0.5s; }
 
 /* An achievement popping up at the top of the screen (e.g. "Total Madness?"). */
 .achievement {

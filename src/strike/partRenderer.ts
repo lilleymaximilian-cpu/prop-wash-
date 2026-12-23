@@ -1,5 +1,6 @@
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
 import { bodyShapes, softBox } from './bodyShapes';
+import { BossBody } from '../zombies/bossBody';
 import { OperatorBody, type Manner, type Sculpt } from './operatorModel';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
@@ -200,6 +201,8 @@ export class PartRenderer {
   readonly bodies = new Group();
   private readonly pool: OperatorBody[] = [];
   private used = 0;
+  private readonly bosses: BossBody[] = [];
+  private bossUsed = 0;
   /** Where they're seen from: beyond NEAR_BODY m they're drawn from the light model. */
   readonly eye = new Vector3();
   private readonly near: Batch;
@@ -259,6 +262,17 @@ export class PartRenderer {
     else this.push(m, c);
   }
 
+  /** Draw Patient Zero in this pose (see bossBody.ts); `shut`: how closed his jaw is. */
+  pushBoss(frames: readonly Matrix4[], shut: number): void {
+    let b = this.bosses[this.bossUsed++];
+    if (!b) {
+      b = new BossBody();
+      this.bosses.push(b);
+      this.bodies.add(b.mesh);
+    }
+    b.pose(frames, shut, this.close, !this.far);
+  }
+
   begin(): void {
     for (const p of this.parts) p.n = 0;
     if (this.soft) this.soft.n = 0;
@@ -267,7 +281,7 @@ export class PartRenderer {
     this.distant.n = 0;
     for (const [a, b] of this.shaped.values()) a.n = b.n = 0;
     this.far = false;
-    this.used = 0;
+    this.used = this.bossUsed = 0;
   }
 
   /** Draw a sculpted soldier in this pose. */
@@ -302,6 +316,7 @@ export class PartRenderer {
   }
 
   end(): void {
+    for (let i = this.bossUsed; i < this.bosses.length; i++) this.bosses[i]!.mesh.visible = false;
     for (let i = this.used; i < this.pool.length; i++) this.pool[i]!.mesh.visible = false;
     for (const p of this.parts) p.end();
     this.soft?.end();

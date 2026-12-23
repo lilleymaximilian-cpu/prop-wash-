@@ -1,6 +1,8 @@
 import { bladeReaches } from '../strike/strikeWorld';
+import { bossReady, loadBossModel } from './bossBody';
+import { PARTS } from '../strike/humanoid';
 import { packShot, unpackShot, type Shot } from '../strike/ragdoll';
-import { BoxGeometry, Color as Colour, InstancedMesh, MeshBasicMaterial, Vector3, type Color, type Matrix4, type Scene } from 'three';
+import { BoxGeometry, Color as Colour, InstancedMesh, MeshBasicMaterial, Vector3, type Color, Matrix4, type Scene } from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { Message } from '../net/room';
 import { HitBox } from '../strike/hitbox';
@@ -127,6 +129,7 @@ export class Horde {
   /** The fungus and eyes, unlit so they glow at night (one draw call). */
   private readonly glowMesh = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ toneMapped: false }), 4000);
   private glowN = 0;
+  private bossWarm = false;
   private readonly glowPush = (m: Matrix4, c: Color): void => {
     if (this.glowN >= 4000) return;
     this.glowMesh.setMatrixAt(this.glowN, m);
@@ -204,7 +207,7 @@ export class Horde {
     this.glowMesh.frustumCulled = false;
     this.glowMesh.setColorAt(0, new Colour());
     this.glowMesh.count = 0;
-    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh, ...this.renderer.shapeMeshes, this.glowMesh);
+    hooks.scene.add(this.renderer.mesh, this.renderer.farMesh, ...this.renderer.shapeMeshes, this.renderer.bodies, this.glowMesh);
     this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = false;
     this.results = new ResultsScreen(hooks.ui);
     // Closing the results early ends the run there and then (solo or host; a guest just closes them).
@@ -304,6 +307,8 @@ export class Horde {
   }
 
   private showRenderer(on: boolean): void {
+    if (on) void loadBossModel();
+    this.renderer.bodies.visible = on;
     this.renderer.mesh.visible = this.renderer.farMesh.visible = this.glowMesh.visible = on;
     if (!on) for (const mesh of this.renderer.shapeMeshes) mesh.visible = false;
   }
@@ -1040,6 +1045,11 @@ export class Horde {
       z.draw(r, this.glowPush);
     }
     r.far = false;
+    if (!this.bossWarm && bossReady()) {
+      // Drawn once at no size, right in view, so the graphics card has him ready before he climbs out.
+      this.bossWarm = true;
+      r.pushBoss(PARTS.map(() => new Matrix4().makeScale(0, 0, 0).setPosition(viewer)), 0);
+    }
     r.end();
     const g = this.glowMesh;
     g.count = this.glowN;
@@ -1136,7 +1146,7 @@ export class Horde {
       return;
     }
     this.release(z);
-    this.hooks.bodyDown(z.frames, z.paint, z.figure, from, isHead ? 3 : 6, isHead, cut && cut.point.distanceTo(z.pos) < 4 ? cut : undefined);
+    this.hooks.bodyDown(z.frames, z.paint, z.figure, from, isHead ? 3 : 6, isHead, cut && !z.type.boss && cut.point.distanceTo(z.pos) < 4 ? cut : undefined);
     if (isHead) this.hooks.blood(z.chest(tmp).add(dir.set(0, 0.45, 0)), dir.set(0, 1, 0), 80);
   }
 

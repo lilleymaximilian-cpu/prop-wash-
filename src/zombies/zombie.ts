@@ -5,6 +5,7 @@ import { P, PARTS, newAngles, partMatrix, pose, solve } from '../strike/humanoid
 import type { PartRenderer } from '../strike/partRenderer';
 import type { Figure } from '../strike/figure';
 import { GLOWING, zombieLook, type Living } from './look';
+import { bossReady } from './bossBody';
 import type { ZombieType } from './types';
 
 const DEG = Math.PI / 180;
@@ -90,6 +91,8 @@ export class Zombie {
   private readonly missing: Set<number>;
   private readonly angles = newAngles();
   private readonly root = new Matrix4();
+  /** How far his jaw is flung open (the boss), 0..1. */
+  private jaw = 0;
   private phase = Math.random() * 6;
   /** Its own sway, so a crowd doesn't move in step. */
   private readonly quirk = Math.random();
@@ -288,6 +291,13 @@ export class Zombie {
 
   /** Draw into `r`; the glowing fungus and eyes go to `glow` (unlit) when given. */
   draw(r: PartRenderer, glow?: (m: Matrix4, c: Color) => void): void {
+    if (this.figure.boss && bossReady()) {
+      // Jaw working as he breathes, and flung wide when he strikes, spits, screams or breaks free.
+      const wide = Math.max(this.act >= 0 ? 1 : 0, Math.min(1, this.lunge * 2), this.emerging && this.emerging.t > RISING_T.hands ? 1 : 0);
+      this.jaw += (wide - this.jaw) * 0.18;
+      r.pushBoss(this.frames, (1 - this.jaw) * (0.72 + 0.2 * Math.sin(this.phase * 1.3)));
+      return;
+    }
     this.frames.forEach((f, i) => {
       if (i === P.rifle || this.missing.has(i)) return;
       partMatrix(i, f, m, this.figure.bulk[i]);
