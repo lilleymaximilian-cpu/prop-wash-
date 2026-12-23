@@ -146,11 +146,11 @@ body:has(.menu.title:not([hidden])) .connect-prompt { top: auto; bottom: 3px; pa
 .pointer-label { position: absolute; left: 0; top: 16px; transform: translateX(-50%); font-size: 11px; letter-spacing: 1px; color: #ff6a5a; white-space: pre; text-shadow: 0 0 3px #000; }
 
 /* Title menu (ui/menu.ts titleHtml): tabs along the top; on Play, the modes down the left over the rain scene (ui/menuScene.ts). */
-.menu-scene { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #05070b; }
+.menu-scene { position: fixed; inset: 0; z-index: 8; overflow: hidden; background: #05070b center / cover no-repeat; background-position: 72% 15%; }
 .menu-scene[hidden] { display: none; }
-.menu-photo, .menu-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.menu-photo { top: 62px; height: calc(100% - 62px); background: center top / cover no-repeat; transform-origin: 62% 0; animation: menu-drift 26s ease-in-out infinite alternate; }
-@keyframes menu-drift { to { transform: scale(1.07); } }
+.menu-scene video, .menu-scene canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.menu-scene video { object-fit: cover; object-position: 72% 15%; opacity: 0; transition: opacity 0.6s; }
+.menu-scene video.on { opacity: 1; }
 .menu.title:has(.tt-shade) { background: none; }
 .tt-shade { position: absolute; inset: 0; background: linear-gradient(90deg, #000c 0%, #0007 34%, #0000 58%), linear-gradient(#0000 60%, #000b); }
 .menu.title:not([hidden]) { display: block; }

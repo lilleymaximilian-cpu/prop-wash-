@@ -1,6 +1,6 @@
 /**
- * The Play tab's backdrop: the recon soldier in a street firefight. The picture drifts
- * slowly in and out, with soft, out-of-focus rain drawn live over it.
+ * The Play tab's backdrop: the recon soldier in the rain. A short looping clip
+ * (he breathes, and slowly turns his head) with soft, out-of-focus rain drawn live over it.
  * It lives outside the menu's own page, which is rebuilt every time you move.
  */
 const BASE = `${import.meta.env.BASE_URL}menu/`;
@@ -25,6 +25,7 @@ interface Drop {
 
 export class MenuScene {
   private readonly el = document.createElement('div');
+  private readonly video = document.createElement('video');
   private readonly canvas = document.createElement('canvas');
   private readonly streak = document.createElement('canvas');
   private readonly drops: Drop[] = [];
@@ -33,10 +34,22 @@ export class MenuScene {
   constructor(parent: HTMLElement) {
     this.el.className = 'menu-scene';
     this.el.hidden = true;
-    const photo = document.createElement('div');
-    photo.className = 'menu-photo';
-    photo.style.backgroundImage = `url('${BASE}freeroam.jpg')`;
-    this.el.append(photo, this.canvas);
+    this.el.style.backgroundImage = `url('${BASE}recon.jpg')`;
+    const v = this.video;
+    v.muted = true;
+    v.loop = true;
+    v.playsInline = true;
+    v.preload = 'auto';
+    v.disablePictureInPicture = true;
+    for (const [ext, type] of [['mp4', 'video/mp4'], ['webm', 'video/webm']] as const) {
+      const s = document.createElement('source');
+      s.src = `${BASE}recon.${ext}`;
+      s.type = type;
+      v.append(s);
+    }
+    // Until it plays (or if it can't), the still picture behind shows.
+    v.addEventListener('playing', () => v.classList.add('on'));
+    this.el.append(v, this.canvas);
     parent.append(this.el);
     for (const layer of LAYERS) for (let i = 0; i < layer.n; i++) this.drops.push({ x: Math.random(), y: Math.random(), size: 0.7 + Math.random() * 0.6, layer });
     this.drawStreak();
@@ -51,8 +64,13 @@ export class MenuScene {
     this.el.hidden = !on;
     if (on) {
       this.last = 0;
+      this.play();
       requestAnimationFrame(this.fall);
-    }
+    } else this.video.pause();
+  }
+
+  private play(): void {
+    this.video.play().catch(() => {}); // refused (e.g. low power mode): the still picture stays
   }
 
   /** One soft streak, drawn once and stamped for every drop. */
