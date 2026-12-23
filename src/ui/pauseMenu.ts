@@ -223,7 +223,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
     ],
     cards: [
       {
-        image: card('play'),
+        image: card('freeroam'),
         badges: [['FREE ROAM', 'green'], ['SOLO'], ['CO-OP']],
         blurb: 'The whole town is yours. Fly the drone, drive, steal the heli or the tank, race the gates and hunt special targets.',
         best: lap,

@@ -40,7 +40,7 @@ interface Slide {
 
 const BASE = import.meta.env.BASE_URL;
 const SLIDES: Slide[] = [
-  { img: 'boot/pilot-2.jpg', key: 'OPEN WORLD', title: 'FREE ROAM', blurb: 'Fly the drone, steal anything with wheels or rotors, and hunt targets across town.', at: [0.72, 0.3], lock: 'OPERATOR', detail: 'IDENT CONFIRMED' },
+  { img: 'menu/freeroam.jpg', key: 'OPEN WORLD', title: 'FREE ROAM', blurb: 'Fly the drone, steal anything with wheels or rotors, and hunt targets across town.', at: [0.54, 0.16], lock: 'RECON', detail: 'IDENT CONFIRMED' },
   { img: 'menu/zombies.jpg', key: 'OPERATION OUTBREAK', title: 'ZOMBIES', blurb: 'Survive the rounds, cure the town and bring down Patient Zero.', at: [0.44, 0.34], lock: 'PATIENT ZERO', detail: 'THREAT LEVEL: EXTREME', zombie: true },
   { img: 'menu/sniper.jpg', key: 'DECK IN THE SKY', title: 'SNIPER 1V1', blurb: 'One gap. One shot. First clean headshot takes the round.', at: [0.62, 0.42], lock: 'TARGET DECK', detail: 'RANGE 412 M' },
   { img: 'menu/pursuit.jpg', key: 'HOT PURSUIT', title: 'HOT PURSUIT', blurb: 'Run down the getaway supercar before it reaches the border.', at: [0.52, 0.55], lock: 'GETAWAY', detail: 'SPEED 214 KM/H' },
@@ -65,6 +65,7 @@ class LoadScreen {
   private target = 0;
   private running = true;
   private slide = 0;
+  private first = true;
 
   constructor() {
     this.root = document.createElement('div');
@@ -121,7 +122,6 @@ class LoadScreen {
     const s = SLIDES[this.slide]!;
     const n = this.slide;
     this.slide = (this.slide + 1) % SLIDES.length;
-    this.root.classList.toggle('bl-z', !!s.zombie);
     const restart = (el: Element, cls: string) => {
       el.classList.remove(cls);
       void (el as HTMLElement).offsetWidth;
@@ -138,9 +138,16 @@ class LoadScreen {
     setTimeout(() => olds.forEach((o) => o.remove()), 1600);
     const next = SLIDES[this.slide];
     if (next) new Image().src = `${BASE}${next.img}`;
-    this.q('.bl-num').innerHTML = `0${n + 1}<small>/0${SLIDES.length}</small>`;
-    this.q('.bl-op').innerHTML = `<div class="k">${s.key}</div><div class="t">${s.title}</div><div class="d">${s.blurb}</div>
-      <div class="dots">${SLIDES.map((_, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>`;
+    // The words change halfway through the fade, so they never sit over the last mode's picture.
+    const words = () => {
+      this.root.classList.toggle('bl-z', !!s.zombie);
+      this.q('.bl-num').innerHTML = `0${n + 1}<small>/0${SLIDES.length}</small>`;
+      this.q('.bl-op').innerHTML = `<div class="k">${s.key}</div><div class="t">${s.title}</div><div class="d">${s.blurb}</div>
+        <div class="dots">${SLIDES.map((_, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>`;
+    };
+    if (this.first) words();
+    else setTimeout(words, 600);
+    this.first = false;
     const ret = this.q<HTMLDivElement>('.bl-ret');
     const lab = this.q<HTMLDivElement>('.bl-lab');
     ret.style.left = `calc(${s.at[0] * 100}vw - 125px)`;

@@ -422,7 +422,7 @@ Still stand-ins, for proper art later: zombie and boss models (built from the ga
 
 After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Multiplayer**, **Intel** and **Settings**. Switch with **LB / RB** (or Q / E, or click a tab).
 
-- **Play** lists the modes down the left: Play (free roam), Zombies, Sniper 1v1, Hot Pursuit and Warehouse. Move with up / down (left / right work too); the selected one opens up and shows what the mode is, your best result and its start button. Behind them is the Recon soldier in the rain: a looping clip in which he breathes and slowly turns his head (`public/menu/recon.*`), with soft blurred rain drawn live over it (`src/ui/menuScene.ts`). The game world isn't drawn while this fills the screen.
+- **Play** lists the modes down the left: Play (free roam), Zombies, Sniper 1v1, Hot Pursuit and Warehouse. Move with up / down (left / right work too); the selected one opens up and shows what the mode is, your best result and its start button. Behind them is the Recon soldier in a street firefight (`public/menu/freeroam.jpg`, also the loading screen's Free Roam picture), drifting slowly, with soft blurred rain drawn live over it (`src/ui/menuScene.ts`). The game world isn't drawn while this fills the screen.
 - Under them: your loadout (operator, gun and sight, drone, vehicle), your squad, and an intel strip.
 - **Loadout** holds the Armoury and Hangar (Armoury first). Behind it, close-up studio shots of the guns in All black and Silver slowly zoom, drift and cross-fade, one every 7 seconds. **Intel** holds the Target dossier and Flight tutorial.
 - The Armoury has a **Silver** finish: polished silver metal and handguard with black furniture.
