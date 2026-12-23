@@ -93,7 +93,13 @@ const RECON_KIT: Record<number, Look[number]> = {
   15: [0x0a6a48, 0x0a6a48, 0.04, 0.35, 0, 'plain'], // night vision lenses
   17: [0x6d7257, 0x9ba083, 0.95, 0, 0.25, 'weave'], // patches and scarf
 };
-const RECON: Look = SOLDIER.map((l, i) => RECON_KIT[i] ?? l);
+const RECON: Look = [
+  ...SOLDIER.map((l, i) => RECON_KIT[i] ?? l),
+  // His Union Jack patch: blue, white, red.
+  [0x14275f, 0x14275f, 0.9, 0, 0, 'weave'],
+  [0xe6e2d8, 0xe6e2d8, 0.9, 0, 0, 'weave'],
+  [0xb51b26, 0xb51b26, 0.9, 0, 0, 'weave'],
+];
 export type Sculpt = 'operator' | 'recon' | 'arctic';
 const FILES: Record<Sculpt, Look> = { operator: SOLDIER, recon: RECON, arctic: ARCTIC };
 /** He's drawn this much bigger than his skeleton, with whatever he's holding: a grown man's head looks small beside the townspeople's, and made him look short. */
