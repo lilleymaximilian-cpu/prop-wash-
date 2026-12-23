@@ -54,6 +54,9 @@ export interface StrikeResult {
   points: number;
 }
 
+/** Vehicles the police system drives: patrol cars, then the army's. */
+const SERVICE = ['police', 'police', 'police', 'police', 'police', 'police', 'police', 'police', 'mrap', 'mrap'] as const;
+
 /**
  * Who a bomb hits, worked out by whoever runs the world (in co-op, the host)
  * and played out by everyone, so every player sees the same people die and
@@ -158,6 +161,9 @@ const chest = new Vector3();
 const probe = new Vector3();
 const IDENTITY = new Matrix4();
 
+/** The police helicopter's number, as something to lock onto. */
+const OTHER_HELI = 99;
+
 /**
  * Everyone on the map (soldiers, civilians, VIPs) and the enemy vehicles, and
  * what happens when a bomb goes off near them.
@@ -220,6 +226,10 @@ export class StrikeWorld {
   target: Vector3 | null = null;
   /** The target is the pilot on foot (the combat zone's soldiers can hit them). */
   targetOnFoot = false;
+  /** Whether the army may open fire on `target` (see src/police: not before five stars, unless it's on their ground). */
+  targetFair = true;
+  /** Where the police helicopter is while it's up: launchers can lock onto that too. */
+  otherHeli: () => Vector3 | null = () => null;
   /** A soldier shot the pilot on foot. */
   onPlayerShot: (damage: number, from: Vector3) => void = () => {};
   /** Boss, the shopkeeper in the parade, if he's alive. */
@@ -294,6 +304,13 @@ export class StrikeWorld {
         }
       }
       if (squad.men.length) this.squads.push(squad);
+      this.vehicles.push(v);
+    }
+    // The police's cars (and the army's, for when things get out of hand): off the map until they're called.
+    for (const kind of SERVICE) {
+      const v = new Vehicle(kind, scene, world, { x: 0, z: 0, heading: 0, paint: kind === 'police' ? 0xeef0f1 : 0x4b5320 }, null);
+      v.service = true;
+      v.take();
       this.vehicles.push(v);
     }
     this.bus = this.vehicles.find((v) => v.kindId === 'bus')!;
@@ -391,6 +408,10 @@ export class StrikeWorld {
 
   /** Where a locked-on missile should fly: vehicle or helicopter `i`'s middle (into `out`), or null once it's gone. */
   machineCentre(m: 'v' | 'h', i: number, out: Vector3): Vector3 | null {
+    if (m === 'h' && i === OTHER_HELI) {
+      const at = this.otherHeli();
+      return at ? out.copy(at).setY(at.y + 1.6) : null;
+    }
     if (m === 'v') {
       const v = this.vehicles[i];
       return v && !v.destroyed ? v.toWorld([0, v.kind.half[1], 0], out) : null;
@@ -424,7 +445,7 @@ export class StrikeWorld {
     }
     this.calmHeld.clear();
     for (const v of this.vehicles) {
-      if (!this.authority || !v.taken) continue;
+      if (!this.authority || !v.taken || v.service) continue;
       v.restore();
       this.squadHome(v);
     }
@@ -471,6 +492,7 @@ export class StrikeWorld {
     this.helicopters.forEach((h, i) => {
       if (!h.destroyed && !this.calmOn) out.push({ m: 'h', i });
     });
+    if (this.otherHeli()) out.push({ m: 'h', i: OTHER_HELI });
     return out;
   }
 
@@ -482,7 +504,7 @@ export class StrikeWorld {
   takeable(at: Vector3, reach: number, kinds: readonly string[]): { i: number; kind: string; x: number; z: number; heading: number; gap: number; paint: number } | null {
     let best: { i: number; kind: string; x: number; z: number; heading: number; gap: number; paint: number } | null = null;
     this.vehicles.forEach((v, i) => {
-      if (v.destroyed || v.taken || !kinds.includes(v.kindId)) return;
+      if (v.destroyed || v.taken || v.locked || !kinds.includes(v.kindId)) return;
       const p = v.group.position;
       const gap = v === this.bus ? v.distanceTo(at) : Math.max(0, Math.hypot(at.x - p.x, at.z - p.z) - v.kind.half[0] - 0.4) + Math.abs(at.y - p.y) * 0.3;
       if (gap > reach || (best && gap >= best.gap)) return;
@@ -498,6 +520,26 @@ export class StrikeWorld {
     if (!v || v.destroyed || v.taken) return;
     v.take();
     for (const c of v.crew) if (c.alive) c.reserve = true;
+  }
+
+  /** A service vehicle leaves the map (its fire put out, if it was a wreck). */
+  dismiss(v: Vehicle): void {
+    this.fires.get(v)?.stop();
+    this.fires.delete(v);
+    if (v.destroyed) v.restore();
+    v.locked = false;
+    v.setFlash(0);
+    if (!v.taken) v.take();
+  }
+
+  /** How far off `at` looks (m, through any scope), or −1 if it's off screen or lost in the fog. */
+  seenFrom(at: Vector3): number {
+    const v = this.view;
+    if (!v.set) return 0;
+    const d = v.pos.distanceTo(at);
+    if (d > v.far) return -1;
+    personSphere.center.copy(at).y += 1.4;
+    return v.frustum.intersectsSphere(personSphere) ? d / v.zoom : -1;
   }
 
   /** Rough mass (kg) of vehicle `i`. */
@@ -947,7 +989,11 @@ export class StrikeWorld {
       }
       v.hp = hp;
       if (!wrecked) v.followSync(u, d, turning, road, legs);
-      if (!wrecked && px !== undefined && pz !== undefined && ph !== undefined) v.followPose(px, pz, ph, false);
+      if (!wrecked && px !== undefined && pz !== undefined && ph !== undefined) {
+        // (The police send where their own cars are far more often: this is only for one that's miles out.)
+        if (!v.service) v.followPose(px, pz, ph, false);
+        else if (Math.hypot(v.group.position.x - px, v.group.position.z - pz) > 12) v.serve(px, pz, ph, 0);
+      }
     });
     this.helicopters.forEach((heli, i) => {
       const row = w.h[i];
@@ -1088,6 +1134,7 @@ export class StrikeWorld {
     }
     for (const v of this.vehicles) {
       v.update(dt);
+      if (v.service) continue;
       // A taken vehicle comes back (a new one, on its route) after a while.
       if (this.authority && v.taken && !this.calmOn && (v.deadFor += dt) >= cfg.respawnSec) {
         v.restore();
@@ -1132,7 +1179,7 @@ export class StrikeWorld {
       this.ragdolls.shift()?.dispose();
     }
 
-    this.gunfire.update(dt, dt > 0 ? this.target : null, this.targetOnFoot);
+    this.gunfire.update(dt, dt > 0 && this.targetFair ? this.target : null, this.targetOnFoot);
     // Bodies still falling hold their joints in range each physics step.
     const falling = this.ragdolls.filter((r) => r.active);
     this.collision.step(dt, falling.length ? (h) => falling.forEach((r) => r.update(h)) : undefined);

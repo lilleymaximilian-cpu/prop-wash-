@@ -4,7 +4,7 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
 import { buildParade } from './structures/parade';
@@ -20,6 +20,7 @@ import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, buildHouse, buildOffLicence } from './structures/houses';
 import { banjoLights, buildBanjosHouse, setBanjoNight } from './structures/banjosHouse';
+import { buildPoliceStation, stationLights } from './structures/policeStation';
 import { Doors } from './doors';
 import { buildDowntown } from './structures/downtown';
 import { ShopGlass } from './shopGlass';
@@ -145,6 +146,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   interiors.push(...(spoons.slice(0, 2) as Mesh[]));
   scene.add(...spoons);
   scene.add(...buildForumStreet(b)); // the buildings either side, the pavement, signs and lines out front
+  // The police station, on the warehouse road.
+  b.setFrame(POLICE_STATION.x, ground(POLICE_STATION.x, POLICE_STATION.z), POLICE_STATION.z, POLICE_STATION.headingDeg);
+  const police = buildPoliceStation(b, (c, size, rot) => shopGlass.add(c, size, rot), doors);
+  interiors.push(...(police.slice(0, 2) as Mesh[]));
+  scene.add(...police);
   const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
   const interiorSpots = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
@@ -178,6 +184,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const floors: (number | undefined)[] = heads.map(() => undefined);
   const pools: (number | undefined)[] = heads.map(() => undefined);
   for (const l of banjoLights(b, glass)) {
+    heads.push(l.head);
+    floors.push(l.floor);
+    pools.push(l.pool);
+  }
+  b.setFrame(POLICE_STATION.x, ground(POLICE_STATION.x, POLICE_STATION.z), POLICE_STATION.z, POLICE_STATION.headingDeg);
+  for (const l of stationLights(b)) {
     heads.push(l.head);
     floors.push(l.floor);
     pools.push(l.pool);

@@ -218,6 +218,45 @@ export class DroneSound {
     mixer.duck(e, near * (inside ? 0.7 : 1));
   }
 
+  private siren: { out: GainNode; tone: BiquadFilterNode } | null = null;
+  /** The nearest police siren, `distance` m off (null for none): a two-stage wail, duller and quieter the further away. */
+  setSiren(distance: number | null): void {
+    if (!this.started) return;
+    const t = this.ctx.currentTime;
+    const near = distance === null || distance > 330 ? 0 : 1 / (1 + (distance / 32) ** 1.5);
+    if (!this.siren) {
+      if (!near) return;
+      const ctx = this.ctx;
+      const out = gain(ctx, 0, this.master);
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.connect(out);
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.value = 880;
+      const edge = ctx.createOscillator();
+      edge.type = 'square';
+      edge.frequency.value = 880;
+      // Up and down about once every three seconds.
+      const wail = ctx.createOscillator();
+      wail.type = 'triangle';
+      wail.frequency.value = 0.32;
+      const depth = ctx.createGain();
+      depth.gain.value = 330;
+      wail.connect(depth);
+      depth.connect(osc.frequency);
+      depth.connect(edge.frequency);
+      osc.connect(tone);
+      gain(ctx, 0.12, tone, edge);
+      osc.start();
+      edge.start();
+      wail.start();
+      this.siren = { out, tone };
+    }
+    this.siren.out.gain.setTargetAtTime(near * 0.13, t, 0.2);
+    this.siren.tone.frequency.setTargetAtTime(500 + 2400 * near, t, 0.2);
+  }
+
   /**
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.

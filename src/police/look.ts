@@ -1,0 +1,266 @@
+import { Color, Vector3 } from 'three';
+import { PARTS, P } from '../strike/humanoid';
+import { face, soldierFigure, type Extra, type FaceStyle, type Figure } from '../strike/figure';
+import type { OfficerKind } from './config';
+
+/*
+ * What the police look like: a patrol officer, a sergeant, armed response and
+ * a riot officer. Generic uniforms, no real force's badge or name.
+ */
+
+const NAVY = 0x18202f;
+const SHIRT = 0xdfe5ea;
+const BLACK = 0x15171a;
+const HIVIS = 0xd6e34a;
+const SILVER = 0xc4cad0;
+const STEEL = 0x2c3034;
+const GREY_KIT = 0x3b4148;
+
+const SKIN = [0xe6bf9d, 0xd9ab84, 0xc69a72, 0x9a6b4a, 0x6b4630, 0x4d3222];
+const HAIR = [0x2a1d14, 0x4a3020, 0x111111, 0x8a6a3a, 0x9a9a9a, 0x7a3a1c];
+const EYES = [0x4a2f1c, 0x2e1d12, 0x3f6a8a, 0x5a7040, 0x6b5a3a];
+
+/** An officer's outfit: the paint for each part (bottom to top) and the figure, with and without a weapon out. */
+export interface OfficerLook {
+  paint: Color[][];
+  /** Pistol holstered (or rifle slung in both hands for armed response). */
+  figure: Figure;
+  /** Pistol drawn; the same as `figure` for the others. */
+  drawn: Figure;
+  /** Carries a rifle (the skeleton's own rifle part is drawn). */
+  rifle: boolean;
+}
+
+/** A small repeatable random, so everyone in a room sees the same officer for the same number. */
+function rng(seed: number): () => number {
+  let s = (seed * 2654435761) >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s >>>= 0;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    s >>>= 0;
+    return s / 4294967296;
+  };
+}
+
+export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
+  const r = rng(seed + 11);
+  for (let i = 0; i < 4; i++) r();
+  const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)] ?? l[0]!;
+  const skin = pick(SKIN);
+  const hair = pick(HAIR);
+  const b = r();
+  const style: FaceStyle = {
+    skin,
+    hair,
+    eyes: pick(EYES),
+    beard: b < 0.22 ? 'stubble' : b < 0.34 ? 'full' : b < 0.42 ? 'moustache' : 'none',
+    glasses: kind === 'patrol' && r() < 0.18,
+  };
+  const heavy = kind === 'armed' || kind === 'riot';
+  const shirtSleeves = !heavy && r() < 0.4;
+  const paint = PARTS.map((_, i) => {
+    switch (i) {
+      case P.torso: return [heavy ? BLACK : shirtSleeves ? SHIRT : NAVY];
+      case P.head: return [skin];
+      case P.helmet: return [kind === 'riot' ? NAVY : kind === 'armed' ? STEEL : BLACK];
+      case P.armUL: case P.armUR: return [heavy ? GREY_KIT : shirtSleeves ? SHIRT : NAVY];
+      // Bottom to top: the hand, then the forearm (bare in short sleeves).
+      case P.armLL: case P.armLR: return heavy ? [BLACK, GREY_KIT, GREY_KIT, GREY_KIT] : [skin, shirtSleeves ? skin : NAVY, shirtSleeves ? skin : NAVY, shirtSleeves ? skin : NAVY];
+      case P.legLL: case P.legLR: return [BLACK, heavy ? GREY_KIT : NAVY, heavy ? GREY_KIT : NAVY, heavy ? GREY_KIT : NAVY];
+      case P.rifle: return [0x1a1b1d];
+      default: return [heavy ? GREY_KIT : NAVY];
+    }
+  }).map((l) => l.map((c) => new Color(c)));
+
+  const extras: Extra[] = [...face(style)];
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot']) => extras.push({ part, at, size, colour: new Color(colour), rot });
+  belt(add);
+  boots(add);
+  if (kind === 'patrol' || kind === 'sergeant') beatKit(add, kind === 'sergeant', hair, shirtSleeves);
+  else if (kind === 'armed') armedKit(add, r() < 0.5);
+  else riotKit(add);
+
+  const girth = 0.94 + r() * 0.2;
+  const tall = 0.95 + r() * 0.09;
+  const bulk = PARTS.map(() => new Vector3(1, 1, 1));
+  bulk[P.torso] = new Vector3(heavy ? 1.04 : 0.96, 1, heavy ? 1.02 : 0.94);
+  bulk[P.rifle] = new Vector3(0.75, 0.65, 0.55);
+  if (!heavy) bulk[P.helmet] = new Vector3(0.84, 0.62, 0.86);
+  const build = new Vector3(girth, tall, girth);
+  const holstered = [...extras];
+  if (!heavy) {
+    const g = (at: Extra['at'], size: Extra['size']) => holstered.push({ part: P.legUR, at, size, colour: new Color(0x26282b) });
+    g([0.105, -0.03, -0.012], [0.03, 0.06, 0.05]); // the pistol's grip, above the holster
+  }
+  const out = [...extras];
+  if (!heavy) {
+    // Held out from the right hand: the forearm hangs down −Y, so the barrel runs along it.
+    const g = (at: Extra['at'], size: Extra['size'], c = 0x1b1c1e) => out.push({ part: P.armLR, at, size, colour: new Color(c) });
+    g([0, -0.36, 0.0], [0.035, 0.05, 0.1]); // grip
+    g([0, -0.44, 0.045], [0.032, 0.2, 0.036]); // slide
+    g([0, -0.545, 0.045], [0.014, 0.012, 0.014], 0x050505); // muzzle
+  }
+  const figure: Figure = { build, bulk, extras: holstered };
+  return { paint, figure, drawn: heavy ? figure : { build, bulk, extras: out }, rifle: kind === 'armed' };
+}
+
+type Add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot']) => void;
+
+/** Duty belt: buckle, cuffs, spray, baton and a holster on the right hip. */
+function belt(add: Add): void {
+  add(P.pelvis, [0, 0.09, 0], [0.375, 0.05, 0.245], BLACK);
+  add(P.pelvis, [0, 0.09, -0.125], [0.055, 0.042, 0.01], SILVER);
+  add(P.pelvis, [-0.13, 0.075, -0.12], [0.05, 0.07, 0.035], BLACK); // cuff pouch
+  add(P.pelvis, [-0.13, 0.1, -0.14], [0.03, 0.02, 0.008], SILVER); // a cuff showing
+  add(P.pelvis, [0.12, 0.075, -0.12], [0.035, 0.085, 0.035], 0x222529); // spray
+  add(P.pelvis, [-0.2, 0.0, 0.02], [0.03, 0.24, 0.03], 0x1b1d20); // baton
+  add(P.legUR, [0.095, -0.09, 0], [0.04, 0.15, 0.09], BLACK); // holster
+}
+
+function boots(add: Add): void {
+  for (const p of [P.legLL, P.legLR]) {
+    add(p, [0, -0.39, -0.005], [0.14, 0.14, 0.16], BLACK);
+    add(p, [0, -0.435, -0.08], [0.13, 0.065, 0.1], BLACK);
+    add(p, [0, -0.466, -0.03], [0.145, 0.02, 0.23], 0x0b0c0d);
+  }
+}
+
+/** Beat uniform: a hi-vis or navy vest, collar and tie, radio, badge, and a peaked cap with a chequered band. */
+function beatKit(add: Add, sergeant: boolean, hair: number, shirt: boolean): void {
+  const vest = sergeant ? BLACK : HIVIS;
+  add(P.torso, [0, 0.27, -0.148], [0.36, 0.42, 0.035], vest);
+  add(P.torso, [0, 0.27, 0.148], [0.36, 0.42, 0.035], vest);
+  for (const s of [-1, 1]) {
+    add(P.torso, [s * 0.206, 0.23, 0], [0.026, 0.3, 0.26], vest);
+    add(P.torso, [s * 0.12, 0.505, 0], [0.09, 0.028, 0.31], vest);
+    // Silver tape round the body and down the straps.
+    add(P.torso, [s * 0.221, 0.14, 0], [0.004, 0.045, 0.265], SILVER);
+    add(P.torso, [s * 0.12, 0.38, -0.1675], [0.04, 0.2, 0.004], SILVER);
+  }
+  for (const z of [-0.1675, 0.1675]) add(P.torso, [0, 0.14, z], [0.365, 0.045, 0.004], SILVER);
+  // POLICE across the back: a dark blue panel with white lettering blocks.
+  add(P.torso, [0, 0.36, 0.168], [0.27, 0.085, 0.005], 0x123a7c);
+  for (let i = 0; i < 6; i++) add(P.torso, [-0.1 + i * 0.04, 0.36, 0.1715], [0.024, 0.045, 0.003], 0xf4f6f8);
+  add(P.torso, [0, 0.505, -0.12], [0.12, 0.05, 0.05], shirt ? 0xf2f5f7 : SHIRT); // collar
+  add(P.torso, [0, 0.45, -0.168], [0.032, 0.09, 0.006], BLACK); // tie
+  add(P.torso, [0.1, 0.3, -0.18], [0.045, 0.055, 0.012], 0xd9b64a); // badge
+  add(P.torso, [0.1, 0.3, -0.187], [0.022, 0.028, 0.005], SILVER);
+  // Radio on the left of the chest with its aerial, and a body camera.
+  add(P.torso, [-0.125, 0.36, -0.185], [0.06, 0.11, 0.035], BLACK);
+  add(P.torso, [-0.145, 0.46, -0.185], [0.01, 0.1, 0.01], BLACK);
+  add(P.torso, [-0.11, 0.395, -0.204], [0.012, 0.012, 0.005], 0x5dff7a);
+  add(P.torso, [0.02, 0.33, -0.18], [0.045, 0.06, 0.022], 0x202327);
+  add(P.torso, [0.02, 0.345, -0.193], [0.018, 0.018, 0.006], 0x4a6d86);
+  // Shoulder marks: a sergeant's stripes, a number for the rest.
+  for (const p of [P.armUL, P.armUR]) {
+    const s = p === P.armUL ? -1 : 1;
+    if (sergeant) for (let i = 0; i < 3; i++) add(p, [s * 0.058, -0.07 - i * 0.026, 0], [0.006, 0.012, 0.07], 0xf0f2f4);
+    else add(p, [s * 0.058, -0.06, 0], [0.006, 0.03, 0.06], SILVER);
+  }
+  // The cap: a wide crown, chequered band, badge and a shiny peak. Hair shows below it.
+  add(P.head, [0, 0.17, 0.095], [0.205, 0.11, 0.05], hair);
+  for (const s of [-1, 1]) add(P.head, [s * 0.1, 0.195, 0.01], [0.016, 0.06, 0.13], hair);
+  add(P.head, [0, 0.315, 0.0], [0.29, 0.045, 0.3], BLACK);
+  add(P.head, [0, 0.3, -0.155], [0.05, 0.05, 0.012], SILVER);
+  for (let i = 0; i < 8; i++) {
+    const x = -0.107 + i * 0.0305;
+    add(P.head, [x, 0.258 + (i % 2) * 0.014, -0.131], [0.029, 0.014, 0.006], 0xf4f6f8);
+    add(P.head, [x, 0.258 + (i % 2) * 0.014, 0.121], [0.029, 0.014, 0.006], 0xf4f6f8);
+  }
+  add(P.head, [0, 0.238, -0.165], [0.21, 0.012, 0.09], 0x0a0b0d, [-0.25, 0, 0]);
+}
+
+/** Armed response: black plate carrier with magazines, ballistic helmet, goggles and headset. */
+function armedKit(add: Add, masked: boolean): void {
+  add(P.torso, [0, 0.3, -0.155], [0.36, 0.36, 0.05], 0x1d2024);
+  add(P.torso, [0, 0.3, 0.155], [0.36, 0.38, 0.05], 0x1d2024);
+  for (const s of [-1, 1]) {
+    add(P.torso, [s * 0.215, 0.2, 0], [0.03, 0.18, 0.27], 0x24282d);
+    add(P.torso, [s * 0.12, 0.505, 0], [0.085, 0.035, 0.32], 0x1d2024);
+    add(P.head, [s * 0.112, 0.14, 0], [0.045, 0.095, 0.085], BLACK);
+    add(P.helmet, [s * 0.142, 0.24, 0], [0.018, 0.03, 0.2], 0x191b1e);
+  }
+  for (const x of [-0.11, 0, 0.11]) {
+    add(P.torso, [x, 0.19, -0.2], [0.08, 0.13, 0.05], 0x2b3036);
+    add(P.torso, [x, 0.265, -0.2], [0.05, 0.03, 0.028], BLACK);
+  }
+  // POLICE front and back.
+  add(P.torso, [0, 0.4, -0.183], [0.2, 0.06, 0.006], 0x123a7c);
+  for (let i = 0; i < 6; i++) add(P.torso, [-0.075 + i * 0.03, 0.4, -0.1875], [0.018, 0.034, 0.003], 0xf4f6f8);
+  add(P.torso, [0, 0.38, 0.183], [0.28, 0.085, 0.006], 0x123a7c);
+  for (let i = 0; i < 6; i++) add(P.torso, [-0.1 + i * 0.04, 0.38, 0.1875], [0.024, 0.045, 0.003], 0xf4f6f8);
+  add(P.torso, [-0.13, 0.42, 0.2], [0.065, 0.14, 0.045], BLACK); // radio
+  add(P.torso, [-0.13, 0.62, 0.2], [0.011, 0.28, 0.011], BLACK);
+  add(P.torso, [0.14, 0.42, -0.186], [0.04, 0.045, 0.01], 0xd9b64a); // badge
+  add(P.helmet, [0, 0.225, -0.152], [0.22, 0.06, 0.03], BLACK); // goggles up on the helmet
+  add(P.helmet, [0, 0.225, -0.169], [0.17, 0.038, 0.006], 0x47687c);
+  for (const z of [-0.1465]) add(P.helmet, [0, 0.29, z], [0.12, 0.025, 0.006], 0xf4f6f8);
+  if (masked) {
+    add(P.head, [0, 0.07, -0.142], [0.2, 0.13, 0.02], BLACK);
+    for (const s of [-1, 1]) add(P.head, [s * 0.1, 0.1, -0.03], [0.012, 0.18, 0.2], BLACK);
+  } else add(P.head, [0, 0.02, -0.09], [0.13, 0.012, 0.1], BLACK); // chin strap
+  pads(add);
+  for (const p of [P.armLL, P.armLR]) add(p, [0, -0.315, 0], [0.1, 0.09, 0.105], BLACK);
+}
+
+/** Riot officer: a big visored helmet, shoulder, arm and leg guards, and a long clear shield on the left arm. */
+function riotKit(add: Add): void {
+  add(P.torso, [0, 0.28, -0.155], [0.4, 0.42, 0.05], 0x20242a);
+  add(P.torso, [0, 0.28, 0.155], [0.4, 0.42, 0.05], 0x20242a);
+  add(P.torso, [0, 0.36, 0.183], [0.28, 0.085, 0.006], 0x123a7c);
+  for (let i = 0; i < 6; i++) add(P.torso, [-0.1 + i * 0.04, 0.36, 0.1875], [0.024, 0.045, 0.003], 0xf4f6f8);
+  add(P.torso, [0.12, 0.38, -0.186], [0.045, 0.05, 0.01], 0xd9b64a);
+  add(P.torso, [-0.12, 0.36, -0.19], [0.06, 0.11, 0.035], BLACK); // radio
+  add(P.torso, [-0.14, 0.46, -0.19], [0.01, 0.1, 0.01], BLACK);
+  // A domed shell, in layers, down over the ears and the back of the neck.
+  add(P.helmet, [0, 0.235, 0.012], [0.302, 0.1, 0.335], NAVY);
+  add(P.helmet, [0, 0.3, 0.014], [0.282, 0.06, 0.312], NAVY);
+  add(P.helmet, [0, 0.342, 0.016], [0.232, 0.05, 0.256], NAVY);
+  add(P.helmet, [0, 0.366, 0.016], [0.04, 0.024, 0.2], 0x2b3a5c);
+  for (const s of [-1, 1]) add(P.helmet, [s * 0.14, 0.13, 0.03], [0.026, 0.13, 0.17], NAVY);
+  add(P.helmet, [0, 0.15, 0.165], [0.27, 0.12, 0.03], NAVY);
+  for (const z of [-0.158, 0.181]) for (let i = 0; i < 9; i++) add(P.helmet, [-0.12 + i * 0.03, 0.225 + (i % 2) * 0.016, z], [0.03, 0.016, 0.005], 0xf4f6f8);
+  add(P.head, [0, 0.075, 0.12], [0.24, 0.13, 0.03], BLACK); // neck guard
+  // Visor: a frame round a pale strip above the eyes, so the face still shows.
+  add(P.helmet, [0, 0.21, -0.17], [0.27, 0.03, 0.025], BLACK);
+  for (const s of [-1, 1]) add(P.head, [s * 0.128, 0.12, -0.13], [0.014, 0.18, 0.06], 0x6f8b99);
+  add(P.head, [0, 0.035, -0.172], [0.25, 0.012, 0.012], 0x9db4c0);
+  for (const p of [P.armUL, P.armUR]) add(p, [0, -0.05, 0], [0.16, 0.13, 0.17], 0x23272d);
+  for (const p of [P.armLL, P.armLR]) {
+    add(p, [0, -0.14, 0.01], [0.13, 0.19, 0.12], 0x23272d);
+    add(p, [0, -0.315, 0], [0.105, 0.09, 0.11], BLACK);
+  }
+  pads(add);
+  for (const p of [P.legLL, P.legLR]) add(p, [0, -0.2, -0.085], [0.13, 0.26, 0.03], 0x23272d);
+  // Baton in the right hand.
+  add(P.armLR, [0, -0.36, -0.2], [0.032, 0.032, 0.55], 0x101113);
+}
+
+function pads(add: Add): void {
+  for (const p of [P.legLL, P.legLR]) add(p, [0, -0.04, -0.085], [0.145, 0.12, 0.04], BLACK);
+}
+
+/** The army, for when the police have had enough: the same kit the base's soldiers wear. */
+export function soldierLook(seed: number): OfficerLook {
+  const r = rng(seed + 77);
+  for (let i = 0; i < 4; i++) r();
+  const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)] ?? l[0]!;
+  const skin = pick(SKIN);
+  const style: FaceStyle = { skin, hair: pick(HAIR), eyes: pick(EYES), beard: r() < 0.4 ? 'stubble' : 'none', glasses: false };
+  const cloth = 0x59603a;
+  const paint = PARTS.map((_, i) => {
+    switch (i) {
+      case P.torso: return [0x464b2b];
+      case P.head: return [skin];
+      case P.helmet: return [0x3e4328];
+      case P.armLL: case P.armLR: return [skin, cloth, cloth, cloth];
+      case P.legLL: case P.legLR: return [0x3a3e27, cloth, cloth, cloth];
+      case P.rifle: return [0x1a1a1a];
+      default: return [cloth];
+    }
+  }).map((l) => l.map((c) => new Color(c)));
+  const figure = soldierFigure(style, Math.floor(r() * 5));
+  return { paint, figure, drawn: figure, rifle: true };
+}

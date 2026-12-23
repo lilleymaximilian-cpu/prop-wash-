@@ -326,6 +326,18 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 
 **New estates:** 28 rows of council houses (plain brick, rendered and bay-fronted) line both sides of the new streets east and south-east of town, each on its own levelled plot with front and back gardens, clear of every road. The east cross street is wider (10 m with 2.6 m pavements). Each new row has residents out front.
 
+## Police and wanted level
+
+- **The station** is by the town road, marked POLICE on the map: reception, office, briefing room, cells with doors that open, lockers and an armoury, with patrol cars in a fenced car park. Officers work there, and patrol the town on foot and by car.
+- **Crimes need a witness.** A passer-by takes a couple of seconds to ring it in; an officer who sees it reports it at once. Suppressed shots aren't heard, drone strikes can't be traced to you, and Charvas and enemy soldiers don't count.
+- **1 star:** officers come over, warn you and try to arrest you. **2:** patrol cars with sirens; they only shoot if you're armed or have been violent. **3:** more cars, roadblocks and armed response. **4:** riot officers with shields, and a helicopter. **5:** the police hold you for 45 seconds, then the army takes over and the police fall back to a cordon.
+- **The army leaves you alone below five stars**, except at its own sites: the base and its camp in the woods.
+- **Getting away:** stay out of sight. They search where they last saw you, and the stars drop one at a time. **Arrested:** you're let out outside the station with no stars.
+- **Co-op:** the host runs the police; each player has their own stars and only wanted players are chased.
+- The police are off in Zombies, the sniper and rifle modes, Hot Pursuit and the flight tutorial.
+- **To try it out** (solo or host): **F7** adds a star, **F8** clears them, **F9** skips most of the wait for the army.
+- Every number is in `src/police/config.ts`: stars, crimes, how many units and how fast, the army's delay, health and damage.
+
 ## Map and waypoints
 
 Press **M** (or the **View** button on a controller) to open a full map of the town. Click (or press **A**, moving the cursor with the left stick) to set a waypoint; right-click (or **X**) clears it. Press M, View, B or Escape to close. The game pauses while the map is open in single player, except during a zombie run.

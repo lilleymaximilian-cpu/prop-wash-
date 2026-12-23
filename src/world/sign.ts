@@ -4,7 +4,7 @@ import { CanvasTexture, DoubleSide, Mesh, MeshBasicMaterial, PlaneGeometry, SRGB
  * A flat sign: text on a coloured board, width × height in metres.
  * With `neon`, the lettering gets a bright glow halo, for lit signs.
  */
-export function makeSign(text: string, width: number, height: number, bg: string, fg: string, neon = false): Mesh {
+export function makeSign(text: string, width: number, height: number, bg: string, fg: string, neon = false, font = 'Georgia, serif'): Mesh {
   const px = 128;
   const cv = document.createElement('canvas');
   cv.width = Math.round((width / height) * px);
@@ -24,10 +24,10 @@ export function makeSign(text: string, width: number, height: number, bg: string
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   let size = px * 0.62;
-  g.font = `bold ${size}px Georgia, serif`;
+  g.font = `bold ${size}px ${font}`;
   while (g.measureText(text).width > cv.width * 0.88 && size > 10) {
     size -= 2;
-    g.font = `bold ${size}px Georgia, serif`;
+    g.font = `bold ${size}px ${font}`;
   }
   g.fillText(text, cv.width / 2, cv.height / 2 + 4);
   // A second pass brightens the core of neon letters on top of their halo.

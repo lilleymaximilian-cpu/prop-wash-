@@ -191,11 +191,12 @@ export class Doors {
 
   /** Which are open, one bit each (for someone who's just joined). */
   get mask(): number {
-    return this.doors.reduce((m, d, i) => (d.open ? m | (1 << i) : m), 0);
+    // (Sums of powers of two, not bit shifts: those run out at 32 doors, these at 53.)
+    return this.doors.reduce((m, d, i) => (d.open ? m + 2 ** i : m), 0);
   }
 
   setMask(mask: number): void {
-    this.doors.forEach((_, i) => this.set(i, (mask & (1 << i)) !== 0));
+    this.doors.forEach((_, i) => this.set(i, Math.floor(mask / 2 ** i) % 2 === 1));
   }
 
   /** `bodies`: whoever might be standing in a doorway (you, your car): a door waits for them before it's solid. */

@@ -216,6 +216,11 @@ export class Coop {
   }
 
   /** The other players, for zombie mode: where each is, and whether on foot (else in a car). */
+  /** Is player `n` aiming a gun (or anything else worth an armed response)? */
+  aimingPlayer(n: number): boolean {
+    return !!this.walkers.get(n)?.pilot.aiming;
+  }
+
   zombiePlayers(out: { player: number; at: Vector3; onFoot: boolean }[]): void {
     const seen = new Set<number>();
     for (const [n, w] of this.walkers)
@@ -705,8 +710,8 @@ export class Coop {
     } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
-    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-')) {
-      // Zombie mode and Rifle 1v1: guests only report hits, which are the host's to judge (not passed on).
+    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-')) {
+      // Zombie mode, Rifle 1v1 and the police: guests only report hits, which are the host's to judge (not passed on).
       this.hooks.game(msg, from);
     }
   }
@@ -791,7 +796,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 

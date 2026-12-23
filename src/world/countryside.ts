@@ -3,7 +3,7 @@ import {
 } from 'three';
 import { mulberry32, type StaticBuilder } from './builder';
 import { LATE } from './drawOrder';
-import { BANDO, BASE, CHECKPOINT, FLAT_ZONES, GATES, HILLTOP, SAFE_HOUSES, WAREHOUSE } from './layout';
+import { BANDO, BASE, CHECKPOINT, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
 import { distanceToRoad } from './roads';
 import { drawnHeight, FIELDS, groundColour, spokeAngle, terrainHeight, tunnelFrame } from './terrain';
 
@@ -29,6 +29,7 @@ interface Track { pts: [number, number][]; half: number; soft: number; c: Color 
 interface Patch { x: number; z: number; r: number; c: Color }
 
 const W = WAREHOUSE;
+const PS = POLICE_STATION;
 const YARDS: Yard[] = [
   // Round the warehouse, out to its two ramps.
   { x: W.x, z: W.z + 4.5, headingDeg: 0, hx: 33, hz: 22, c: CONCRETE },
@@ -40,6 +41,10 @@ const YARDS: Yard[] = [
   { x: -45, z: -280.5, headingDeg: 0, hx: 18, hz: 8, c: TARMAC },
   { x: -80, z: -274, headingDeg: 0, hx: 14.5, hz: 1.7, c: FLAGS },
   { x: 48, z: -270.5, headingDeg: 0, hx: 12, hz: 3.4, c: TARMAC },
+  // The police station: its car park (out to the road) and the paved forecourt.
+  { x: PS.x + 1.2, z: PS.z - 13.1, headingDeg: 0, hx: 17.4, hz: 9, c: TARMAC },
+  { x: PS.x + 22.4, z: PS.z - 12.6, headingDeg: 0, hx: 5, hz: 4.2, c: TARMAC },
+  { x: PS.x + 13.9, z: PS.z + 9, headingDeg: 0, hx: 7.7, hz: 13, c: FLAGS },
   // Inside the base's walls.
   { x: BASE.x, z: BASE.z, headingDeg: 0, hx: 39.5, hz: 31.5, c: GRAVEL },
 ];

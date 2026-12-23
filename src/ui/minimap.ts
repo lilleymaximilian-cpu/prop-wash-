@@ -5,7 +5,7 @@ export interface Blip {
   x: number;
   z: number;
   /** foe: a soldier; armour: a military vehicle; heli: a helicopter; special: a special target; vip: a VIP; team: another player; car: your car; drone: your drone; place: a landmark (a pub). */
-  kind: 'foe' | 'armour' | 'heli' | 'special' | 'vip' | 'team' | 'car' | 'drone' | 'place' | 'waypoint';
+  kind: 'foe' | 'armour' | 'heli' | 'special' | 'vip' | 'team' | 'car' | 'drone' | 'place' | 'waypoint' | 'police' | 'policeCar';
   /** Short text by the mark (a teammate's player number). */
   label?: string;
 }
@@ -193,6 +193,14 @@ export class Minimap {
         g.fillStyle = '#ff3b30';
         g.beginPath();
         g.arc(x, y, 2.6, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+        break;
+      case 'police':
+      case 'policeCar':
+        g.fillStyle = Math.floor(performance.now() / 260) % 2 ? '#3f7dff' : '#ff4a4a';
+        g.beginPath();
+        g.arc(x, y, b.kind === 'police' ? 2.6 : 4, 0, Math.PI * 2);
         g.fill();
         g.stroke();
         break;

@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
+  AdditiveBlending,
   BoxGeometry,
   CatmullRomCurve3,
   Color,
@@ -8,6 +9,7 @@ import {
   Matrix4,
   type Object3D,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   Quaternion,
   Vector3,
@@ -17,6 +19,7 @@ import { BUS, busParts, busWhole, charBus, openDoors, type BusParts } from './bu
 import { doorsOpen, DWELL } from './busTimes';
 import { BUS_STOPS, busRoute, newPose } from '../world/busRoute';
 import { conceptOn, supercarParts, supercarWhole } from './supercarModel';
+import { LIGHT_BAR, policeCar } from '../world/structures/policeCar';
 import { charTownCar, townCarParts, townCarWhole } from './townCar';
 import { supercarProto } from '../world/structures/supercars';
 import { GROUP } from '../physics/collision';
@@ -148,6 +151,11 @@ export const KINDS = {
     wheels: { at: wheelsAt([-0.82, 0.82], [-1.3, 1.3], 0.33), r: 0.33, w: 0.22 },
     seats: [{ hip: [0.38, 0.5, 0.25], exposed: false, pose: 'drive' }, { hip: [-0.38, 0.5, 0.25], exposed: false, pose: 'drive' }],
   },
+  police: {
+    name: 'POLICE CAR', hp: 0.42, half: [0.95, 0.78, 2.25], hull: (b) => policeCar(b, placeWheel), paints: [0xeef0f1], speed: 12, fireAt: [0, 1.0, -1.5], secondary: 2.4, civilian: true,
+    wheels: { at: wheelsAt([-0.82, 0.82], [-1.4, 1.4], 0.34), r: 0.34, w: 0.24 },
+    seats: [{ hip: [0.36, 0.42, 0.1], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.42, 0.1], exposed: false, pose: 'drive' }],
+  },
   van: {
     name: 'VAN', hp: 0.35, half: [1.0, 1.2, 2.65], hull: van, paints: VAN_PAINTS, speed: 10, fireAt: [0, 1.4, -2.0], secondary: 2.4, civilian: true,
     wheels: { at: wheelsAt([-0.88, 0.88], [-1.75, 1.6], 0.36), r: 0.36, w: 0.24 },
@@ -226,6 +234,8 @@ const ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
 const tmp = new Vector3();
 const pose = newPose();
 const inverse = new Matrix4();
+const FLASHER = new MeshBasicMaterial({ color: 0x5f9bff, toneMapped: false });
+const HALO = new MeshBasicMaterial({ color: 0x1f5cff, transparent: true, opacity: 0.28, depthWrite: false, blending: AdditiveBlending, toneMapped: false });
 const qa = new Quaternion();
 const qb = new Quaternion();
 
@@ -270,6 +280,16 @@ export class Vehicle {
   deadFor = 0;
   /** Stopped where it is (its crew have got out to fight). */
   halted = false;
+  /**
+   * Driven by someone else's orders (the police: see src/police) rather than
+   * its route: it's off the map (`taken`) until summoned, and nobody brings it
+   * back on a timer.
+   */
+  service = false;
+  /** Someone's at the wheel: no getting in. */
+  locked = false;
+  private served = 0;
+  private flashers: [Mesh, Mesh] | null = null;
   /** Taken by a player (who now drives their own copy of it): gone from the road until it's restored. */
   taken = false;
 
@@ -578,10 +598,52 @@ export class Vehicle {
   velocity(out: Vector3): Vector3 {
     if (this.destroyed) return out.set(0, 0, 0);
     if (this.skid) return out.set(this.skid.vx, 0, this.skid.vz);
+    if (this.service) return out.set(Math.sin(this.heading * DEG) * this.served, 0, -Math.cos(this.heading * DEG) * this.served);
     if (!this.curve || this.turning > 0 || this.halted) return out.set(0, 0, 0);
     const h = this.heading * DEG;
     const v = this.bus ? this.busSpeed : this.kind.speed * this.pace;
     return out.set(Math.sin(h) * v, 0, -Math.cos(h) * v);
+  }
+
+  /** A service vehicle turns up at (x, z), good as new. */
+  summon(x: number, z: number, heading: number): void {
+    this.home.x = x;
+    this.home.z = z;
+    this.home.heading = heading;
+    this.restore();
+    this.served = 0;
+    this.moved = true;
+  }
+
+  /** A service vehicle is now at (x, z) facing `heading` (deg), going at `speed` m/s. */
+  serve(x: number, z: number, heading: number, speed: number): void {
+    if (this.destroyed || this.taken) return;
+    this.placeAt(x, z, heading);
+    this.served = speed;
+    this.moved = true;
+  }
+
+  /** Still sliding from a knock. */
+  get sliding(): boolean {
+    return !!this.skid && Math.hypot(this.skid.vx, this.skid.vz) > 0.3;
+  }
+
+  /** The blue lights: 0 off, else which half is lit (1 left, 2 right, 3 both). */
+  setFlash(on: number): void {
+    if (!on && !this.flashers) return;
+    if (!this.flashers) {
+      const make = (s: number): Mesh => {
+        const m = new Mesh(new BoxGeometry(0.4, 0.115, 0.27), FLASHER);
+        m.position.set(s * LIGHT_BAR.x, LIGHT_BAR.y, LIGHT_BAR.z);
+        const halo = new Mesh(new BoxGeometry(0.62, 0.3, 0.5), HALO);
+        m.add(halo);
+        this.group.add(m);
+        return m;
+      };
+      this.flashers = [make(-1), make(1)];
+    }
+    this.flashers[0].visible = !this.destroyed && (on & 1) > 0;
+    this.flashers[1].visible = !this.destroyed && (on & 2) > 0;
   }
 
   /** Sliding or spun out after a knock, or sat where it was pushed. */

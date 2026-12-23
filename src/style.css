@@ -380,6 +380,16 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 .osd-chip { background: rgba(6, 20, 28, 0.55); border: 1px solid rgba(61, 220, 132, 0.32); padding: 3px 11px; white-space: pre; }
 .osd-tl { position: absolute; left: 46px; top: 20px; font-size: 12px; letter-spacing: 0.26em; color: #d6f5e2; }
 .osd-tc { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 13px; letter-spacing: 0.18em; }
+.osd-wanted { position: absolute; right: 212px; top: 22px; text-align: right; font-size: 12px; letter-spacing: 0.2em; color: #cfe3ff; }
+.osd-wanted i { display: inline-block; width: 24px; height: 24px; margin-left: 5px; background: rgba(210, 225, 235, 0.2); clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%); }
+.osd-wanted i.on { background: #ffd23c; }
+.osd-wanted.lost i.on { animation: wanted-blink 1s steps(2, jump-none) infinite; }
+.osd-wanted div + div { margin-top: 5px; min-height: 15px; }
+.osd-wanted .army { color: #ff7a5c; font-weight: 700; }
+@keyframes wanted-blink { from { background: #ffd23c; } to { background: rgba(255, 210, 60, 0.28); } }
+.osd-held { position: absolute; left: 50%; top: 64%; transform: translateX(-50%); width: 230px; text-align: center; font-size: 13px; letter-spacing: 0.14em; }
+.osd-held b { display: block; margin-top: 6px; height: 5px; background: rgba(0, 0, 0, 0.5); }
+.osd-held u { display: block; height: 100%; background: #5b9bff; }
 .osd-tr { position: absolute; right: 22px; top: 198px; width: 172px; text-align: center; font-size: 11px; font-weight: 500; letter-spacing: 0.2em; color: #a9c3cc; }
 .osd-bc { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); font-size: 16px; letter-spacing: 0.04em; white-space: pre; text-align: center; }
 .osd-centre { position: absolute; top: 58%; left: 50%; transform: translateX(-50%); font-size: 17px; font-weight: 500; letter-spacing: 0.14em; line-height: 1.5; text-align: center; white-space: pre; }

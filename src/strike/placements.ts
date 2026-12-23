@@ -1,3 +1,4 @@
+import { POLICE_BAYS } from '../world/structures/policeStation';
 import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
 import { GLUTTON_SEAT, SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons';
 import { CHIPPY, SHOP_X } from '../world/structures/parade';
@@ -343,6 +344,7 @@ const BANJO_SUPERCARS = [
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
 export const PARKED: { kind: KindId; x: number; z: number; heading: number; paint?: number }[] = [
   ...BANJO_SUPERCARS,
+  ...POLICE_BAYS.filter((b) => b.parked).map((b) => ({ kind: 'police' as const, x: b.x, z: b.z, heading: b.headingDeg, paint: 0xeef0f1 })),
   { kind: 'tank', ...at(BASE, 16, 0.5), heading: 0 }, // out in the open in front of the vehicle park, ready to take
   { kind: 'apc', ...at(BASE, 24.5, 10), heading: 0 },
   { kind: 'truck', ...at(BASE, -30, 6), heading: 90 },

@@ -45,8 +45,8 @@ const ROTOR = 28;
 const TAIL = 70;
 const HP = 0.5;
 /** Collision box (half-size) and its centre: the cabin and tail boom. */
-const HALF: [number, number, number] = [1.15, 1.3, 6.2];
-const CENTRE: [number, number, number] = [0, 2.1, 3.0];
+export const HALF: [number, number, number] = [1.15, 1.3, 6.2];
+export const CENTRE: [number, number, number] = [0, 2.1, 3.0];
 const SEATS: [number, number, number][] = [[0, 1.85, -2.55], [0, 2.25, -1.3]];
 
 const UP = new Vector3(0, 1, 0);

@@ -1,3 +1,6 @@
+import { Police, type Suspect } from './police/police';
+import { POLICE, type Crime } from './police/config';
+import { RELEASE_SPOT } from './world/structures/policeStation';
 import './style.css';
 import { setBusLight } from './strike/busModel';
 import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
@@ -67,7 +70,7 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
-import { BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
+import { POLICE_STATION, BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
 import { roadCurve } from './world/roadCurve';
 import { SPOONS_UP } from './world/structures/spoons';
 import { PUB_AT } from './world/structures/pub';
@@ -198,7 +201,7 @@ const coop = new Coop({
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
+  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : msg.t.startsWith('po-') ? police.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -625,6 +628,7 @@ const missiles = new Missiles(scene, collision, (t, out) => strike.machineCentre
   }
   vehicleBlast(at, config.bombs.missile, 'KILLED BY YOUR OWN MISSILE');
   horde.blast(at, config.bombs.missile.radius, coop.me || 1);
+  police.blast(at, config.bombs.missile.radius, coop.me || 1);
 });
 const NO_TRIGGER = { fire: false, aim: false, reload: false };
 /** How far a round carries (m). */
@@ -811,6 +815,157 @@ function zLosePerks(): void {
   gun.reloadMul = 1;
   horde.lostPerks();
 }
+/** A round of yours that hit collider `handle`: if that's an officer (or their helicopter) they take it, and the round's dealt with. */
+function hitPolice(handle: number, damage: number, headDamage: number, from: Vector3, weapon: string, power: number): boolean {
+  if (handle === police.heli.handle && police.shootHeli(power)) {
+    crosshair.hit(false);
+    strike.sparksAt(shotEnd);
+    policeCrime('hurtOfficer');
+    return true;
+  }
+  const o = police.byHandle(handle);
+  if (!o) return false;
+  const head = o.hitbox.isHead(handle);
+  const dist = from.distanceTo(shotEnd);
+  const got = police.hit(o, head ? headDamage : damage, head, from.clone(), { point: shotEnd.clone(), dir: shotDir.clone(), weapon });
+  crosshair.hit(got === 'down' || head);
+  if (got === 'down') {
+    osd.flash(`${UNIT_NAMES[o.kind]} DOWN${head ? '  HEADSHOT' : ''}`, 1.6);
+    myKill(UNIT_NAMES[o.kind], head, `${weaponName()} · ${Math.round(dist)} M`);
+  }
+  return true;
+}
+const UNIT_NAMES = { patrol: 'OFFICER', sergeant: 'SERGEANT', armed: 'ARMED OFFICER', riot: 'RIOT OFFICER', soldier: 'SOLDIER' } as const;
+
+/** You've broken the law, here. */
+const crimeAt = new Vector3();
+function policeCrime(kind: Crime): void {
+  police.crime(kind, crimeAt.copy(herePos()));
+}
+
+/** Shot (or hit with a baton) by the police, or a soldier they've called in. */
+function hurtByPolice(damage: number, from: Vector3, by: string): void {
+  if (walkerDeadFor !== null || tumble || crashedFor !== null || aftermath !== null) return;
+  const what = by === 'riot' ? 'BATONED BY THE POLICE' : by === 'soldier' ? 'SHOT BY A SOLDIER' : by === 'heli' ? 'SHOT FROM THE POLICE HELICOPTER' : 'SHOT BY THE POLICE';
+  if (walking) {
+    walkerHp -= damage;
+    dmgUi.hit(damage, from);
+    walkerSafeFor = 0;
+    rumble(controls.state.pad, 0.6, 0.9, 90);
+    if (walkerHp <= 0) {
+      walkerKilled(what, from, by === 'riot' ? 6 : 4);
+      return;
+    }
+    sound.impact(0.3);
+    return;
+  }
+  if (!(driving || flying || riding || gunner)) return;
+  // The vehicle takes it.
+  dmgUi.hit(damage, from);
+  vehicleHp -= damage;
+  sound.impact(0.2);
+  if (vehicleHp > 0) return;
+  vehicleHp = vehicleMax();
+  if (flying) {
+    heli.wreck();
+    return;
+  }
+  if (gunner) {
+    heliCrashed();
+    return;
+  }
+  const at = (driving ? car.pos : (rideCar()?.pos ?? from)).clone();
+  strike.wreckBlast(at.setY(at.y + 1), 2.2);
+  sound.explosion(2.2, 1);
+  dieInVehicle(what, at, config.strike.throwSpeed, 0, false, true);
+}
+
+/** Nicked: let out on the station steps, all square. */
+function arrested(): void {
+  if (walkerDeadFor !== null) return;
+  if (riding) endRide();
+  const y = terrainHeight(RELEASE_SPOT.x, RELEASE_SPOT.z) + 0.1;
+  putOnFoot(RELEASE_SPOT.x, y, RELEASE_SPOT.z, RELEASE_SPOT.headingDeg);
+  walkerHp = 100;
+  osd.flash('ARRESTED\nRELEASED FROM THE STATION WITH A CAUTION', 4);
+  sound.door(0.6, true, false);
+}
+
+/** Per frame, before the strike world: who the police (and so the army) are after. */
+const suspects: Suspect[] = [];
+const suspectWas = new Map<number, { at: Vector3; vel: Vector3; t: number }>();
+const roomPlayers: { player: number; at: Vector3; onFoot: boolean }[] = [];
+let suspectsAt = -1;
+function policeSuspects(): Suspect[] {
+  if (suspectsAt === simClock) return suspects;
+  suspectsAt = simClock;
+  suspects.length = 0;
+  const add = (player: number, at: Vector3, mode: Suspect['mode'], armed: boolean) => {
+    let w = suspectWas.get(player);
+    if (!w) suspectWas.set(player, (w = { at: at.clone(), vel: new Vector3(), t: simClock }));
+    const dt = simClock - w.t;
+    if (dt > 0.09) {
+      w.vel.copy(at).sub(w.at).divideScalar(dt);
+      if (w.vel.length() > 70) w.vel.set(0, 0, 0);
+      w.at.copy(at);
+      w.t = simClock;
+    }
+    suspects.push({ player, at: at.clone(), mode, vel: w.vel, armed });
+  };
+  if (walkerDeadFor === null && !inTitle()) {
+    const mode = walking ? 'foot' : driving || riding ? 'car' : flying || gunner ? 'heli' : 'away';
+    add(coop.me || 1, herePos(), mode, (walking && (bladeOut() || gun.ads > 0.5)) || flying);
+  }
+  if (coop.active) {
+    roomPlayers.length = 0;
+    coop.zombiePlayers(roomPlayers);
+    for (const r of roomPlayers) add(r.player, r.at, r.onFoot ? 'foot' : 'car', coop.aimingPlayer(r.player));
+  }
+  return suspects;
+}
+let simClock = 0;
+const inTitle = (): boolean => menu.root?.layout === 'title';
+
+const police = new Police({
+  scene,
+  strike,
+  collision,
+  isHost: () => !coop.active || coop.isHost,
+  inRoom: () => coop.active,
+  me: () => coop.me || 1,
+  suspects: policeSuspects,
+  send: (msg) => coop.sendGame(msg),
+  hurt: hurtByPolice,
+  arrested,
+  say: (text, at, big) => {
+    const d = at ? at.distanceTo(rig.camera.position) : 0;
+    if (d > 45) return;
+    if (big) sound.beep('error');
+    else sound.oi(d);
+    osd.flash(text, big ? 4.5 : 1.8);
+  },
+  shot: (from, to, rifle) => {
+    gunFx.shot(from, to, rifle ? 1 : 0.8, true);
+    const d = from.distanceTo(rig.camera.position);
+    if (rifle) sound.rifleShot(d, false, 1.1, 0.6);
+    else sound.gunshot(d);
+  },
+  openDoor: (at) => {
+    for (let i = 0; i < map.doors.count; i++) {
+      if (map.doors.isOpen(i) || map.doors.centre(i).distanceToSquared(at) > 9) continue;
+      if (/CELL|ARMOURY/.test(map.doors.name(i))) continue;
+      if (map.doors.gap(i, footAt.copy(at).setY(at.y + 1.2)) < 0.7) moveDoor(i, true, true);
+    }
+  },
+  starsChanged: (n, up) => {
+    if (up) sound.beep('error');
+    if (n === 0) osd.flash('YOU’VE LOST THEM', 2.5);
+    else if (up && n === 5) osd.flash(`ALL UNITS: ARMY REQUESTED\nTHEY ARRIVE IN ${POLICE.military.delaySec} SECONDS`, 5);
+    else if (up) osd.flash(['', 'POLICE ALERTED', 'PATROL CARS RESPONDING', 'ARMED RESPONSE CALLED', 'RIOT UNITS AND HELICOPTER CALLED'][n]!, 2.5);
+  },
+});
+strike.otherHeli = () => (police.heli.on && !police.heli.down ? police.heli.pos : null);
+
 const horde = new Horde({
   scene,
   ui: app,
@@ -891,6 +1046,15 @@ const horde = new Horde({
 };
 // Debug keys while zombie mode is on (host or solo): F6 skip round, F7 spawn a zombie ahead (Shift+F7 picks which type), F8 kill them all, F9 infect the nearest townsperson (Shift+F9: they turn now), F10 jump to the next objective stage, Shift+F6 drop a power-up.
 window.addEventListener('keydown', (e) => {
+  if (police.active && (e.code === 'F7' || e.code === 'F8' || e.code === 'F9')) {
+    // Debug keys for the police (host or solo): F7 one more star, F8 clear them, F9 skip most of the wait for the army.
+    const me = coop.me || 1;
+    if (e.code === 'F7') police.setStars(me, Math.min(5, police.starsOf(me) + 1));
+    else if (e.code === 'F8') police.setStars(me, 0);
+    else police.skipToArmy(me);
+    e.preventDefault();
+    return;
+  }
   if (!horde.active) return;
   if (e.code === 'F6' && e.shiftKey) horde.debugPower(walker.pos, (walker.yaw * 180) / Math.PI);
   else if (e.code === 'F6') horde.debugSkipRound();
@@ -1283,6 +1447,7 @@ function frame(now: number): void {
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   if (driving) {
     horde.ram(car.pos, Math.abs(car.speed));
+    if (police.ram((p, m) => car.contains(p, m), Math.abs(car.speed), car.pos)) sound.impact(0.5);
     const hits = strike.runOverHits(car);
     const now = performance.now();
     const fresh = (key: string) => {
@@ -1373,8 +1538,21 @@ function frame(now: number): void {
   strike.targetOnFoot = !driving && walking && walkerDeadFor === null && !tumble;
   // Pilots on foot, for the combat zone's soldiers (yours, and the other players' in co-op).
   strike.threats.length = 0;
-  if (strike.targetOnFoot) strike.threats.push(walker.pos);
-  coop.walkerPositions(strike.threats);
+  simClock += dt;
+  police.heli.setNight(settings.graphics.night);
+  police.setActive(!(horde.active || warehouse.active || duel.active || sniper.active || sniper.fighting || inArena || pursuit.active || tutorial.active));
+  police.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
+  const wantedNow = police.mine;
+  osd.setWanted(wantedNow.stars, wantedNow.hidden, wantedNow.army, wantedNow.held);
+  sound.setSiren(uiOpen() && !coop.active || !Number.isFinite(police.sirenAt) ? null : police.sirenAt);
+  // The army only takes on players it's been called in for, or who are on its ground.
+  strike.targetFair = police.armyMay(coop.me || 1, herePos());
+  if (strike.targetOnFoot && strike.targetFair) strike.threats.push(walker.pos);
+  if (coop.active) {
+    roomPlayers.length = 0;
+    coop.zombiePlayers(roomPlayers);
+    for (const r of roomPlayers) if (r.onFoot && police.armyMay(r.player, r.at)) strike.threats.push(r.at);
+  }
   if (coop.active) coop.swingsHeard((at) => sound.bladeSwing(Math.max(0, 1 - at.distanceTo(rig.camera.position) / 25)));
   // People off screen or lost in the fog aren't drawn (last frame's camera is close enough).
   // Nothing past the fog can be seen, so don't draw it: the far plane stops just beyond it.
@@ -1615,6 +1793,7 @@ function mapMarks(): BigMapMark[] {
     { x: SPOONS.x, z: SPOONS.z, kind: 'place' as const, label: 'SPOONS' },
     { x: WAREHOUSE.x, z: WAREHOUSE.z, kind: 'place' as const, label: 'WAREHOUSE' },
     { x: BASE.x, z: BASE.z, kind: 'place' as const, label: 'BASE' },
+    { x: POLICE_STATION.x, z: POLICE_STATION.z, kind: 'place' as const, label: 'POLICE' },
     { x: DOWNTOWN.mid, z: DOWNTOWN.south - 35, kind: 'place' as const, label: 'DOWNTOWN' },
   ];
   // Live: zombies, objectives and power-ups in a run, and your team.
@@ -1649,6 +1828,7 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   for (let i = 0; i + 2 < radarOut.length; i += 3) {
     blips.push({ x: radarOut[i]!, z: radarOut[i + 1]!, kind: RADAR_KINDS[radarOut[i + 2]!] ?? 'foe' });
   }
+  police.blips(at, range, (x, z, big) => blips.push({ x, z, kind: big ? 'policeCar' : 'police' }));
   if (horde.active) {
     horde.positions(zombieDots);
     for (const d of zombieDots) if (Math.abs(d.x - at.x) < range && Math.abs(d.z - at.z) < range) blips.push({ x: d.x, z: d.z, kind: 'foe' });
@@ -1662,6 +1842,7 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   }
   // Landmarks.
   blips.push({ x: SPOONS.x, z: SPOONS.z, kind: 'place', label: 'SPOONS' });
+  blips.push({ x: POLICE_STATION.x, z: POLICE_STATION.z, kind: 'place', label: 'POLICE' });
   // Your car, where you left it.
   if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
   // The helicopter you can fly, wherever it's been left.
@@ -1739,6 +1920,7 @@ function detonate(pad: Gamepad | null): void {
   const bomb = currentBomb();
   const { result, n } = coop.detonate(at, bombId());
   horde.blast(at, bomb.radius, coop.me || 1);
+  police.blast(at, bomb.radius, 0);
   wildlife?.scare(at, true);
   sound.explosion(bomb.fireball);
   rumble(pad, 1, 1, 700);
@@ -1775,6 +1957,8 @@ function ownStrikeLanded(result: StrikeResult, n: number): void {
 
 /** Your rounds or missile wrecked something (or someone): say what. */
 function weaponStrike(r: StrikeResult, missile: boolean): void {
+  if (r.civilians + r.specials.length) policeCrime('murder');
+  if (r.vehicles.some((v) => v.includes('POLICE'))) policeCrime('wreckPoliceCar');
   const hit = recentHit();
   if (r.specials[0]) {
     punchLanded(r, false, false, [missile ? 'Homing launcher' : gun.weapon.label, 'KILL CONFIRMED']);
@@ -1794,6 +1978,7 @@ function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: 
   }
   vehicleBlast(at, bomb, `KILLED BY P${player}`, player);
   horde.blast(at, bomb.radius, player);
+  police.blast(at, bomb.radius, bomb === config.bombs.missile ? player : 0);
   if (result.blimp === 'destroyed') blimpDown();
   else if (hitAnything(result)) osd.flash(`P${player} STRIKE  ${strikeSummary(result)}`, 3);
 }
@@ -1867,6 +2052,7 @@ function dieInVehicle(message: string, from: Vector3, speed: number, by: number,
 /** e.g. "3 KIA  1 VEH". */
 /** Your car ran someone down: say who (a special target gets their kill card, as with a bomb). */
 function roadkill(r: StrikeResult): void {
+  if (r.civilians + r.specials.length + r.vehicles.length) policeCrime('hitAndRun');
   if (r.specials[0]) {
     punchLanded(r, false, false, [config.cars[carId()].label, 'RUN DOWN CONFIRMED']);
     osd.flash(`${r.specials[0]} RUN DOWN`, 2.5);
@@ -1914,6 +2100,7 @@ function respawn(): void {
     return;
   }
   drone.reset(currentSpawn());
+  police.forget(coop.me || 1);
   if (borrowed()) {
     settings.car.model = beforeTank;
     if (beforeTankColour !== null) settings.car.colour = beforeTankColour;
@@ -2756,7 +2943,7 @@ function nearCar(): boolean {
 }
 
 /** Road vehicles you can get into, and the car each becomes when you do. */
-const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', bus: 'bus' };
+const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', bus: 'bus', police: 'police' };
 const TAKE_KINDS = Object.keys(TAKE_AS);
 
 /** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */
@@ -2775,7 +2962,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   if (!id) return;
   carBack();
   // Out of the tank (or the bus) again when you respawn: back to the car you had before.
-  if ((id === 'tank' || id === 'bus') && !borrowed()) {
+  if ((id === 'tank' || id === 'bus' || id === 'police') && !borrowed()) {
     beforeTank = carId();
     beforeTankColour = settings.car.colour;
   }
@@ -2784,6 +2971,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   if (id !== 'bus') settings.car.colour = exactPaint(h.paint);
   saveSettings();
   coop.takeVehicle(h.i);
+  policeCrime('carTheft');
   showOffroader();
   car.setLook(id);
   // From just above the ground where it stood, not on top of whatever's over it (the base's camo net).
@@ -3091,7 +3279,8 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
     hit = block;
     shotEnd.copy(muzzleAt).addScaledVector(shotDir, block.toi);
   }
-  if (hit) {
+  policeCrime('shotsFired');
+  if (hit && !hitPolice(hit.handle, 45, 200, muzzleAt, 'lmg', 0.05)) {
     const person = strike.personByHandle(hit.handle);
     const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;
     const player = struck?.player ?? 0;
@@ -3145,7 +3334,7 @@ let beforeTank: CarId = 'supercar';
 let beforeTankColour: number | null = null;
 /** In a vehicle that's only yours until you respawn. */
 function borrowed(): boolean {
-  return settings.car.model === 'tank' || settings.car.model === 'bus';
+  return settings.car.model === 'tank' || settings.car.model === 'bus' || settings.car.model === 'police';
 }
 /** The other player's tank you're the gunner of (to hand its turret back when you get out). */
 let gunnerOf: RemoteCar | null = null;
@@ -3414,6 +3603,7 @@ function robBoss(boss: NonNullable<StrikeWorld['boss']>): void {
     sound.beep('error');
     return;
   }
+  policeCrime('robbery');
   const take = 5 * Math.round((80 + Math.random() * 320) / 5);
   cash += take;
   localStorage.setItem('propwash.cash', String(cash));
@@ -3594,6 +3784,13 @@ function throwPunch(pad: Gamepad | null): void {
     osd.flash(`P${player} KNOCKED OUT`, 2);
     return;
   }
+  const cop = police.within(footFist, footDir, reach);
+  if (cop) {
+    rumble(pad, 0.7, 0.9, 140);
+    sound.impact(0.45);
+    if (police.hit(cop, 40, false, footFist.clone()) === 'down') osd.flash(`${UNIT_NAMES[cop.kind]} KNOCKED OUT`, 2);
+    return;
+  }
   const i = strike.punchTarget(footFist, footDir, reach);
   if (i < 0) return;
   rumble(pad, 0.7, 0.9, 140);
@@ -3607,6 +3804,8 @@ const weaponName = (): string => (bladeOut() ? 'Katana' : gun.weapon.label);
 
 /** What your punch (or round) got, on the OSD (and the radio for the special targets). */
 function punchLanded(r: StrikeResult, shot = false, head = false, card?: [weapon: string, line: string]): void {
+  // (Run down or blown up: already reported, by roadkill or weaponStrike.)
+  if (r.civilians + r.specials.length && (shot || !card)) policeCrime(shot ? 'murder' : 'assault');
   if (shot) crosshair.hit(true);
   // A kill with a round: how far it was, and a bonus for a long shot at an enemy.
   const hit = shot ? recentHit() : null;
@@ -3799,6 +3998,14 @@ function slash(pad: Gamepad | null): void {
       hits++;
       const shot = cutAt(chest);
       if (horde.shoot(z, BLADE_DAMAGE * zDamageMul, false, from.clone(), shot.point, shot)) myKill(z.type.name.toUpperCase(), false, 'KATANA');
+    }
+  }
+  const cop = police.within(from, fwd, BLADE_REACH);
+  if (cop) {
+    hits++;
+    if (police.hit(cop, 150, false, from.clone(), cutAt(cop.chest(new Vector3()))) === 'down') {
+      osd.flash(`${UNIT_NAMES[cop.kind]} CUT DOWN`, 1.6);
+      myKill(UNIT_NAMES[cop.kind], false, 'KATANA');
     }
   }
   for (const { i, chest } of strike.slashTargets(from, fwd, BLADE_REACH)) {
@@ -4103,6 +4310,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     const head = warehouse.isHead(bot, hit.handle);
     lastHit = { dist: shotFrom.distanceTo(shotEnd), head, t: performance.now() };
     warehouse.shoot(bot, head, p.chest(footFist).clone());
+  } else if (hit && hitPolice(hit.handle, BODY_DAMAGE * gun.weapon.damage * gun.rounds.player, HEAD_DAMAGE * gun.weapon.damage * gun.rounds.player, p.chest(footFist), gun.loadout.gun, 0.02 * gun.weapon.damage)) {
+    // An officer: that's all been seen to.
   } else if (hit && horde.active && horde.byHandle(hit.handle)) {
     // A zombie: the host keeps its health; blood and the hit marker here at once.
     const z = horde.byHandle(hit.handle)!;
@@ -4164,6 +4373,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   }
   gunFx.shot(muzzleAt, shotEnd, lead ? (first ? 0.75 : 1) * gun.flash : 0, lead && !gun.suppressed && gun.rounds.tracer);
   if (!lead) return;
+  if (!gun.suppressed) policeCrime('shotsFired');
   if (!gun.weapon.bolt) gunFx.eject(portAt, gunRight, walker.pos.y);
   if (coop.active) coop.gunfire(muzzleAt, shotEnd, gun.suppressed, gun.weapon.heavy);
   rumble(pad, Math.min(1, 0.35 * gun.weapon.kick), 0.6, 45);
@@ -4415,6 +4625,7 @@ function walkerKilled(message: string, from: Vector3, speed: number, by = 0, hea
   strike.bodyDown(walker.pilot.frames, walker.pilot.paint, walker.pilot.figure, from, speed, head, shot);
   strike.figures.delete(walker.pilot);
   walkerDeadFor = 0;
+  police.forget(coop.me || 1);
   walkerDied = from.clone();
   walkerDiedShot = shot ? packShot(shot) : null;
   osd.flash(message, WALKER_RESPAWN_SEC);

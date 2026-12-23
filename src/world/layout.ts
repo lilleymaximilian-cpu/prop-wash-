@@ -23,6 +23,7 @@ export const BANDO: Spot = { x: 130, z: 60 };
 /** Dropped kerbs: where a drive crosses the pavement (centre, and half its width along the kerb, m). */
 export const CROSSINGS: { x: number; z: number; half: number }[] = [
   { x: -123.5, z: -20.6, half: 4 }, // Banjo's drive
+  { x: 21.6, z: -96.2, half: 4 }, // the police station's car park
 ];
 
 /** Banjo's house: the big house at the heart of the house cluster. Its back garden (smoking area) faces north. */
@@ -259,6 +260,12 @@ export const SPAWNS: SpawnSpot[] = [
   { name: 'Woodland combat', x: -10, z: 156, headingDeg: 270, raised: 0 },
 ];
 
+/**
+ * The police station, on the west side of the warehouse road, facing it: the
+ * building on the left of its plot (from the street), the car park on the right.
+ */
+export const POLICE_STATION: GateSpot = { x: 2.6, z: -83.6, headingDeg: 90 };
+
 /** Areas the terrain is flattened for, so buildings and gates sit level. */
 export interface FlatZone extends Spot {
   radius: number;
@@ -283,6 +290,8 @@ export const FLAT_ZONES: FlatZone[] = [
   ...GATES.map((g) => ({ x: g.x, z: g.z, radius: 6 })),
   { ...COMBAT_ZONE },
   { x: -10, z: 156, radius: 6 },
+  { x: POLICE_STATION.x, z: POLICE_STATION.z, radius: 27 },
+  { x: 20, z: -76, radius: 29 }, // and the road out front, level with it
 ];
 
 /**

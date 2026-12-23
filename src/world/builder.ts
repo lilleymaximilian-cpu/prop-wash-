@@ -229,7 +229,7 @@ export class StaticBuilder {
       }
       return pts;
     });
-    const tri = (a: Vector3, b: Vector3, c: Vector3) => pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+    const tri = (a: Vector3, b: Vector3, c: Vector3) => pos.push(a.x, a.y, a.z, c.x, c.y, c.z, b.x, b.y, b.z); // (wound to face outwards)
     for (let k = 0; k < rings.length - 1; k++) {
       const r0 = rings[k]!;
       const r1 = rings[k + 1]!;
