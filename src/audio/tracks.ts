@@ -469,9 +469,11 @@ function recorded(name: string, file: string, once = false): Track {
 }
 
 const specialForces = recorded('Special Forces', 'special-forces.mp3', true);
+/** The campaign theme: strings, brass and marching drums, played once. */
+const firstLight = recorded('First Light', 'first-light.mp3', true);
 const studioSession = recorded('Studio Session', 'studio-session.mp3');
 
-export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession, specialForces];
+export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession, specialForces, firstLight];
 
 /** What plays when the game opens (and where "All tracks" starts), unless one track is chosen. */
-export const OPENING = specialForces;
+export const OPENING = firstLight;
