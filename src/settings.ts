@@ -128,7 +128,7 @@ export interface Settings {
   musicTrack: number;
   /** Hot Pursuit: hunt the car with your drone, or drive it and get away. */
   pursuitRole: 'hunter' | 'runner';
-  /** Hangar → Player appearance: 'soldier', 'arctic' or 'scientist' (only once unlocked). */
+  /** Hangar → Player appearance: 'soldier', 'recon', 'arctic' or 'scientist' (only once unlocked). */
   look: string;
   /** Things earned: the mad scientist look, unlocked by beating Zombies. */
   unlocked: { scientist: boolean };

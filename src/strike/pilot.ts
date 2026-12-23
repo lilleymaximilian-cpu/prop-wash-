@@ -369,7 +369,7 @@ export class Pilot {
   private kneel = 1;
   paint = pilotPaint();
   figure = pilotFigure();
-  /** Which look (Hangar → Player appearance): the soldier, or the unlockable mad scientist. */
+  /** Which look (Hangar → Player appearance): the soldier, recon, arctic, or the unlockable mad scientist. */
   outfit: PlayerLook = 'soldier';
 
   /** Change the look; drawn from the next frame. */
@@ -377,7 +377,7 @@ export class Pilot {
     if (look === this.outfit) return;
     this.outfit = look;
     this.paint = look === 'scientist' ? scientistPaint() : look === 'soldier' ? pilotPaint() : operatorPaint(look);
-    this.figure = look === 'scientist' ? scientistFigure() : look === 'soldier' ? pilotFigure() : { ...operatorFigure(look), ...(look === 'arctic' ? { body: 'arctic' as const } : {}) };
+    this.figure = look === 'scientist' ? scientistFigure() : look === 'soldier' ? pilotFigure() : { ...operatorFigure(look), ...(look === 'arctic' || look === 'recon' ? { body: look } : {}) };
   }
   readonly frames = PARTS.map(() => new Matrix4());
   /** Where the gloves are (world), for the sculpted body: left, right. */

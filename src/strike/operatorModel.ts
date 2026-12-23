@@ -6,7 +6,7 @@ import { SHADOW_LAYER } from '../world/sky';
 
 /**
  * The special forces soldier's body: one sculpted mesh (public/models/
- * operator.bin, and arctic.bin for the arctic one: a detailed version and a light one for further away) that
+ * operator.bin, and recon.bin and arctic.bin for the others: a detailed version and a light one for further away) that
  * bends with the same joints as everyone else, plus wrists (so the gloves can
  * turn to hold whatever they're holding), a trigger finger and ankles. Everything is drawn
  * in one go: each vertex carries its material's colours, and the shader works
@@ -76,8 +76,26 @@ const ARCTIC: Look = [
   [0x767d82, 0xa8aeb2, 0.92, 0, 0.3, 'weave'], // patches
 ];
 /** The sculpted soldiers. They share one skeleton, so only the mesh and its colours differ. */
-export type Sculpt = 'operator' | 'arctic';
-const FILES: Record<Sculpt, Look> = { operator: SOLDIER, arctic: ARCTIC };
+/** What differs for the recon soldier: dry-country camo, tan kit, black motocross-style goggles. */
+const RECON_KIT: Record<number, Look[number]> = {
+  0: [0xa39270, 0xc0b190, 0.95, 0, 0.15, 'camo'], // shirt
+  1: [0x9a8a69, 0xbcad8c, 0.95, 0, 0.15, 'camo'], // trousers
+  2: [0x54452f, 0x94825f, 0.9, 0, 0.45, 'weave'], // plate carrier
+  3: [0x67573c, 0xa39069, 0.9, 0, 0.45, 'weave'], // pouches
+  4: [0x2c261c, 0x6c5f47, 0.85, 0, 0.35, 'weave'], // straps
+  5: [0x75674a, 0xb3a37d, 0.6, 0, 0.6, 'plain'], // helmet
+  6: [0x0b0c0e, 0x3c4045, 0.45, 0, 0.35, 'plain'], // plastic
+  8: [0x2f2c26, 0x5e584b, 0.93, 0, 0.3, 'weave'], // mask
+  9: [0x2b261f, 0x6e6350, 0.65, 0, 0.45, 'plain'], // gloves
+  10: [0x8a7853, 0xb7a67e, 0.9, 0, 0.35, 'weave'], // glove backs
+  11: [0x6b5537, 0xa58e64, 0.75, 0, 0.5, 'plain'], // boots
+  14: [0x07080a, 0x07080a, 0.05, 0.35, 0, 'plain'], // goggle lens
+  15: [0x0a6a48, 0x0a6a48, 0.04, 0.35, 0, 'plain'], // night vision lenses
+  17: [0x6d7257, 0x9ba083, 0.95, 0, 0.25, 'weave'], // patches and scarf
+};
+const RECON: Look = SOLDIER.map((l, i) => RECON_KIT[i] ?? l);
+export type Sculpt = 'operator' | 'recon' | 'arctic';
+const FILES: Record<Sculpt, Look> = { operator: SOLDIER, recon: RECON, arctic: ARCTIC };
 /** He's drawn this much bigger than his skeleton, with whatever he's holding: a grown man's head looks small beside the townspeople's, and made him look short. */
 export const OPERATOR_SIZE = 1.09;
 /** `out` = that enlargement about `base` (his feet, or his seat). */
@@ -119,6 +137,7 @@ function makeMaterial(kind: Sculpt, cut: boolean): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1, side: cut ? DoubleSide : FrontSide });
   if (cut) m.defines = { ...m.defines, CUT: '' };
   if (snow) m.defines = { ...m.defines, SNOW: '' };
+  if (kind === 'recon') m.defines = { ...m.defines, DRY: '' };
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = VERTEX + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
       vRest = position; vCol = tint.rgb * tint.rgb; vEdge = worn.rgb * worn.rgb; vSurf = vec4(surf.xyz, surf.w * 2.0); vMark = mark.xyz; vUp = normal.y;
@@ -142,6 +161,17 @@ function makeMaterial(kind: Sculpt, cut: boolean): MeshStandardMaterial {
           oCol = mix(oCol, vCol * vec3(0.42, 0.46, 0.5), smoothstep(0.575, 0.575 + w, cA));
           oCol = mix(oCol, vCol * vec3(0.13, 0.15, 0.17), smoothstep(0.665, 0.665 + w, cB));
           oCol *= 0.9 + 0.16 * oBig;
+          #elif defined(DRY)
+          // Four crisp colours in flat, broken bands.
+          vec3 oS = vRest * vec3(1.0, 1.75, 1.0);
+          float e = oPx * 22.0 + 0.008;
+          float b1 = oNoise(oS * 21.0) * 0.6 + oNoise(oS * 52.0 + 5.0) * 0.4;
+          float b2 = oNoise(oS * 24.0 + 31.0) * 0.6 + oNoise(oS * 60.0 + 11.0) * 0.4;
+          float b3 = oNoise(oS * 33.0 + 71.0) * 0.55 + oNoise(oS * 85.0 + 3.0) * 0.45;
+          oCol = mix(oCol, vec3(0.105, 0.125, 0.055), smoothstep(0.5, 0.5 + e, b1));
+          oCol = mix(oCol, vec3(0.115, 0.062, 0.03), smoothstep(0.575, 0.575 + e, b2));
+          oCol = mix(oCol, vec3(0.5, 0.43, 0.29), smoothstep(0.655, 0.655 + e, b3));
+          oCol *= 0.88 + 0.24 * oBig;
           #else
           oCol = mix(oCol, vCol * 0.42, smoothstep(0.5, 0.5 + w, cA));
           oCol = mix(oCol, vCol * 0.1, smoothstep(0.585, 0.585 + w, cB));

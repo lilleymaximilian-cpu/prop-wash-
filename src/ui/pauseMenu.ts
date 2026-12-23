@@ -260,7 +260,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       kit: () => {
         const l = myLoadout();
         return [
-          ['OPERATOR', settings.look === 'scientist' && settings.unlocked.scientist ? 'Mad Scientist' : settings.look === 'arctic' ? 'Arctic' : 'Special Forces'],
+          ['OPERATOR', settings.look === 'scientist' && settings.unlocked.scientist ? 'Mad Scientist' : settings.look === 'arctic' ? 'Arctic' : settings.look === 'recon' ? 'Recon' : 'Special Forces'],
           ['PRIMARY', `${WEAPONS[l.gun].label} · ${OPTICS[l.optic].label}`],
           ['DRONE', config.models[modelId()].label],
           ['VEHICLE', config.cars[carId()].label],
@@ -573,13 +573,13 @@ function hangarPage(hooks: PauseMenuHooks): MenuPage {
         label: 'Player appearance',
         hint: () =>
           settings.unlocked.scientist
-            ? 'How you look on foot, to you and to other players: the special-ops soldier, the arctic operator, or the mad scientist.'
-            : 'How you look on foot: the special-ops soldier or the arctic operator. The mad scientist is locked: beat Zombies (kill Patient Zero) to unlock him.',
-        options: ['Special Forces', 'Arctic', 'Mad Scientist'],
-        get: () => (settings.look === 'arctic' ? 1 : settings.look === 'scientist' && settings.unlocked.scientist ? 2 : 0),
+            ? 'How you look on foot, to you and to other players: the special-ops soldier, recon in tan camo and goggles, the arctic operator, or the mad scientist.'
+            : 'How you look on foot: the special-ops soldier, recon in tan camo and goggles, or the arctic operator. The mad scientist is locked: beat Zombies (kill Patient Zero) to unlock him.',
+        options: ['Special Forces', 'Recon', 'Arctic', 'Mad Scientist'],
+        get: () => (settings.look === 'recon' ? 1 : settings.look === 'arctic' ? 2 : settings.look === 'scientist' && settings.unlocked.scientist ? 3 : 0),
         set: (i) => {
-          if (i === 2 && !settings.unlocked.scientist) return;
-          settings.look = i === 2 ? 'scientist' : i === 1 ? 'arctic' : 'soldier';
+          if (i === 3 && !settings.unlocked.scientist) return;
+          settings.look = i === 3 ? 'scientist' : i === 2 ? 'arctic' : i === 1 ? 'recon' : 'soldier';
           changed();
         },
       },

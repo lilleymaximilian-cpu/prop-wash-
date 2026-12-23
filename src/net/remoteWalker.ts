@@ -70,7 +70,7 @@ export interface WalkerMsg {
   sl?: number;
   /** 1 with the weapon light on. */
   tl?: number;
-  /** 1: the mad scientist look, 2: arctic. */
+  /** 1: the mad scientist look, 2: arctic, 3: recon. */
   lk?: number;
   /** 1 under an open parachute. */
   pc?: number;
@@ -244,7 +244,7 @@ export class RemoteWalker {
     this.pilot.chute = msg.pc === 1;
     this.pilot.sliding = msg.sl === 1;
     this.pilot.torch = msg.tl === 1;
-    this.pilot.setLook(msg.lk === 1 ? 'scientist' : msg.lk === 2 ? 'arctic' : 'soldier');
+    this.pilot.setLook(msg.lk === 1 ? 'scientist' : msg.lk === 2 ? 'arctic' : msg.lk === 3 ? 'recon' : 'soldier');
     // Vaulting: where they are in the climb (carried on smoothly between messages in update).
     const v = Number(msg.v);
     this.pilot.vault = msg.v !== undefined && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : -1;
