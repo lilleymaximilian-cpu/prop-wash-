@@ -1478,7 +1478,7 @@ function frame(now: number): void {
   if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
-  } else if ((!frozen || !frozenDrawn) && !skip.world) {
+  } else if ((!frozen || !frozenDrawn) && !skip.world && !menu.covers) {
     viewPass.lightLevel = settings.graphics.night || zombieNight ? 0.3 : 1;
     viewPass.sync(rig.camera, viewFov);
     rig.camera.updateMatrixWorld();
