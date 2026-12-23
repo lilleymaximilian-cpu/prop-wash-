@@ -20,6 +20,11 @@ export const SPAWN: GateSpot = { x: 0, z: 22, headingDeg: 0 };
 
 export const WAREHOUSE: Spot = { x: 68, z: -110 };
 export const BANDO: Spot = { x: 130, z: 60 };
+/** Dropped kerbs: where a drive crosses the pavement (centre, and half its width along the kerb, m). */
+export const CROSSINGS: { x: number; z: number; half: number }[] = [
+  { x: -123.5, z: -20.6, half: 4 }, // Banjo's drive
+];
+
 /** Banjo's house: the big house at the heart of the house cluster. Its back garden (smoking area) faces north. */
 export const BANJOS_HOUSE: GateSpot = { x: -130, z: -38, headingDeg: 180 };
 /** The other houses around it: position and the way each front door faces. */

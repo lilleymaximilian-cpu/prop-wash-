@@ -47,7 +47,7 @@ const FILES: Record<SpecialSide, File> = {
     name: () => config.strike.specialNames.scrangini,
     points: config.strike.points.scrangini,
     description: ['Male, light blue skin', 'Red mohawk with glowing tips, black aviators', 'Black hoodie (car print), hood down', 'Cargo trousers, green wellies'],
-    location: 'Banjo’s house, front forecourt. Paces up and down behind the five supercars, on the road side.',
+    location: 'Banjo’s house, out front. Paces up and down the drive behind the parked supercars, on the road side.',
     spawn: 'Banjo’s garden',
   },
   glutton: {

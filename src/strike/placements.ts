@@ -4,7 +4,8 @@ import { CHIPPY, SHOP_X } from '../world/structures/parade';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
-import { BALCONY, BANJO_BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT, SMOKERS_CORNER } from '../world/structures/houses';
+import { BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT } from '../world/structures/houses';
+import { BANJO_BALCONY, BANJO_BAYS, G0, SMOKERS_CORNER } from '../world/structures/banjosHouse';
 import { terrainHeight } from '../world/terrain';
 import { roadCurve } from '../world/roadCurve';
 import type { Post, Side } from './person';
@@ -63,19 +64,19 @@ function smokersRing(): Post[] {
   });
 }
 
-const banjoBalconyZ = -BANJO_BALCONY.houseDepth / 2 - BANJO_BALCONY.depth / 2;
+const banjoFloor = (y: number) => ground(BANJO) + y + 0.03;
 
 /** Civilians (no points, counted as civilian casualties), VIPs and the special target (bonus points), in and around the houses. */
 const CIVILIANS: Post[] = [
   // Banjo's house: smokers out on the lawn, two on the balcony, one inside, two chatting out front.
   ...smokersRing(),
-  stand('civilian', rel(BANJO, -1.6, banjoBalconyZ), BANJO.headingDeg + 15, ground(BANJO) + BANJO_BALCONY.floorY),
-  stand('vip', rel(BANJO, 1.4, banjoBalconyZ), BANJO.headingDeg - 10, ground(BANJO) + BANJO_BALCONY.floorY),
-  stand('civilian', rel(BANJO, -2, 0.5), relHeading(BANJO, -1, -1), ground(BANJO) + 0.15),
-  stand('civilian', rel(BANJO, -6, -9.2), relHeading(BANJO, 1, -0.6)),
-  stand('civilian', rel(BANJO, -4.9, -9.8), relHeading(BANJO, -1, 0.6)),
-  // Scrangini Banjo, pacing along the back of the supercars on the forecourt.
-  stroll('scrangini', rel(BANJO, -8, -17), rel(BANJO, 8, -17)),
+  stand('civilian', rel(BANJO, 4.1, BANJO_BALCONY.z), BANJO.headingDeg + 15, banjoFloor(BANJO_BALCONY.floorY)),
+  stand('vip', rel(BANJO, 6.6, BANJO_BALCONY.z), BANJO.headingDeg - 10, banjoFloor(BANJO_BALCONY.floorY)),
+  stand('civilian', rel(BANJO, 7.6, 4.0), relHeading(BANJO, 1, -0.7), banjoFloor(G0)),
+  stand('civilian', rel(BANJO, -3.4, -4.4), relHeading(BANJO, 1, -0.6)),
+  stand('civilian', rel(BANJO, -2.3, -5.0), relHeading(BANJO, -1, 0.6)),
+  // Scrangini Banjo, pacing along the back of the supercars in the bays, on the street side.
+  stroll('scrangini', rel(BANJO, 1.2, -9.6), rel(BANJO, 9.6, -9.6)),
   // Balconies of the two-storey houses.
   onBalcony(0, -0.8, 'civilian'),
   onBalcony(0, 0.9, 'vip'),
@@ -332,14 +333,12 @@ function westRoadFolk(): Post[] {
 
 export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...westRoadFolk(), ...DOWNTOWN_PEOPLE, ...WOODS];
 
-/** Five supercars on Banjo's front forecourt, nosed in towards the house at an angle. */
-const SUPERCAR_PAINTS = [0x8fd400, 0xff6a00, 0xc8102e, 0xf2c200, 0x1a1a1c];
-const BANJO_SUPERCARS = SUPERCAR_PAINTS.map((paint, i) => ({
-  kind: 'supercar' as const,
-  ...rel(BANJO, (i - 2) * 3.8, -13.5),
-  heading: BANJO.headingDeg + 180 + 20,
-  paint,
-}));
+/** Banjo's supercars: two nosed into the bays under the balcony (the third is free for yours) and one in the garage. */
+const BANJO_SUPERCARS = [
+  { kind: 'supercar' as const, ...rel(BANJO, BANJO_BAYS.x[1]!, BANJO_BAYS.z), heading: BANJO.headingDeg + 180, paint: 0x8fd400 },
+  { kind: 'supercar' as const, ...rel(BANJO, BANJO_BAYS.x[2]!, BANJO_BAYS.z), heading: BANJO.headingDeg + 180, paint: 0xff6a00 },
+  { kind: 'supercar' as const, ...rel(BANJO, -8.8, 1.6), heading: BANJO.headingDeg, paint: 0x1a1a1c },
+];
 
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
 export const PARKED: { kind: KindId; x: number; z: number; heading: number; paint?: number }[] = [

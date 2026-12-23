@@ -18,7 +18,9 @@ import { Behind } from './behind';
 import { buildRoads, streetLights } from './roads';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
-import { HOUSE_STYLES, banjoLights, buildBanjosHouse, buildHouse, buildOffLicence } from './structures/houses';
+import { HOUSE_STYLES, buildHouse, buildOffLicence } from './structures/houses';
+import { banjoLights, buildBanjosHouse, setBanjoNight } from './structures/banjosHouse';
+import { Doors } from './doors';
 import { buildDowntown } from './structures/downtown';
 import { ShopGlass } from './shopGlass';
 import { DiveRings } from './diveRings';
@@ -65,6 +67,8 @@ export interface GameMap {
   bins: LiveBins;
   /** The parade's shop windows, which break. */
   shopGlass: ShopGlass;
+  /** Doors, gates and the garage at Banjo's. */
+  doors: Doors;
   /** The dive tower's rings over the forest. */
   diveRings: DiveRings;
   /** Leaves out what's behind solid buildings (see behind.ts): update it with the camera just before drawing. */
@@ -106,8 +110,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   buildBando(b);
 
   b.setFrame(BANJOS_HOUSE.x, ground(BANJOS_HOUSE.x, BANJOS_HOUSE.z), BANJOS_HOUSE.z, BANJOS_HOUSE.headingDeg);
-  const banjo = buildBanjosHouse(b);
-  scene.add(...banjo.decor);
+  const shopGlass = new ShopGlass(scene, collision);
+  const doors = new Doors((o) => scene.add(o), collision);
+  const banjo = buildBanjosHouse(b, (c, size, rot) => shopGlass.add(c, size, rot), doors, collision);
+  scene.add(...banjo.decor, ...banjo.interiors);
 
   b.setFrame(OFF_LICENCE.x, ground(OFF_LICENCE.x, OFF_LICENCE.z), OFF_LICENCE.z, OFF_LICENCE.headingDeg);
   const offLicence = buildOffLicence(b);
@@ -118,9 +124,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     buildTerrace(b, t.houses, t.seed, t.style);
   }
   b.setFrame(PARADE.x, ground(PARADE.x, PARADE.z), PARADE.z, PARADE.headingDeg);
-  const shopGlass = new ShopGlass(scene, collision);
   // Interiors (shop, pubs) are only drawn when you're near enough to see in.
-  const interiors: Mesh[] = [];
+  const interiors: Mesh[] = [...banjo.interiors];
   const parade = buildParade(b, (c, size, rot) => shopGlass.add(c, size, rot));
   // (The shopfront signs are on the outside: always drawn.)
   interiors.push(...(parade.filter((o) => !o.userData.outside) as Mesh[]));
@@ -263,6 +268,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     lampPosts: posts,
     bins,
     shopGlass,
+    doors,
     diveRings,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),
     setInfected: (on) => sky.setInfected(on),
@@ -270,6 +276,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       sky.setNight(on);
       lamps.setNight(on);
       setSpoonsNight(on);
+      setBanjoNight(on);
     },
     behind,
     pieces: { sky: sky.dome, grass: grass.group, buildings: chunks, land, roads },

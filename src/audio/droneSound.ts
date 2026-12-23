@@ -1625,6 +1625,48 @@ export class DroneSound {
     }
   }
 
+  /** A door's latch and thump, or (`big`) a motor winding a gate or garage door along. */
+  door(level: number, open: boolean, big: boolean): void {
+    if (!this.started || level < 0.01) return;
+    const t = this.ctx.currentTime;
+    const s = Math.min(1, level);
+    const thud = (at: number, freq: number, amp: number, dur: number) => {
+      const src = this.noiseSource();
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass';
+      f.frequency.value = freq;
+      f.Q.value = 1.1;
+      src.connect(f);
+      const g = gain(this.ctx, 0, this.master, f);
+      g.gain.setValueAtTime(0.0001, t + at);
+      g.gain.exponentialRampToValueAtTime(amp * s, t + at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + at + dur);
+      src.start(t + at, Math.random());
+      src.stop(t + at + dur + 0.02);
+    };
+    if (!big) {
+      thud(0, 1900, 0.16, 0.05);
+      thud(open ? 0.09 : 0.38, open ? 520 : 210, open ? 0.08 : 0.4, open ? 0.2 : 0.14);
+      return;
+    }
+    const long = 2.2;
+    const o = this.ctx.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(70, t);
+    o.frequency.linearRampToValueAtTime(112, t + 0.25);
+    o.frequency.setValueAtTime(112, t + long - 0.25);
+    o.frequency.linearRampToValueAtTime(64, t + long);
+    const g = gain(this.ctx, 0, this.master, o);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.09 * s, t + 0.12);
+    g.gain.setValueAtTime(0.09 * s, t + long - 0.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + long);
+    o.start(t);
+    o.stop(t + long + 0.02);
+    for (let k = 0; k < 7; k++) thud(0.1 + k * 0.29, 760, 0.05, 0.06);
+    thud(long, 190, 0.3, 0.16);
+  }
+
   /**
    * A street lamp going over: a hollow metal clang from the pole (lower and
    * with a thump when it hits the ground, `landing`), and glass tinkling as

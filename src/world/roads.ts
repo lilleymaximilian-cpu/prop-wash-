@@ -15,7 +15,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { BASE, CHECKPOINT, GATES, pavementWidth, ROADS, TUNNEL, type Road } from './layout';
+import { BASE, CHECKPOINT, CROSSINGS, GATES, pavementWidth, ROADS, TUNNEL, type Road } from './layout';
 import { roadCurve } from './roadCurve';
 import { terrainHeight } from './terrain';
 
@@ -143,9 +143,30 @@ function note(a: Vector3, b: Vector3, half: number, outer: number, lift: number,
   }
 }
 
+/** How far the kerb is let down at (x, z) (m): to a lip at a drive, easing back up either side. */
+const DROP = PAVEMENT.kerb - 0.025;
+function dropped(x: number, z: number): number {
+  for (const c of CROSSINGS) {
+    const d = Math.hypot(x - c.x, z - c.z);
+    if (d < c.half + 1.6) return DROP * Math.min(1, (c.half + 1.6 - d) / 1.6);
+  }
+  return 0;
+}
+
+/** The pavement carries on past a drive, even with a side road coming out opposite. */
+const atCrossing = (x: number, z: number) => CROSSINGS.some((c) => Math.hypot(x - c.x, z - c.z) < c.half + 5);
+
+/** Yards laid at their own height (metres above the bare ground at a spot, or 0 off it), such as Banjo's drive. */
+const yards: ((x: number, z: number) => number)[] = [];
+export function addYard(height: (x: number, z: number) => number): void {
+  yards.push(height);
+}
+export const onLaidYard = (x: number, z: number) => yards.some((h) => h(x, z) !== 0);
+
 /** How far the road or pavement at (x, z) stands above the bare ground (m), 0 on the grass: where people's feet go. */
 export function pavedHeight(x: number, z: number): number {
   let best = 0;
+  for (const y of yards) best = Math.max(best, y(x, z));
   for (const e of paved.get(cellOf(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
     const dx = x - e.x;
     const dz = z - e.z;
@@ -159,7 +180,7 @@ export function pavedHeight(x: number, z: number): number {
     const d = off * e.side;
     const top = e.lift + PAVEMENT.kerb;
     // A heel over the back edge still counts, easing down to the grass.
-    if (d >= e.inner - 0.1 && d <= e.outer + 0.4) best = Math.max(best, d > e.outer + 0.1 ? (top * (e.outer + 0.4 - d)) / 0.3 : top);
+    if (d >= e.inner - 0.1 && d <= e.outer + 0.4) best = Math.max(best, d > e.outer + 0.1 ? (top * (e.outer + 0.4 - d)) / 0.3 : top - dropped(x, z) * Math.max(0, Math.min(1, (e.outer - d) / (e.outer - e.inner))));
   }
   if (best < JUNCTION_LIFT) for (const j of junctions()) if (Math.abs(x - j.x) < j.radius && Math.hypot(x - j.x, z - j.z) < j.radius) return JUNCTION_LIFT;
   return best;
@@ -217,15 +238,17 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
         const at = (sec: Section, off: number) => [sec.p.x + sec.side.x * off, sec.p.z + sec.side.z * off] as const;
         const kept = secs.map(
           (sec) =>
-            !nearJunction(...at(sec, inner), 1.5) &&
+            (!nearJunction(...at(sec, inner), 1.5) || atCrossing(...at(sec, inner))) &&
             ![inner, (inner + outer) / 2, outer].some((off) => onOtherCarriageway(...at(sec, off), i, 0.4)),
         );
-        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, top, top, 0, pw / TILE, kept);
-        const kerb = strip(secs, inner, inner, s < 0 ? top : lift, s < 0 ? lift : top, 0, 0.05, kept);
+        // Let down to a lip where a drive comes out.
+        const lip = secs.map((sec) => top - dropped(...at(sec, inner)));
+        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, s < 0 ? top : lip, s < 0 ? lip : top, 0, pw / TILE, kept);
+        const kerb = strip(secs, inner, inner, s < 0 ? lip : lift, s < 0 ? lift : lip, 0, 0.05, kept);
         paving.push(pave, kerb);
         // What you stand on is what you see: the kerb (sloped a little so wheels climb it), the paving, and off the back of it to the grass.
         if (collision) {
-          surfaces.push(strip(secs, inner, inner + KERB_SLOPE * s, lift, top, 0, 1, kept), pave);
+          surfaces.push(strip(secs, inner, inner + KERB_SLOPE * s, lift, lip, 0, 1, kept), pave);
           surfaces.push(strip(secs, outer, outer + PAVE_RAMP * s, top, -0.03, 0, 1, kept));
         }
         secs.forEach((sec, k) => {
@@ -269,7 +292,7 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
  * m) per cross-section, at `liftA`/`liftB` above the terrain. u runs u0..u1
  * across, v along. Sections where `keep` is false are left out.
  */
-function strip(secs: Section[], a: number, b: number, liftA: number, liftB: number, u0: number, u1: number, keep?: boolean[]): BufferGeometry {
+function strip(secs: Section[], a: number, b: number, liftA: number | number[], liftB: number | number[], u0: number, u1: number, keep?: boolean[]): BufferGeometry {
   const pos = new Float32Array(secs.length * 6);
   const uv = new Float32Array(secs.length * 4);
   const idx: number[] = [];
@@ -277,7 +300,7 @@ function strip(secs: Section[], a: number, b: number, liftA: number, liftB: numb
     for (const [k, off, lift, u] of [[0, a, liftA, u0], [1, b, liftB, u1]] as const) {
       const x = p.x + side.x * off;
       const z = p.z + side.z * off;
-      pos.set([x, terrainHeight(x, z) + lift, z], (i * 2 + k) * 3);
+      pos.set([x, terrainHeight(x, z) + (typeof lift === 'number' ? lift : lift[i]!), z], (i * 2 + k) * 3);
       uv.set([u, along / TILE], (i * 2 + k) * 2);
     }
     const next = i + 1 < secs.length;

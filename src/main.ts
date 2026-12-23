@@ -345,9 +345,72 @@ function knockBin(i: number, dx: number, dz: number, speed: number, tell: boolea
   if (tell) coop.sendGame({ t: 'wl-bin', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
   return true;
 }
+/**
+ * A door, a gate or the garage at Banjo's opening or shutting. `tell`: let the
+ * others in the room know.
+ */
+map.doors.onMove = (at, open, big) => {
+  const level = 1 / (1 + at.distanceTo(rig.camera.position) / 8);
+  if (level > 0.08) sound.door(level, open, big);
+};
+function moveDoor(i: number, open: boolean, tell: boolean): void {
+  if (!map.doors.set(i, open)) return;
+  doorsHeld = 3;
+  if (tell) coop.sendGame({ t: 'wl-door', i, o: open ? 1 : 0 });
+}
+/** Seconds until the host next tells the room how every door stands (so anyone who's just joined has them right). */
+let doorsTell = 0;
+/** ...and seconds for which what's just been moved here counts over what the host last said. */
+let doorsHeld = 0;
+const doorEye = new Vector3();
+/** The door within reach this frame, or −1. */
+let door = -1;
+const doorBodies = [{ at: new Vector3(), r: 0 }, { at: new Vector3(), r: 1.9 }];
+/** The door you'd open by pressing the button now, or −1. */
+function doorNear(): number {
+  if (!walking || walkerDeadFor !== null || tumble) return -1;
+  return map.doors.near(walker.pilot.chest(doorEye), walker.yaw);
+}
+/** 'OPEN THE FRONT DOOR', or '' if there's no door to hand. */
+function doorHint(i: number): string {
+  return i < 0 ? '' : `D-PAD ↑ / F: ${map.doors.isOpen(i) ? 'CLOSE' : 'OPEN'} THE ${map.doors.name(i)}`;
+}
+/** Is the door the thing the button means, rather than a vehicle also in reach? You have to be right at it. */
+const doorFirst = (i: number) => i >= 0 && !map.doors.forCars(i) && map.doors.gap(i, doorEye) < 1.1;
+function updateDoors(dt: number): void {
+  walker.pilot.chest(doorBodies[0]!.at);
+  doorBodies[0]!.r = walking ? 0.35 : -9;
+  doorBodies[1]!.at.copy(car.pos);
+  map.doors.update(dt, rig.camera.position, doorBodies);
+  door = doorNear();
+  // Banjo's gates and garage open themselves for a car.
+  if (driving && dt > 0) for (const i of map.doors.forCar(car.pos)) moveDoor(i, true, true);
+  // The dead shove any shut door open.
+  if (horde.active && (!coop.active || coop.isHost)) for (let i = 0; i < map.doors.count; i++) {
+    if (map.doors.isOpen(i)) continue;
+    const c = map.doors.centre(i);
+    for (const z of horde.zombies.values()) if (Math.abs(z.pos.y + 1 - c.y) < 1.6 && z.pos.distanceToSquared(c) < 25 && map.doors.gap(i, z.pos) < 0.9) {
+      moveDoor(i, true, true);
+      break;
+    }
+  }
+  doorsHeld = Math.max(0, doorsHeld - dt);
+  if (coop.active && coop.isHost && (doorsTell -= dt) <= 0) {
+    doorsTell = 3;
+    coop.sendGame({ t: 'wl-doors', m: map.doors.mask });
+  }
+}
 /** Another player's car knocked a lamp over (or smashed a shop window, or sent a bin flying). */
 function lampFromRoom(msg: Message): void {
   const i = Number(msg.i);
+  if (msg.t === 'wl-door') {
+    if (Number.isInteger(i)) moveDoor(i, msg.o === 1, false);
+    return;
+  }
+  if (msg.t === 'wl-doors') {
+    if (Number.isInteger(msg.m) && doorsHeld <= 0) map.doors.setMask(Number(msg.m));
+    return;
+  }
   if (msg.t === 'wl-bin') {
     if (Number.isInteger(i)) knockBin(i, Number(msg.x) || 0, Number(msg.z) || 0, Math.min(30, Math.max(0, Number(msg.s) || 0)), false);
     return;
@@ -369,15 +432,15 @@ map.lampPosts.onLanded = (head) => {
 };
 let driving = false;
 /**
- * The black off-roader, parked on the grass at the end of Banjo's forecourt
- * (past the supercars), nose-out to the street. Get in it (D-pad ↑ / F, close by) and it becomes your car (Hangar →
+ * The black off-roader, parked down the side of Banjo's drive, nose-out to
+ * the street. Get in it (D-pad ↑ / F, close by) and it becomes your car (Hangar →
  * Car switches to it); it's back at the house whenever your car is another.
  */
 const OFFROADER_SPOT = (() => {
   const a = (-BANJOS_HOUSE.headingDeg * Math.PI) / 180;
-  const lx = -12.5;
-  const lz = -13;
-  return { x: BANJOS_HOUSE.x + lx * Math.cos(a) + lz * Math.sin(a), z: BANJOS_HOUSE.z - lx * Math.sin(a) + lz * Math.cos(a), headingDeg: BANJOS_HOUSE.headingDeg - 10 };
+  const lx = -12.6;
+  const lz = -9.2;
+  return { x: BANJOS_HOUSE.x + lx * Math.cos(a) + lz * Math.sin(a), z: BANJOS_HOUSE.z - lx * Math.sin(a) + lz * Math.cos(a), headingDeg: BANJOS_HOUSE.headingDeg };
 })();
 const offroader = new Car(scene, collision);
 offroader.breakable = knockLamp;
@@ -1434,6 +1497,7 @@ function frame(now: number): void {
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
   map.update(now / 1000, dt, rig.camera.position, aftermath ? aftermath.at : flying || gunner ? heli.pos : driving ? car.pos : ride ? ride.pos : walking ? walker.pos : shown.pos);
+  updateDoors(dt);
 
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
@@ -1510,7 +1574,7 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: !bladeOut() && Number.isFinite(gun.magSize) ? gun.magSize : undefined, blade: bladeOut() } : null,
-    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint()),
+    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : doorFirst(door) ? doorHint(door) : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint() || doorHint(door)),
     pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
@@ -2070,6 +2134,8 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     // Bought ammo or a perk at a safe house (zombie mode).
   } else if (pressed.vehicle && walking && horde.tryRepair(walker.pos)) {
     // Nailing a board back onto a safe house's door or window (zombie mode).
+  } else if (pressed.vehicle && walking && door >= 0 && (doorFirst(door) || (heliGap() >= HELI_REACH && !nearCar() && offroaderGap() >= config.driving.enterDistance && !rideHint()))) {
+    moveDoor(door, !map.doors.isOpen(door), true);
   } else if (pressed.vehicle) {
     if (driving) getOutOfCar();
     else getInCar();

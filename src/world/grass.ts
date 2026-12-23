@@ -13,7 +13,7 @@ import {
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
 import { graphicsPreset } from '../settings';
-import { distanceToRoad } from './roads';
+import { distanceToRoad, onLaidYard } from './roads';
 import { onYard } from './countryside';
 import { groundColour, surfaceHeight, terrainHeight } from './terrain';
 
@@ -217,7 +217,7 @@ export class Grass {
       const size = 0.55 + rand() * 0.45;
       const tint = rand();
       if (!clear && distanceToRoad(x, z) < 0.4) continue;
-      if (onYard(x, z)) continue;
+      if (onYard(x, z) || onLaidYard(x, z)) continue;
       const y = surfaceHeight(x, z);
       // Something built over the ground here (a floor, a slab, a wall)? No grass.
       probe.set(x, y + 3, z);
