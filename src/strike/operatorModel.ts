@@ -99,6 +99,7 @@ const RECON: Look = [
   [0x14275f, 0x14275f, 0.9, 0, 0, 'weave'],
   [0xe6e2d8, 0xe6e2d8, 0.9, 0, 0, 'weave'],
   [0xb51b26, 0xb51b26, 0.9, 0, 0, 'weave'],
+  [0x6f6450, 0x6f6450, 0.36, 0.35, 0, 'plain'], // zip teeth
 ];
 export type Sculpt = 'operator' | 'recon' | 'arctic';
 const FILES: Record<Sculpt, Look> = { operator: SOLDIER, recon: RECON, arctic: ARCTIC };
@@ -243,10 +244,15 @@ const feet = [new Matrix4(), new Matrix4()] as const;
 /** The trigger finger curled in with the others. */
 const curled = new Matrix4();
 const CURL = -1.45;
+/** Added to a vertex's material number if it's part of the rucksack. Those triangles are last in the file. */
+const BAG = 32;
 const LOOKS = ['tint', 'worn', 'surf'] as const;
 interface Loaded {
   detailed: BufferGeometry;
   simple: BufferGeometry;
+  /** The same two without his rucksack. */
+  detailedOff: BufferGeometry;
+  simpleOff: BufferGeometry;
   whole: MeshStandardMaterial;
   halved: MeshStandardMaterial;
 }
@@ -280,13 +286,27 @@ function read(buf: ArrayBuffer, at: number, look: Look): BufferGeometry {
   });
   for (const name of LOOKS) {
     const a = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) a.set(table[mark[i * 4 + 3]!]![name], i * 4);
+    for (let i = 0; i < n; i++) a.set(table[mark[i * 4 + 3]! % BAG]![name], i * 4);
     g.setAttribute(name, new BufferAttribute(a, 4, true));
   }
   g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(buf, o + n * 8, n * 4), 4));
   g.setAttribute('skinWeight', new BufferAttribute(new Uint8Array(buf, o + n * 12, n * 4), 4, true));
   g.setIndex(new BufferAttribute(new Uint16Array(buf, o + n * 16, k), 1));
   return g;
+}
+
+/** The same model with his rucksack off (itself, if he hasn't got one). */
+function bagless(g: BufferGeometry): BufferGeometry {
+  const mark = g.getAttribute('mark').array;
+  const index = g.index!.array;
+  let n = index.length;
+  while (n > 0 && mark[index[n - 1]! * 4 + 3]! >= BAG) n -= 3;
+  if (n === index.length) return g;
+  const b = new BufferGeometry();
+  for (const name in g.attributes) b.setAttribute(name, g.attributes[name]!);
+  b.setIndex(g.index);
+  b.setDrawRange(0, n);
+  return b;
 }
 
 /** Load a soldier's model, once (at boot for the ones in use). Until it's here, or if it fails, he's drawn from simple shapes. */
@@ -310,9 +330,13 @@ async function load(kind: Sculpt): Promise<void> {
       feet.forEach((foot, i) => foot.copy(inverses[8 + i * 2]!).multiply(new Matrix4().copy(inverses[FEET + i]!).invert()));
     }
     const start = 8 + f.byteLength;
+    const detailed = read(buf, start, FILES[kind]);
+    const simple = read(buf, start + first, FILES[kind]);
     loaded[kind] = {
-      detailed: read(buf, start, FILES[kind]),
-      simple: read(buf, start + first, FILES[kind]),
+      detailed,
+      simple,
+      detailedOff: bagless(detailed),
+      simpleOff: bagless(simple),
       whole: makeMaterial(kind, false),
       halved: makeMaterial(kind, true),
     };
@@ -372,6 +396,8 @@ export function joinHand(s: 0 | 1, lower: Matrix4, hand: Matrix4): void {
 export interface Manner {
   trigger?: boolean;
   limp?: boolean;
+  /** Sat in a vehicle: any rucksack is off his back, or it would be through the seat. */
+  seated?: boolean;
   /** The enlargement to draw him with (see enlarge); left out, it's worked out from where the lowest part of him is. */
   grown?: Matrix4;
 }
@@ -461,6 +487,7 @@ export class OperatorBody {
   private readonly places = this.bones.map((b) => b.matrixWorld);
   private breath: Breath | null = null;
   private limp = false;
+  private seated = false;
 
   constructor(geometry: BufferGeometry, material: MeshStandardMaterial) {
     this.mesh = new SkinnedMesh(geometry, material);
@@ -482,15 +509,17 @@ export class OperatorBody {
   pose(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner = {}): void {
     bonesOf(frames, hands, how, this.places);
     this.limp = !!how.limp;
+    this.seated = !!how.seated;
     this.mesh.boundingSphere!.center.setFromMatrixPosition(frames[P.torso]!);
   }
 
   /** Dress as this soldier: the detailed version, or the light one for far away. */
   wear(kind: Sculpt, near: boolean): void {
     const l = loaded[kind]!;
-    this.mesh.geometry = near ? l.detailed : l.simple;
+    const simple = this.seated ? l.simpleOff : l.simple;
+    this.mesh.geometry = near ? (this.seated ? l.detailedOff : l.detailed) : simple;
     this.mesh.material = l.whole;
-    this.shadow.geometry = l.simple;
+    this.shadow.geometry = simple;
     this.shadow.material = l.whole;
     const breathing = kind === 'arctic' && near && !this.limp;
     if (breathing && !this.breath) this.mesh.add((this.breath = new Breath()).sprite);

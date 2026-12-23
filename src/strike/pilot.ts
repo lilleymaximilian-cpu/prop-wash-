@@ -388,7 +388,7 @@ export class Pilot {
   /** Finger on the trigger. */
   trigger = false;
   /** Sat (or stood) in a vehicle, from the last sit() rather than solve(). */
-  private seated = false;
+  seated = false;
   /** How far forward the gun was slid so its stock clears the chest (m), from the last placeRifle. */
   private shoved = 0;
   private readonly angles = newAngles();
