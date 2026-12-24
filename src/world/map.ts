@@ -8,7 +8,8 @@ import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES
 import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
 import { LivePumps } from './pumps';
 import { PETROL_LIGHTS, PUMP_SPOTS, buildPetrolStation, pumpModels } from './structures/petrolStation';
-import { BANK_LIGHTS, buildBank, type BankProps } from './structures/bank';
+import { BankView } from './bankView';
+import { BANK_INTERIOR_ROOMS, BANK_LIGHTS, buildBank, type BankProps } from './structures/bank';
 import { PITCH_FLOODS, buildCagePitch } from './structures/cagePitch';
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
@@ -77,6 +78,8 @@ export interface GameMap {
   shopGlass: ShopGlass;
   /** The bank's takings and the drill (see src/heist/). */
   bank: BankProps;
+  /** Leaves out what can't be seen from inside it, and what can't be seen of it. */
+  bankView: BankView;
   /** Doors, gates and the garage at Banjo's. */
   doors: Doors;
   /** The dive tower's rings over the forest. */
@@ -335,6 +338,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const race = new Race(gates);
   const sky = new Sky(scene);
 
+  const bankView = new BankView(scene, doors, [
+    ...bank.interiors.map((o, i) => ({ o, rooms: BANK_INTERIOR_ROOMS[i] })),
+    ...[...bank.loose, ...bank.rigs, ...bank.signs].filter((o) => o !== bank.props.drop && o !== bank.props.card && !o.userData.outside).map((o) => ({ o })),
+  ], [bank.props.drop, bank.props.card], () => bank.props.shutters.shut);
+
   // Blades of grass round the camera (built lazily, once everything that stands on the ground is in).
   const grass = new Grass(scene, collision);
   return {
@@ -345,6 +353,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     pumps,
     shopGlass,
     bank: bank.props,
+    bankView,
     doors,
     diveRings,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),

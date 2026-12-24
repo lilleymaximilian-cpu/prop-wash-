@@ -1815,7 +1815,7 @@ function frame(now: number): void {
       rig.camera.updateProjectionMatrix();
     }
   }
-  strike.setView(rig.camera, scene.fog instanceof Fog ? scene.fog.far : Infinity);
+  strike.setView(rig.camera, map.bankView.sealed ? 40 : scene.fog instanceof Fog ? scene.fog.far : Infinity);
   strike.update((coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale()) * (ragdollTest?.timeScale ?? 1), now / 1000);
   strike.playFootball(uiOpen() && !coop.active ? 0 : dt, rig.camera.position, walking && walkerDeadFor === null ? walker.pos : null);
   updatePumpFires(dt);
@@ -1992,9 +1992,11 @@ function frame(now: number): void {
     viewPass.sync(rig.camera, viewFov);
     rig.camera.updateMatrixWorld();
     map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles);
+    map.bankView.begin(renderer, rig.camera, walking ? walker.pos : camAt);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
       if (!horde.victory.active && !horde.rising.active && !skip.gun) viewPass.render(renderer);
     });
+    map.bankView.end(renderer, rig.camera);
   }
   perf.drawn();
   frozenDrawn = frozen;

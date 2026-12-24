@@ -85,6 +85,53 @@ const DOWN = h(4.8, 11.2, 4.4, 6.0);
 const UP = h(6.2, 10.6, 6.4, 8.0);
 const SKYLIGHT = h(-11.4, -7.8, -6.8, -3.2);
 
+/** The rooms, for working out what can be seen from where (see bankView.ts): middle of one wall to middle of the next. */
+export type BankRoom = 'hall' | 'office' | 'security' | 'corridor' | 'staff' | 'bay' | 'stairs' | 'well' | 'lobby' | 'vault' | 'count' | 'out';
+const UPSTAIRS: [number, number] = [0.7, ROOF];
+const DOWNSTAIRS: [number, number] = [B - 0.6, 0.7];
+export const BANK_ROOMS: Record<Exclude<BankRoom, 'out'>, { x: [number, number]; y: [number, number]; z: [number, number] }> = {
+  hall: { x: [-15, 6.15], y: UPSTAIRS, z: [-10.5, 1.65] },
+  office: { x: [6.15, 15], y: UPSTAIRS, z: [-10.5, -3.35] },
+  security: { x: [6.15, 15], y: UPSTAIRS, z: [-3.35, 1.65] },
+  corridor: { x: [-15, 15], y: UPSTAIRS, z: [1.65, 4.15] },
+  staff: { x: [-15, -4.85], y: UPSTAIRS, z: [4.15, 10.5] },
+  bay: { x: [-4.85, 4.75], y: UPSTAIRS, z: [4.15, 10.5] },
+  stairs: { x: [4.75, 15], y: UPSTAIRS, z: [4.15, 10.5] },
+  vault: { x: [-13, -3], y: DOWNSTAIRS, z: [-6.5, 8.5] },
+  lobby: { x: [-3, 4.95], y: DOWNSTAIRS, z: [-6.5, 8.5] },
+  count: { x: [4.95, 12], y: DOWNSTAIRS, z: [-6.5, 4.15] },
+  well: { x: [4.95, 12], y: DOWNSTAIRS, z: [4.15, 8.5] },
+};
+interface BankWay { a: BankRoom; b: BankRoom; x: [number, number]; y: [number, number]; z: [number, number]; door?: string; shuttered?: boolean }
+const across = (a: BankRoom, b: BankRoom, z: number, o: Hole, more: { door?: string; shuttered?: boolean } = {}): BankWay => ({ a, b, x: [o.a0, o.a1], y: [o.b0, o.b1], z: [z, z], ...more });
+const along = (a: BankRoom, b: BankRoom, x: number, o: Hole, more: { door?: string; shuttered?: boolean } = {}): BankWay => ({ a, b, x: [x, x], y: [o.b0, o.b1], z: [o.a0, o.a1], ...more });
+const over = (a: BankRoom, b: BankRoom, y: number, o: Hole): BankWay => ({ a, b, x: [o.a0, o.a1], y: [y, y], z: [o.b0, o.b1] });
+/** ...and every opening between them. (The front doors are glazed: seen through even when they're shut.) */
+export const BANK_WAYS: BankWay[] = [
+  across('hall', 'out', -HD, FRONT),
+  ...WINDOWS.map((o) => across(o.a0 < 6 ? 'hall' : 'office', 'out', -HD, o, { shuttered: true })),
+  ...SIDE_WINDOWS.map((o) => along('hall', 'out', -HW, o, { shuttered: true })),
+  along('office', 'out', HW, SIDE_WINDOWS[0]!, { shuttered: true }),
+  over('hall', 'out', ROOF, SKYLIGHT),
+  along('hall', 'office', 6.15, TO.manager, { door: "MANAGER'S DOOR" }),
+  across('hall', 'corridor', 1.65, TO.staff, { door: 'STAFF DOOR' }),
+  across('hall', 'corridor', 1.65, TO.tellers, { door: 'COUNTER DOOR' }),
+  across('security', 'corridor', 1.65, TO.security, { door: 'SECURITY DOOR' }),
+  across('corridor', 'staff', 4.15, TO.staffRoom, { door: 'STAFF ROOM DOOR' }),
+  across('corridor', 'bay', 4.15, TO.loading, { door: 'LOADING BAY DOOR' }),
+  across('corridor', 'stairs', 4.15, TO.stairs, { door: 'STAIR DOOR' }),
+  across('bay', 'out', HD, TO.back, { door: 'BACK DOOR' }),
+  over('stairs', 'out', ROOF, UP),
+  over('stairs', 'well', 0.7, DOWN),
+  along('well', 'lobby', 4.95, TO.down),
+  along('lobby', 'count', 4.95, TO.count),
+  along('vault', 'lobby', -3, TO.vault, { door: 'VAULT DOOR' }),
+];
+const ABOVE: BankRoom[] = ['hall', 'office', 'security', 'corridor', 'staff', 'bay', 'stairs', 'well'];
+const BELOW: BankRoom[] = ['vault', 'lobby', 'count', 'well', 'stairs'];
+/** Which rooms each of `interiors` is in. */
+export const BANK_INTERIOR_ROOMS = [ABOVE, ABOVE, BELOW, BELOW];
+
 /** Lamps outside that share the street lights' glow (offsets in the world from the bank's centre: x, height, z, pool). */
 export const BANK_LIGHTS: [number, number, number, number][] = [
   [-3.6, 4.6, 11.4, 6], [3.6, 4.6, 11.4, 6], [1.6, 3.9, -11.3, 5], [-11, 3.9, -11.3, 5], [12, 3.9, -11.3, 5],
@@ -118,7 +165,7 @@ export interface BankProps {
   /** The alarm's sweep over all that: how far round it is (radians), and how strong (0-1). */
   alarm: { uTurn: { value: number }; uRed: { value: number } };
   /** Steel shutters over the windows, drawn shut (all one mesh): each one's middle and half size in the world, and the height they roll up into. */
-  shutters: { mesh: Mesh; boxes: { c: Vector3; half: Vector3 }[]; top: number; drop: number };
+  shutters: { mesh: Mesh; boxes: { c: Vector3; half: Vector3 }[]; top: number; drop: number; shut: boolean };
   /** Alarm beacons (world), and how far from each you can still see it from. */
   beacons: { at: Vector3; out: Vector3 }[];
 }
@@ -393,7 +440,7 @@ function shutters(b: StaticBuilder, light: MeshLambertMaterial): BankProps['shut
   one(SIDE_WINDOWS[0]!, 'z', HW - T / 2, -1);
   const mesh = indoors(v, light);
   mesh.visible = false;
-  return { mesh, boxes, top: b.toWorld(0, y1 + 0.06, 0).y, drop };
+  return { mesh, boxes, top: b.toWorld(0, y1 + 0.06, 0).y, drop, shut: false };
 }
 
 /** Where the red beacons are: over the doors in the hall, along the corridor, down by the vault and in it. */

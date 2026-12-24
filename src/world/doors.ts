@@ -173,6 +173,12 @@ export class Doors {
     return this.doors[i]?.open ?? false;
   }
 
+  /** Right shut (not just on its way): nothing to be seen through it. */
+  shut(i: number): boolean {
+    const d = this.doors[i]!;
+    return !d.open && d.t === 0;
+  }
+
   centre(i: number): Vector3 {
     return this.doors[i]!.centre;
   }

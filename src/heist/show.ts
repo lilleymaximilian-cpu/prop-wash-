@@ -282,6 +282,7 @@ void main() { float e = abs(dot(normalize(vN), normalize(vE))); gl_FragColor = v
     if (goal && this.shut === 0) this.h.sound('shutters', 1 / (1 + (far / 16) ** 2));
     this.shut = goal ? Math.min(1, this.shut + dt / MOOD.shutterSec) : Math.max(0, this.shut - dt / 4);
     mesh.visible = this.shut > 0 && far < 120;
+    this.h.props.shutters.shut = this.shut === 1;
     // Falling: quicker and quicker, with a knock at the bottom.
     this.shutter.value = drop * (1 - this.shut ** 1.7);
     const solid = this.shut > 0.75;
