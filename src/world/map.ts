@@ -385,6 +385,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       waterTime.value = time;
       grass.update(time, cameraPos);
       sky.update(cameraPos, dronePos);
+      // (A little less when there's a window in view, or the street would light up too.)
+      sky.indoors(bankView.seen.size ? bank.props.light.emissive.r * (bankView.sealed ? 1 : 0.7) : 0, dt);
       lamps.update(cameraPos);
       posts.update(dt, cameraPos);
       bins.update(dt, cameraPos);

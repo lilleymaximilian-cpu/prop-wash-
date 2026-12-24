@@ -70,7 +70,7 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
-import { lightBank } from './world/structures/bankSkin';
+import { lightBank, setBankQuality } from './world/structures/bankSkin';
 import { BANK, POLICE_STATION, BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
 import { roadCurve } from './world/roadCurve';
 import { SPOONS_UP } from './world/structures/spoons';
@@ -5040,6 +5040,7 @@ function applyGraphics(): void {
   renderer.setPixelRatio(pixelRatio());
   renderer.setSize(window.innerWidth, window.innerHeight);
   map.setShadows(g.shadows, g.shadowMapSize);
+  setBankQuality(g.pixelRatio < 1.2);
   map.setNight(settings.graphics.night || zombieNight);
   gunLight();
 }

@@ -57,6 +57,9 @@ export class Sky {
   private readonly sunDir: Vector3;
   private readonly moonDir: Vector3;
   private readonly fill: HemisphereLight;
+  /** The fill light as the sky has it, and how far it's been swapped for lamplight. */
+  private readonly open = { color: new Color(), ground: new Color(), intensity: 1 };
+  private lamplit = 0;
   private readonly uniforms: Record<string, { value: unknown }>;
   private texel = 1;
 
@@ -272,6 +275,26 @@ export class Sky {
       }
     }
     setBankSky(this.fill.color, this.fill.intensity, this.sun.color, this.sun.intensity, on);
+    this.open.color.copy(this.fill.color);
+    this.open.ground.copy(this.fill.groundColor);
+    this.open.intensity = this.fill.intensity;
+    this.lamplit = 0;
+  }
+
+  /**
+   * You're somewhere with the lights on after dark (0..1: how bright), so
+   * people in there aren't shadows of themselves. The bank's own surfaces
+   * don't go by this light; this is for whoever's standing about in it.
+   */
+  indoors(level: number, dt: number): void {
+    const want = this.night ? level : 0;
+    if (want === this.lamplit) return;
+    const step = dt * 3;
+    this.lamplit = Math.abs(want - this.lamplit) <= step ? want : this.lamplit + Math.sign(want - this.lamplit) * step;
+    const k = this.lamplit;
+    this.fill.color.copy(this.open.color).lerp(tint.set(0xfff0dc), Math.min(1, k * 1.5));
+    this.fill.groundColor.copy(this.open.ground).lerp(tint.set(0x8d8072), Math.min(1, k * 1.5));
+    this.fill.intensity = Math.max(this.open.intensity, this.open.intensity + (1.35 - this.open.intensity) * k);
   }
 
   /** Turn sun shadows on or off and set their resolution (Graphics quality). */

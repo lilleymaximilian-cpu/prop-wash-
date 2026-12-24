@@ -26,14 +26,14 @@ type Kind = keyof typeof KIND;
 
 /** Per material: metres one picture covers, how strong its pattern and its bumps are, and which picture; then how much it reflects head on, how blurred (mip level), and how metallic. */
 const LOOK: Record<Kind, [size: number, tone: number, bump: number, layer: number, gloss: number, blur: number, metal: number]> = {
-  paint: [1.6, 0.1, 0.12, 0, 0, 5, 0],
+  paint: [1.6, 0.045, 0.1, 0, 0, 5, 0],
   stone: [1.5, 0.34, 0.5, 1, 0, 5, 0],
   ashlar: [1.5, 0.36, 0.5, 1, 0, 5, 0],
-  marble: [2.3, 0.55, 0.02, 2, 0.055, 1.2, 0],
+  marble: [2.3, 0.55, 0.02, 2, 0.085, 0.8, 0],
   wood: [1.25, 0.62, 0.16, 3, 0.035, 3.2, 0],
   steel: [0.9, 0.3, 0.16, 4, 0.42, 3.3, 0.75],
-  brass: [0.5, 0.16, 0.08, 4, 0.62, 2.4, 0.9],
-  cloth: [0.5, 0.42, 0.5, 6, 0, 5, 0],
+  brass: [0.5, 0.06, 0.05, 4, 0.62, 2.4, 0.9],
+  cloth: [0.7, 0.26, 0.5, 6, 0, 5, 0],
   terrazzo: [1.4, 0.42, 0.04, 5, 0.03, 2.8, 0],
   copper: [1.8, 0.5, 0.3, 1, 0.04, 4, 0.2],
   leather: [0.35, 0.2, 0.3, 6, 0.03, 4, 0],
@@ -61,6 +61,15 @@ export function setBankSky(sky: Color, skyPower: number, sun: Color, sunPower: n
   shared.uSunIn.value.set(sun.r, sun.g, sun.b).multiplyScalar(night ? 0.02 : sunPower * 0.45);
   shared.uDusk.value = night ? 1 : 0;
 }
+const made: MeshLambertMaterial[] = [];
+/** The lower settings do without the reflections. */
+export function setBankQuality(lite: boolean): void {
+  for (const m of made) {
+    if (!!m.defines?.['BANK_LITE'] === lite) continue;
+    m.defines = lite ? { BANK_LITE: 1 } : {};
+    m.needsUpdate = true;
+  }
+}
 export function setBankShutters(shut: number): void {
   shared.uShut.value = shut;
 }
@@ -74,6 +83,11 @@ const vec3 SAFE0 = vec3(${num(BANK.x + 3.3)}, SAFEY0, ${num(BANK.z - 8)}), SAFE1
 /** Where the pictures of the hall and the vault were taken from, in the bank's frame. */
 export const PROBES = { hall: [-4.2, 3.4, -5.6], vault: [-7.4, -1.5, 1.9] } as const;
 
+/** (Looked up once a corner, not once a dot.) */
+const TABLES = /* glsl */ `
+const vec4 KA[${ALL.length}] = vec4[${ALL.length}](${ALL.map((k) => `vec4(${LOOK[k].slice(0, 4).map(num).join(', ')})`).join(', ')});
+const vec3 KB[${ALL.length}] = vec3[${ALL.length}](${ALL.map((k) => `vec3(${LOOK[k].slice(4).map(num).join(', ')})`).join(', ')});
+`;
 const FRAG = (inside: boolean) => /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uSurf;
@@ -84,9 +98,10 @@ uniform float uDusk, uShut;
 varying vec3 vBw, vBn;
 varying vec4 vBake;
 varying vec2 vBakeAt;
-varying float vKind;
-const vec4 KA[${ALL.length}] = vec4[${ALL.length}](${ALL.map((k) => `vec4(${LOOK[k].slice(0, 4).map(num).join(', ')})`).join(', ')});
-const vec3 KB[${ALL.length}] = vec3[${ALL.length}](${ALL.map((k) => `vec3(${LOOK[k].slice(4).map(num).join(', ')})`).join(', ')});
+flat varying vec4 vKa;
+flat varying vec3 vKb;
+flat varying vec2 vCut;
+flat varying int vKind;
 float bHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 ${inside ? ROOMS : ''}
 /* Which way to look in a picture taken from the middle of a box, for something seen from p in it. */
@@ -100,9 +115,9 @@ vec3 bSoft(vec3 c) { vec3 x = max(c - 0.72, 0.0); return min(c, 0.72) + 0.28 * (
 
 /** Works out the pattern and bumps, and leaves: base colour, `bn` (the normal), `gloss`, `lights`. */
 const SURFACE = /* glsl */ `
-  int kind = int(vKind + 0.5);
-  vec4 ka = KA[kind];
-  vec3 kb = KB[kind];
+  int kind = vKind;
+  vec4 ka = vKa;
+  vec3 kb = vKb;
   vec3 wn = normalize(vBn);
   vec3 an = abs(wn);
   vec3 tx, ty;
@@ -111,9 +126,7 @@ const SURFACE = /* glsl */ `
   else if (an.x > an.z) { tx = vec3(0.0, 0.0, 1.0); ty = vec3(0.0, 1.0, 0.0); bp = vBw.zy; }
   else { tx = vec3(1.0, 0.0, 0.0); ty = vec3(0.0, 1.0, 0.0); bp = vBw.xy; }
   if (kind == ${KIND.wood} && an.y < 0.6) { bp = bp.yx; vec3 s = tx; tx = ty; ty = s; } /* (the grain stands up) */
-  /* Every piece is cut from a different part of the slab. */
-  vec2 cut = kind == ${KIND.marble} || kind == ${KIND.wood} ? floor(fract(vColor.rg * 917.0) * 64.0) / 9.0 : vec2(0.0);
-  vec4 sf = texture(uSurf, vec3(bp / ka.x + cut, ka.w));
+  vec4 sf = texture(uSurf, vec3(bp / ka.x + vCut, ka.w));
   float tone = 1.0 + (sf.b - 0.5) * 2.0 * ka.y;
   vec2 bump = (sf.rg - 0.5) * 2.0 * ka.z;
   vec4 bk = vBakeAt.x > 0.0 ? texture(uBake, vBakeAt) : vBake;
@@ -125,13 +138,28 @@ function skin(mat: MeshLambertMaterial, inside: boolean, more?: { uniforms: obje
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, shared, more?.uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 bake;\nattribute vec2 bakeAt;\nattribute float kind;\nvarying vec3 vBw, vBn;\nvarying vec4 vBake;\nvarying vec2 vBakeAt;\nvarying float vKind;')
+      .replace('#include <common>', `#include <common>
+attribute vec4 bake;
+attribute vec2 bakeAt;
+attribute float kind;
+varying vec3 vBw, vBn;
+varying vec4 vBake;
+varying vec2 vBakeAt;
+flat varying vec4 vKa;
+flat varying vec3 vKb;
+flat varying vec2 vCut;
+flat varying int vKind;
+${TABLES}`)
       .replace('#include <project_vertex>', `#include <project_vertex>
         vBw = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vBn = mat3(modelMatrix) * normal;
         vBake = bake;
         vBakeAt = bakeAt;
-        vKind = kind;`);
+        vKind = int(kind + 0.5);
+        vKa = KA[vKind];
+        vKb = KB[vKind];
+        /* Every piece is cut from a different part of the slab. */
+        vCut = vKind == ${KIND.marble} || vKind == ${KIND.wood} ? floor(fract(color.rg * 917.0) * 64.0) / 9.0 : vec2(0.0);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${FRAG(inside)}${more?.head ?? ''}`);
     if (inside) insideBody(sh, more?.body ?? '');
     else outsideBody(sh);
@@ -157,6 +185,7 @@ function insideBody(sh: { fragmentShader: string }, alarm: string): void {
   /* The bumps catch what comes from above. */
   light *= clamp(1.0 + dot(bn - wn, vec3(0.4, 0.75, 0.3)) * 0.9, 0.4, 1.6);
   vec3 out_ = base * light;
+#ifndef BANK_LITE
   if (kb.x > 0.0) {
     vec3 eye = normalize(vBw - cameraPosition);
     vec3 r = reflect(eye, bn);
@@ -174,6 +203,7 @@ function insideBody(sh: { fragmentShader: string }, alarm: string): void {
     vec3 shine = (seen.rgb * emissive + seen.a * uSkyIn * (1.0 - uShut)) * mix(vec3(1.0), base * 1.5, kb.z) * near_;
     out_ = mix(out_, shine, fres);
   }
+#endif
   totalEmissiveRadiance += out_;
   diffuseColor.rgb = base * 0.8;
   ${alarm}
@@ -208,7 +238,7 @@ float open_ = 1.0;
     /* Rain runs down from the ledges, and the wet foot of the wall goes green and black. */
     float run = texture(uSurf, vec3(bp.x / 2.2, bp.y / 21.0, 1.0)).b;
     float soot = (1.0 - open_) * 0.75 + 0.18;
-    tone *= 1.0 - soot * smoothstep(0.42, 0.72, run) * 0.42;
+    tone *= 1.0 - soot * smoothstep(0.42, 0.72, run) * 0.32;
     diffuseColor.rgb *= mix(vec3(1.0), vec3(0.86, 0.9, 0.8), (1.0 - smoothstep(0.0, 1.6, vBw.y - GROUND)) * smoothstep(0.35, 0.65, run));
   }
   diffuseColor.rgb *= max(tone, 0.1);
@@ -225,7 +255,7 @@ float open_ = 1.0;
   }
 }`)
     // What sky each spot can see: soft shade under the ledges and behind the columns.
-    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.3, 1.0, open_);\nreflectedLight.directDiffuse *= mix(0.72, 1.0, open_);');
+    .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.3, 1.0, open_);\n/* (What bounces up under here comes off paving, not grass.) */\nreflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * dot(reflectedLight.indirectDiffuse / max(diffuseColor.rgb, vec3(0.02)), vec3(0.36, 0.34, 0.3)), clamp(0.2 - normalize(vBn).y, 0.0, 1.0));\nreflectedLight.directDiffuse *= mix(0.72, 1.0, open_);');
 }
 
 /** The two materials: `inside` as the alarm code wants it, `outside` for the front, roof and alley. `ground`: the height of the bank's own zero. */
@@ -251,6 +281,8 @@ export function bankMaterials(ground: number, alarm: { uniforms: object; head: s
       sh.fragmentShader = heights + sh.fragmentShader;
     };
   }
+  made.push(inside);
+  setBankQuality(graphicsPreset().pixelRatio < 1.2);
   shared.uSurf.value ??= blankSurface();
   shared.uBake.value ??= dot4(new Uint8Array([128, 180, 128, 0]));
   shared.uHallSeen.value ??= blankCube();
@@ -420,7 +452,7 @@ function stack(px: Uint8Array<ArrayBuffer>, n: number): DataArrayTexture {
   t.magFilter = LinearFilter;
   t.minFilter = LinearMipmapLinearFilter;
   t.generateMipmaps = true;
-  t.anisotropy = 4;
+  t.anisotropy = 2;
   t.needsUpdate = true;
   return t;
 }

@@ -59,7 +59,7 @@ def plaster():
 
 
 def limestone():
-    bed = lumps(3, 22) * 0.6 + lumps(5, 60) * 0.35
+    bed = lumps(3, 22) * 0.32 + lumps(5, 60) * 0.18
     pits = np.clip(grain(1.6) - 1.7, 0, 2)
     shell = np.clip(grain(2.6, 1.1) - 1.6, 0, 2)
     tone = cloud(3) * 0.75 + bed + grain(0.8) * 0.4 - pits * 1.6 + shell * 1.1
@@ -115,7 +115,7 @@ def terrazzo():
 
 def pile():
     tuft = np.sin(xx * 2 * np.pi * 64) * np.sin(yy * 2 * np.pi * 64)
-    return fit(tuft * 0.7 + grain(1.1) * 0.9 + cloud(3, 3) * 0.6), fit(tuft + grain(1.3) * 0.8)
+    return fit(tuft * 0.7 + grain(1.1) * 0.9 + cloud(3, 3) * 0.18), fit(tuft + grain(1.3) * 0.8)
 
 
 rows = [np.hstack(m()) for m in (plaster, limestone, marble, wood, brushed, terrazzo, pile)]

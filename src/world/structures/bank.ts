@@ -1,11 +1,13 @@
-import { AdditiveBlending, BoxGeometry, BufferAttribute, ConeGeometry, CylinderGeometry, Group, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Mesh, Quaternion, RingGeometry, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, ConeGeometry, CylinderGeometry, Group, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Mesh, type BufferGeometry, Quaternion, RingGeometry, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three';
 import { solidRects, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { BANK } from '../layout';
 import { terrainHeight } from '../terrain';
 import { makeSign } from '../sign';
-import { bankMaterials, evenLight, KIND, type Skinned } from './bankSkin';
+import { bankMaterials, evenLight, type Skinned } from './bankSkin';
+import { bevelled, ingot, leaves, plate, raised, tillGlass, trim } from './bankTrim';
 import { put } from './park';
+import { HW, HD, T, F, C, HALL, ROOF, B, BC, LIME, LIME_LIGHT, LIME_DARK, GRANITE, COPPER, BRONZE, BRASS, STEEL, DARK, FRAME, WALNUT, WALNUT_LIGHT, MARBLE, MARBLE_GREEN, CREAM, LEATHER, PAPER, NOTE, GOLD, KINDS, h, DOOR_H, FRONT, WIN_Y, WINDOWS, SIDE_WINDOWS, TO, DOWN, UP, SKYLIGHT, COUNTER_Z, COUNTER_END, TELLER_X } from './bankPlan';
 
 /*
  * Vale & Thorne, the town's bank: a limestone front with a columned portico
@@ -19,54 +21,8 @@ import { put } from './park';
  */
 
 const nc = { collide: false } as const;
-/** Half-size of the building, thickness of its walls. */
-const HW = 15;
-const HD = 10.5;
-const T = 0.5;
-/** Ground floor, ceiling of the ordinary rooms, roof, and the vault's floor and ceiling. */
-const F = 0.9;
-const C = 4.1;
-const HALL = 7.86;
-const ROOF = 8.2;
-const B = -3.3;
-const BC = 0.5;
 export const BANK_FLOOR = F;
 export const BANK_BASEMENT = B;
-
-const LIME = 0xd8cfba;
-const LIME_LIGHT = 0xe6dfcd;
-const LIME_DARK = 0xa99f8b;
-const GRANITE = 0x5c5a57;
-const COPPER = 0x5f9c86;
-const BRONZE = 0x6b4a28;
-const BRASS = 0xc79a3f;
-const STEEL = 0x9aa1a8;
-const DARK = 0x1d2024;
-const FRAME = 0x2a2d31;
-const WALNUT = 0x5b3a24;
-const WALNUT_LIGHT = 0x7a5233;
-const MARBLE = 0xe9e5dc;
-const MARBLE_GREEN = 0x2f4f45;
-const CREAM = 0xefe8d8;
-const LEATHER = 0x24443a;
-const PAPER = 0xf4f1e6;
-const NOTE = 0x7ea27a;
-const GOLD = 0xe2b33c;
-
-/** What each colour used in here is made of (see bankSkin.ts). Anything not listed is painted. */
-const KINDS = new Map<number, number>((Object.entries({
-  ashlar: [LIME],
-  stone: [LIME_LIGHT, LIME_DARK, GRANITE, 0xb9b09c, 0xc3baa6, 0x8b8880, 0x99968d, 0x55575a, 0x77756f, 0x5d5b57],
-  marble: [MARBLE, MARBLE_GREEN, 0x8fa399, 0x9db3a6],
-  wood: [WALNUT, WALNUT_LIGHT, 0x6b4529, 0xa98a63, 0x9b7b50, 0x3a2416, 0xa98a5e, 0x93764f],
-  steel: [STEEL, 0x7d858b, 0x8d959b, 0xa9b0b5, 0x9aa0a3, 0x858c90, 0xb4bbc1, 0x6f777d, 0xb9c0c5, 0xa7afb5, 0x747c82, 0xb9c1c7, 0x9aa2a8, 0xc2c9ce, 0xd3d8dc, 0x8b9399, 0x5d656b, 0xc9cdcf, 0x8d949a, 0x5b636a],
-  brass: [BRASS, BRONZE, GOLD, 0x80592f],
-  cloth: [0x7a2430, 0x2f4a40, 0x6d2a32, 0x8a3a3f, 0x3f4c5c, 0x8c2434, 0xcbbd95, 0xb9ab84],
-  terrazzo: [0x7d8488, 0x84878a, 0x6f7274, 0x8b908f, 0x5c6664, 0x6d7375, 0x8f9396, 0x3a3f46],
-  copper: [COPPER, 0x4a8370],
-  leather: [LEATHER, 0x5a2a22],
-  plain: [PAPER, NOTE, 0x9bb793, DARK, FRAME],
-}) as [keyof typeof KIND, number[]][]).flatMap(([k, list]) => list.map((c): [number, number] => [c, KIND[k]])));
 
 /** A point in the bank's frame, in the world. */
 export function bankPoint(x: number, z: number): { x: number; z: number } {
@@ -77,30 +33,6 @@ export function inBank(x: number, z: number, margin = 0): boolean {
   return Math.abs(x - BANK.x) < HW + margin && Math.abs(z - BANK.z) < HD + margin;
 }
 
-const h = (a0: number, a1: number, b0: number, b1: number): Hole => ({ a0, a1, b0, b1 });
-const DOOR_H = 2.25;
-const FRONT = h(-1.5, 1.5, F, F + 3.2);
-const WIN_Y = [2.1, 6.3] as const;
-const WINDOWS = [-12.3, -8.9, -4.4, 4.4, 8.9, 12.3].map((x) => h(x - 0.85, x + 0.85, ...WIN_Y));
-const SIDE_WINDOWS = [-7.4, -3.4].map((z) => h(z - 0.8, z + 0.8, ...WIN_Y));
-const TO = {
-  manager: h(-6.4, -5.3, F, F + DOOR_H),
-  staff: h(3.7, 4.8, F, F + DOOR_H),
-  tellers: h(-8.6, -7.5, F, F + DOOR_H),
-  security: h(9.4, 10.5, F, F + DOOR_H),
-  staffRoom: h(-10.2, -9.1, F, F + DOOR_H),
-  loading: h(-0.7, 0.7, F, F + DOOR_H),
-  stairs: h(12.4, 13.5, F, F + DOOR_H),
-  back: h(-2.4, -0.8, F, F + 2.4),
-  roof: h(6.65, 7.75, ROOF, ROOF + 2.1),
-  vault: h(-0.2, 2.2, B, B + 2.4),
-  count: h(-1.6, -0.4, B, B + DOOR_H),
-  down: h(4.4, 6.0, B, BC),
-};
-/** Holes in the floor over the vault stairs, and in the roof: the stairs' and the skylight. */
-const DOWN = h(4.8, 11.2, 4.4, 6.0);
-const UP = h(6.2, 10.6, 6.4, 8.0);
-const SKYLIGHT = h(-11.4, -7.8, -6.8, -3.2);
 
 /** The rooms, for working out what can be seen from where (see bankView.ts): middle of one wall to middle of the next. */
 export type BankRoom = 'hall' | 'office' | 'security' | 'corridor' | 'staff' | 'bay' | 'stairs' | 'well' | 'lobby' | 'vault' | 'count' | 'out';
@@ -273,6 +205,8 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   basement(down, sign, kit);
   vault(down, kit);
   drill(kit);
+  trim({ b, v, low, lit, glow, lowGlow, sign });
+  signs.push(tillGlass(b));
   allDoors(b, v, low, doors, (m, out) => {
     m.material = out ? outside : light;
     m.castShadow = m.receiveShadow = out;
@@ -517,6 +451,10 @@ class Fit {
     this.v.box(x, y + sy / 2, z, sx, sy, sz, col, nc);
     this.b.collider(x, y + sy / 2, z, sx, sy, sz);
   }
+  /** A top or a slab: its edges are taken off. */
+  slab(x: number, y: number, z: number, sx: number, sy: number, sz: number, col: number, c = 0.015): void {
+    put(this.v, bevelled(sx, sy, sz, c), x, y, z, col);
+  }
   lamp(x: number, y: number, z: number, sx: number, sy: number, sz: number, col = 0xfff2d8): void {
     this.glow.box(x, y, z, sx, sy, sz, col, nc);
   }
@@ -526,8 +464,8 @@ class Fit {
   chair(x: number, y: number, z: number, faceDeg: number, col = LEATHER, frame = WALNUT): void {
     this.v.pushFrame(x, y, z, faceDeg);
     for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) this.v.box(a * 0.2, 0.22, c * 0.2, 0.05, 0.44, 0.05, frame, nc);
-    this.v.box(0, 0.47, 0, 0.5, 0.09, 0.5, col, nc);
-    this.v.box(0, 0.8, 0.22, 0.5, 0.58, 0.07, col, nc);
+    put(this.v, bevelled(0.5, 0.1, 0.5, 0.03), 0, 0.47, 0, col);
+    put(this.v, bevelled(0.5, 0.58, 0.08, 0.03), 0, 0.8, 0.22, col);
     for (const s of [-1, 1]) this.v.box(s * 0.26, 0.66, 0.02, 0.05, 0.05, 0.42, frame, nc);
     this.v.popFrame();
   }
@@ -547,13 +485,7 @@ class Fit {
   plant(x: number, y: number, z: number): void {
     this.round(x, y, z, 0.24, 0.5, MARBLE_GREEN, 0.32);
     this.round(x, y + 0.46, z, 0.28, 0.05, 0x3a2a1c);
-    for (let i = 0; i < 11; i++) {
-      const a = i * 2.4;
-      const lean = 0.25 + (i % 4) * 0.16;
-      const k = 0.18 + lean * 0.35;
-      this.v.box(x + Math.cos(a) * k, y + 1.02 - lean * 0.25, z + Math.sin(a) * k, 0.1, 1.05 - lean * 0.3, 0.025, i % 3 ? 0x3f7040 : 0x57894a,
-        { collide: false, yawDeg: (a * 180) / Math.PI + 90, pitchDeg: 0, rollDeg: Math.cos(a) * -30 * lean * 2 });
-    }
+    put(this.v, leaves(17, x + z), x, y + 0.44, z, 0x3f7040);
     this.b.collider(x, y + 0.45, z, 0.5, 0.9, 0.5);
   }
 }
@@ -952,6 +884,12 @@ function room(v: StaticBuilder, r: Room): void {
   ];
   for (const [axis, at, a0, a1, holes, s] of sides) {
     v.wall(axis, at, a0, a1, y0, y1, t, r.wall, holes, nc);
+    // The wall's in pieces round its openings: strips behind the joins, so no light shows through the cracks.
+    for (const o of holes ?? []) for (const a of [o.a0, o.a1]) for (const [b0, b1] of [[y0, o.b0], [o.b1, y1]] as const) {
+      if (b1 - b0 < 0.1) continue;
+      if (axis === 'x') v.box(a, (b0 + b1) / 2, at - s * 0.002, 0.05, b1 - b0, t - 0.006, r.wall, nc);
+      else v.box(at - s * 0.002, (b0 + b1) / 2, a, t - 0.006, b1 - b0, 0.05, r.wall, nc);
+    }
     const foot = (holes ?? []).filter((o) => o.b0 < y0 + 0.2).map((o) => ({ ...o, a0: o.a0 - 0.08, a1: o.a1 + 0.08 }));
     v.wall(axis, at + s * 0.025, a0, a1, y0, y0 + 0.16, 0.03, r.dado ? r.dado[1] : 0xf4f0e6, foot, nc);
     if (r.dado) {
@@ -1057,9 +995,6 @@ function stairs(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder): void {
 // Upstairs, room by room
 // ---------------------------------------------------------------------------
 /** Where the counter's line is, and its five positions. */
-const COUNTER_Z = -1.9;
-const COUNTER_END = 1.4;
-const TELLER_X = [-12.6, -9.6, -6.6, -3.6, -0.6];
 
 function hall(f: Fit, sign: SignFn, kit: Kit): void {
   const { v } = f;
@@ -1068,7 +1003,7 @@ function hall(f: Fit, sign: SignFn, kit: Kit): void {
   const x1 = COUNTER_END;
   const mid = (x0 + x1) / 2;
   f.solid(mid, F, COUNTER_Z, x1 - x0, 1.08, 0.62, WALNUT);
-  f.box(mid, F + 1.11, COUNTER_Z, x1 - x0 + 0.06, 0.07, 0.86, MARBLE_GREEN);
+  f.slab(mid, F + 1.11, COUNTER_Z, x1 - x0 + 0.06, 0.07, 0.86, MARBLE_GREEN);
   f.box(mid, F + 0.08, COUNTER_Z - 0.33, x1 - x0, 0.16, 0.06, DARK);
   f.box(mid, F + 0.22, COUNTER_Z - 0.4, x1 - x0, 0.04, 0.04, BRASS);
   for (let x = x0 + 0.62; x < x1 - 0.3; x += 1.03) {
@@ -1077,12 +1012,12 @@ function hall(f: Fit, sign: SignFn, kit: Kit): void {
   }
   // The end of it turns back to the wall, with a gate for the staff.
   f.solid(x1 - 0.12, F, (COUNTER_Z + 0.1) / 2 - 0.35, 0.24, 1.08, 1.5, WALNUT);
-  f.box(x1 - 0.12, F + 1.11, -0.9, 0.34, 0.07, 1.6, MARBLE_GREEN);
+  f.slab(x1 - 0.12, F + 1.11, -0.9, 0.34, 0.07, 1.6, MARBLE_GREEN);
   const top = F + 1.15;
   for (const x of TELLER_X) {
     for (const s of [-1, 1]) {
       f.box(x + s * 1.05, top + 0.62, COUNTER_Z, 0.08, 1.24, 0.42, WALNUT);
-      f.box(x + s * 1.05, top + 1.28, COUNTER_Z, 0.16, 0.08, 0.5, WALNUT_LIGHT);
+      f.slab(x + s * 1.05, top + 1.28, COUNTER_Z, 0.16, 0.08, 0.5, WALNUT_LIGHT);
     }
     f.box(x, top + 1.24, COUNTER_Z, 2.1, 0.14, 0.12, WALNUT);
     // Brass bars with a gap to pass things through.
@@ -1105,7 +1040,7 @@ function hall(f: Fit, sign: SignFn, kit: Kit): void {
   }
   // Marble pillars down the room, on dark feet, with gilt collars.
   for (const [x, z] of [[-11.8, -8.6], [-11.8, -4.0], [-6.4, -8.6], [-6.4, -4.0], [2.6, -8.6], [2.6, -4.0]] as const) {
-    f.box(x, F + 0.16, z, 0.94, 0.32, 0.94, MARBLE_GREEN);
+    f.slab(x, F + 0.16, z, 0.94, 0.32, 0.94, MARBLE_GREEN);
     f.round(x, F + 0.3, z, 0.34, HALL - F - 0.75, 0x9db3a6, 0.3, 22);
     f.round(x, F + 0.34, z, 0.4, 0.12, BRASS);
     f.round(x, HALL - 0.62, z, 0.36, 0.1, BRASS);
@@ -1148,18 +1083,18 @@ function hall(f: Fit, sign: SignFn, kit: Kit): void {
   // Writing desks with pens on chains, benches, plants, the enquiries desk.
   for (const [x, z] of [[-3.6, -6.6], [-9, -7.6]] as const) {
     f.solid(x, F, z, 0.24, 1, 0.5, WALNUT);
-    f.box(x, F + 1.05, z, 1.7, 0.07, 0.8, MARBLE_GREEN);
+    f.slab(x, F + 1.05, z, 1.7, 0.07, 0.8, MARBLE_GREEN);
     f.box(x, F + 1.2, z, 1.5, 0.24, 0.04, WALNUT);
     for (const s of [-1, 1]) for (let i = 0; i < 3; i++) f.box(x - 0.5 + i * 0.5, F + 1.095, z + s * 0.2, 0.16, 0.015, 0.22, PAPER);
     f.b.collider(x, F + 1.05, z, 1.7, 0.2, 0.8);
   }
   for (const [x, z] of [[-14.0, -7.4], [-14.0, -3.8]] as const) {
     f.solid(x, F, z, 0.6, 0.46, 1.9, WALNUT);
-    f.box(x, F + 0.5, z, 0.62, 0.1, 1.86, LEATHER);
+    f.slab(x, F + 0.5, z, 0.62, 0.1, 1.86, LEATHER);
   }
   for (const [x, z] of [[-14, -9.5], [5.5, -9.5], [5.5, 1], [-2.9, -9.5]] as const) f.plant(x, F, z);
   f.solid(4.1, F, -2.4, 1.8, 0.76, 0.8, WALNUT);
-  f.box(4.1, F + 0.79, -2.4, 1.9, 0.05, 0.9, WALNUT_LIGHT);
+  f.slab(4.1, F + 0.79, -2.4, 1.9, 0.05, 0.9, WALNUT_LIGHT);
   f.screen(3.7, F + 0.81, -2.3, 180);
   f.box(4.55, F + 0.84, -2.45, 0.24, 0.03, 0.32, PAPER);
   f.chair(4.1, F, -1.5, 0);
@@ -1177,7 +1112,7 @@ function managersOffice(f: Fit, sign: SignFn, kit: Kit): void {
   f.box(10.4, F + 0.02, -6.8, 4.2, 0.024, 3.2, 0x8a3a3f);
   // The partners' desk.
   for (const s of [-1, 1]) f.solid(10.6, F, -6.8 + s * 0.72, 0.9, 0.74, 0.5, WALNUT);
-  f.box(10.6, F + 0.77, -6.8, 1.05, 0.07, 2.2, WALNUT_LIGHT);
+  f.slab(10.6, F + 0.77, -6.8, 1.05, 0.07, 2.2, WALNUT_LIGHT);
   f.box(10.6, F + 0.809, -6.8, 0.8, 0.01, 1.8, LEATHER);
   f.b.collider(10.6, F + 0.7, -6.8, 1.05, 0.24, 2.2);
   f.screen(10.8, F + 0.8, -7.4, 90);
@@ -1223,7 +1158,7 @@ function managersOffice(f: Fit, sign: SignFn, kit: Kit): void {
 function securityRoom(f: Fit, sign: SignFn): void {
   // A wall of screens over a long desk.
   f.solid(10.4, F, -2.6, 5.4, 0.74, 0.8, 0x3a4047);
-  f.box(10.4, F + 0.77, -2.55, 5.5, 0.06, 0.95, 0x565e66);
+  f.slab(10.4, F + 0.77, -2.55, 5.5, 0.06, 0.95, 0x565e66);
   f.box(10.4, F + 1.95, -3.08, 5.2, 1.7, 0.12, DARK);
   const views = [0x3b5a4e, 0x40566b, 0x4e5a42, 0x5a5248, 0x3c4e60];
   for (let r = 0; r < 2; r++) for (let i = 0; i < 5; i++) {
@@ -1278,7 +1213,7 @@ function corridor(f: Fit, sign: SignFn, kit: Kit): void {
 function staffRoom(f: Fit, sign: SignFn): void {
   // Kitchen along the back, lockers down one side, a table in the middle, a sofa.
   f.solid(-12, F, 9.65, 4.2, 0.9, 0.62, 0xe6e4da);
-  f.box(-12, F + 0.93, 9.63, 4.3, 0.06, 0.7, 0x5a5f63);
+  f.slab(-12, F + 0.93, 9.63, 4.3, 0.06, 0.7, 0x5a5f63);
   for (let i = 0; i < 5; i++) f.box(-13.7 + i * 0.85, F + 0.46, 9.32, 0.76, 0.72, 0.03, 0x4f7468);
   f.box(-12.4, F + 0.965, 9.62, 0.6, 0.02, 0.42, STEEL);
   f.round(-12.4, F + 0.96, 9.85, 0.02, 0.3, STEEL);
@@ -1295,7 +1230,7 @@ function staffRoom(f: Fit, sign: SignFn): void {
     for (const y of [1.58, 1.66, 1.74]) f.box(-5.61, F + y, 5.1 + i * 0.52, 0.012, 0.025, 0.3, 0x2f424b);
   }
   f.solid(-11.6, F, 6.8, 0.16, 0.72, 0.16, STEEL);
-  f.box(-11.6, F + 0.75, 6.8, 1.9, 0.06, 1, 0xd9d4c6);
+  f.slab(-11.6, F + 0.75, 6.8, 1.9, 0.06, 1, 0xd9d4c6);
   f.b.collider(-11.6, F + 0.6, 6.8, 1.9, 0.36, 1);
   for (const s of [-1, 1]) {
     f.chair(-12.1, F, 6.8 + s * 0.85, s < 0 ? 180 : 0, 0xb5562e, STEEL);
@@ -1303,8 +1238,13 @@ function staffRoom(f: Fit, sign: SignFn): void {
   }
   f.round(-11.9, F + 0.78, 6.7, 0.05, 0.1, 0xf0f0ea);
   f.box(-11.2, F + 0.79, 6.95, 0.3, 0.02, 0.4, PAPER);
-  f.solid(-7.2, F, 9.55, 2.2, 0.42, 0.8, 0x3f4c5c);
-  f.box(-7.2, F + 0.72, 9.86, 2.2, 0.66, 0.2, 0x3f4c5c);
+  f.b.collider(-7.2, F + 0.21, 9.55, 2.2, 0.42, 0.8);
+  f.slab(-7.2, F + 0.16, 9.55, 2.2, 0.3, 0.8, 0x3f4c5c, 0.04);
+  for (const s of [-1, 1]) {
+    f.slab(-7.2 + s * 0.47, F + 0.38, 9.48, 0.9, 0.16, 0.66, 0x3f4c5c, 0.05);
+    f.slab(-7.2 + s * 0.47, F + 0.72, 9.82, 0.9, 0.56, 0.2, 0x3f4c5c, 0.06);
+    f.slab(-7.2 + s * 1.02, F + 0.36, 9.55, 0.18, 0.6, 0.82, 0x3f4c5c, 0.05);
+  }
   sign('THINK SECURITY', 1.1, 0.6, '#22303c', '#e2b33c', -14.44, F + 1.9, 7, 90);
   for (const [x, z] of [[-11.6, 6.6], [-7.4, 7.6]] as const) f.lamp(x, C - 0.02, z, 1.2, 0.04, 0.3, 0xfff4e0);
 }
@@ -1352,7 +1292,7 @@ function basement(f: Fit, sign: SignFn, kit: Kit): void {
   f.box(4.45, BC - 0.16, 1, 0.3, 0.1, 13.9, 0x6c7378);
   for (const z of [-4, 1, 6]) f.lamp(1, BC - 0.03, z, 1.5, 0.05, 0.3, 0xf2f7ff);
   f.solid(1.9, B, -3.4, 2, 0.76, 0.8, 0x3a4047);
-  f.box(1.9, B + 0.79, -3.4, 2.1, 0.05, 0.9, 0x565e66);
+  f.slab(1.9, B + 0.79, -3.4, 2.1, 0.05, 0.9, 0x565e66);
   f.screen(2.3, B + 0.81, -3.4, 0);
   f.box(1.4, B + 0.84, -3.3, 0.3, 0.03, 0.24, PAPER);
   f.chair(1.9, B, -4.3, 180, 0x2a2f36, 0x3a4047);
@@ -1384,11 +1324,11 @@ function basement(f: Fit, sign: SignFn, kit: Kit): void {
   // The counting room: tables of notes, counting machines, a scale, shelves.
   for (const z of [-4.2, -1.4, 1.4]) {
     f.solid(8.3, B, z, 3, 0.78, 1, 0x59616a);
-    f.box(8.3, B + 0.81, z, 3.1, 0.06, 1.1, 0xc9cdcf);
+    f.slab(8.3, B + 0.81, z, 3.1, 0.06, 1.1, 0xc9cdcf);
     kit.props.counted.push({
       at: [8.0, B, z - 0.95],
       show: kit.make((v) => {
-        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) for (let y = 0; y < 1 + ((i * 3 + k) % 3); y++) v.box(7.15 + i * 0.36, B + 0.88 + y * 0.085, z - 0.25 + k * 0.34, 0.3, 0.075, 0.15, (i + k + y) % 3 ? NOTE : 0x9bb793, nc);
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) for (let y = 0; y < 1 + ((i * 3 + k) % 3); y++) wad(v, 7.15 + i * 0.36, B + 0.88 + y * 0.085, z - 0.25 + k * 0.34, 0.3, 0.15, (i + k + y) % 3 ? NOTE : 0x9bb793);
       }),
     });
     f.box(9.3, B + 0.98, z, 0.4, 0.3, 0.36, 0x33383e);
@@ -1406,12 +1346,21 @@ function basement(f: Fit, sign: SignFn, kit: Kit): void {
   kit.camera(f, -2.4, 0.1, -5.7, 4, 5);
 }
 
+/** A bundle of notes with a paper band round it, shades of green showing at the edges. */
+function wad(g: StaticBuilder, x: number, y: number, z: number, sx: number, sz: number, col: number): void {
+  put(g, bevelled(sx, 0.076, sz, 0.007), x, y, z, col);
+  g.box(x, y, z, 0.045, 0.08, sz + 0.004, PAPER, nc);
+  put(g, plate(sx * 0.62, sz * 0.62).rotateX(-Math.PI / 2), x, y + 0.0385, z, 0x9bb793);
+}
+
 /** Things worth taking: gold on pallets, trolleys of notes, walls of deposit boxes. */
 function vault(f: Fit, kit: Kit): void {
   const { v } = f;
   const boxes = (axis: 'x' | 'z', at: number, a0: number, a1: number, out: number) => {
     const bit = (a: number, y: number, off: number, sa: number, sy: number, sd: number, col: number) =>
       axis === 'x' ? v.box(a, y, at + out * off, sa, sy, sd, col, { collide: false, jitter: 0.03 }) : v.box(at + out * off, y, a, sd, sy, sa, col, { collide: false, jitter: 0.03 });
+    const turn = axis === 'x' ? (out > 0 ? 0 : Math.PI) : (out * Math.PI) / 2;
+    const face = (g: BufferGeometry, a: number, y: number, off: number, col: number) => put(v, g.rotateY(turn), axis === 'x' ? a : at + out * off, B + y, axis === 'x' ? at + out * off : a, col);
     const len = a1 - a0;
     bit((a0 + a1) / 2, B + 1.45, 0.2, len, 2.7, 0.4, 0x3a4046);
     f.b.collider(axis === 'x' ? (a0 + a1) / 2 : at + out * 0.2, B + 1.45, axis === 'x' ? at + out * 0.2 : (a0 + a1) / 2, axis === 'x' ? len : 0.44, 2.9, axis === 'x' ? 0.44 : len);
@@ -1421,8 +1370,12 @@ function vault(f: Fit, kit: Kit): void {
     const rows: [number, number][] = [[0.36, 0.42], [0.8, 0.38], [1.14, 0.24], [1.4, 0.24], [1.66, 0.24], [1.92, 0.24], [2.18, 0.24], [2.44, 0.24]];
     for (let i = 0; i < n; i++) for (const [y, hh] of rows) {
       const a = a0 + (i + 0.5) * w;
-      bit(a, B + y, 0.41, w - 0.03, hh - 0.025, 0.03, 0xa9b0b5);
-      bit(a + w * 0.28, B + y, 0.435, 0.05, 0.05, 0.02, BRASS);
+      face(raised(w - 0.02, hh - 0.018, 0.026, 0.014), a, y, 0.4, 0xa9b0b5);
+      // Its number, two locks, and on the big ones a handle.
+      face(plate(0.085, 0.034), a - w * 0.24, y + hh * 0.22, 0.4275, BRASS);
+      face(plate(0.03, 0.045), a + w * 0.22, y, 0.4275, DARK);
+      face(plate(0.03, 0.045), a + w * 0.34, y, 0.4275, DARK);
+      if (hh > 0.3) bit(a - w * 0.05, B + y - 0.02, 0.445, 0.16, 0.022, 0.03, 0xc2c9ce);
     }
     bit((a0 + a1) / 2, B + 2.86, 0.24, len, 0.1, 0.5, BRASS);
   };
@@ -1460,7 +1413,9 @@ function vault(f: Fit, kit: Kit): void {
   for (const a of [-3.4, -0.4, 1.0, 2.2, 5.6]) big('z', -12.47, a, 1);
   // Gold: bars stacked crosswise on two pallets.
   const bar = (g: StaticBuilder, x: number, y: number, z: number, along: boolean) => {
-    g.box(x, y, z, along ? 0.28 : 0.11, 0.075, along ? 0.11 : 0.28, GOLD, { collide: false, jitter: 0.05 });
+    const bar = ingot(0.275, 0.074, 0.112);
+    if (!along) bar.rotateY(Math.PI / 2);
+    put(g, bar, x, y - 0.037, z, GOLD);
   };
   for (const z of [-1.9, 3.9]) {
     f.box(-9.6, B + 0.08, z, 1.3, 0.14, 1.1, 0x9b7b50);
@@ -1483,14 +1438,14 @@ function vault(f: Fit, kit: Kit): void {
     for (const y of [0.18, 0.62]) f.box(x, B + y, z, 1.06, 0.04, 0.66, STEEL);
     const show = kit.make((g) => [0.18, 0.62].forEach((y) => {
       for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) for (let l = 0; l < 2 + ((i + j + k) % 2); l++)
-        g.box(x - 0.4 + i * 0.2, B + y + 0.07 + l * 0.085, z - 0.2 + j * 0.2, 0.17, 0.075, 0.17, (i * 3 + j + l + k) % 4 ? NOTE : 0x9bb793, nc);
+        wad(g, x - 0.4 + i * 0.2, B + y + 0.07 + l * 0.085, z - 0.2 + j * 0.2, 0.17, 0.17, (i * 3 + j + l + k) % 4 ? NOTE : 0x9bb793);
     }));
     kit.props.cash.push({ at: [x, B, z + (z < 0 ? 0.85 : -0.85)], show });
     f.b.collider(x, B + 0.5, z, 1.1, 1, 0.7);
   }
   // A steel table in the middle, with a scale and a tray of stones on it.
   f.solid(-6.6, B, 1, 1.9, 0.86, 0.9, 0x5b636a);
-  f.box(-6.6, B + 0.89, 1, 2, 0.06, 1, 0xb9c0c5);
+  f.slab(-6.6, B + 0.89, 1, 2, 0.06, 1, 0xb9c0c5);
   f.box(-7.1, B + 0.95, 1, 0.5, 0.06, 0.4, 0x1a1c3a);
   for (let i = 0; i < 12; i++) f.lamp(-7.28 + (i % 4) * 0.12, B + 0.99, 0.88 + Math.floor(i / 4) * 0.12, 0.035, 0.03, 0.035, i % 3 ? 0xe8f6ff : 0xff9ab0);
   f.box(-6.1, B + 0.99, 1, 0.3, 0.14, 0.3, 0x33383e);
@@ -1609,12 +1564,29 @@ function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors:
     at: [x, vy, o.a1 + 0.42],
     motion: { swing: -105 },
     draw: (l) => {
-      const disc = (xx: number, r: number, t: number, col: number) => put(l, new CylinderGeometry(r, r, t, 40).rotateZ(Math.PI / 2), xx, vy, vz, col);
-      disc(x, 1.36, 0.2, 0xa7afb5);
+      // Every step of the plug has its edge turned off, back and front.
+      const disc = (xx: number, r: number, t: number, col: number, c = 0.025) => {
+        put(l, new CylinderGeometry(r, r, t - c * 2, 56, 1, true).rotateZ(Math.PI / 2), xx, vy, vz, col);
+        for (const q of [-1, 1]) {
+          put(l, new CylinderGeometry(q < 0 ? r : r - c, q < 0 ? r - c : r, c, 56, 1, true).rotateZ(-Math.PI / 2), xx + q * (t / 2 - c / 2), vy, vz, col);
+          put(l, new CylinderGeometry(r - c, r - c, 0.002, 56).rotateZ(Math.PI / 2), xx + q * (t / 2 - 0.001), vy, vz, col);
+        }
+      };
+      disc(x, 1.36, 0.2, 0xa7afb5, 0.035);
       disc(x - 0.16, 1.2, 0.2, 0x8d959b);
       disc(x - 0.32, 1.1, 0.14, 0x747c82);
-      disc(x + 0.12, 1.1, 0.06, 0x8d959b);
-      disc(x + 0.16, 0.42, 0.06, 0xb9c1c7);
+      disc(x + 0.12, 1.1, 0.06, 0x8d959b, 0.015);
+      disc(x + 0.16, 0.42, 0.06, 0xb9c1c7, 0.015);
+      for (const r of [0.62, 0.7, 1.02]) put(l, new TorusGeometry(r, 0.008, 5, 48).rotateY(Math.PI / 2), x + 0.152, vy, vz, 0x5d656b);
+      // The works on its back: rods out to the bolts, a gear in the middle.
+      for (let i = 0; i < 16; i++) {
+        const a = ((i + 0.5) / 16) * Math.PI * 2;
+        l.box(x - 0.41, vy + Math.sin(a) * 0.68, vz + Math.cos(a) * 0.68, 0.035, 0.66, 0.045, 0xb9c1c7, { collide: false, pitchDeg: 90 - (a * 180) / Math.PI });
+        l.box(x - 0.415, vy + Math.sin(a) * 0.86, vz + Math.cos(a) * 0.86, 0.07, 0.09, 0.12, BRASS, { collide: false, pitchDeg: 90 - (a * 180) / Math.PI });
+        l.box(x - 0.42, vy + Math.sin(a) * 0.39, vz + Math.cos(a) * 0.39, 0.05, 0.07, 0.08, BRASS, { collide: false, pitchDeg: 90 - (a * 180) / Math.PI });
+      }
+      disc(x - 0.42, 0.37, 0.07, BRASS, 0.012);
+      disc(x - 0.45, 0.14, 0.08, 0xd3d8dc, 0.012);
       put(l, new TorusGeometry(1.23, 0.06, 8, 40).rotateY(Math.PI / 2), x + 0.11, vy, vz, BRASS);
       for (let i = 0; i < 16; i++) {
         const a = ((i + 0.5) / 16) * Math.PI * 2;
@@ -1625,7 +1597,9 @@ function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors:
       l.rod(x + 0.25, vy + 0.68, vz, 0.05, 0.06, 0xe6e9eb, { collide: false, rollDeg: 90 });
       // The hinge arm.
       l.box(x + 0.02, vy, o.a1 + 0.2, 0.22, 0.5, 0.6, 0x9aa2a8, nc);
-      put(l, new CylinderGeometry(0.13, 0.13, 1.4, 16), x, vy, o.a1 + 0.42, 0xc2c9ce);
+      put(l, new CylinderGeometry(0.13, 0.13, 1.4, 20), x, vy, o.a1 + 0.42, 0xc2c9ce);
+      for (const dy of [-0.62, -0.3, 0.3, 0.62]) put(l, new CylinderGeometry(0.165, 0.165, 0.16, 20), x, vy + dy, o.a1 + 0.42, 0x8d959b);
+      for (const dy of [-0.17, 0.17]) for (const dz of [0.02, 0.3]) l.rod(x + 0.15, vy + dy, o.a1 + dz - 0.02, 0.04, 0.05, 0x5d656b, { collide: false, rollDeg: 90 });
     },
     works: {
       at: [x, vy, vz],

@@ -104,18 +104,19 @@ static V tint(float w) { V a{0.86f, 0.96f, 1.12f}, b{1.13f, 0.97f, 0.75f}; retur
 static const float EL = 38 * 3.14159265f / 180;
 static const V SUN = {0.6428f * cosf(EL), sinf(EL), -0.7660f * cosf(EL)};
 static bool outdoors(V p) { return fabsf(p.x) > 14.9f || fabsf(p.z) > 10.4f || p.y > 7.95f; }
-static V fromLamps(V p, V n, bool out, Rng& rnd) {
+/** One lamp, picked by how much it's likely to give: `pick` 0..1 (evenly spread over the rays from one spot). `soft`: how near a lamp counts as nearer still (bounced light uses more, or the odd ray that lands beside one leaves a blotch). */
+static V fromLamps(V p, V n, bool out, Rng& rnd, float pick, float soft = 0.02f) {
   const vector<Lamp>& L = lamps[out];
-  float w[128]; float sum = 0;
+  float w[256]; float sum = 0;
   for (size_t i = 0; i < L.size(); i++) {
-    const Lamp& l = L[i]; V d = l.at - p; float d2 = max(dot(d, d), 0.02f); float inv = 1 / sqrtf(d2); float c = dot(d, n) * inv; w[i] = 0;
+    const Lamp& l = L[i]; V d = l.at - p; float d2 = max(dot(d, d), soft); float inv = 1 / sqrtf(d2); float c = dot(d, n) * inv; w[i] = 0;
     if ((l.at.y < 0.6f) != (p.y < 0.75f) && !out && fabsf(p.x - 8) > 4) continue; // (a floor between them)
     if (c < -0.3f) continue;
     float cone = l.tight > 0 ? powf(max(0.f, -dot(d, l.to) * inv), l.tight) : 1;
     w[i] = l.power * cone / d2 * max(c, 0.05f); sum += w[i];
   }
   if (sum < 1e-6f) return {};
-  float k = rnd() * sum; size_t i = 0;
+  float k = pick * sum; size_t i = 0;
   for (; i + 1 < L.size(); i++) { k -= w[i]; if (k <= 0 && w[i] > 0) break; }
   if (w[i] <= 0) return {};
   const Lamp& l = L[i];
@@ -124,13 +125,13 @@ static V fromLamps(V p, V n, bool out, Rng& rnd) {
   if (c <= 0) return {};
   Hit h; if (trace(p, d, max(0.01f, dist - 0.03f), F_CASTS, h, true)) return {};
   float cone = l.tight > 0 ? powf(max(0.f, -dot(d, l.to)), l.tight) : 1;
-  return tint(l.warm) * (l.power * cone * c / max(dist * dist, 0.02f) * sum / w[i]);
+  return tint(l.warm) * (l.power * cone * c / max(dist * dist, soft) * sum / w[i]);
 }
 struct Light { V near, far; float sky = 0, sun = 0; float bad = 0; };
 static Light gather(V p, V n, int spp, Rng& rnd, bool out) {
   Light r; int g = max(1, int(sqrtf(float(spp)))); int N = g * g;
   for (int s = 0; s < N; s++) {
-    r.near = r.near + fromLamps(p, n, out, rnd);
+    r.near = r.near + fromLamps(p, n, out, rnd, (s + rnd()) / N);
     { float c = dot(SUN, n); if (c > 0) { V d = norm(SUN + V{rnd() - .5f, rnd() - .5f, rnd() - .5f} * 0.02f); Hit h; if (!trace(p, d, 1e9, F_CASTS, h, true) && p.y > 0) r.sun += c; } }
     V at = p, nn = n, thru{1, 1, 1};
     for (int b = 0; b < 4; b++) {
@@ -138,11 +139,12 @@ static Light gather(V p, V n, int spp, Rng& rnd, bool out) {
       V d = around(nn, u, v); Hit h;
       if (!trace(at, d, 1e9, F_CASTS, h, false)) { if (at.y > -0.05f || d.y > 0) r.sky += lum(thru) * (d.y > 0 ? 0.8f + 0.3f * d.y : 0.32f); break; }
       if (out && d.y < 0 && outdoors(at) && at.y > 0 && at.y + d.y * h.t < -0.1f) { r.sky += lum(thru) * 0.32f; break; }
+      if (b == 0 && h.t < 0.012f) r.bad += 0.6f; /* (shut up against something) */
       if (h.back) { if (b == 0) r.bad += 1; break; }
       const Tri& t = tris[h.tri]; V q = at + d * h.t, tn = norm(cross(t.e1, t.e2));
       thru = thru * t.alb; q = q + tn * 0.003f;
       if (b > 1) { float k = max(thru.x, max(thru.y, thru.z)); if (rnd() > k) break; thru = thru * (1 / k); }
-      r.far = r.far + thru * fromLamps(q, tn, outdoors(q), rnd);
+      { V l = thru * fromLamps(q, tn, outdoors(q), rnd, rnd(), 0.3f); float m = max(l.x, max(l.y, l.z)); r.far = r.far + (m > 4 ? l * (4 / m) : l); }
       { float c = dot(SUN, tn); Hit k; if (c > 0 && q.y > 0 && !trace(q, SUN, 1e9, F_CASTS, k, true)) { if (outdoors(q)) r.sky += lum(thru) * c * 0.5f; else r.sun += lum(thru) * c; } }
       at = q; nn = tn;
     }
@@ -184,6 +186,7 @@ int main(int argc, char** argv) {
   spread(int(all.size()), [&](int i) {
     auto [s, t] = all[i]; const Shape& S = skins[s]; if (S.how == DOOR) return;
     V a = S.p[S.ix[t * 3]], b = S.p[S.ix[t * 3 + 1]], c = S.p[S.ix[t * 3 + 2]]; V n = cross(b - a, c - a); float area = len(n) / 2; if (area < 1e-9f) { keep[s][t] = 0; return; } n = norm(n);
+    if (area > 0.15f) return; // (big ones stay: there may be a hair of a gap to see them through)
     Rng rnd{seedOf(i)}; int N = min(500, max(10, int(area / 0.03f)));
     for (int k = 0; k < N; k++) {
       float p = rnd(), q = rnd(); if (p + q > 1) { p = 1 - p; q = 1 - q; } if (k < 6) { p = k % 3 == 1 ? .96f : .02f; q = k % 3 == 2 ? .96f : .02f; }
@@ -223,18 +226,41 @@ int main(int argc, char** argv) {
     Light l = gather(p, q.n, spp, rnd, q.out); if (q.out) l.sky /= freeSky(q.n);
     img[size_t(q.y + py) * W + q.x + px] = {l.near, l.far, l.sky, l.sun, l.bad < 0.3f};
   }, "dots");
+  // Under tiles, what shows is the joints between them: lit like the tops of the tiles, or they'd come out as black lines.
+  vector<int> under; for (size_t i = 0; i < quads.size(); i++) { const Quad& q = quads[i]; int bad = 0; for (int b = 0; b < q.h; b++) for (int a = 0; a < q.w; a++) bad += !img[size_t(q.y + b) * W + q.x + a].ok; if ((q.lu * q.lv > 4 && bad * 2 > q.w * q.h) || (max(q.lu, q.lv) > 0.4f && bad == q.w * q.h)) for (int k = 0; k < q.w * q.h; k++) under.push_back(int(i)); }
+  vector<int> nth(under.size()); for (size_t i = 1; i < under.size(); i++) nth[i] = under[i] == under[i - 1] ? nth[i - 1] + 1 : 0;
+  spread(int(under.size()), [&](int i) {
+    const Quad& q = quads[under[i]]; int px = nth[i] % q.w, py = nth[i] / q.w; Rng rnd{seedOf(i + 3333333)}; float a = min(0.998f, max(0.002f, float(px) / (q.w - 1))), b = min(0.998f, max(0.002f, float(py) / (q.h - 1)));
+    Light l = gather(q.o + q.eu * a + q.ev * b + q.n * 0.03f, q.n, spp, rnd, q.out); if (q.out) l.sky /= freeSky(q.n);
+    img[size_t(q.y + py) * W + q.x + px] = {l.near * 0.8f, l.far * 0.8f, l.sky * 0.8f, l.sun * 0.8f, l.bad < 0.3f};
+  }, "joints");
   // Bounced light is soft: smooth the grain out of it. Then fill what's inside something from round about.
   vector<Px> done = img;
   spread(int(quads.size()), [&](int i) {
     const Quad& q = quads[i];
     auto at = [&](int a, int b) -> Px& { return img[size_t(q.y + b) * W + q.x + a]; };
     for (int b = 0; b < q.h; b++) for (int a = 0; a < q.w; a++) {
-      const int R = 3; V far{}; float sky = 0, w = 0; V near{}; float nw = 0, sun = 0;
-      for (int d = -R; d <= R; d++) for (int c = -R; c <= R; c++) { int m = a + c, n = b + d; if (m < 0 || n < 0 || m >= q.w || n >= q.h) continue; Px& s = at(m, n); if (!s.ok) continue; float k = expf(-(c * c + d * d) / 5.f); far = far + s.far * k; sky += s.sky * k; w += k; float k2 = expf(-(c * c + d * d) / 0.55f); near = near + s.near * k2; sun += s.sun * k2; nw += k2; }
-      if (w > 0 && nw > 0) done[size_t(q.y + b) * W + q.x + a] = {near * (1 / nw), far * (1 / w), sky / w, sun / nw, at(a, b).ok || nw > 0.3f};
+      const int R = 7; V far{}; float sky = 0, sw = 0, w = 0; V near{}; float nw = 0, sun = 0;
+      for (int d = -R; d <= R; d++) for (int c = -R; c <= R; c++) { int m = a + c, n = b + d; if (m < 0 || n < 0 || m >= q.w || n >= q.h) continue; Px& s = at(m, n); if (!s.ok) continue; float k = expf(-(c * c + d * d) / 22.f); far = far + s.far * k; float k1 = expf(-(c * c + d * d) / 5.f); sky += s.sky * k1; sw += k1; w += k; float k2 = expf(-(c * c + d * d) / 0.55f); near = near + s.near * k2; sun += s.sun * k2; nw += k2; }
+      if (w > 0 && nw > 0) done[size_t(q.y + b) * W + q.x + a] = {near * (1 / nw), far * (1 / w), sky / max(sw, 1e-6f), sun / nw, at(a, b).ok || nw > 0.3f};
     }
   }, "faces smoothed");
   img = done;
+  // What's all shut in can only be glimpsed through a crack: lit like whatever's nearest in the open.
+  struct Known { V p; Px d; }; vector<Known> known; vector<int> shut;
+  for (size_t i = 0; i < quads.size(); i++) {
+    const Quad& q = quads[i]; bool any = false; for (int k = 0; k < q.w * q.h; k++) any |= img[size_t(q.y + k / q.w) * W + q.x + k % q.w].ok;
+    if (!any) { shut.push_back(int(i)); continue; }
+    for (int b = 0; b < 3; b++) for (int a = 0; a < 3; a++) { const Px& d = img[size_t(q.y + b * (q.h - 1) / 2) * W + q.x + a * (q.w - 1) / 2]; if (d.ok) known.push_back({q.o + q.eu * (a * 0.5f) + q.ev * (b * 0.5f), d}); }
+  }
+  spread(int(shut.size()), [&](int i) {
+    const Quad& q = quads[shut[i]];
+    for (int b = 0; b < q.h; b++) for (int a = 0; a < q.w; a++) {
+      V p = q.o + q.eu * (float(a) / max(1, q.w - 1)) + q.ev * (float(b) / max(1, q.h - 1)); float best = 1e9f; const Known* k = nullptr;
+      for (auto& n : known) { V e = n.p - p; float l = dot(e, e); if (l < best) { best = l; k = &n; } }
+      if (k) img[size_t(q.y + b) * W + q.x + a] = k->d;
+    }
+  }, "shut in");
   for (auto& q : quads) for (int pass = 0; pass < 40; pass++) {
     bool any = false; vector<pair<size_t, Px>> fix;
     for (int b = 0; b < q.h; b++) for (int a = 0; a < q.w; a++) { size_t i = size_t(q.y + b) * W + q.x + a; if (img[i].ok) continue; Px s{{}, {}, 0, 0, true}; int n = 0; for (auto [c, d] : {pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) { int m = a + c, k = b + d; if (m < 0 || k < 0 || m >= q.w || k >= q.h) continue; Px& o = img[size_t(q.y + k) * W + q.x + m]; if (!o.ok) continue; s.near = s.near + o.near; s.far = s.far + o.far; s.sky += o.sky; s.sun += o.sun; n++; } if (n) { float k = 1.f / n; s.near = s.near * k; s.far = s.far * k; s.sky *= k; s.sun *= k; fix.push_back({i, s}); } else any = true; }
@@ -255,9 +281,9 @@ int main(int argc, char** argv) {
   vector<vector<V>> mid(skins.size());
   for (size_t s = 0; s < skins.size(); s++) { mid[s].assign(skins[s].nv, {}); vector<int> n(skins[s].nv, 0); for (uint32_t t = 0; t < skins[s].nt; t++) { const uint32_t* q = &skins[s].ix[t * 3]; V c = (skins[s].p[q[0]] + skins[s].p[q[1]] + skins[s].p[q[2]]) * (1 / 3.f); for (int k = 0; k < 3; k++) { mid[s][q[k]] = mid[s][q[k]] + c; n[q[k]]++; } } for (uint32_t v = 0; v < skins[s].nv; v++) if (n[v]) mid[s][v] = mid[s][v] * (1.f / n[v]); }
   spread(int(vsAll.size()), [&](int i) {
-    auto [s, v] = vsAll[i]; const Shape& S = skins[s]; Rng rnd{seedOf(i + 99999999)}; V n = norm(S.n[v]); V d = mid[s][v] - S.p[v]; float l = len(d);
+    auto [s, v] = vsAll[i]; const Shape& S = skins[s]; Rng rnd{seedOf(i + 99999999)}; /* (no neighbours to smooth with) */ V n = norm(S.n[v]); V d = mid[s][v] - S.p[v]; float l = len(d);
     Light best; best.bad = 2;
-    for (float pull : {0.08f, 0.3f, 0.6f}) { V p = S.p[v] + d * (l > 0 ? max(pull, min(0.5f, 0.006f / l)) : 0) + n * 0.005f; Light r = gather(p, n, spp, rnd, S.out); if (r.bad < best.bad) best = r; if (r.bad < 0.25f) break; }
+    for (float pull : {0.08f, 0.3f, 0.6f}) { V p = S.p[v] + d * (l > 0 ? max(pull, min(0.5f, 0.006f / l)) : 0) + n * 0.005f; Light r = gather(p, n, spp * 2, rnd, S.out); if (r.bad < best.bad) best = r; if (r.bad < 0.25f) break; }
     if (S.out) best.sky /= freeSky(n);
     V c = best.near + best.far; uint8_t* o = &cor[s][v * 4]; o[0] = enc(lum(c)); o[1] = uint8_t(warmth(c) * 255); o[2] = enc(best.sky); o[3] = enc(best.sun);
   }, "corners");
