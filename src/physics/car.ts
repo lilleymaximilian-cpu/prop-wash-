@@ -51,6 +51,24 @@ const CLEARANCE = 0.4;
 const GROUND_BAND = 0.3;
 /** How far above a low hit to look for more of the obstacle (m): a step the wheels can climb is lower than this. */
 const STEP_PROBE = 0.4;
+/**
+ * The most a wheel can step up onto at once (m), or its radius if that's more:
+ * anything taller beside it (a garden wall, a sign, a railing) is for the body
+ * to run into, not for the wheel to climb.
+ */
+const CLIMB = 0.45;
+/**
+ * A tyre squashes over an edge instead of jumping up it: by up to this much
+ * (m, and never more than a third of the wheel), giving it back at this speed
+ * (m/s) on top of however fast the ground itself is climbing.
+ */
+const TYRE_GIVE = 0.13;
+const TYRE_RATE = 1.3;
+/**
+ * The hardest the weight is thrown forwards or back (m/s²): about what tyres can do. A crash
+ * stops the car far quicker than that, but the crumple takes it; it doesn't stand the car on its nose.
+ */
+const MAX_DIVE = 14;
 const ahead = new Vector3();
 const GEARS = 5;
 /** Extra deceleration with the handbrake full on, as a fraction of the car's footbrake. */
@@ -662,18 +680,24 @@ export class Car {
     // Leaning out of a corner: never more than the tyres can hold, and less once they're sliding.
     const slideNow = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
     const lean = s.grip * (1 - 0.45 * slideNow);
-    const landing = this.suspend(dt, (this.speed - before) / dt, MathUtils.clamp(this.speed * this.yawRate, -lean, lean));
+    const landing = this.suspend(dt, MathUtils.clamp((this.speed - before) / dt, -MAX_DIVE, MAX_DIVE), MathUtils.clamp(this.speed * this.yawRate, -lean, lean));
     return Math.max(hit, landing);
   }
 
-  /** The ground under a wheel of radius `r` at (x, z): the highest point it touches, rolling over a kerb or a step. */
-  private wheelGround(x: number, z: number, r: number, top: number): number {
+  /**
+   * The ground under a wheel of radius `r` at (x, z): the highest point it
+   * touches, rolling over a kerb or a step. Looks down from `top`; `last` is
+   * the answer where it's inside something solid (against a wall).
+   */
+  private wheelGround(x: number, z: number, r: number, top: number, last: number): number {
     let best = -Infinity;
     for (const d of [-0.5 * r, 0, 0.5 * r]) {
-      const g = this.floorAt(x + fwd.x * d, z + fwd.z * d, top) - (r - Math.sqrt(r * r - d * d));
+      const f = this.floorAt(x + fwd.x * d, z + fwd.z * d, top);
+      if (f > top - 1e-3) continue;
+      const g = f - (r - Math.sqrt(r * r - d * d));
       if (g > best) best = g;
     }
-    return best;
+    return best === -Infinity ? last : best;
   }
 
   /**
@@ -691,7 +715,6 @@ export class Car {
     const sag = this.sag;
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
     right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
-    const top = this.pos.y + 2;
     const sp_ = Math.sin(this.pitch);
     const sr = Math.sin(this.roll);
     const cp = Math.cos(this.pitch);
@@ -708,7 +731,12 @@ export class Car {
     let frontF = 0;
     let backF = 0;
     for (const w of this.wheels) {
-      const g = this.wheelGround(this.pos.x + right.x * w.x + fwd.x * w.f, this.pos.z + right.z * w.x + fwd.z * w.f, w.r, top);
+      const corner = this.pos.y + w.f * sp_ + w.x * sr;
+      const top = Math.max(corner, w.ground) + Math.max(CLIMB, w.r);
+      const floor = this.wheelGround(this.pos.x + right.x * w.x + fwd.x * w.f, this.pos.z + right.z * w.x + fwd.z * w.f, w.r, top, w.ground);
+      // Up an edge, the tyre gives first and the rest follows; down one, it just drops.
+      const climb = (TYRE_RATE + Math.abs(this.speed * Math.tan(this.slope)) * 1.3) * dt;
+      const g = floor > w.ground + climb ? Math.max(w.ground + climb, floor - Math.min(TYRE_GIVE, w.r / 3)) : floor;
       const rising = MathUtils.clamp((g - w.ground) / dt, -6, 6);
       w.ground = g;
       if (w.front) {
@@ -720,7 +748,7 @@ export class Car {
         nb++;
         backF -= w.f;
       }
-      w.comp = g - (this.pos.y + w.f * sp_ + w.x * sr);
+      w.comp = g - corner;
       w.contact = w.comp + sag > 0;
       if (!w.contact) continue;
       contacts++;
@@ -732,8 +760,11 @@ export class Car {
       let push = k * (w.comp + sag) + c * squash * (squash > 0 ? 0.7 : 1.8);
       if (w.comp > sp.bump) {
         // Bump stop: a stiff rubber block for the last bit of travel, which soaks up the blow.
-        push += k * 8 * (w.comp - sp.bump) + c * 3 * Math.max(0, squash);
-        landing = Math.max(landing, squash);
+        // Only the body coming down on it counts as a landing: a kerb coming up at a wheel
+        // isn't one, nor is following the ground down a hill.
+        const down = MathUtils.clamp(Math.min(rising, 0) - mountV, 0, 6);
+        push += k * 8 * (w.comp - sp.bump) + c * 3 * down;
+        landing = Math.max(landing, down);
       }
       push = Math.max(0, push);
       lift += push;
@@ -772,9 +803,11 @@ export class Car {
     for (const w of this.wheels) under = Math.max(under, w.ground - (this.pos.y + w.f * Math.sin(this.pitch) + w.x * Math.sin(this.roll)) - (sp.bump + 0.08));
     if (under > 0) {
       this.pos.y += under;
-      if (this.vy < 0) {
-        landing = Math.max(landing, -this.vy);
-        this.vy = 0;
+      // Stopped by the ground, but still going down with it on a slope.
+      const down = Math.min(0, this.speed * Math.tan(this.slope));
+      if (this.vy < down) {
+        landing = Math.max(landing, down - this.vy);
+        this.vy = down;
       }
     }
     this.airborne = contacts === 0;
@@ -800,7 +833,7 @@ export class Car {
     let left = 0;
     let rightG = 0;
     for (const w of this.wheels) {
-      w.ground = this.wheelGround(this.pos.x + right.x * w.x + fwd.x * w.f, this.pos.z + right.z * w.x + fwd.z * w.f, w.r, top);
+      w.ground = this.wheelGround(this.pos.x + right.x * w.x + fwd.x * w.f, this.pos.z + right.z * w.x + fwd.z * w.f, w.r, top, this.pos.y);
       if (w.front) front += w.ground;
       else back += w.ground;
       if (w.x < 0) left += w.ground;
