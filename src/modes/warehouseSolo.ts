@@ -610,7 +610,8 @@ export class WarehouseSolo {
           this.toCover(b, me);
           break;
         }
-        if (dist < spec.range[0] && b.kind !== 'rusher' && b.think <= 0) {
+        // (Not before he's stood and fired: turning a corner into you, he shoots first.)
+        if (dist < spec.range[0] && b.kind !== 'rusher' && b.think <= 0 && b.t > diff.reaction + 1.6) {
           b.think = 2;
           this.toCover(b, me);
         }
@@ -618,6 +619,8 @@ export class WarehouseSolo {
       }
       case 'cover': {
         const arrived = b.step >= b.path.length;
+        // Running for cover right past you: turn and fight.
+        if (!arrived && b.t > 1 && b.seen > 0.35 && dist < 7 && b.reload <= 0 && b.mag > 0) this.setState(b, 'engage');
         if (!arrived) break;
         // In cover: down while reloading, then up (or out) to shoot.
         if (b.reload > 0) {

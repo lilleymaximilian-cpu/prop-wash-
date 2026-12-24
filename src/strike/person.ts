@@ -2,8 +2,8 @@ import { HitBox } from './hitbox';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Matrix4, Quaternion, Vector3 } from 'three';
 import { config } from '../config';
-import { pavedHeight } from '../world/roads';
-import { terrainHeight } from '../world/terrain';
+import { footHeight, pavedHeight } from '../world/roads';
+import { drawnHeight, terrainHeight } from '../world/terrain';
 import { HIP, JUMPER_PARTS, KNEEL_DROP, P, PARTS, newAngles, partMatrix, placeBox, pose, smokeDrinkLift, solve, type PartColour, type PoseKind } from './humanoid';
 import {
   CAMO, COAT_BLUE, COAT_GREY, HOODIE_GREY, SCRANGINI_CARGO, SCRANGINI_HOODIE, SCRANGINI_SKIN, SCRANGINI_WELLY, SPECIAL_COAT, SPECIAL_SKIN,
@@ -399,7 +399,7 @@ function dress(side: Side): Look {
 }
 
 /** Where feet go: on top of the road or pavement, or the bare ground. */
-const footing = (x: number, z: number) => terrainHeight(x, z) + pavedHeight(x, z);
+const footing = (x: number, z: number) => footHeight(x, z);
 
 const DEG = Math.PI / 180;
 const UP = new Vector3(0, 1, 0);
@@ -895,23 +895,24 @@ export class Person {
   }
 
   /** Where the floor was last felt for, and how far above the bare ground it was. */
-  private readonly felt = { x: NaN, z: NaN, up: 0 };
+  private readonly felt = { x: NaN, z: NaN, up: 0, paved: false };
 
   /** The height his feet belong at: road, pavement, a paved yard or the grass. Only looks again once he's moved a little. */
   private feel(): number {
     const { x, z } = this.pos;
     const f = this.felt;
-    const ground = terrainHeight(x, z);
     if (!(Math.abs(x - f.x) + Math.abs(z - f.z) < 0.25)) {
       f.x = x;
       f.z = z;
       f.up = pavedHeight(x, z);
-      if (!f.up) {
+      f.paved = f.up > 0;
+      if (!f.paved) {
+        const ground = drawnHeight(x, z);
         const up = floorUnder(eye.set(x, ground + 1, z)) - ground;
         f.up = up > 0 && up < STEP_UP ? up : 0;
       }
     }
-    return ground + f.up;
+    return (f.paved ? terrainHeight(x, z) : drawnHeight(x, z)) + f.up;
   }
 
   /** Down behind cover or on the move between it: can't see out or shoot. */

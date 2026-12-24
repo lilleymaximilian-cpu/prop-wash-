@@ -18,7 +18,7 @@ import type { CollisionWorld } from '../physics/collision';
 import { weather } from './concrete';
 import { BASE, CHECKPOINT, CROSSINGS, GATES, pavementWidth, ROADS, TUNNEL, type Road } from './layout';
 import { roadCurve } from './roadCurve';
-import { terrainHeight } from './terrain';
+import { drawnHeight, terrainHeight } from './terrain';
 
 /** Distance between cross-sections along a road (m). Half the terrain cell, so roads hug the ground. */
 const STEP = 2.5;
@@ -185,6 +185,16 @@ export function pavedHeight(x: number, z: number): number {
   }
   if (best < JUNCTION_LIFT) for (const j of junctions()) if (Math.abs(x - j.x) < j.radius && Math.hypot(x - j.x, z - j.z) < j.radius) return JUNCTION_LIFT;
   return best;
+}
+
+/**
+ * Where feet go at (x, z): the top of the road, pavement or yard, or the grass
+ * as it's drawn. (On a steep bank the drawn ground cuts straight across the
+ * curve of the land, up to a metre or two off terrainHeight.)
+ */
+export function footHeight(x: number, z: number): number {
+  const up = pavedHeight(x, z);
+  return up ? terrainHeight(x, z) + up : drawnHeight(x, z);
 }
 
 const nearJunction = (x: number, z: number, margin: number) =>

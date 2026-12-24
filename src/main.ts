@@ -1103,11 +1103,28 @@ function bittenByZombie(damage: number, from: Vector3, kind: 'bite' | 'acid' | '
 let model = new Group();
 applyLoadout();
 
+/** End whatever round, run or lesson is on, so two modes never run at once. */
+function endModes(): void {
+  if (tutorial.active) tutorial.end();
+  if (pursuit.active) pursuit.endRound();
+  if (sniper.active || sniper.practice) sniper.endRound();
+  if (duel.active) duel.leave();
+  if (warehouse.active) warehouse.leave();
+  if (horde.active) horde.end();
+}
+
+/** In someone else's room with a round on: a guest can't walk off into a mode of their own. */
+function hostsRound(): boolean {
+  if (!coop.isGuest || !(pursuit.active || sniper.active || duel.active || horde.active)) return false;
+  osd.flash('A ROUND IS ON IN THIS ROOM');
+  return true;
+}
+
 const menuHooks: PauseMenuHooks = {
   resume: () => menu.close(),
   play: () => {
     menu.close();
-    if (!pursuit.active) respawn();
+    if (!pursuit.active && !inMatch()) respawn();
   },
   zombies: {
     status: () => (horde.active ? horde.osdLine() ?? 'Running' : coop.active ? `Off. ${coop.players.length} in your room.` : 'Off.'),
@@ -1118,9 +1135,7 @@ const menuHooks: PauseMenuHooks = {
         return;
       }
       menu.close();
-      if (tutorial.active) tutorial.end();
-      if (pursuit.active) pursuit.endRound();
-      if (sniper.active) sniper.endRound();
+      endModes();
       respawn();
       horde.start();
     },
@@ -1130,10 +1145,7 @@ const menuHooks: PauseMenuHooks = {
     },
   },
   mainMenu: () => {
-    if (horde.active) horde.end();
-    if (pursuit.active) pursuit.endRound();
-    if (sniper.active) sniper.endRound();
-    if (tutorial.active) tutorial.end();
+    endModes();
     menu.open(titlePage);
   },
   openControllerTest: () => {
@@ -1146,6 +1158,8 @@ const menuHooks: PauseMenuHooks = {
     active: () => tutorial.active,
     start: () => {
       menu.close();
+      if (hostsRound()) return;
+      endModes();
       tutorial.start();
       // Lessons begin in angle mode, on the race start pad (gate 1 is just ahead).
       drone.angleMode = true;
@@ -1164,7 +1178,7 @@ const menuHooks: PauseMenuHooks = {
     join: (code) => coop.join(code),
     leave: () => coop.leave(),
   },
-  respawn: () => respawn(),
+  respawn: () => (inMatch() ? osd.flash('NOT IN THE WAREHOUSE') : respawn()),
   setVolume: (v) => sound.setVolume(v),
   setMotorVolume: (v) => sound.setMotorVolume(v),
   setVoiceVolume: (v) => voice.setVolume(v),
@@ -1187,8 +1201,7 @@ const menuHooks: PauseMenuHooks = {
         return;
       }
       menu.close();
-      if (tutorial.active) tutorial.end();
-      if (sniper.active) sniper.endRound();
+      endModes();
       if (coop.active && coop.players.length > 1) pursuit.startRoom(coop.players);
       else pursuit.startSolo(settings.pursuitRole);
     },
@@ -1206,8 +1219,7 @@ const menuHooks: PauseMenuHooks = {
         return;
       }
       menu.close();
-      if (tutorial.active) tutorial.end();
-      if (pursuit.active) pursuit.endRound();
+      endModes();
       if (coop.active && coop.players.length > 1) sniper.startRoom(coop.players);
       else sniper.startSolo();
     },
@@ -1228,30 +1240,14 @@ const menuHooks: PauseMenuHooks = {
         return;
       }
       menu.close();
-      if (tutorial.active) tutorial.end();
-      if (pursuit.active) pursuit.endRound();
-      if (sniper.active) sniper.endRound();
-      if (warehouse.active) warehouse.stop();
-      if (horde.active) {
-        osd.flash('END THE ZOMBIE RUN FIRST');
-        return;
-      }
+      endModes();
       duel.start(coop.players);
     },
     inRoom: () => coop.active && coop.players.length > 1,
     start: (d: Difficulty) => {
       menu.close();
-      if (tutorial.active) tutorial.end();
-      if (pursuit.active) pursuit.endRound();
-      if (sniper.active || sniper.practice) sniper.endRound();
-      if (horde.active) {
-        osd.flash('END THE ZOMBIE RUN FIRST');
-        return;
-      }
-      if (duel.active) {
-        osd.flash('LEAVE THE RIFLE 1V1 FIRST');
-        return;
-      }
+      if (hostsRound()) return;
+      endModes();
       warehouse.start(d);
     },
     end: () => {
@@ -1545,6 +1541,10 @@ function frame(now: number): void {
   strike.threats.length = 0;
   simClock += dt;
   police.heli.setNight(settings.graphics.night);
+  // The host started a round while you were in the warehouse on your own.
+  // (Zombies are out in the town, so that brings you back there; the others put you where you belong.)
+  if (warehouse.active && horde.active) warehouse.leave();
+  else if (warehouse.active && (pursuit.active || sniper.active || duel.active)) warehouse.stop();
   police.setActive(!(horde.active || warehouse.active || duel.active || sniper.active || sniper.fighting || inArena || pursuit.active || tutorial.active));
   police.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
   const wantedNow = police.mine;
@@ -2291,12 +2291,20 @@ function pursuitStatus(): string {
   return settings.pursuitRole === 'runner' ? 'Solo: you drive, the computer hunts.' : 'Solo: you hunt, the computer drives.';
 }
 
+/** In a warehouse match (against soldiers, or the Rifle 1v1). */
+const inMatch = (): boolean => warehouse.active || duel.active;
+
 function handleActions(pressed: Record<Action, boolean>, throttle: number, jump: boolean): void {
   // On foot, A is jump: it doesn't send you back to the pad (R on the keyboard still does).
   if (walking && jump) pressed = { ...pressed, reset: false };
   // A passenger can't put someone else's car back (get out first).
   if (riding && pressed.reset) changeSeat();
   if (riding) pressed = { ...pressed, reset: false };
+  // In a warehouse match you stay in the warehouse: no going back to the pad, or out to the drone.
+  if (inMatch()) {
+    if ((pressed.reset || pressed.onFoot) && walkerDeadFor === null) osd.flash('NOT IN THE WAREHOUSE');
+    pressed = { ...pressed, reset: false, onFoot: false };
+  }
   // No putting the car back by the spawn pad mid-chase.
   if (pressed.reset && pursuit.running) {
     if (!aftermath) osd.flash('NO RESETS IN A CHASE');

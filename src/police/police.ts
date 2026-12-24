@@ -6,7 +6,7 @@ import type { PartRenderer } from '../strike/partRenderer';
 import type { Shot } from '../strike/ragdoll';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import { BASE, COMBAT_ZONE } from '../world/layout';
-import { pavedHeight } from '../world/roads';
+import { footHeight } from '../world/roads';
 import { terrainHeight } from '../world/terrain';
 import { CORRIDOR_BEAT, inArmoury, inStation, POLICE_BAYS, STATION_EXIT, STATION_FLOOR, STATION_STAFF, stationPoint } from '../world/structures/policeStation';
 import { POLICE_STATION } from '../world/layout';
@@ -775,7 +775,7 @@ export class Police {
       const along = i < 2 ? 0.4 : -0.6;
       const x = c.x + Math.cos(h) * side * 1.6 + Math.sin(h) * along;
       const z = c.z + Math.sin(h) * side * 1.6 - Math.cos(h) * along;
-      o.pos.set(x, terrainHeight(x, z) + pavedHeight(x, z), z);
+      o.pos.set(x, footHeight(x, z), z);
       o.floor = o.pos.y;
       o.heading = c.heading + side * 90;
       o.duty = 'out';
@@ -823,7 +823,7 @@ export class Police {
       const d = Math.hypot(p.x - s.at.x, p.z - s.at.z);
       if (!p.next.length || d < POLICE.spawn.minDist || d > 170 || !this.unseen(p.x, p.z, POLICE.spawn.minDist)) continue;
       const side = this.kerb(nearestStop(p.x, p.z), 1);
-      const o = this.hire(Math.random() < 0.25 ? 'sergeant' : 'patrol', side.x, terrainHeight(side.x, side.z) + pavedHeight(side.x, side.z), side.z, 0);
+      const o = this.hire(Math.random() < 0.25 ? 'sergeant' : 'patrol', side.x, footHeight(side.x, side.z), side.z, 0);
       this.assign(o, 0, 'patrol');
       break;
     }
@@ -1199,7 +1199,7 @@ export class Police {
       const r = R * (0.75 + Math.random() * 0.6);
       const x = s.at.x + Math.sin(a) * r;
       const z = s.at.z - Math.cos(a) * r;
-      const y = terrainHeight(x, z) + pavedHeight(x, z);
+      const y = footHeight(x, z);
       if (Math.abs(y - o.pos.y) > 3) continue;
       chest.copy(s.at).setY(s.at.y + 1.4);
       const high = this.open(eye.set(x, y + 1.5, z), chest);
@@ -1414,7 +1414,7 @@ export class Police {
   /** Could they walk straight there? */
   private straight(o: Officer, x: number, z: number): boolean {
     eye.set(o.pos.x, o.pos.y + 0.8, o.pos.z);
-    dir.set(x - o.pos.x, terrainHeight(x, z) + pavedHeight(x, z) - o.pos.y, z - o.pos.z);
+    dir.set(x - o.pos.x, footHeight(x, z) - o.pos.y, z - o.pos.z);
     const d = dir.length();
     return d < 0.5 || this.h.collision.rayStatic(eye, dir.divideScalar(d), d - 0.3) === null;
   }
@@ -1445,7 +1445,7 @@ export class Police {
       const f = this.h.strike.floorBelow(tmp.set(o.pos.x, o.pos.y + reach, o.pos.z));
       if (f <= o.pos.y + reach + 0.05) o.floor = f;
     }
-    const ground = Math.max(o.floor, terrainHeight(o.pos.x, o.pos.z) + pavedHeight(o.pos.x, o.pos.z));
+    const ground = Math.max(o.floor, footHeight(o.pos.x, o.pos.z));
     o.pos.y += (ground - o.pos.y) * Math.min(1, dt * 12);
   }
 

@@ -54,6 +54,8 @@ export class Room {
   private peer: Peer | null = null;
   /** Host: one connection per guest, by player number. Guest: the host, as player 1. */
   private readonly links = new Map<number, DataConnection>();
+  /** The room has opened (as host), or let you in (as guest). */
+  private up = false;
   private closed = false;
 
   private constructor(
@@ -68,17 +70,19 @@ export class Room {
     room.me = 1;
     const peer = new Peer(PREFIX + room.code, peerOptions());
     room.peer = peer;
-    peer.on('open', () => events.open());
+    peer.on('open', () => {
+      // (Fires again after a reconnection: the room opens only once.)
+      if (room.up) return;
+      room.up = true;
+      events.open();
+    });
     peer.on('connection', (conn) => room.admit(conn));
     peer.on('error', (err) => {
       // A guest who can't connect only fails for them; anything else closes the room.
-      if (err.type === 'peer-unavailable') return;
+      if (err.type === 'peer-unavailable' || room.onlySignalLost(err.type)) return;
       room.fail(describe(err.type));
     });
-    peer.on('disconnected', () => {
-      // Lost the signalling server: existing players stay connected; new ones can't join until it's back.
-      if (!room.closed) peer.reconnect();
-    });
+    room.keepSignal(peer);
     return room;
   }
 
@@ -94,6 +98,7 @@ export class Room {
         const msg = data as Message;
         if (msg.t === 'welcome') {
           room.me = msg.player as number;
+          room.up = true;
           events.open();
         } else if (msg.t === 'full') {
           room.fail('That room is full (4 pilots).');
@@ -103,7 +108,9 @@ export class Room {
       });
       conn.on('close', () => room.fail('The host left the room.'));
     });
-    peer.on('error', (err) => room.fail(describe(err.type)));
+    peer.on('error', (err) => {
+      if (!room.onlySignalLost(err.type)) room.fail(describe(err.type));
+    });
     return room;
   }
 
@@ -173,6 +180,20 @@ export class Room {
         this.links.delete(player);
         this.events.leave(player);
       });
+    });
+  }
+
+  /** The matchmaking server dropped out, but this room was already up: players talk to each other directly, so play on. */
+  private onlySignalLost(type: string): boolean {
+    return this.up && ['network', 'server-error', 'socket-error', 'socket-closed', 'disconnected', 'unavailable-id'].includes(type);
+  }
+
+  /** Host: keep trying to get back to the matchmaking server, so new players can join again. */
+  private keepSignal(peer: Peer): void {
+    peer.on('disconnected', () => {
+      window.setTimeout(() => {
+        if (!this.closed && peer.disconnected && !peer.destroyed) peer.reconnect();
+      }, 3000);
     });
   }
 
