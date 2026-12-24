@@ -551,7 +551,10 @@ const specialForces = recorded('Special Forces', 'special-forces.mp3', true);
 const firstLight = recorded('First Light', 'first-light.mp3', true);
 const studioSession = recorded('Studio Session', 'studio-session.mp3');
 
-export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession, specialForces, firstLight];
+/** The game's theme, by its maker: the loading screen and the main menu. */
+const mainTheme = recorded('Main Theme', 'main-theme.mp3');
 
-/** What plays when the game opens (and where "All tracks" starts), unless one track is chosen. */
-export const OPENING = firstLight;
+export const TRACKS: Track[] = [shifter, blackOps, nightPatrol, convoy, overclock, studioSession, specialForces, firstLight, mainTheme];
+
+/** What plays on the loading screen and in the main menu, round and round (see Music.home). */
+export const OPENING = mainTheme;

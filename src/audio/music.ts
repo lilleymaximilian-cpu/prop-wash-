@@ -48,6 +48,12 @@ export class Music {
   private fileUrl = '';
   /** Changing track without saying so. */
   private quietly = false;
+  /** On the loading screen or in the main menu: the theme's on. */
+  private atHome = false;
+  /** What to play once out of the main menu: the track chosen, or null for all of them in turn. */
+  private chosen: Track | null = null;
+  /** Fading out (or stopped): what comes on next time, instead of what was playing. */
+  private pending: Track | null = null;
   /** What was on before the heist's own score took over. */
   private before: Track | null = null;
   /** How dangerous it is (0-4) and how close the next push is (0-1): what the heist's score plays from bar to bar. */
@@ -58,6 +64,11 @@ export class Music {
   /** True while the music is meant to be on and the browser is letting it play. */
   get audible(): boolean {
     return this.wanted && this.ctx?.state === 'running';
+  }
+
+  /** On the loading screen or in the main menu, where the theme plays whatever the settings for in flight. */
+  get inMenu(): boolean {
+    return this.atHome;
   }
 
   setVolume(v: number): void {
@@ -71,10 +82,16 @@ export class Music {
    */
   choose(index: number | null): void {
     this.playlist = index === null;
-    const next = index === null ? OPENING : TRACKS[index] ?? OPENING;
+    this.chosen = index === null ? null : TRACKS[index] ?? null;
+    const next = this.chosen ?? (this.atHome ? OPENING : TRACKS[0]!);
     if (this.before) {
       // (Kept for when the job's over.)
       this.before = index === null ? this.before : next;
+      return;
+    }
+    if (this.pending) {
+      // (Off, or fading out: it's what comes on next.)
+      this.pending = next;
       return;
     }
     if (next === this.track && !this.playlist) return;
@@ -82,12 +99,43 @@ export class Music {
     else this.track = next;
   }
 
+  /**
+   * Loading, or in the main menu (say so every frame): the game's theme plays, looping, whatever's chosen for
+   * later. On the way out it gives way to the soundtrack if that's wanted in flight (`carryOn`), or fades.
+   */
+  home(on: boolean, carryOn = false): void {
+    if (on !== this.atHome) {
+      this.atHome = on;
+      if (on) {
+        this.score(null);
+        this.pending = null;
+        this.quietly = true;
+        if (this.track !== OPENING) {
+          if (this.timer !== null) this.begin(OPENING);
+          else this.track = OPENING;
+        }
+        this.quietly = false;
+      } else {
+        const next = this.chosen ?? TRACKS[0]!;
+        if (carryOn && this.timer !== null) {
+          if (this.track !== next) this.begin(next);
+        } else {
+          this.stop(1.5);
+          this.pending = next;
+        }
+      }
+    }
+    if (on && !this.wanted && this.volume > 0) this.start();
+  }
+
   /** The heist's score, which builds with the danger; null: back to whatever was on. */
   score(danger: { level: number; near: number } | null): void {
+    if (this.atHome) danger = null;
     if (danger) this.danger = danger;
     if (!!danger === !!this.before) return;
     const to = danger ? heistScore : this.before!;
-    this.before = danger ? this.track : null;
+    this.before = danger ? this.pending ?? this.track : null;
+    this.pending = null;
     this.quietly = true;
     if (this.timer !== null && this.ctx) this.begin(to);
     else this.track = to;
@@ -97,6 +145,7 @@ export class Music {
   /** Skip to the next track. */
   next(): void {
     if (this.before) return;
+    this.pending = null;
     const i = TRACKS.indexOf(this.track);
     this.begin(TRACKS[(i + 1) % TRACKS.length]!);
   }
@@ -129,7 +178,13 @@ export class Music {
     this.wanted = true;
     this.out.gain.cancelScheduledValues(ctx.currentTime);
     this.out.gain.setTargetAtTime(this.volume, ctx.currentTime, 0.05);
-    if (this.timer !== null) return;
+    const next = this.pending;
+    this.pending = null;
+    if (this.timer !== null) {
+      if (next && next !== this.track) this.begin(next);
+      return;
+    }
+    if (next) this.track = next;
     this.nextTime = ctx.currentTime + 0.1;
     this.begin(this.track);
     this.timer = window.setInterval(() => this.schedule(), TICK_MS);
@@ -260,7 +315,7 @@ export class Music {
       this.nextTime += this.stepSec;
       if (this.step >= tr.bars * 16) {
         if (tr.once) this.step = 0; // a play-once recording moves on when it ends, not on the clock
-        else if (this.playlist && !this.before && this.played >= PLAYLIST_SEC) this.next();
+        else if (this.playlist && !this.before && !this.atHome && this.played >= PLAYLIST_SEC) this.next();
         else this.step = tr.loopTo * 16;
       }
     }

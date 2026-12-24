@@ -109,9 +109,9 @@ class LoadScreen {
 
     // Queue the soundtrack now; it becomes audible on the first click or key press.
     music.choose(settings.musicTrack < 0 || settings.musicTrack >= TRACKS.length ? null : settings.musicTrack);
+    music.setVolume(settings.musicVolume);
     if (settings.musicVolume > 0) {
-      music.setVolume(settings.musicVolume);
-      music.start();
+      music.home(true);
       const unlock = () => {
         music.start();
         window.removeEventListener('pointerdown', unlock);
@@ -211,7 +211,6 @@ class LoadScreen {
     this.q('.bl-deploy').classList.add('boot-prompt');
     // If the music is still blocked, the first click only starts it; the next one launches.
     await waitForLaunch(() => this.musicBlocked);
-    if (!settings.musicInFlight) music.stop(1.5);
     this.root.classList.add('boot-launch');
     await wait(750);
     this.running = false;

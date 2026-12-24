@@ -1980,6 +1980,7 @@ function frame(now: number): void {
   // once and leave it on screen, rather than redrawing the same picture every
   // frame. That leaves the computer free for the menu and the music.
   const frozen = uiOpen() && !coop.active && !onTitle && !inHangar;
+  music.home(menu.root?.layout === 'title', settings.musicInFlight);
   // Anything changed in the menu (night, graphics, ...): draw the paused picture again.
   if (menu.version !== frozenMenu) {
     frozenMenu = menu.version;

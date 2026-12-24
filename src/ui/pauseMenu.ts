@@ -1158,14 +1158,14 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'choice',
         label: 'Music in flight',
-        hint: 'Keep the boot-screen soundtrack playing while you fly.',
+        hint: 'Keep the soundtrack playing once you’re in the game. The main menu always has its own.',
         options: ['Off', 'On'],
         get: () => (settings.musicInFlight ? 1 : 0),
         set: (i) => {
           settings.musicInFlight = i === 1;
           saveSettings();
           if (settings.musicInFlight) music.start();
-          else music.stop();
+          else if (!music.inMenu) music.stop();
         },
       },
       {
@@ -1189,7 +1189,7 @@ function audioPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'slider',
         label: 'Music volume',
-        hint: 'Soundtrack level, on the boot screen and in flight.',
+        hint: 'Soundtrack level, in the menus and in flight.',
         min: 0,
         max: 1,
         step: 0.05,
