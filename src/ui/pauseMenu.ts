@@ -1,3 +1,4 @@
+import { HEIST, type HeistDifficulty } from '../heist/config';
 import { PAD_SYMBOLS, padKindChanged } from '../input/padStyle';
 import { SKY_MOODS } from '../world/sky';
 import { BINDABLE, bind, boundKey, keyLabel, resetBinds } from '../input/keyBinds';
@@ -88,6 +89,12 @@ export interface PauseMenuHooks {
     inRoom: () => boolean;
     end: () => void;
   };
+  /** Robbing the bank (see src/heist/). */
+  heist: {
+    status: () => string;
+    start: (difficulty: HeistDifficulty) => void;
+    end: () => void;
+  };
   /** Zombie mode (see src/zombies/). */
   zombies: {
     status: () => string;
@@ -157,6 +164,7 @@ export function pauseMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'Zombies', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'Sniper 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
       { kind: 'page', label: 'Warehouse', hint: 'Close-quarters rifle fights: five waves of soldiers solo, or Rifle 1v1 with a friend.', page: () => warehousePage(hooks) },
+      { kind: 'page', label: 'Bank heist', hint: 'Rob Vale & Thorne downtown: drill the vault, fill a bag and get away with it.', page: () => heistPage(hooks) },
       { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'section', label: 'ONLINE' },
@@ -180,7 +188,7 @@ const TITLE_TABS = ['PLAY', 'LOADOUT', 'MULTIPLAYER', 'INTEL', 'SETTINGS'] as co
 const card = (name: string) => `${import.meta.env.BASE_URL}menu/${name}.jpg`;
 
 /**
- * The main menu after loading. Tabs along the top; Play shows the four modes
+ * The main menu after loading. Tabs along the top; Play shows the modes
  * as picture cards, the others are lists (loadout, multiplayer, intel, settings).
  */
 export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
@@ -217,6 +225,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
     ...base,
     items: [
       { kind: 'action', label: 'PLAY', run: hooks.play },
+      { kind: 'page', label: 'BANK HEIST', page: () => heistPage(hooks) },
       { kind: 'page', label: 'ZOMBIES', page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'SNIPER 1V1', page: () => sniperPage(hooks) },
       { kind: 'page', label: 'HOT PURSUIT', page: () => pursuitPage(hooks) },
@@ -231,8 +240,14 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
         go: 'DEPLOY',
       },
       {
+        image: card('heist'),
+        badges: [['NEW', 'green'], ['SOLO']],
+        blurb: 'Rob Vale & Thorne. Drill the vault, fill your bag, fight your way out and lose the police.',
+        go: 'PLAN THE JOB',
+      },
+      {
         image: card('zombies'),
-        badges: [['NEW', 'purple'], ['SOLO'], ['CO-OP']],
+        badges: [ ['SOLO'], ['CO-OP']],
         blurb: 'Survive the rounds, find the cure and put down Patient Zero.',
         best: () => (hooks.zombies.status().startsWith('Off') ? '' : hooks.zombies.status().toUpperCase()),
         go: 'START RUN',
@@ -416,6 +431,38 @@ function warehousePage(hooks: PauseMenuHooks): MenuPage {
         run: wh.duel,
       },
       { kind: 'action', label: 'End run / match', hint: 'Leave the warehouse (ends a Rifle 1v1 for both players) and go back to town.', run: wh.end },
+    ],
+  };
+}
+
+const HEIST_LEVELS = Object.keys(HEIST.difficulty) as HeistDifficulty[];
+let heistLevel = 0;
+
+/** The bank: pick how hard, and go and rob it. */
+function heistPage(hooks: PauseMenuHooks): MenuPage {
+  const { hard } = HEIST.difficulty;
+  return {
+    title: 'BANK HEIST',
+    layout: 'briefing',
+    items: [
+      { kind: 'info', label: 'Vale & Thorne', text: hooks.heist.status },
+      {
+        kind: 'choice',
+        label: 'Difficulty',
+        hint: `Hard: the drill takes longer and jams more, the police come sooner and in bigger numbers, and it pays ${hard.pay} times as much.`,
+        options: HEIST_LEVELS.map((k) => HEIST.difficulty[k].label),
+        get: () => heistLevel,
+        set: (i) => {
+          heistLevel = i;
+        },
+      },
+      {
+        kind: 'action',
+        label: 'Start the job',
+        hint: 'You start across the road with your car. Walk in, point a gun at someone, then get down to the vault and drill it. Fill a bag, get out, lose the police and drop it off.',
+        run: () => hooks.heist.start(HEIST_LEVELS[heistLevel] ?? 'normal'),
+      },
+      { kind: 'action', label: 'Call it off', hint: 'Drop the job and leave the money.', run: hooks.heist.end },
     ],
   };
 }

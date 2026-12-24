@@ -184,6 +184,8 @@ export class StrikeWorld {
   readonly totals = { hostiles: 0, vips: 0, specials: 0, civilians: 0, vehicles: 0, score: 0 };
 
   readonly people: Person[] = [];
+  /** Charvas keep their knives to themselves (you've a bank to rob). */
+  charvasMind = false;
   /** Counts frames, for taking turns. */
   private turn = 0;
   readonly vehicles: Vehicle[] = [];
@@ -1093,7 +1095,7 @@ export class StrikeWorld {
     }
     for (const s of this.people) {
       // Charvas leave you alone inside Spoons (they don't follow you in).
-      if (s.side === 'charva') s.prey = dt > 0 && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
+      if (s.side === 'charva') s.prey = dt > 0 && !this.charvasMind && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
       if (s.alive) {
         // Their speed as they go, for how they fall if they're killed.
         // Someone you can't see, and a way off, only moves every third frame (as far as they'd have gone).

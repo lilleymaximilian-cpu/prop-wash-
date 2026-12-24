@@ -70,7 +70,7 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
-import { POLICE_STATION, BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
+import { BANK, POLICE_STATION, BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
 import { roadCurve } from './world/roadCurve';
 import { SPOONS_UP } from './world/structures/spoons';
 import { PUB_AT } from './world/structures/pub';
@@ -84,6 +84,13 @@ import { music } from './audio/music';
 import { Pursuit } from './modes/pursuit';
 import { SniperBattle } from './modes/sniperBattle';
 import { WarehouseSolo } from './modes/warehouseSolo';
+import { P } from './strike/humanoid';
+import { bankPoint } from './world/structures/bank';
+import { BankNav } from './heist/bankNav';
+import { Heist } from './heist/heist';
+import { HEIST } from './heist/config';
+import { BagView } from './heist/bagView';
+import { HeistHud, showHeistResults } from './ui/heistHud';
 import { showDuelResult, showWarehouseResults } from './ui/warehouseResults';
 import { RifleDuel } from './modes/rifleDuel';
 import type { Difficulty } from './modes/rifleConfig';
@@ -447,6 +454,7 @@ function doorNear(): number {
 }
 /** 'OPEN THE FRONT DOOR', or '' if there's no door to hand. */
 function doorHint(i: number): string {
+  if (i >= 0 && map.doors.isLocked(i)) return `THE ${map.doors.name(i)} IS LOCKED`;
   return i < 0 ? '' : `D-PAD ↑ / F: ${map.doors.isOpen(i) ? 'CLOSE' : 'OPEN'} THE ${map.doors.name(i)}`;
 }
 /** Is the door the thing the button means, rather than a vehicle also in reach? You have to be right at it. */
@@ -908,7 +916,7 @@ function hitPolice(handle: number, damage: number, headDamage: number, from: Vec
   }
   return true;
 }
-const UNIT_NAMES = { patrol: 'OFFICER', sergeant: 'SERGEANT', armed: 'ARMED OFFICER', riot: 'RIOT OFFICER', soldier: 'SOLDIER' } as const;
+const UNIT_NAMES = { patrol: 'OFFICER', sergeant: 'SERGEANT', armed: 'ARMED OFFICER', riot: 'RIOT OFFICER', soldier: 'SOLDIER', security: 'BANK GUARD' } as const;
 
 /** You've broken the law, here. */
 const crimeAt = new Vector3();
@@ -956,6 +964,7 @@ function hurtByPolice(damage: number, from: Vector3, by: string): void {
 /** Nicked: let out on the station steps, all square. */
 function arrested(): void {
   if (walkerDeadFor !== null) return;
+  heist.caught('YOU WERE ARRESTED');
   if (riding) endRide();
   const y = terrainHeight(RELEASE_SPOT.x, RELEASE_SPOT.z) + 0.1;
   putOnFoot(RELEASE_SPOT.x, y, RELEASE_SPOT.z, RELEASE_SPOT.headingDeg);
@@ -1019,6 +1028,7 @@ const police = new Police({
   },
   shot: (from, to, rifle) => {
     gunFx.shot(from, to, rifle ? 1 : 0.8, true);
+    heist.noise(from, false);
     const d = from.distanceTo(rig.camera.position);
     if (rifle) sound.rifleShot(d, false, 1.1, 0.6);
     else sound.gunshot(d);
@@ -1026,7 +1036,7 @@ const police = new Police({
   openDoor: (at) => {
     for (let i = 0; i < map.doors.count; i++) {
       if (map.doors.isOpen(i) || map.doors.centre(i).distanceToSquared(at) > 9) continue;
-      if (/CELL|ARMOURY/.test(map.doors.name(i))) continue;
+      if (/CELL|ARMOURY/.test(map.doors.name(i)) || map.doors.isLocked(i)) continue;
       if (map.doors.gap(i, footAt.copy(at).setY(at.y + 1.2)) < 0.7) moveDoor(i, true, true);
     }
   },
@@ -1038,6 +1048,58 @@ const police = new Police({
   },
 });
 strike.otherHeli = () => (police.heli.on && !police.heli.down ? police.heli.pos : null);
+
+const bankNav = new BankNav(collision, (handle) => map.doors.owns(handle));
+police.bank = bankNav;
+const heistLook = new Vector3();
+const heist = new Heist({
+  scene,
+  strike,
+  police,
+  doors: map.doors,
+  nav: bankNav,
+  props: map.bank,
+  me: () => coop.me || 1,
+  inRoom: () => coop.active,
+  you: () => ({
+    at: walking ? walker.pilot.pos : herePos(),
+    look: rig.camera.getWorldDirection(heistLook),
+    eye: rig.camera.position,
+    walking: walking && !tumble,
+    alive: walkerDeadFor === null,
+    aiming: walking && (gun.ads > 0.5 || walker.shooting),
+  }),
+  sight: (from, d, max) => collision.rayStatic(from, d, max, true),
+  moveDoor: (i, open) => moveDoor(i, open, true),
+  flash: (text, seconds) => osd.flash(text, seconds),
+  sound: (what) => {
+    if (what === 'bag') {
+      sound.reload('seat');
+      rumble(controls.state.pad, 0.3, 0.4, 90);
+    } else if (what === 'jam') {
+      sound.poleClang(0.6);
+      rumble(controls.state.pad, 0.6, 0.6, 200);
+    } else if (what === 'open') sound.poleClang(0.9, true);
+    else if (what === 'win') sound.beep('lap');
+    else sound.beep('error');
+  },
+  load: (k) => {
+    walker.load = k;
+  },
+  goTo: (to) => {
+    bigMap.waypoint = to ? { x: to.x, z: to.z } : null;
+  },
+  results: (r) => {
+    cash += r.pay;
+    if (r.pay) localStorage.setItem('propwash.cash', String(cash));
+    const total = cash;
+    // A moment first, so a death or an arrest is seen for what it is.
+    setTimeout(() => showHeistResults(r, total), r.won ? 300 : 2200);
+  },
+});
+const heistHud = new HeistHud();
+const bagView = new BagView();
+scene.add(bagView.mesh);
 
 const horde = new Horde({
   scene,
@@ -1179,6 +1241,7 @@ function endModes(): void {
   if (duel.active) duel.leave();
   if (warehouse.active) warehouse.leave();
   if (horde.active) horde.end();
+  heist.stop();
 }
 
 /** In someone else's room with a round on: a guest can't walk off into a mode of their own. */
@@ -1322,6 +1385,25 @@ const menuHooks: PauseMenuHooks = {
       menu.close();
       if (duel.active) duel.leave();
       else if (warehouse.active) warehouse.leave();
+    },
+  },
+  heist: {
+    status: () => heist.status,
+    start: (d) => {
+      menu.close();
+      if (hostsRound()) return;
+      endModes();
+      if (!heist.prepare(d)) return;
+      // Across the avenue from the front steps, your car beside you, pointing away.
+      const at = bankPoint(-3, -26.4);
+      putOnFoot(at.x, terrainHeight(at.x, at.z), at.z, 0);
+      const by = bankPoint(-9, -17);
+      if (!carGone) car.parkNear(by.x, by.z, 90);
+      osd.flash('VALE & THORNE\nWALK IN AND POINT A GUN AT SOMEONE', 4.5);
+    },
+    end: () => {
+      menu.close();
+      heist.stop();
     },
   },
   bestLap: () => map.race.bestLap,
@@ -1473,6 +1555,11 @@ function frame(now: number): void {
   arenaTick(carDt);
   warehouse.update(carDt);
   duel.update(carDt);
+  if (heist.phase !== 'off' && (inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active)) heist.stop();
+  heist.update(carDt, walking && !uiOpen() && input.held.vehicle);
+  strike.charvasMind = heist.phase !== 'off';
+  sound.setBell(heist.bell(rig.camera.position));
+  sound.setDrill(uiOpen() ? null : heist.drilling(rig.camera.position));
   drawDuelBoard();
   // Zombie mode switching on or off: spare ammo and perks start fresh either way.
   if (horde.active !== zWasOn) {
@@ -1827,8 +1914,8 @@ function frame(now: number): void {
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: !bladeOut() && Number.isFinite(gun.magSize) ? gun.magSize : undefined, blade: bladeOut() } : null,
-    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : doorFirst(door) ? doorHint(door) : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint() || doorHint(door)),
-    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine(),
+    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heist.prompt ? heist.prompt : doorFirst(door) ? doorHint(door) : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint() || doorHint(door)),
+    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine() ?? (heist.phase !== 'off' ? `BANK JOB · ${heist.difficulty.toUpperCase()}` : null),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
       bombId() === 'none' || tutorial.active
@@ -1837,6 +1924,8 @@ function frame(now: number): void {
     coop: coop.osdLine,
     switches: switchPanel(),
   });
+  heistHud.update(heist, uiOpen() || inHangar);
+  bagView.update(heist.bag.lots && heist.active && walking && walkerDeadFor === null && !tumble && walker.view !== 'first' ? walker.pilot.frames[P.torso]! : null, heist.bag.kg / HEIST.bag.max);
   weaponBar.update(uiOpen() || inHangar || !(walking || riding) || walkerDeadFor !== null);
   updateMinimap(dt, uiOpen() || inHangar || onTitle || aftermath !== null || crashedFor !== null, herePos());
   prompt.update(input.pad, !sound.running);
@@ -1917,6 +2006,9 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   }
   // Landmarks.
   blips.push({ x: SPOONS.x, z: SPOONS.z, kind: 'place', label: 'SPOONS' });
+  blips.push({ x: BANK.x, z: BANK.z, kind: 'place', label: 'BANK' });
+  const drop = heist.dropOff;
+  if (drop) blips.push({ x: drop.x, z: drop.z, kind: 'special', label: 'DROP' });
   blips.push({ x: POLICE_STATION.x, z: POLICE_STATION.z, kind: 'place', label: 'POLICE' });
   // Your car, where you left it.
   if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
@@ -2398,6 +2490,8 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   else if ((pressed.vehicle || pressed.onFoot) && sniper.fighting) osd.flash('NOT IN SNIPER BATTLE');
   else if (pressed.vehicle && zDowned) {
     // Down: nothing to do but wait (or shoot).
+  } else if (pressed.vehicle && walking && heist.canUse) {
+    // Held, not pressed: the drill and the loot see to themselves (see heist.ts).
   } else if (pressed.vehicle && walking && horde.reviveTarget(walker.pos) >= 0) {
     reviveWho = horde.reviveTarget(walker.pos);
     reviveFor = 0;
@@ -2408,10 +2502,12 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   } else if (pressed.vehicle && walking && door >= 0 && (doorFirst(door) || (heliGap() >= HELI_REACH && !nearCar() && offroaderGap() >= config.driving.enterDistance && !rideHint()))) {
     moveDoor(door, !map.doors.isOpen(door), true);
   } else if (pressed.vehicle) {
-    if (driving) getOutOfCar();
+    // (With a bank job on you stay on your feet: no flying the bag out.)
+    if (driving) heist.active ? getOutOnFoot() : getOutOfCar();
     else getInCar();
   } else if (pressed.onFoot) {
     if (driving) getOutOnFoot();
+    else if (walking && heist.active) osd.flash('NOT WITH A JOB ON');
     else if (walking) backToDrone();
     else if (nearCar()) {
       // From the drone parked by the car: out beside the car on foot.
@@ -4379,6 +4475,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   // Sniper practice: the steel targets down the deck.
   if (lead) sniper.fired();
   if (lead && warehouse.active) warehouse.fired(shotFrom);
+  if (lead) heist.noise(p.chest(footFist), gun.suppressed);
   const steel = sniper.practice ? sniper.steelAlong(shotFrom, shotDir, travelled) : null;
   if (steel !== null) {
     shotEnd.copy(shotFrom).addScaledVector(shotDir, steel);

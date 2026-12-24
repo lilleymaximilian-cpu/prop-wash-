@@ -218,6 +218,82 @@ export class DroneSound {
     mixer.duck(e, near * (inside ? 0.7 : 1));
   }
 
+  private bell: GainNode | null = null;
+  /** The bank's alarm, `distance` m off (null: not ringing): a hammered electric bell. */
+  setBell(distance: number | null): void {
+    if (!this.started) return;
+    const near = distance === null || distance > 160 ? 0 : 1 / (1 + (distance / 22) ** 1.5);
+    if (!this.bell) {
+      if (!near) return;
+      const ctx = this.ctx;
+      this.bell = gain(ctx, 0, this.master);
+      const hammer = gain(ctx, 0.5, this.bell);
+      // The clapper: about fourteen strokes a second.
+      const beat = ctx.createOscillator();
+      beat.type = 'triangle';
+      beat.frequency.value = 14;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.5;
+      beat.connect(depth);
+      depth.connect(hammer.gain);
+      for (const [f, a] of [[1240, 0.5], [2060, 0.3], [3370, 0.16], [4900, 0.07]] as const) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        gain(ctx, a, hammer, o);
+        o.start();
+      }
+      beat.start();
+    }
+    this.bell.gain.setTargetAtTime(near * 0.09, this.ctx.currentTime, 0.12);
+  }
+
+  private drillNodes: { out: GainNode; tone: BiquadFilterNode } | null = null;
+  /** The vault drill, `distance` m off (null: stopped): a gearbox whine and steel being chewed. */
+  setDrill(distance: number | null): void {
+    if (!this.started) return;
+    const near = distance === null || distance > 60 ? 0 : 1 / (1 + (distance / 7) ** 1.4);
+    if (!this.drillNodes) {
+      if (!near) return;
+      const ctx = this.ctx;
+      const out = gain(ctx, 0, this.master);
+      const tone = ctx.createBiquadFilter();
+      tone.type = 'lowpass';
+      tone.frequency.value = 1800;
+      tone.connect(out);
+      const motor = ctx.createOscillator();
+      motor.type = 'sawtooth';
+      motor.frequency.value = 118;
+      const gear = ctx.createOscillator();
+      gear.type = 'triangle';
+      gear.frequency.value = 708;
+      // It labours: the note sags and picks up.
+      const lug = ctx.createOscillator();
+      lug.frequency.value = 0.7;
+      const sag = ctx.createGain();
+      sag.gain.value = 9;
+      lug.connect(sag);
+      sag.connect(motor.frequency);
+      gain(ctx, 0.4, tone, motor);
+      gain(ctx, 0.14, tone, gear);
+      const grit = ctx.createBufferSource();
+      grit.buffer = this.noise;
+      grit.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 2600;
+      band.Q.value = 1.4;
+      grit.connect(band);
+      gain(ctx, 0.35, tone, band);
+      motor.start();
+      gear.start();
+      lug.start();
+      grit.start();
+      this.drillNodes = { out, tone };
+    }
+    this.drillNodes.out.gain.setTargetAtTime(near * 0.17, this.ctx.currentTime, 0.08);
+    this.drillNodes.tone.frequency.setTargetAtTime(500 + 2200 * near, this.ctx.currentTime, 0.1);
+  }
+
   private siren: { out: GainNode; tone: BiquadFilterNode } | null = null;
   /** The nearest police siren, `distance` m off (null for none): a two-stage wail, duller and quieter the further away. */
   setSiren(distance: number | null): void {

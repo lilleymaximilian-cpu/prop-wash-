@@ -1,4 +1,4 @@
-import { CylinderGeometry, MeshBasicMaterial, MeshLambertMaterial, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Mesh, type Object3D } from 'three';
+import { CylinderGeometry, Group, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Mesh, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three';
 import { solidRects, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { BANK } from '../layout';
@@ -93,9 +93,33 @@ export const BANK_LIGHTS: [number, number, number, number][] = [
 type Glass = (c: Vector3, size: Vector3, rot: Quaternion) => void;
 type SignFn = (text: string, w: number, hh: number, bg: string, fg: string, x: number, y: number, z: number, faceDeg?: number, neon?: boolean) => Object3D;
 
+/** Something in the bank that comes and goes: where to stand for it (bank frame), and what's drawn. */
+export interface BankProp {
+  at: [number, number, number];
+  show: Object3D;
+}
+export interface BankProps {
+  counted: BankProp[];
+  cash: BankProp[];
+  gold: BankProp[];
+  /** Big deposit boxes: `show` marks one worth forcing, `after` is it hanging open. */
+  boxes: (BankProp & { after: Object3D })[];
+  drill: Object3D;
+  drillRun: Object3D;
+  drillJam: Object3D;
+  /** The ring of light at the drop-off (moved to wherever that is). */
+  drop: Object3D;
+}
+/** Where to stand to work on the vault door. */
+export const BANK_SPOTS = { drill: [-1.55, B, 1] as [number, number, number] };
+
 export interface BankParts {
+  /** The takings and the drill (see src/heist/). */
+  props: BankProps;
   /** Upstairs, its lamps, the vault, its lamps: only drawn from close to. */
   interiors: Mesh[];
+  /** ...and the parts of `props`, each in its own holder. */
+  loose: Object3D[];
   signs: Object3D[];
 }
 
@@ -128,11 +152,13 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   staffRoom(up, sign);
   loadingBay(up, sign);
   const down = new Fit(b, low, lowGlow);
-  basement(down, sign);
-  vault(down);
   const light = indoorLight();
+  const kit = new Kit(b, light);
+  basement(down, sign, kit);
+  vault(down, kit);
+  drill(kit);
   allDoors(b, v, low, doors, light);
-  return { interiors: [indoors(v, light), lamps(glow), indoors(low, light, 16), lamps(lowGlow, 16)], signs };
+  return { props: kit.props, loose: kit.loose, interiors: [indoors(v, light), lamps(glow), indoors(low, light, 16), lamps(lowGlow, 16)], signs };
 }
 
 /** Lit like the other interiors: every surface glows a little in its own colour, brightest facing up. */
@@ -161,6 +187,40 @@ function lamps(s: StaticBuilder, view?: number): Mesh {
 /** Round things: a post, drum or dish by its foot. */
 function round(s: StaticBuilder, x: number, y: number, z: number, r: number, hh: number, col: number, r2 = r, seg = 20): void {
   put(s, new CylinderGeometry(r2, r, hh, seg).translate(0, hh / 2, 0), x, y, z, col);
+}
+
+/** Things that come and go during a robbery, each drawn on its own. */
+class Kit {
+  readonly loose: Object3D[] = [];
+  readonly props: BankProps;
+  private n = 0;
+  constructor(readonly b: StaticBuilder, private readonly light: MeshLambertMaterial) {
+    const none = new Group();
+    this.props = { counted: [], cash: [], gold: [], boxes: [], drill: none, drillRun: none, drillJam: none, drop: dropRing() };
+    this.loose.push(this.props.drop);
+  }
+  /** Draw something: `lit` glows by itself. */
+  make(draw: (v: StaticBuilder) => void, lit = false): Object3D {
+    const v = this.b.sibling(1300 + this.n++);
+    draw(v);
+    const m = lit ? lamps(v) : indoors(v, this.light);
+    const g = new Group();
+    g.add(m);
+    this.loose.push(g);
+    return g;
+  }
+}
+
+/** A ring of light on the ground with a soft column over it. */
+function dropRing(): Object3D {
+  const g = new Group();
+  const mat = new MeshBasicMaterial({ color: 0x59f07a, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false });
+  const ring = new Mesh(new TorusGeometry(4.6, 0.09, 6, 48).rotateX(Math.PI / 2), mat);
+  ring.position.y = 0.12;
+  const haze = new Mesh(new CylinderGeometry(4.6, 4.6, 3.2, 40, 1, true), new MeshBasicMaterial({ color: 0x59f07a, transparent: true, opacity: 0.13, depthWrite: false, side: DoubleSide, toneMapped: false }));
+  haze.position.y = 1.6;
+  g.add(ring, haze);
+  return g;
 }
 
 /** Furniture: drawn indoors, solid if asked. */
@@ -976,7 +1036,7 @@ function loadingBay(f: Fit, sign: SignFn): void {
 // ---------------------------------------------------------------------------
 // Below ground
 // ---------------------------------------------------------------------------
-function basement(f: Fit, sign: SignFn): void {
+function basement(f: Fit, sign: SignFn, kit: Kit): void {
   // Pipes and trays along the ceiling, bulkhead lamps, a guard's desk facing the stairs.
   for (const z of [-5.4, -4.9]) f.v.rod(1, BC - 0.22, z, 0.09, 7.4, z < -5 ? 0x8d6a3a : 0x7d858b, { collide: false, rollDeg: 90 });
   f.box(4.45, BC - 0.16, 1, 0.3, 0.1, 13.9, 0x6c7378);
@@ -1015,7 +1075,12 @@ function basement(f: Fit, sign: SignFn): void {
   for (const z of [-4.2, -1.4, 1.4]) {
     f.solid(8.3, B, z, 3, 0.78, 1, 0x59616a);
     f.box(8.3, B + 0.81, z, 3.1, 0.06, 1.1, 0xc9cdcf);
-    for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) for (let y = 0; y < 1 + ((i * 3 + k) % 3); y++) f.box(7.15 + i * 0.36, B + 0.88 + y * 0.085, z - 0.25 + k * 0.34, 0.3, 0.075, 0.15, (i + k + y) % 3 ? NOTE : 0x9bb793);
+    kit.props.counted.push({
+      at: [8.0, B, z - 0.95],
+      show: kit.make((v) => {
+        for (let i = 0; i < 4; i++) for (let k = 0; k < 2; k++) for (let y = 0; y < 1 + ((i * 3 + k) % 3); y++) v.box(7.15 + i * 0.36, B + 0.88 + y * 0.085, z - 0.25 + k * 0.34, 0.3, 0.075, 0.15, (i + k + y) % 3 ? NOTE : 0x9bb793, nc);
+      }),
+    });
     f.box(9.3, B + 0.98, z, 0.4, 0.3, 0.36, 0x33383e);
     f.lamp(9.3, B + 1.06, z - 0.19, 0.24, 0.07, 0.01, 0x7af0a4);
     f.round(8.4, B, z + 0.85, 0.2, 0.55, STEEL, 0.06);
@@ -1032,7 +1097,7 @@ function basement(f: Fit, sign: SignFn): void {
 }
 
 /** Things worth taking: gold on pallets, trolleys of notes, walls of deposit boxes. */
-function vault(f: Fit): void {
+function vault(f: Fit, kit: Kit): void {
   const { v } = f;
   const boxes = (axis: 'x' | 'z', at: number, a0: number, a1: number, out: number) => {
     const bit = (a: number, y: number, off: number, sa: number, sy: number, sd: number, col: number) =>
@@ -1054,18 +1119,49 @@ function vault(f: Fit): void {
   boxes('x', -5.97, -12.4, -3.6, 1);
   boxes('x', 7.97, -12.4, -3.6, -1);
   boxes('z', -12.47, -5.4, 7.4, 1);
+  // The big boxes along the foot of the walls: any of them might be worth forcing.
+  const big = (axis: 'x' | 'z', wall: number, a: number, out: number) => {
+    const bit = (g: StaticBuilder, da: number, y: number, off: number, sa: number, sy: number, sd: number, col: number) =>
+      axis === 'x' ? g.box(a + da, B + y, wall + out * off, sa, sy, sd, col, nc) : g.box(wall + out * off, B + y, a + da, sd, sy, sa, col, nc);
+    kit.props.boxes.push({
+      at: axis === 'x' ? [a, B, wall + out * 0.95] : [wall + out * 0.95, B, a],
+      show: kit.make((g) => {
+        for (const s of [-1, 1]) {
+          bit(g, s * 0.22, 0.8, 0.44, 0.025, 0.42, 0.02, 0xffc84a);
+          bit(g, 0, 0.8 + s * 0.2, 0.44, 0.44, 0.025, 0.02, 0xffc84a);
+        }
+        bit(g, 0.12, 0.8, 0.445, 0.05, 0.05, 0.03, 0xffe7a0);
+      }, true),
+      after: kit.make((g) => {
+        bit(g, 0, 0.8, 0.43, 0.4, 0.35, 0.02, 0x0b0d0f); // the hole
+        bit(g, 0, 0.66, 0.6, 0.36, 0.03, 0.4, 0x8b9399); // its drawer, pulled out and empty
+        bit(g, -0.17, 0.74, 0.6, 0.02, 0.16, 0.4, 0x8b9399);
+        bit(g, 0.17, 0.74, 0.6, 0.02, 0.16, 0.4, 0x8b9399);
+        bit(g, 0, 0.74, 0.8, 0.36, 0.16, 0.02, 0x8b9399);
+        bit(g, 0.1, 0.02, 0.85, 0.24, 0.01, 0.16, PAPER); // papers on the floor
+        bit(g, -0.16, 0.02, 0.98, 0.18, 0.012, 0.22, PAPER);
+      }),
+    });
+  };
+  for (const a of [-11, -9.7, -8.6, -5]) {
+    big('x', -5.97, a, 1);
+    big('x', 7.97, a, -1);
+  }
+  for (const a of [-3.4, -0.4, 1.0, 2.2, 5.6]) big('z', -12.47, a, 1);
   // Gold: bars stacked crosswise on two pallets.
-  const bar = (x: number, y: number, z: number, along: boolean) => {
-    v.box(x, y, z, along ? 0.28 : 0.11, 0.075, along ? 0.11 : 0.28, GOLD, { collide: false, jitter: 0.05 });
+  const bar = (g: StaticBuilder, x: number, y: number, z: number, along: boolean) => {
+    g.box(x, y, z, along ? 0.28 : 0.11, 0.075, along ? 0.11 : 0.28, GOLD, { collide: false, jitter: 0.05 });
   };
   for (const z of [-1.9, 3.9]) {
     f.box(-9.6, B + 0.08, z, 1.3, 0.14, 1.1, 0x9b7b50);
-    for (let y = 0; y < 6; y++) {
+    const layer = (g: StaticBuilder, y: number) => {
       const along = y % 2 === 0;
       const shrink = y > 3 ? 1 : 0;
       for (let i = 0; i < (along ? 4 : 9) - shrink; i++) for (let k = 0; k < (along ? 8 : 3) - shrink; k++)
-        bar(-9.6 - 0.45 + (along ? 0.05 + i * 0.29 : i * 0.122) + shrink * 0.1, B + 0.19 + y * 0.08, z - 0.4 + (along ? k * 0.122 : 0.08 + k * 0.29) + shrink * 0.08, along);
-    }
+        bar(g, -9.6 - 0.45 + (along ? 0.05 + i * 0.29 : i * 0.122) + shrink * 0.1, B + 0.19 + y * 0.08, z - 0.4 + (along ? k * 0.122 : 0.08 + k * 0.29) + shrink * 0.08, along);
+    };
+    // The top half goes first.
+    for (const from of [3, 0]) kit.props.gold.push({ at: [-8.5, B, z + (from ? 0.2 : -0.2)], show: kit.make((g) => [0, 1, 2].forEach((i) => layer(g, from + i))) });
     f.b.collider(-9.6, B + 0.33, z, 1.3, 0.66, 1.1);
   }
   // Notes: shrink-wrapped blocks on steel trolleys.
@@ -1074,11 +1170,12 @@ function vault(f: Fit): void {
       f.box(x + a * 0.5, B + 0.55, z + c * 0.3, 0.04, 0.9, 0.04, STEEL);
       f.round(x + a * 0.46, B, z + c * 0.26, 0.05, 0.1, DARK);
     }
-    for (const y of [0.18, 0.62]) {
-      f.box(x, B + y, z, 1.06, 0.04, 0.66, STEEL);
+    for (const y of [0.18, 0.62]) f.box(x, B + y, z, 1.06, 0.04, 0.66, STEEL);
+    const show = kit.make((g) => [0.18, 0.62].forEach((y) => {
       for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) for (let l = 0; l < 2 + ((i + j + k) % 2); l++)
-        f.box(x - 0.4 + i * 0.2, B + y + 0.07 + l * 0.085, z - 0.2 + j * 0.2, 0.17, 0.075, 0.17, (i * 3 + j + l + k) % 4 ? NOTE : 0x9bb793);
-    }
+        g.box(x - 0.4 + i * 0.2, B + y + 0.07 + l * 0.085, z - 0.2 + j * 0.2, 0.17, 0.075, 0.17, (i * 3 + j + l + k) % 4 ? NOTE : 0x9bb793, nc);
+    }));
+    kit.props.cash.push({ at: [x, B, z + (z < 0 ? 0.85 : -0.85)], show });
     f.b.collider(x, B + 0.5, z, 1.1, 1, 0.7);
   }
   // A steel table in the middle, with a scale and a tray of stones on it.
@@ -1090,6 +1187,48 @@ function vault(f: Fit): void {
   f.round(-6.1, B + 1.06, 1, 0.16, 0.02, STEEL);
   for (const x of [-10.5, -5.5]) for (const z of [-3, 1, 5]) f.lamp(x, BC - 0.03, z, 1.1, 0.05, 0.3, 0xeaf3ff);
   camera(f, -3.7, 0.1, -5.2, -9, 2);
+}
+
+/** The drill, clamped to the vault door: a magnetic plate, the motor on its slide, a box of tricks on legs, and the cable between. */
+function drill(kit: Kit): void {
+  const X = -2.45;
+  const y = B + 1.25;
+  const YELLOW = 0xe0a21a;
+  kit.props.drill = kit.make((g) => {
+    g.box(X - 0.12, y, 1, 0.08, 0.62, 0.5, DARK, nc);
+    for (const s of [-1, 1]) {
+      g.box(X + 0.12, y + s * 0.2, 1, 0.5, 0.05, 0.05, STEEL, nc);
+      g.box(X - 0.06, y + s * 0.24, 1 + s * 0.17, 0.08, 0.09, 0.09, 0xb03a2a, nc);
+    }
+    g.box(X + 0.16, y, 1, 0.42, 0.24, 0.24, YELLOW, nc);
+    g.box(X + 0.4, y, 1, 0.1, 0.2, 0.2, DARK, nc);
+    for (let i = 0; i < 4; i++) g.box(X + 0.05 + i * 0.075, y + 0.125, 1, 0.03, 0.012, 0.18, DARK, nc);
+    g.box(X + 0.16, y - 0.2, 1.1, 0.05, 0.2, 0.05, DARK, nc); // handle
+    round(g, X + 0.46, y + 0.02, 1.0, 0.045, 0.16, STEEL);
+    // The control box, on the floor to one side.
+    g.box(X + 0.45, B + 0.42, 2.05, 0.4, 0.3, 0.5, YELLOW, nc);
+    g.box(X + 0.45, B + 0.58, 2.05, 0.42, 0.03, 0.52, DARK, nc);
+    for (const a of [-1, 1]) for (const c of [-1, 1]) g.box(X + 0.45 + a * 0.17, B + 0.14, 2.05 + c * 0.2, 0.03, 0.28, 0.03, STEEL, nc);
+    // The cable: down off the back of the drill, along the floor and up into the box.
+    const run: [number, number, number][] = [
+      [X + 0.3, y - 0.1, 1.1], [X + 0.34, y - 0.45, 1.13], [X + 0.4, B + 0.4, 1.18], [X + 0.5, B + 0.12, 1.26],
+      [X + 0.66, B + 0.03, 1.4], [X + 0.78, B + 0.03, 1.6], [X + 0.72, B + 0.08, 1.74], [X + 0.6, B + 0.24, 1.82],
+    ];
+    for (let i = 1; i < run.length; i++) {
+      const a = run[i - 1]!;
+      const c = run[i]!;
+      const d = [c[0] - a[0], c[1] - a[1], c[2] - a[2]] as const;
+      const n = Math.ceil(Math.hypot(...d) / 0.028);
+      for (let k = 0; k < n; k++) g.box(a[0] + (d[0] * k) / n, a[1] + (d[1] * k) / n, a[2] + (d[2] * k) / n, 0.034, 0.034, 0.034, DARK, nc);
+    }
+  });
+  const lights = (col: number) => kit.make((g) => {
+    g.box(X + 0.66, B + 0.46, 2.05, 0.012, 0.09, 0.3, col, nc);
+    g.box(X + 0.45, B + 0.61, 2.2, 0.06, 0.05, 0.06, col, nc);
+    g.box(X + 0.16, y + 0.14, 1, 0.05, 0.03, 0.05, col, nc);
+  }, true);
+  kit.props.drillRun = lights(0x5dff7a);
+  kit.props.drillJam = lights(0xff3b2e);
 }
 
 // ---------------------------------------------------------------------------

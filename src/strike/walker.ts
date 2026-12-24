@@ -66,6 +66,8 @@ export class Walker {
   yaw = 0;
   pitch = 0;
   /** How far the rifle is up on the sights, 0..1 (set from the gun each frame). */
+  /** How fast you can go with what you're carrying (1 = nothing). */
+  load = 1;
   ads = 0;
   /** The view's field of view now over the plain one (below 1 while zoomed in through a sight). */
   zoom = 1;
@@ -350,7 +352,7 @@ export class Walker {
     // Punching plants your feet: you can shuffle, not run, mid-punch. Aiming beats sprinting.
     const gunUp = this.ads > 0.3 || this.shooting;
     const pace = p.crouched ? CROUCH_PACE : 1;
-    const top = (running && !gunUp ? SPRINT : WALK * pace * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
+    const top = this.load * (running && !gunUp ? SPRINT : WALK * pace * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
     wish.multiplyScalar(amount * top);
     // Under the canopy it glides forward the way you're looking (faster with the stick forward, a crawl
     // with it back) and slips sideways; falling before it opens you can only lean a little.

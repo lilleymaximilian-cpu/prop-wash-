@@ -129,6 +129,15 @@ export class CollisionWorld {
     return hit ? hit.timeOfImpact : null;
   }
 
+  /** Like rayStatic, but looking past any collider `ignore` says to. */
+  rayPast(from: Vector3, dir: Vector3, max: number, ignore: (handle: number) => boolean): number | null {
+    this.updateQueries();
+    this.ray.origin = from;
+    this.ray.dir = dir;
+    const hit = this.world.castRay(this.ray, max, true, RAPIER.QueryFilterFlags.ONLY_FIXED, undefined, undefined, undefined, (c) => !ignore(c.handle));
+    return hit ? hit.timeOfImpact : null;
+  }
+
   /**
    * First thing a bullet would hit along a ray: buildings, ground, vehicles
    * and people (anything that isn't loose debris or a sensor). `dir` must be

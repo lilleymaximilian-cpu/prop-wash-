@@ -75,7 +75,7 @@ export const PARTS: PartDef[] = [
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'surrender' | 'jog';
+export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'surrender' | 'cower' | 'jog';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -220,6 +220,21 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armLR, 1.4);
     set(a, P.torso, -0.1, 0.06 * s);
     set(a, P.head, 0.05, look * 0.2);
+    return;
+  }
+  if (kind === 'cower') {
+    // Down on both knees, bent over, hands on the back of their head.
+    const s = Math.sin(phase * 3 + look * 9) * 0.03;
+    set(a, P.legUL, 0.3, 0, 0.1);
+    set(a, P.legLL, -1.85);
+    set(a, P.legUR, 0.3, 0, -0.1);
+    set(a, P.legLR, -1.85);
+    set(a, P.torso, -0.75 + s);
+    set(a, P.armUL, 2.7, 0, 0.5);
+    set(a, P.armLL, 2.1);
+    set(a, P.armUR, 2.7, 0, -0.5);
+    set(a, P.armLR, 2.1);
+    set(a, P.head, -0.45 + s, look * 0.2);
     return;
   }
   if (kind === 'surrender') {

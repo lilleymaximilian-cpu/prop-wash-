@@ -59,7 +59,7 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
     glasses: kind === 'patrol' && r() < 0.18,
   };
   const heavy = kind === 'armed' || kind === 'riot';
-  const shirtSleeves = !heavy && r() < 0.4;
+  const shirtSleeves = !heavy && (r() < 0.4 || kind === 'security');
   const paint = PARTS.map((_, i) => {
     switch (i) {
       case P.torso: return [heavy ? BLACK : shirtSleeves ? SHIRT : NAVY];
@@ -78,7 +78,8 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot'], shape?: Extra['shape']) => extras.push({ part, at, size, colour: new Color(colour), rot, shape });
   belt(add);
   boots(add);
-  if (kind === 'patrol' || kind === 'sergeant') beatKit(add, kind === 'sergeant', hair, shirtSleeves);
+  if (kind === 'security') guardKit(add, hair);
+  else if (kind === 'patrol' || kind === 'sergeant') beatKit(add, kind === 'sergeant', hair, shirtSleeves);
   else if (kind === 'armed') armedKit(add, r() < 0.5);
   else riotKit(add);
 
@@ -125,6 +126,29 @@ function boots(add: Add): void {
     add(p, [0, -0.435, -0.08], [0.13, 0.065, 0.1], BLACK);
     add(p, [0, -0.466, -0.03], [0.145, 0.02, 0.23], 0x0b0c0d);
   }
+}
+
+/** The bank's guards: a light shirt, stab vest with SECURITY blocks, tie, radio and a plain peaked cap. */
+function guardKit(add: Add, hair: number): void {
+  const vest = 0x1a2230;
+  add(P.torso, [0, 0.27, -0.148], [0.36, 0.42, 0.035], vest);
+  add(P.torso, [0, 0.27, 0.148], [0.36, 0.42, 0.035], vest);
+  for (const s of [-1, 1]) {
+    add(P.torso, [s * 0.206, 0.23, 0], [0.026, 0.3, 0.26], vest);
+    add(P.torso, [s * 0.12, 0.505, 0], [0.09, 0.028, 0.31], vest);
+    add(P.torso, [s * 0.09, 0.16, -0.18], [0.09, 0.08, 0.03], 0x11161f);
+  }
+  for (let i = 0; i < 8; i++) add(P.torso, [-0.105 + i * 0.03, 0.36, 0.1675], [0.019, 0.04, 0.003], 0xf4f6f8);
+  for (let i = 0; i < 8; i++) add(P.torso, [-0.052 + i * 0.015, 0.36, -0.1675], [0.01, 0.022, 0.003], 0xf4f6f8);
+  add(P.torso, [0, 0.505, -0.12], [0.12, 0.05, 0.05], 0xf2f5f7);
+  add(P.torso, [0, 0.46, -0.165], [0.03, 0.08, 0.008], 0x14181f);
+  add(P.torso, [-0.125, 0.4, -0.18], [0.05, 0.09, 0.03], BLACK);
+  add(P.torso, [-0.14, 0.48, -0.18], [0.009, 0.08, 0.009], BLACK);
+  add(P.head, [0, 0.17, 0.095], [0.205, 0.11, 0.05], hair);
+  for (const s of [-1, 1]) add(P.head, [s * 0.1, 0.195, 0.01], [0.016, 0.06, 0.13], hair);
+  add(P.head, [0, 0.315, 0.0], [0.29, 0.045, 0.3], 0x141b27);
+  add(P.head, [0, 0.3, -0.155], [0.045, 0.045, 0.012], 0xc79a3f);
+  add(P.head, [0, 0.238, -0.165], [0.21, 0.012, 0.09], 0x0a0b0d, [-0.25, 0, 0]);
 }
 
 /** Beat uniform: a hi-vis or navy vest, collar and tie, radio, badge, and a peaked cap with a chequered band. */

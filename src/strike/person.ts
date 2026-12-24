@@ -644,6 +644,9 @@ export class Person {
   busUser = false;
   /** Sat on the bus (busService.ts places them each frame). */
   riding = false;
+  /** Down on the floor with their hands on their head, or running for their life as they're marched along (the bank heist). */
+  cower = false;
+  panicking = false;
   /** Being walked along by the bus's timetable this frame. */
   private marching = false;
 
@@ -792,7 +795,7 @@ export class Person {
     const p = this.post;
     if (!this.alive || p.kind === 'crew' || this.riding) return;
     let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : p.kind === 'guard' && p.act ? p.act : 'idle';
-    if (this.marching) kind = 'stroll';
+    if (this.marching) kind = this.panicking ? 'flee' : 'stroll';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink' || kind === 'chat' || kind === 'call') this.phase += dt * 0.9;
     const o = this.order;
@@ -946,10 +949,11 @@ export class Person {
       this.smoke += dt * 0.9;
       if (kind === 'idle' || kind === 'stroll') kind = 'swagger';
     }
+    if (this.cower) crouch = 1;
     this.kind = kind;
     // Kneeling and getting up take a moment.
     this.down += (crouch - this.down) * Math.min(1, dt * 9);
-    pose(this.angles, this.down > 0.5 ? 'kneel' : kind === 'kneel' ? 'stand' : kind, this.phase, look, kind === 'swagger' ? this.smoke : this.elevation);
+    pose(this.angles, this.down > 0.5 ? (this.cower ? 'cower' : 'kneel') : kind === 'kneel' ? 'stand' : kind, this.phase, look, kind === 'swagger' ? this.smoke : this.elevation);
     tmp.copy(this.pos);
     tmp.y -= KNEEL_DROP * this.figure.build.y * (this.down > 0.5 ? this.down : 0);
     // Sat on a chair, stool or bench: the hips come down onto the seat.

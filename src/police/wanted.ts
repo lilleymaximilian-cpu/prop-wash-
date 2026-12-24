@@ -5,6 +5,8 @@ import { POLICE, type Crime } from './config';
 export class Wanted {
   heat = 0;
   stars = 0;
+  /** As many stars as they can get just now. */
+  cap = 5;
   /** Where they were last seen, and which way they were going (m/s). */
   readonly last = new Vector3();
   readonly going = new Vector3();
@@ -47,6 +49,7 @@ export class Wanted {
   private settle(): boolean {
     let s = 0;
     for (const h of POLICE.stars) if (this.heat >= h) s++;
+    s = Math.min(s, this.cap);
     if (s <= this.stars) return false;
     this.stars = s;
     this.dispatchIn = Math.max(this.dispatchIn, POLICE.response.delaySec[s - 1]!);

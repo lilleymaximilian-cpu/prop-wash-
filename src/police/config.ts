@@ -79,6 +79,8 @@ export const POLICE = {
     sergeant: { health: 90, damage: 8, speed: 4.2, gap: 0.5, range: 34 },
     armed: { health: 120, damage: 9, speed: 4.4, gap: 0.16, range: 55 },
     riot: { health: 150, damage: 14, speed: 3.7, gap: 1.1, range: 2 },
+    /** The bank's own guards. */
+    security: { health: 60, damage: 6, speed: 4, gap: 0.6, range: 26 },
   },
   /** What a round to the head does, whatever the gun (not to a riot officer, whose helmet takes one). */
   headshot: 400,

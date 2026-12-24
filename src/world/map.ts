@@ -8,7 +8,7 @@ import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES
 import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
 import { LivePumps } from './pumps';
 import { PETROL_LIGHTS, PUMP_SPOTS, buildPetrolStation, pumpModels } from './structures/petrolStation';
-import { BANK_LIGHTS, buildBank } from './structures/bank';
+import { BANK_LIGHTS, buildBank, type BankProps } from './structures/bank';
 import { PITCH_FLOODS, buildCagePitch } from './structures/cagePitch';
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
@@ -75,6 +75,8 @@ export interface GameMap {
   pumps: LivePumps;
   /** The parade's shop windows, which break. */
   shopGlass: ShopGlass;
+  /** The bank's takings and the drill (see src/heist/). */
+  bank: BankProps;
   /** Doors, gates and the garage at Banjo's. */
   doors: Doors;
   /** The dive tower's rings over the forest. */
@@ -165,7 +167,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const bank = buildBank(b, lit, (c, size, rot) => shopGlass.add(c, size, rot), doors);
   b.levelPlot = false;
   interiors.push(...bank.interiors);
-  scene.add(...bank.interiors, ...bank.signs);
+  interiors.push(...bank.loose.flatMap((g) => g.children.filter((m) => !(m as Mesh).geometry.type.match(/Torus|Cylinder/)) as Mesh[]));
+  scene.add(...bank.interiors, ...bank.loose, ...bank.signs);
   const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
   const interiorSpots = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
@@ -340,6 +343,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     bins,
     pumps,
     shopGlass,
+    bank: bank.props,
     doors,
     diveRings,
     setShadows: (on, mapSize) => sky.setShadows(on, mapSize),

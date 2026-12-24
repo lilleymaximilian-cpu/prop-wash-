@@ -11,7 +11,7 @@ import type { Car } from './car';
 import type { Leg } from './ways';
 
 export type UnitKind = OfficerKind | 'soldier';
-export const KIND_LIST: UnitKind[] = ['patrol', 'sergeant', 'armed', 'riot', 'soldier'];
+export const KIND_LIST: UnitKind[] = ['patrol', 'sergeant', 'armed', 'riot', 'soldier', 'security'];
 /** Every pose an officer can be in, numbered for the network. */
 export const POSES: PolicePose[] = ['idle', 'stroll', 'jog', 'flee', 'stand', 'walk', 'run', 'aim', 'kneel', 'type', 'drive', 'chat', 'lean', 'guard', 'pistol', 'pistolKneel', 'pistolWalk', 'order', 'cuff', 'hit', 'shield', 'shieldRun', 'strike', 'getIn'];
 const SEATED = new Set<PolicePose>(['type', 'drive']);
@@ -82,6 +82,9 @@ export class Officer {
   askIn = 0;
   readonly was = new Vector3();
   floor = 0;
+  /** Going into the bank after somebody (the rest wait outside), and their way through it. */
+  storm = false;
+  bankWay: Vector3[] | null = null;
   floorIn = 0;
   shouted = 0;
   deadFor = 0;
@@ -118,7 +121,8 @@ export class Officer {
     this.act = null;
     this.t = this.shots = this.burst = this.scramble = this.duck = this.deadFor = this.heard = 0;
     this.goalFor = this.askIn = 0;
-    this.way = null;
+    this.way = this.bankWay = null;
+    this.storm = false;
     this.was.copy(this.pos);
     this.shouted = 0;
     this.sees = this.covering = false;

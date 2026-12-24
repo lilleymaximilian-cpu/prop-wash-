@@ -127,6 +127,26 @@ export class Doors {
     return this.doors[i]!.name;
   }
 
+  /** Is this collider one of the doors? */
+  owns(handle: number): boolean {
+    return this.doors.some((d) => d.handle === handle);
+  }
+
+  /** The door by this name, or −1. */
+  named(name: string): number {
+    return this.doors.findIndex((d) => d.name === name);
+  }
+
+  private readonly locked = new Set<number>();
+  /** Locked: it won't open by hand till it's unlocked. */
+  lock(i: number, on: boolean): void {
+    if (on) this.locked.add(i);
+    else this.locked.delete(i);
+  }
+  isLocked(i: number): boolean {
+    return this.locked.has(i);
+  }
+
   isOpen(i: number): boolean {
     return this.doors[i]?.open ?? false;
   }
@@ -180,9 +200,9 @@ export class Doors {
   }
 
   /** Open or shut door `i`; false if it already is. */
-  set(i: number, open: boolean): boolean {
+  set(i: number, open: boolean, force = false): boolean {
     const d = this.doors[i];
-    if (!d || d.open === open) return false;
+    if (!d || d.open === open || (open && !force && this.locked.has(i))) return false;
     d.open = open;
     if (open) this.setSolid(d, false);
     this.onMove?.(d.centre, open, d.forCars);
@@ -196,7 +216,7 @@ export class Doors {
   }
 
   setMask(mask: number): void {
-    this.doors.forEach((_, i) => this.set(i, Math.floor(mask / 2 ** i) % 2 === 1));
+    this.doors.forEach((_, i) => this.set(i, Math.floor(mask / 2 ** i) % 2 === 1, true));
   }
 
   /** `bodies`: whoever might be standing in a doorway (you, your car): a door waits for them before it's solid. */

@@ -7,6 +7,10 @@ import type { Shot } from '../strike/ragdoll';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import { BASE, COMBAT_ZONE } from '../world/layout';
 import { footHeight } from '../world/roads';
+import { BANK } from '../world/layout';
+import { inBank } from '../world/structures/bank';
+import { BANK_WAYS_IN, type BankNav } from '../heist/bankNav';
+import { HEIST } from '../heist/config';
 import { terrainHeight } from '../world/terrain';
 import { CORRIDOR_BEAT, inArmoury, inStation, POLICE_BAYS, STATION_EXIT, STATION_FLOOR, STATION_STAFF, stationPoint } from '../world/structures/policeStation';
 import { POLICE_STATION } from '../world/layout';
@@ -59,6 +63,7 @@ export interface PoliceHooks {
 
 const SHOUTS = ['STOP! POLICE!', 'POLICE! STAY WHERE YOU ARE!', 'HANDS WHERE I CAN SEE THEM!', 'DON’T MAKE THIS WORSE!'];
 const ARMED_SHOUTS = ['ARMED POLICE! DROP IT!', 'SHOTS FIRED! NEED BACKUP!', 'DROP THE WEAPON!'];
+const GUARD_SHOUTS = ['SECURITY! DROP IT!', 'GET THAT GUN DOWN!', 'SOMEBODY CALL IT IN!'];
 const DEG = Math.PI / 180;
 const wrap = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
 const turnTo = (a: number, b: number, step: number): number => a + Math.max(-step, Math.min(step, wrap(b - a)));
@@ -75,8 +80,23 @@ const m4 = new Matrix4();
 const glass = new Matrix4();
 
 const STAFF = STATION_STAFF.length + 1;
+const BANK_GROUND = terrainHeight(BANK.x, BANK.z);
 
 export class Police {
+  /** The ways round the inside of the bank, for anyone who has to go in. */
+  bank: BankNav | null = null;
+  /** A heist's on: who's in on it, and how far (m) the ones not going in keep back. */
+  siege: { crew: () => number[]; cordon: number } | null = null;
+  /** The bank's guards have somebody to deal with, whether or not anyone's called it in. */
+  robbing = false;
+  /** Nobody's heard about anything yet: crimes go unreported. */
+  deaf = false;
+  /** Those still to go in: tried one at a time till there's somewhere unseen to start from. */
+  private readonly storming: UnitKind[] = [];
+  private stormIn = 0;
+  /** How high up (m) whoever's thinking wants to get to, for the ways round the bank. */
+  private destY = 0;
+  private routed = 0;
   /** Off in the separate modes. */
   active = true;
   readonly officers: Officer[] = [];
@@ -267,6 +287,9 @@ export class Police {
     this.wanted.clear();
     this.told.clear();
     this.calls = [];
+    this.storming.length = 0;
+    this.siege = null;
+    this.deaf = this.robbing = false;
     this.lastStars = 0;
     for (const o of this.officers) this.backToPost(o);
   }
@@ -338,6 +361,145 @@ export class Police {
 
   // ------------------------------------------------------------ the host's side
 
+  // ------------------------------------------------------------ the bank
+
+  /** Send these into the bank, one every `gap` seconds. */
+  storm(kinds: readonly UnitKind[]): void {
+    this.storming.push(...kinds);
+  }
+
+  /** How many are in there (or on their way in). */
+  get stormers(): number {
+    return this.storming.length + this.officers.filter((o) => o.alive && o.storm && o.kind !== 'security').length;
+  }
+
+  /** Nobody else goes in; those inside finish what they started. */
+  standDown(): void {
+    this.storming.length = 0;
+  }
+
+  /** The bank's own guards don't follow anyone down the street. */
+  guardsStay(): void {
+    for (const o of this.officers) {
+      if (o.kind !== 'security' || !o.alive || !o.target) continue;
+      o.target = 0;
+      o.storm = false;
+      o.duty = 'return';
+      o.t = 0;
+      o.speed = 0;
+    }
+  }
+
+  /** One of the bank's guards, gun out, after `player`. */
+  guard(x: number, y: number, z: number, heading: number, player: number): void {
+    const o = this.hire('security', x, y, z, heading);
+    this.assign(o, player, 'chase');
+    o.storm = true;
+    o.wait = 0.8 + Math.random() * 0.8;
+  }
+
+  /** The bank's own guards still standing. */
+  get guardsLeft(): number {
+    return this.officers.filter((o) => o.alive && o.kind === 'security').length;
+  }
+  /** Someone running through: open whatever's shut in front of them. */
+  openAt(at: Vector3): void {
+    this.h.openDoor(at);
+  }
+
+  /** At most this many stars for `player` for now. */
+  capStars(player: number, n: number): void {
+    this.of(player).cap = n;
+  }
+
+  private sendStorm(dt: number): void {
+    if ((this.stormIn -= dt) > 0 || !this.storming.length || !this.siege || !this.bank?.ready) return;
+    this.stormIn = HEIST.police.gapSec;
+    const crew = this.siege.crew();
+    const s = this.people.find((p) => crew.includes(p.player));
+    if (!s || this.officers.filter((o) => o.alive && !o.post).length >= POLICE.caps.officers) return;
+    // Round the corners of the block: whichever nobody can see, a different one each time.
+    const spots = [[-20, -17], [20, -17], [20, 14], [-20, 14], [21, -4], [-21, -4]] as const;
+    const turn = Math.floor(Math.random() * spots.length);
+    for (let i = 0; i < spots.length; i++) {
+      const [lx, lz] = spots[(turn + i) % spots.length]!;
+      const n = this.bank.nearest(tmp.set(BANK.x - lx, terrainHeight(BANK.x - lx, BANK.z - lz), BANK.z - lz), 4);
+      if (n < 0) continue;
+      const p = this.bank.nodes[n]!.at;
+      if (!this.unseen(p.x, p.z, 14)) continue;
+      const o = this.hire(this.storming.shift()!, p.x, p.y, p.z, 0);
+      this.assign(o, s.player, 'chase');
+      o.storm = true;
+      return;
+    }
+  }
+
+  /** Somewhere in the bank to shoot from: in sight of them, best of all from behind something. */
+  private pickBankSpot(o: Officer, s: Suspect): void {
+    const nav = this.bank!;
+    o.covering = false;
+    o.goal.copy(o.pos);
+    o.goalFor = 2.5 + Math.random() * 2.5;
+    let best = o.sees ? 1.5 : -Infinity;
+    const want = o.kind === 'armed' ? 9 : 6;
+    for (let k = 0; k < 16; k++) {
+      const n = nav.nodes[Math.floor(Math.random() * nav.nodes.length)]!;
+      const d = n.at.distanceTo(s.at);
+      if (d < 3 || d > 17 || Math.abs(n.at.y - s.at.y) > 1.5 || n.at.distanceTo(o.pos) > 14 || !n.links.length) continue;
+      if (this.officers.some((x) => x !== o && x.alive && x.goal.distanceToSquared(n.at) < 1.4)) continue;
+      chest.copy(s.at).setY(s.at.y + 1.3);
+      const high = this.open(eye.set(n.at.x, n.at.y + 1.55, n.at.z), chest);
+      if (!high) continue;
+      const low = this.open(eye.set(n.at.x, n.at.y + 0.75, n.at.z), chest);
+      const score = (low ? 4 : 10) - n.at.distanceTo(o.pos) * 0.3 - Math.abs(d - want) * 0.3 + Math.random() * 2;
+      if (score <= best) continue;
+      best = score;
+      o.goal.copy(n.at);
+      o.covering = !low;
+    }
+  }
+
+  /** Through the bank (or into or out of it), from corner to corner of the way found. */
+  private walkBank(o: Officer, x: number, z: number, speed: number, dt: number): void {
+    const nav = this.bank!;
+    if (!nav.covers(x, z, 3)) {
+      // Leaving: by whichever way out is nearer where they're off to.
+      const f = BANK_WAYS_IN.front;
+      const b = BANK_WAYS_IN.back;
+      const out = Math.hypot(f.x - x, f.z - z) < Math.hypot(b.x - x, b.z - z) ? f : b;
+      x = out.x;
+      z = out.z;
+      this.destY = terrainHeight(x, z);
+    }
+    end.set(x, this.destY, z);
+    o.askIn -= dt;
+    if (this.routed < 2 && o.askIn <= 0 && (!o.bankWay || !o.bankWay.length || o.wayTo.distanceToSquared(end) > 1.2)) {
+      this.routed++;
+      o.askIn = 0.7 + Math.random() * 0.5;
+      o.wayTo.copy(end);
+      o.bankWay = nav.route(o.pos, end);
+    }
+    const way = o.bankWay;
+    while (way?.length && Math.hypot(way[0]!.x - o.pos.x, way[0]!.z - o.pos.z) < 0.22) way.shift();
+    if ((o.detourIn -= dt) <= 0) {
+      o.detourIn = 0.2;
+      this.h.openDoor(o.pos);
+    }
+    const next = way?.[0];
+    if (!next) {
+      o.speed = 0;
+      this.settle(o, dt);
+      return;
+    }
+    const gap = Math.hypot(next.x - o.pos.x, next.z - o.pos.z);
+    o.heading = turnTo(o.heading, bearing(next.x - o.pos.x, next.z - o.pos.z), 540 * dt);
+    o.speed += (speed - o.speed) * Math.min(1, dt * 6);
+    const step = Math.min(gap, o.speed * dt);
+    o.pos.x += ((next.x - o.pos.x) / gap) * step;
+    o.pos.z += ((next.z - o.pos.z) / gap) * step;
+    this.settle(o, dt);
+  }
+
   private of(player: number): Wanted {
     let w = this.wanted.get(player);
     if (!w) this.wanted.set(player, (w = new Wanted(player)));
@@ -350,7 +512,7 @@ export class Police {
 
   /** Is it all right for this player to be shot at: they're armed or have been violent, or things have gone too far. */
   private lethal(w: Wanted, s: Suspect): boolean {
-    return w.stars >= 3 || (w.stars === 2 && (s.armed || w.calm < 10));
+    return !!this.siege || this.robbing || w.stars >= 3 || (w.stars === 2 && (s.armed || w.calm < 10));
   }
 
   private run(dt: number): void {
@@ -373,6 +535,7 @@ export class Police {
         if (w.stars && (w.unseen += dt) > 3) w.clear();
         continue;
       }
+      if (this.siege && w.stars && inBank(s.at.x, s.at.z, 1.5) && this.siege.crew().includes(n)) seen.add(n); // they know where you are
       if (w.stars >= 4 && this.heli.on && !this.heli.down && this.heli.pos.distanceTo(s.at) < 75 && this.open(this.heli.pos, tmp.copy(s.at).setY(s.at.y + 1.2))) seen.add(n);
       if (seen.has(n)) {
         w.last.copy(s.at);
@@ -389,6 +552,8 @@ export class Police {
     this.traffic();
     for (const c of [...this.cars]) this.driveCar(c, dt);
     this.ways.update();
+    this.routed = 0;
+    this.sendStorm(dt);
     for (const o of [...this.officers]) if (o.alive) this.think(o, dt);
     this.patrols(dt);
     this.fly(dt);
@@ -404,6 +569,7 @@ export class Police {
 
   /** Something a player did: does anybody see (or hear) it, and do they tell the police? */
   private reported(player: number, kind: Crime, at: Vector3): void {
+    if (this.deaf) return;
     const w = this.of(player);
     if (kind !== 'carTheft' && kind !== 'robbery' && kind !== 'armoury') w.calm = 0;
     if (kind === 'hurtOfficer' || kind === 'killOfficer' || kind === 'attackStation' || kind === 'armoury' || kind === 'wreckPoliceCar' || kind === 'policeCarTheft') {
@@ -528,7 +694,7 @@ export class Police {
   private dispatch(w: Wanted, s: Suspect): void {
     if (w.dispatchIn > 0 || s.mode === 'away') return;
     w.dispatchIn = POLICE.response.everySec;
-    const mine = this.officers.filter((o) => o.alive && o.target === w.player && !o.post && o.kind !== 'soldier');
+    const mine = this.officers.filter((o) => o.alive && o.target === w.player && !o.post && !o.storm && o.kind !== 'soldier');
     const cars = this.cars.filter((c) => c.target === w.player && !c.army && !c.v.destroyed && c.task !== 'leave');
     const need = POLICE.response.officers[w.stars - 1]! - mine.length;
     if (need <= 0) return;
@@ -871,6 +1037,7 @@ export class Police {
     o.t += dt;
     o.glance = 0;
     o.elevation = 0;
+    this.destY = BANK_GROUND;
     if (o.duty === 'out') {
       o.pose = 'getIn';
       o.amount = Math.max(0, 1 - o.t / 0.7);
@@ -890,9 +1057,9 @@ export class Police {
       this.atPost(o, dt);
       return;
     }
-    const w = this.wanted.get(o.target);
+    const w = o.target ? this.of(o.target) : null;
     const s = this.suspect(o.target);
-    if (o.target && (!w?.stars || !s || s.mode === 'away')) {
+    if (o.target && ((!w?.stars && !(o.kind === 'security' && this.robbing)) || !s || s.mode === 'away')) {
       this.assign(o, 0, 'return');
     }
     if (!o.target) {
@@ -998,7 +1165,7 @@ export class Police {
       o.car = null;
     }
     if (o.t > 12 && this.unseen(o.pos.x, o.pos.z, 35)) return this.remove(o);
-    if (this.officers.filter((x) => x.duty === 'patrol' && !x.post).length < POLICE.caps.footPatrols && o.kind !== 'soldier' && o.kind !== 'riot') {
+    if (this.officers.filter((x) => x.duty === 'patrol' && !x.post).length < POLICE.caps.footPatrols && o.kind !== 'soldier' && o.kind !== 'riot' && o.kind !== 'security') {
       o.duty = 'patrol';
       return;
     }
@@ -1032,6 +1199,7 @@ export class Police {
   }
 
   private pursue(o: Officer, w: Wanted, s: Suspect, dt: number): void {
+    this.destY = s.at.y;
     const spec = specOf(o.kind);
     const d = Math.hypot(s.at.x - o.pos.x, s.at.z - o.pos.z);
     if ((o.lookIn -= dt) <= 0) {
@@ -1039,7 +1207,7 @@ export class Police {
       o.sees = s.at.distanceTo(o.pos) < POLICE.sight && this.open(eye.set(o.pos.x, o.pos.y + 1.62, o.pos.z), chest.copy(s.at).setY(s.at.y + (s.mode === 'foot' ? 1.25 : 1)));
       if (o.sees && !o.shouted) {
         o.shouted = 1;
-        const l = this.lethal(w, s) ? ARMED_SHOUTS : SHOUTS;
+        const l = o.kind === 'security' ? GUARD_SHOUTS : this.lethal(w, s) ? ARMED_SHOUTS : SHOUTS;
         if (o.kind !== 'soldier') this.shout(o, l[Math.floor(Math.random() * l.length)]!);
       }
     }
@@ -1059,12 +1227,14 @@ export class Police {
     if (o.post && !o.sees && d > 50) return this.assign(o, 0, 'return');
     const tether = o.post ? Math.hypot(o.post.pos.x - o.pos.x, o.post.pos.z - o.pos.z) > (o.post.outside ? 45 : 16) : false;
     const lethal = o.kind === 'soldier' || this.lethal(w, s);
-    // The army's here: the police hold a cordon.
-    if (w.armyHere && o.kind !== 'soldier' && !o.post) {
-      const a = o.flank * DEG;
-      const R = POLICE.military.perimeter;
-      const x = w.last.x + Math.sin(a) * R;
-      const z = w.last.z - Math.cos(a) * R;
+    // The army's here, or the bank's being robbed: the police hold a cordon.
+    const siege = this.siege && !o.storm && inBank(s.at.x, s.at.z, 1.5) ? this.siege : null;
+    if ((siege || w.armyHere) && o.kind !== 'soldier' && !o.post) {
+      // (At the bank: out on the avenue in front, two in every seven round the back.)
+      const a = siege ? (o.id % 7 < 5 ? 180 + ((o.id * 47) % 120) - 60 : ((o.id * 31) % 50) - 25) * DEG : o.flank * DEG;
+      const R = siege ? siege.cordon : POLICE.military.perimeter;
+      const x = (siege ? BANK.x : w.last.x) + Math.sin(a) * R;
+      const z = (siege ? BANK.z : w.last.z) - Math.cos(a) * R;
       o.duty = 'combat';
       if (Math.hypot(x - o.pos.x, z - o.pos.z) > 5 && o.goalFor <= 0) {
         this.walk(o, x, z, spec.speed * 0.8, dt);
@@ -1079,6 +1249,13 @@ export class Police {
       this.gait(o, true);
       if (o.kind === 'armed') o.pose = 'kneel';
       if (o.sees && d < 30) this.fire(o, w, s, d, dt);
+      return;
+    }
+    if (o.storm && !o.sees && this.bank && inBank(s.at.x, s.at.z, 1)) {
+      // In after them, wherever they've gone.
+      o.duty = 'chase';
+      this.walk(o, s.at.x, s.at.z, spec.speed * 0.85, dt);
+      this.gait(o, true);
       return;
     }
     if (!o.sees && w.unseen > 0.8) {
@@ -1150,10 +1327,12 @@ export class Police {
       o.wait = 0.5 + Math.random() * 0.6;
     }
     const spec = specOf(o.kind);
+    const bank = !!this.bank?.ready && (inBank(o.pos.x, o.pos.z, 0.6) || inBank(s.at.x, s.at.z, 0.6)) && this.bank.covers(o.pos.x, o.pos.z);
     // Indoors, with the trouble outside: they hold where they are and shoot if they can see.
     if (o.post && !o.post.outside && !inStation(s.at.x, s.at.z)) tether = true;
     o.goalFor -= dt;
-    if (o.goalFor <= 0 && !tether) this.pickSpot(o, s, spec.range);
+    if (o.goalFor <= 0 && !tether) bank ? this.pickBankSpot(o, s) : this.pickSpot(o, s, spec.range);
+    if (bank) this.destY = o.goal.y;
     const gx = o.goal.x - o.pos.x;
     const gz = o.goal.z - o.pos.z;
     const left = Math.hypot(gx, gz);
@@ -1346,6 +1525,20 @@ export class Police {
 
   /** One step towards (x, z) at `speed`, round whatever's in the way. */
   private walk(o: Officer, x: number, z: number, speed: number, dt: number): void {
+    if (this.bank?.ready) {
+      const inside = inBank(o.pos.x, o.pos.z, 0.6);
+      if ((inside || inBank(x, z, 0.6)) && this.bank.covers(o.pos.x, o.pos.z, 0.5)) {
+        this.walkBank(o, x, z, speed, dt);
+        return;
+      }
+      if (inBank(x, z, 0.6)) {
+        // Going in: round to the front steps or the alley first.
+        const to = o.id % 3 ? BANK_WAYS_IN.front : BANK_WAYS_IN.back;
+        x = to.x;
+        z = to.z;
+      }
+      o.bankWay = null;
+    }
     const gap = Math.hypot(x - o.pos.x, z - o.pos.z);
     o.scramble = Math.max(0, o.scramble - dt);
     o.askIn -= dt;
@@ -1445,7 +1638,7 @@ export class Police {
       const f = this.h.strike.floorBelow(tmp.set(o.pos.x, o.pos.y + reach, o.pos.z));
       if (f <= o.pos.y + reach + 0.05) o.floor = f;
     }
-    const ground = Math.max(o.floor, footHeight(o.pos.x, o.pos.z));
+    const ground = inBank(o.pos.x, o.pos.z, 0.6) ? o.floor : Math.max(o.floor, footHeight(o.pos.x, o.pos.z));
     o.pos.y += (ground - o.pos.y) * Math.min(1, dt * 12);
   }
 
