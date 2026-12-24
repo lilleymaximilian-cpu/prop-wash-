@@ -2,6 +2,7 @@ import {
   BufferAttribute, BufferGeometry, CanvasTexture, Color, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, RepeatWrapping,
 } from 'three';
 import { mulberry32, type StaticBuilder } from './builder';
+import { weather } from './concrete';
 import { LATE } from './drawOrder';
 import { BANDO, BASE, CHECKPOINT, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
 import { distanceToRoad } from './roads';
@@ -115,6 +116,7 @@ function surfaces(): Mesh {
   const rand = mulberry32(515);
   const pos: number[] = [];
   const col: number[] = [];
+  const slab: number[] = [];
   const idx: number[] = [];
   const c = new Color();
   const grass = new Color();
@@ -127,6 +129,7 @@ function surfaces(): Mesh {
     if (fade > 0) c.lerp(groundColour(x, z, y, grass).multiplyScalar(0.92), fade);
     pos.push(x, y + lift * (1 - fade * 0.6), z);
     col.push(c.r, c.g, c.b);
+    slab.push(base === CONCRETE ? 1 : base === FLAGS ? 2 : 0);
     return pos.length / 3 - 1;
   };
   for (const yd of YARDS) {
@@ -186,10 +189,11 @@ function surfaces(): Mesh {
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   geo.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+  geo.setAttribute('slab', new BufferAttribute(new Float32Array(slab), 1));
   geo.setAttribute('uv', new BufferAttribute(new Float32Array((pos.length / 3) * 2).map((_, i) => pos[(i >> 1) * 3 + (i % 2) * 2]! / 3), 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mesh = new Mesh(geo, new MeshLambertMaterial({ map: grit(), vertexColors: true }));
+  const mesh = new Mesh(geo, weather(new MeshLambertMaterial({ map: grit(), vertexColors: true }), 'yard'));
   mesh.receiveShadow = true;
   mesh.renderOrder = LATE.roads;
   mesh.matrixAutoUpdate = false;

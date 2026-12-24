@@ -15,6 +15,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
+import { weather } from './concrete';
 import { BASE, CHECKPOINT, CROSSINGS, GATES, pavementWidth, ROADS, TUNNEL, type Road } from './layout';
 import { roadCurve } from './roadCurve';
 import { terrainHeight } from './terrain';
@@ -201,7 +202,7 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
     town: roadMaterial(renderer, asphaltCanvas('town')),
     dirt: roadMaterial(renderer, dirtCanvas()),
     plain: roadMaterial(renderer, asphaltCanvas('plain')),
-    pavement: roadMaterial(renderer, pavementCanvas()),
+    pavement: weather(new MeshLambertMaterial({ color: 0xa7a49c, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'pavement'),
   };
   const group = new Group();
   const surfaces: BufferGeometry[] = [];
@@ -243,8 +244,8 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
         );
         // Let down to a lip where a drive comes out.
         const lip = secs.map((sec) => top - dropped(...at(sec, inner)));
-        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, s < 0 ? top : lip, s < 0 ? lip : top, 0, pw / TILE, kept);
-        const kerb = strip(secs, inner, inner, s < 0 ? lip : lift, s < 0 ? lift : lip, 0, 0.05, kept);
+        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, s < 0 ? top : lip, s < 0 ? lip : top, s < 0 ? pw / TILE : 0, s < 0 ? 0 : pw / TILE, kept);
+        const kerb = strip(secs, inner, inner, s < 0 ? lip : lift, s < 0 ? lift : lip, s < 0 ? 0 : -0.015, s < 0 ? -0.015 : 0, kept);
         paving.push(pave, kerb);
         // What you stand on is what you see: the kerb (sloped a little so wheels climb it), the paving, and off the back of it to the grass.
         if (collision) {
@@ -393,7 +394,7 @@ function roadMaterial(renderer: WebGLRenderer, cv: HTMLCanvasElement): MeshLambe
   tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
   // polygonOffset pulls the road towards the camera in the depth test, as a second guard against z-fighting.
   // Double-sided so kerb faces show whichever way they wind.
-  return new MeshLambertMaterial({ map: tex, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  return weather(new MeshLambertMaterial({ map: tex, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'road');
 }
 
 /**
@@ -437,24 +438,6 @@ function asphaltCanvas(kind: 'rural' | 'town' | 'plain'): HTMLCanvasElement {
     g.fillStyle = 'rgba(235,235,230,0.85)';
     g.fillRect(62, 0, 4, 200);
   }
-  return cv;
-}
-
-/** One pavement tile: pale concrete slabs with dark joints. */
-function pavementCanvas(): HTMLCanvasElement {
-  const [cv, g] = canvas(512, 512);
-  g.fillStyle = '#a7a49c';
-  g.fillRect(0, 0, 512, 512);
-  speckle(g, 512, 512, 9000, 146, 178);
-  // Each slab a slightly different age.
-  for (let y = 0; y < 512; y += 64) {
-    g.fillStyle = `rgba(70,66,58,${(Math.random() * 0.12).toFixed(3)})`;
-    g.fillRect(0, y, 512, 64);
-  }
-  g.scale(4, 1);
-  g.fillStyle = 'rgba(60,58,54,0.6)';
-  for (let y = 0; y < 512; y += 64) g.fillRect(0, y, 128, 2);
-  g.fillRect(63, 0, 2, 512);
   return cv;
 }
 

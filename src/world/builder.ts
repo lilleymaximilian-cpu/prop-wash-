@@ -16,6 +16,7 @@ import {
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
+import { weather } from './concrete';
 import { terrainHeight } from './terrain';
 
 const corner = new Vector3();
@@ -396,7 +397,9 @@ export class StaticBuilder {
       if (!entry) cells.set(key, (entry = { main: [], small: [], fine: [] }));
       (fine ? entry.fine : c < SMALL_MAX ? entry.small : entry.main).push(part);
     }
-    const material = new MeshLambertMaterial({ vertexColors: true });
+    // The grey parts look like concrete (see concrete.ts); trim's too small for it to show.
+    const plain = new MeshLambertMaterial({ vertexColors: true });
+    const material = weather(new MeshLambertMaterial({ vertexColors: true }), 'built');
     const fineMeshes: Mesh[] = [];
     const smallMeshes: Mesh[] = [];
     for (const { main, small, fine } of cells.values()) {
@@ -405,7 +408,7 @@ export class StaticBuilder {
         const merged = mergeGeometries(parts);
         if (!merged) continue;
         merged.computeBoundingSphere();
-        const mesh = new Mesh(merged, material);
+        const mesh = new Mesh(merged, isFine ? plain : material);
         // Trim is too small to cast a shadow worth the shadow pass's time.
         mesh.castShadow = !isFine;
         mesh.receiveShadow = true;
