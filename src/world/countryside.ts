@@ -45,6 +45,10 @@ const YARDS: Yard[] = [
   { x: PS.x + 1.2, z: PS.z - 13.1, headingDeg: 0, hx: 17.4, hz: 9, c: TARMAC },
   { x: PS.x + 22.4, z: PS.z - 12.6, headingDeg: 0, hx: 5, hz: 4.2, c: TARMAC },
   { x: PS.x + 13.9, z: PS.z + 9, headingDeg: 0, hx: 7.7, hz: 13, c: FLAGS },
+  // ...and a path round the back and far side of it, out through the hedge.
+  { x: PS.x - 14.7, z: PS.z + 10, headingDeg: 0, hx: 1.5, hz: 14, c: FLAGS },
+  { x: PS.x - 3.5, z: PS.z + 22.4, headingDeg: 0, hx: 9.8, hz: 1.4, c: FLAGS },
+  { x: PS.x - 5.8, z: PS.z + 25.6, headingDeg: 0, hx: 1.1, hz: 2.4, c: FLAGS },
   // Inside the base's walls.
   { x: BASE.x, z: BASE.z, headingDeg: 0, hx: 39.5, hz: 31.5, c: GRAVEL },
 ];
@@ -260,6 +264,8 @@ function hedgerows(b: StaticBuilder): void {
     [[30.5, -289], [30.5, -271]], [[-0.5, -289], [-0.5, -273]],
     [[-64, -289], [-64, -273]], [[-26, -289], [-26, -273]],
     [[47.5, -186.5], [61, -186.2], [75.5, -186.5]], [[75.6, -187], [75.6, -208], [75.6, -229]], [[75, -229.8], [60, -230], [47.5, -229.5]],
+    // Round the police station's lawn, with a way through on the path.
+    [[PS.x - 16.2, PS.z - 4.6], [PS.x - 23, PS.z - 4.6], [PS.x - 23, PS.z + 27.6], [PS.x - 7.6, PS.z + 27.6]], [[PS.x - 4, PS.z + 27.6], [PS.x + 7, PS.z + 27.6]],
   ];
   for (const line of clipped) {
     const pts: [number, number][] = [];

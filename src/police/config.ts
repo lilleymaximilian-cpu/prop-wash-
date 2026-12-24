@@ -13,6 +13,8 @@ export const POLICE = {
     shotsFired: 4,
     aimAtOfficer: 6,
     carTheft: 14,
+    /** One of theirs: it's on the radio whether anybody sees or not. */
+    policeCarTheft: 28,
     robbery: 26,
     assault: 16,
     hitAndRun: 24,
@@ -78,6 +80,8 @@ export const POLICE = {
     armed: { health: 120, damage: 9, speed: 4.4, gap: 0.16, range: 55 },
     riot: { health: 150, damage: 14, speed: 3.7, gap: 1.1, range: 2 },
   },
+  /** What a round to the head does, whatever the gun (not to a riot officer, whose helmet takes one). */
+  headshot: 400,
   /** How much of a shot from the front a riot shield lets through. */
   shieldLeak: 0.1,
   /** `sight`: how far (m) a crew can see a car they're after; `keepSec`: how long they still know which way it went. */

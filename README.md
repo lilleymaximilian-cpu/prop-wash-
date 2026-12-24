@@ -336,6 +336,7 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 - **Co-op:** the host runs the police; each player has their own stars and only wanted players are chased.
 - The police are off in Zombies, the sniper and rifle modes, Hot Pursuit and the flight tutorial.
 - **To try it out** (solo or host): **F7** adds a star, **F8** clears them, **F9** skips most of the wait for the army.
+- Officers find their own way round terraces, through gates and over fences (`src/police/ways.ts`), and cars chasing you follow the road the way you're heading. Stealing a patrol car always gets you wanted.
 - Every number is in `src/police/config.ts`: stars, crimes, how many units and how fast, the army's delay, health and damage.
 
 ## Map and waypoints

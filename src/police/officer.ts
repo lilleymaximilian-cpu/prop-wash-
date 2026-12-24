@@ -8,6 +8,7 @@ import { officerLook, soldierLook, type OfficerLook } from './look';
 import { policePose, type PolicePose } from './poses';
 import { POLICE, type OfficerKind } from './config';
 import type { Car } from './car';
+import type { Leg } from './ways';
 
 export type UnitKind = OfficerKind | 'soldier';
 export const KIND_LIST: UnitKind[] = ['patrol', 'sergeant', 'armed', 'riot', 'soldier'];
@@ -73,6 +74,13 @@ export class Officer {
   lastGap = Infinity;
   gapIn = 2;
   scramble = 0;
+  /** Time (s) their pose hasn't caught up with yet. */
+  owed = 0;
+  /** The way round they're following (see ways.ts), where it was to, when they may next ask, and where they were a moment ago. */
+  way: Leg[] | null = null;
+  readonly wayTo = new Vector3();
+  askIn = 0;
+  readonly was = new Vector3();
   floor = 0;
   floorIn = 0;
   shouted = 0;
@@ -109,7 +117,9 @@ export class Officer {
     this.car = null;
     this.act = null;
     this.t = this.shots = this.burst = this.scramble = this.duck = this.deadFor = this.heard = 0;
-    this.goalFor = 0;
+    this.goalFor = this.askIn = 0;
+    this.way = null;
+    this.was.copy(this.pos);
     this.shouted = 0;
     this.sees = this.covering = false;
     this.lastGap = Infinity;

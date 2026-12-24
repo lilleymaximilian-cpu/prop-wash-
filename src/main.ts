@@ -560,6 +560,11 @@ const footDir = new Vector3();
  * everything else.
  */
 scene.add(rig.camera);
+// Hidden things (the arenas, spent effects, whole buildings' insides) needn't have their places worked out every
+// frame: they are again, before being drawn, the moment they show. Those that something reads while hidden keep up.
+scene.updateMatrixWorld = (force?: boolean) => {
+  for (const o of scene.children) if (o.visible || force || o.userData.tracked) o.updateMatrixWorld(force);
+};
 scene.add(beacon);
 /** The first-person rifle is drawn in its own pass, through a narrower lens. */
 const viewPass = new ViewModelPass(scene);
@@ -2971,7 +2976,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   if (id !== 'bus') settings.car.colour = exactPaint(h.paint);
   saveSettings();
   coop.takeVehicle(h.i);
-  policeCrime('carTheft');
+  policeCrime(id === 'police' ? 'policeCarTheft' : 'carTheft');
   showOffroader();
   car.setLook(id);
   // From just above the ground where it stood, not on top of whatever's over it (the base's camo net).

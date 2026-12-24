@@ -133,6 +133,7 @@ export class StolenHeli {
     private readonly homeYaw: number,
     private readonly fx: { blast(at: Vector3, size: number): void; burn(at: Vector3, size: number): { stop(): void } },
   ) {
+    this.group.userData.tracked = true;
     this.yaw = homeYaw;
     this.body = build(helicopterBody);
     this.rotor = build(mainRotor);

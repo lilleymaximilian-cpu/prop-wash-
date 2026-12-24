@@ -39,6 +39,10 @@ export class HitBox {
   private readonly head: RAPIER.Collider;
   private headR = HEAD_R;
   private headScale = 1;
+  /** Where it was last put. */
+  private readonly feet = new Vector3(0, -100, 0);
+  private readonly turn = new Quaternion();
+  private readonly headAt = new Vector3();
 
   constructor(world: RAPIER.World) {
     this.body = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -100, 0));
@@ -75,6 +79,12 @@ export class HitBox {
     this.torso.setTranslationWrtParent({ x: 0, y: (BODY_HALF * height + BODY_R * width - 0.02), z: 0 });
   }
 
+  /** Out of the way, under the ground. */
+  away(): void {
+    this.feet.set(0, -100, 0);
+    this.body.setNextKinematicTranslation(this.feet);
+  }
+
   setEnabled(on: boolean): void {
     this.torso.setEnabled(on);
     this.head.setEnabled(on);
@@ -85,10 +95,18 @@ export class HitBox {
    * with the head ball on the posed head (`head`: the head part's world matrix).
    */
   place(feet: Vector3, turn: Quaternion, head: Matrix4): void {
-    this.body.setNextKinematicTranslation(feet);
-    this.body.setNextKinematicRotation(turn);
+    // Standing still: it's already there, and telling the physics again would only make it work it all out afresh.
+    if (this.feet.distanceToSquared(feet) > 1e-6 || Math.abs(this.turn.dot(turn)) < 0.99999) {
+      this.feet.copy(feet);
+      this.turn.copy(turn);
+      this.body.setNextKinematicTranslation(feet);
+      this.body.setNextKinematicRotation(turn);
+    }
     at.copy(HEAD_AT).applyMatrix4(head).sub(feet).applyQuaternion(inv.copy(turn).invert());
-    this.head.setTranslationWrtParent(at);
+    if (this.headAt.distanceToSquared(at) > 9e-6) {
+      this.headAt.copy(at);
+      this.head.setTranslationWrtParent(at);
+    }
     const far = at.applyQuaternion(turn).add(feet).distanceTo(HitBox.viewer);
     const r = HEAD_R * this.headScale * (1 + Math.min(GROW_MAX, Math.max(0, (far - GROW_FROM) / GROW_OVER)));
     if (Math.abs(r - this.headR) > 0.004) {

@@ -393,7 +393,7 @@ export class RemoteWalker {
     this.katana.group.visible = false;
     this.strike.figures.delete(this.pilot);
     this.hitbox.setEnabled(false);
-    this.hitbox.body.setNextKinematicTranslation({ x: 0, y: -100, z: 0 });
+    this.hitbox.away();
   }
 
   private endTumble(): void {

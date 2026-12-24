@@ -95,6 +95,7 @@ export class Helicopter {
   private readonly speed: number;
 
   constructor(scene: Scene, world: RAPIER.World, patrol: Patrol) {
+    this.group.userData.tracked = true;
     this.speed = patrol.speed;
     this.body = build(helicopterBody);
     this.rotor = build(mainRotor);

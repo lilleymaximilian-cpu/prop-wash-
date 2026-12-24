@@ -33,6 +33,7 @@ export class PoliceHeli {
   private round = 0;
 
   constructor(scene: Scene, world: RAPIER.World) {
+    this.group.userData.tracked = true;
     const body = build(policeHeli);
     this.rotor = build(policeRotor);
     this.rotor.position.set(...P_MAST);

@@ -33,7 +33,9 @@ export function drawOfficer(r: PartRenderer, frames: readonly Matrix4[], look: O
         t = new Matrix4().compose(at.set(...x.at), q.setFromEuler(e3.set(...x.rot)), size.set(...x.size));
         turned.set(x, t);
       }
-      r.pushSmall(box.multiplyMatrices(frames[x.part]!, t), x.colour);
+      box.multiplyMatrices(frames[x.part]!, t);
+      if (x.shape) r.pushShape(x.shape, box, x.colour);
+      else r.pushSmall(box, x.colour);
     }
   }
 }

@@ -18,7 +18,7 @@ import { BusService } from './busService';
 import { Person, setBlockedAhead, setFloorUnder } from './person';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll, type Shot } from './ragdoll';
-import { Vehicle, vehicleMass, type Obstacle } from './vehicle';
+import { vehicleEye, Vehicle, vehicleMass, type Obstacle } from './vehicle';
 import { withSeed } from './seeded';
 
 /** Special targets: the people with their own kill screen and dossier file. */
@@ -1212,6 +1212,7 @@ export class StrikeWorld {
     camera.updateMatrixWorld();
     this.parts.eye.setFromMatrixPosition(camera.matrixWorld);
     v.pos.setFromMatrixPosition(camera.matrixWorld);
+    vehicleEye.copy(v.pos);
     viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     v.frustum.setFromProjectionMatrix(viewProj);
     // How much bigger than normal things look through this lens (a scope zooms right in).

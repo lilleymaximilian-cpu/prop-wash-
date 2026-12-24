@@ -119,6 +119,7 @@ export function buildPoliceStation(b: StaticBuilder, addGlass: (c: Vector3, size
     b.collider(cx, cy, cz, sx, sy, sz, opts);
   };
   outside(b, glow, sign, addGlass);
+  roundTheBack(b, glow, sign);
   rooms(b, v, glow);
   allDoors(b, v, doors);
   reception(v, glow, solid, sign);
@@ -383,6 +384,86 @@ function outside(
     b.box(x, 3.98, z, 0.13, 0.13, 0.4, 0xe8eaec, { ...nc, yawDeg: yaw });
     b.box(x, 4.1, z + 0.14, 0.05, 0.16, 0.05, FRAME, nc);
   }
+}
+/** The back and far side: a fire escape down from upstairs, air conditioning, climbers on the brick, benches on the path. */
+function roundTheBack(b: StaticBuilder, glow: StaticBuilder, sign: (text: string, w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, faceDeg?: number) => void): void {
+  const rand = mulberry32(77);
+  // The fire door upstairs, its landing, and the flight down along the wall.
+  const L = 3.7;
+  const z = HD + 0.85;
+  b.box(6.75, L + 1.12, HD + T / 2 + 0.02, 1.15, 2.2, 0.06, FRAME, nc);
+  b.box(6.75, L + 1.08, HD + T / 2 + 0.06, 0.98, 2.08, 0.04, 0x1f4f86, nc);
+  b.box(6.75, L + 1.05, HD + T / 2 + 0.1, 0.8, 0.06, 0.05, STEEL, nc);
+  glow.box(6.75, L + 2.42, HD + T / 2 + 0.1, 0.5, 0.16, 0.06, 0x49d07a, nc);
+  b.box(6.9, L - 0.05, z, 2.2, 0.1, 1.3, STEEL);
+  const x0 = 5.8;
+  const run = 6.2;
+  const n = 18;
+  for (let i = 0; i < n; i++) {
+    const k = (i + 0.5) / n;
+    b.box(x0 - run * k, L * (1 - k) - 0.02, z, run / n + 0.03, 0.05, 1.15, i % 2 ? 0x868c92 : STEEL, nc);
+  }
+  const deg = (Math.atan2(L, run) * 180) / Math.PI;
+  const slope = Math.hypot(L, run);
+  b.collider(x0 - run / 2, L / 2 - 0.08, z, slope, 0.12, 1.2, { rollDeg: deg });
+  for (const s of [-1, 1]) {
+    b.box(x0 - run / 2, L / 2 - 0.12, z + s * 0.6, slope, 0.2, 0.05, FRAME, { ...nc, rollDeg: deg });
+    b.box(x0 - run / 2, L / 2 + 0.95, z + s * 0.6, slope, 0.05, 0.05, FRAME, { ...nc, rollDeg: deg });
+    for (let i = 0; i <= 6; i++) b.box(x0 - (run * i) / 6, L * (1 - i / 6) + 0.45, z + s * 0.6, 0.04, 1.0, 0.04, FRAME, nc);
+  }
+  b.box(6.9, L + 1.0, z + 0.62, 2.2, 0.05, 0.05, FRAME, nc);
+  b.box(8.0, L + 1.0, z, 0.05, 0.05, 1.3, FRAME, nc);
+  for (let i = 0; i <= 6; i++) b.box(5.8 + i * 0.366, L + 0.5, z + 0.62, 0.035, 1.0, 0.035, FRAME, nc);
+  for (const dz of [-0.4, 0, 0.4]) b.box(8.0, L + 0.5, z + dz, 0.035, 1.0, 0.035, FRAME, nc);
+  b.collider(6.9, L + 0.5, z + 0.64, 2.2, 1, 0.06, { seeThrough: true });
+  b.collider(8.02, L + 0.5, z, 0.06, 1, 1.3, { seeThrough: true });
+  for (const x of [6.0, 7.8]) b.box(x, L / 2, z + 0.55, 0.1, L, 0.1, FRAME);
+  // Air conditioning on the ground by the wall, with its pipes going up.
+  for (const x of [-4.6, -3.2]) {
+    b.box(x, 0.55, HD + 0.75, 1.1, 0.95, 0.6, 0xc9cdcf);
+    b.box(x, 0.56, HD + 1.06, 0.78, 0.74, 0.02, 0x3a4046, nc);
+    for (let i = 0; i < 6; i++) b.box(x, 0.26 + i * 0.12, HD + 1.075, 0.78, 0.025, 0.02, 0xaab0b4, nc);
+    b.box(x + 0.35, 1.7, HD + T / 2 + 0.06, 0.07, 1.9, 0.07, 0xd9dcdd, nc);
+  }
+  // Meter cupboard, and a lamp over the path at each end.
+  b.box(-10.2, 1.0, HD + 0.28, 1.0, 1.5, 0.3, 0x5c6a62, nc);
+  for (const [x, zz] of [[-6, HD + 0.25], [3.4, HD + 0.25], [HW + 0.25, 3]] as const) {
+    b.box(x, 3.3, zz, 0.26, 0.16, 0.26, FRAME, nc);
+    glow.box(x, 3.2, zz, 0.2, 0.05, 0.2, 0xfff1d0, nc);
+  }
+  // Climbers up the brick, thickest at the foot.
+  const climber = (axis: 'x' | 'z', c: number, at: number, w: number, h: number) => {
+    for (let i = 0; i < 260; i++) {
+      const v = rand() ** 1.35;
+      const u = (rand() - 0.5) * w * (1 - v * 0.6) + Math.sin(v * 7 + c) * 0.18;
+      const s = 0.13 + rand() * 0.17;
+      const y = 0.1 + v * h;
+      const col = [0x35521f, 0x44682a, 0x2c471c, 0x54782f, 0x3d5e24][Math.floor(rand() * 5)]!;
+      const d = 0.05 + rand() * 0.09;
+      if (axis === 'x') b.box(c + u, y, at + d / 2, s, s, d, col, { ...nc, rollDeg: rand() * 90, yawDeg: rand() * 30 - 15 });
+      else b.box(at + d / 2, y, c + u, d, s, s, col, { ...nc, pitchDeg: rand() * 90, yawDeg: rand() * 30 - 15 });
+    }
+  };
+  climber('x', -11, HD + T / 2, 1.6, 4.4);
+  climber('x', 10.6, HD + T / 2, 2.2, 5.2);
+  climber('z', 0.4, HW + T / 2, 2.6, 4.6);
+  climber('z', 9.2, HW + T / 2, 1.5, 5.6);
+  sign('POLICE', 2.6, 0.55, '#123a7c', '#ffffff', HW + 0.19, 4.05, -5.8, 90);
+  // Low planting against the side, and benches looking out over the lawn.
+  for (let i = 0; i < 9; i++) {
+    const s = 0.55 + rand() * 0.35;
+    b.box(HW + 0.5, s * 0.42, -2.6 + i * 0.62, 0.7, s, 0.66, [0x3c5a2a, 0x48682f, 0x345024][i % 3]!, { ...nc, yawDeg: rand() * 30 });
+  }
+  const bench = (x: number, zz: number, yaw: number) => {
+    b.pushFrame(x, 0, zz, yaw);
+    for (const s of [-1, 1]) b.box(s * 0.7, 0.24, 0, 0.08, 0.48, 0.44, FRAME, nc);
+    for (let i = 0; i < 3; i++) b.box(0, 0.5, -0.16 + i * 0.16, 1.7, 0.05, 0.13, 0x8a5a34, nc);
+    for (let i = 0; i < 2; i++) b.box(0, 0.7 + i * 0.18, 0.24, 1.7, 0.13, 0.05, 0x8a5a34, nc);
+    b.collider(0, 0.45, 0.05, 1.7, 0.9, 0.5);
+    b.popFrame();
+  };
+  bench(-7.6, HD + 2.7, 180);
+  bench(1.8, HD + 2.7, 180);
 }
 /** The smaller signs outside. */
 function signs1(sign: (text: string, w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, faceDeg?: number) => void): void {

@@ -264,6 +264,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const behind = new Behind(solids, ground);
   for (const o of [land, roads, chunks, trees]) behind.addStill(o);
 
+  // Placed once, for good: hundreds of pieces that never move again.
+  for (const o of [land, roads, chunks, trees]) {
+    o.updateMatrixWorld(true);
+    o.updateMatrixWorld = () => {};
+  }
+
   // Pints, plaques, posters, screens: each a draw of its own, and invisible specks from across town.
   const small = new SmallThings([...pub, ...spoons, ...parade, ...banjo.decor, ...offLicence.decor]);
 

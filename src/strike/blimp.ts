@@ -87,6 +87,7 @@ export class Blimp {
   private turn = 0;
 
   constructor(scene: Scene, world: RAPIER.World) {
+    this.group.userData.tracked = true;
     this.hullMaterial = new MeshLambertMaterial({ map: envelopeTexture() });
     this.hull = new Mesh(new SphereGeometry(1, 48, 24), this.hullMaterial);
     this.hull.scale.set(RADIUS, RADIUS, HALF_LENGTH);

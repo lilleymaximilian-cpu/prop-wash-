@@ -18,6 +18,7 @@ import { KIND_LIST, Officer, POSES, specOf, type UnitKind } from './officer';
 import type { PolicePose } from './poses';
 import { gateStop, nearestStop, roadStops } from './routes';
 import { Wanted } from './wanted';
+import { Ways } from './ways';
 
 /*
  * The police: station staff, patrols, and the answer to anyone who breaks the
@@ -81,6 +82,8 @@ export class Police {
   readonly officers: Officer[] = [];
   readonly cars: Car[] = [];
   readonly heli: PoliceHeli;
+  private readonly ways: Ways;
+  private frame = 0;
   private readonly spare: Officer[] = [];
   private readonly byBody = new Map<number, Officer>();
   private readonly wanted = new Map<number, Wanted>();
@@ -116,6 +119,7 @@ export class Police {
     h.scene.add(this.shields);
     this.staff();
     h.strike.figures.add({ draw: (r) => this.draw(r) });
+    this.ways = new Ways(h.collision);
     this.carWorld = {
       traffic: [],
       clear: (from, d, max) => h.collision.rayStatic(from, d, max) === null,
@@ -158,7 +162,8 @@ export class Police {
   /** This player's round (or blade, fist or car) hit an officer. Returns whether that looked like the end of them. */
   hit(o: Officer, damage: number, head: boolean, from: Vector3, shot: Shot | null = null): 'blocked' | 'hit' | 'down' {
     const blocked = this.shielded(o, from) && !head;
-    const d = blocked ? damage * POLICE.shieldLeak : damage;
+    // A round to the head finishes anybody but a riot officer, whose helmet takes one.
+    const d = blocked ? damage * POLICE.shieldLeak : head && o.kind !== 'riot' ? Math.max(damage, POLICE.headshot) : damage;
     if (blocked) this.h.strike.fx.sparks(o.chest(tmp), o.pos.y, 6);
     if (this.h.isHost()) this.wound(o, d, head, from, this.h.me(), shot);
     else this.h.send({ t: 'po-hit', i: o.id, d: r2(d), h: head ? 1 : 0, f: [r2(from.x), r2(from.y), r2(from.z)], p: shot ? [r2(shot.point.x), r2(shot.point.y), r2(shot.point.z)] : null, w: shot?.weapon ?? '' });
@@ -255,6 +260,7 @@ export class Police {
 
   /** Everyone but the station's own goes home, and nobody's wanted. */
   reset(): void {
+    this.ways.clear();
     for (const o of [...this.officers]) if (!o.post) this.remove(o);
     for (const c of [...this.cars]) this.dismissCar(c);
     this.heli.away();
@@ -280,6 +286,7 @@ export class Police {
       if (host) this.run(dt);
       else this.follow(dt);
     }
+    this.frame++;
     // What everyone sees and hears.
     this.flash += dt;
     const beat = Math.floor(this.flash * 9) % 6;
@@ -293,7 +300,13 @@ export class Police {
       const near = o.pos.distanceToSquared(camera) < 90 * 90;
       // Nobody about to see the station's staff: leave them be.
       if (o.post && !near && !o.target) continue;
-      o.animate(dt);
+      // Behind you, or a speck: their pose is only worked out every few frames.
+      const seen = this.h.strike.seenFrom(o.pos);
+      const every = seen < 0 ? (o.pos.distanceToSquared(camera) < 20 * 20 ? 1 : 4) : seen > 95 ? 2 : 1;
+      o.owed += dt;
+      if (every > 1 && (this.frame + o.id) % every) continue;
+      o.animate(o.owed);
+      o.owed = 0;
     }
     const chased = [...this.told].find(([, t]) => t[0] >= 4)?.[0];
     const who = chased === undefined ? undefined : (host ? this.people : this.h.suspects()).find((s) => s.player === chased);
@@ -375,6 +388,7 @@ export class Police {
     }
     this.traffic();
     for (const c of [...this.cars]) this.driveCar(c, dt);
+    this.ways.update();
     for (const o of [...this.officers]) if (o.alive) this.think(o, dt);
     this.patrols(dt);
     this.fly(dt);
@@ -392,7 +406,7 @@ export class Police {
   private reported(player: number, kind: Crime, at: Vector3): void {
     const w = this.of(player);
     if (kind !== 'carTheft' && kind !== 'robbery' && kind !== 'armoury') w.calm = 0;
-    if (kind === 'hurtOfficer' || kind === 'killOfficer' || kind === 'attackStation' || kind === 'armoury' || kind === 'wreckPoliceCar') {
+    if (kind === 'hurtOfficer' || kind === 'killOfficer' || kind === 'attackStation' || kind === 'armoury' || kind === 'wreckPoliceCar' || kind === 'policeCarTheft') {
       this.book(player, kind, at);
       return;
     }
@@ -466,6 +480,7 @@ export class Police {
     const i = this.officers.indexOf(o);
     if (i >= 0) this.officers.splice(i, 1);
     if (o.car) o.car.crew.splice(o.car.crew.indexOf(o), 1);
+    this.ways.forget(o.id);
     o.retire();
     o.post = null;
     this.spare.push(o);
@@ -621,6 +636,7 @@ export class Police {
     o.duty = duty;
     o.t = 0;
     o.goalFor = 0;
+    o.way = null;
   }
 
   // ------------------------------------------------------------ the army
@@ -710,7 +726,11 @@ export class Police {
     c.siren = w.stars >= 2;
     const d = Math.hypot(s.at.x - c.x, s.at.z - c.z);
     const driving = s.mode === 'car' && s.vel.length() > 3;
-    const spotted = d < (driving ? POLICE.car.sight : 34) && this.open(eye.set(c.x, terrainHeight(c.x, c.z) + 1.3, c.z), chest.copy(s.at).setY(s.at.y + 1));
+    if ((c.lookIn -= dt) <= 0) {
+      c.lookIn = 0.15;
+      c.sees = d < (driving ? POLICE.car.sight : 34) && this.open(eye.set(c.x, terrainHeight(c.x, c.z) + 1.3, c.z), chest.copy(s.at).setY(s.at.y + 1));
+    }
+    const spotted = c.sees;
     const near = spotted && d < 34;
     // Round a corner: they still know which way it went for a moment.
     if (spotted || (driving && w.unseen < POLICE.car.keepSec && d < 130)) {
@@ -726,7 +746,9 @@ export class Police {
       return;
     }
     const moving = driving;
-    const gap = moving ? 7 : 11;
+    // Pulling up one behind another, not all on the same spot.
+    const place = this.cars.filter((x) => x.target === c.target && !x.v.destroyed && x.task !== 'leave').indexOf(c);
+    const gap = (moving ? 7 : 11) + Math.min(4, Math.max(0, place)) * (moving ? 5 : 3.5);
     if (c.hunting && !spotted && w.unseen > POLICE.car.keepSec) {
       // Lost it: round the streets it could have gone down, still in the car.
       if (c.there) {
@@ -737,8 +759,8 @@ export class Police {
       c.update(dt, this.carWorld, null, 0);
       return;
     }
-    if (!near && c.replan()) c.goTo(w.last.x, w.last.z, true);
-    c.update(dt, this.carWorld, near ? s.at : null, gap);
+    if (!near && c.replan()) c.goTo(w.last.x, w.last.z, true, driving ? w.going : null);
+    c.update(dt, this.carWorld, near ? s.at : null, gap, moving ? s.vel : null);
     const close = near ? d < gap + 5 && !moving : c.there && c.arrived > 0.4;
     // Boxed in behind the others: on foot from here.
     c.jam = d < 48 && !moving && Math.abs(c.speed) < 4.5 ? c.jam + dt : 0;
@@ -1033,6 +1055,8 @@ export class Police {
       return;
     }
     if (c && o.duty === 'return') o.duty = 'chase';
+    // The station's own see them off the premises, then go back to work.
+    if (o.post && !o.sees && d > 50) return this.assign(o, 0, 'return');
     const tether = o.post ? Math.hypot(o.post.pos.x - o.pos.x, o.post.pos.z - o.pos.z) > (o.post.outside ? 45 : 16) : false;
     const lethal = o.kind === 'soldier' || this.lethal(w, s);
     // The army's here: the police hold a cordon.
@@ -1126,6 +1150,8 @@ export class Police {
       o.wait = 0.5 + Math.random() * 0.6;
     }
     const spec = specOf(o.kind);
+    // Indoors, with the trouble outside: they hold where they are and shoot if they can see.
+    if (o.post && !o.post.outside && !inStation(s.at.x, s.at.z)) tether = true;
     o.goalFor -= dt;
     if (o.goalFor <= 0 && !tether) this.pickSpot(o, s, spec.range);
     const gx = o.goal.x - o.pos.x;
@@ -1320,23 +1346,42 @@ export class Police {
 
   /** One step towards (x, z) at `speed`, round whatever's in the way. */
   private walk(o: Officer, x: number, z: number, speed: number, dt: number): void {
-    const dx = x - o.pos.x;
-    const dz = z - o.pos.z;
-    const gap = Math.hypot(dx, dz);
-    const want = bearing(dx, dz);
-    // Not getting anywhere: over the fence.
+    const gap = Math.hypot(x - o.pos.x, z - o.pos.z);
     o.scramble = Math.max(0, o.scramble - dt);
-    if ((o.gapIn -= dt) <= 0) {
-      o.gapIn = 1.8;
-      if (gap > o.lastGap - 0.6 && gap > 2 && !inStation(o.pos.x, o.pos.z)) {
-        o.scramble = 1.8;
-        o.detourIn = 0;
+    o.askIn -= dt;
+    // Following a way round: from corner to corner of it, while it still leads where they're going.
+    let tx = x;
+    let tz = z;
+    if (o.way) {
+      while (o.way.length && Math.hypot(o.way[0]!.x - o.pos.x, o.way[0]!.z - o.pos.z) < 0.55) o.way.shift();
+      const strayed = Math.hypot(o.wayTo.x - x, o.wayTo.z - z);
+      if (!o.way.length || (gap < 9 && strayed > 2.5 && this.straight(o, x, z))) o.way = null;
+      else {
+        if (strayed > 4 + gap * 0.15) this.askWay(o, x, z); // they've moved on: a fresh one, following this meanwhile
+        tx = o.way[0]!.x;
+        tz = o.way[0]!.z;
+        if (o.way[0]!.climb) o.scramble = Math.max(o.scramble, 0.3);
       }
+    }
+    const want = bearing(tx - o.pos.x, tz - o.pos.z);
+    // Not getting anywhere: find the way round, or if there isn't one, over the fence.
+    if ((o.gapIn -= dt) <= 0) {
+      o.gapIn = 1.1;
+      const moved = Math.hypot(o.pos.x - o.was.x, o.pos.z - o.was.z);
+      o.was.copy(o.pos);
+      if (moved < Math.min(0.7, speed * 0.4) && gap > 1.6) {
+        if (o.way) {
+          o.way = null;
+          o.scramble = inStation(o.pos.x, o.pos.z) ? 0 : 1.6;
+          o.detourIn = 0;
+        } else this.askWay(o, x, z);
+      } else if (!o.way && gap > o.lastGap - 0.5 && gap > 3) this.askWay(o, x, z);
       o.lastGap = gap;
     }
     if ((o.detourIn -= dt) <= 0) {
       o.detourIn = 0.14 + Math.random() * 0.08;
-      o.detour = this.wayRound(o, want, o.scramble > 0 ? 2.1 : 0.9, Math.min(1.5, gap));
+      o.detour = this.wayRound(o, want, o.scramble > 0 ? 2.1 : 0.9, Math.min(1.5, Math.hypot(tx - o.pos.x, tz - o.pos.z)));
+      if (!o.way && gap > 3 && Math.abs(o.detour) > 40) this.askWay(o, x, z);
       this.h.openDoor(o.pos);
     }
     o.heading = turnTo(o.heading, want + o.detour, 420 * dt);
@@ -1346,8 +1391,32 @@ export class Police {
     dir.set(Math.sin(h), 0, -Math.cos(h));
     eye.set(o.pos.x, o.pos.y + (o.scramble > 0 ? 2.1 : 0.9), o.pos.z);
     if (this.h.collision.rayStatic(eye, dir, 0.36 + step) === null) o.pos.addScaledVector(dir, step);
-    else o.detourIn = 0;
+    else {
+      // Up against something: no running on the spot.
+      o.detourIn = 0;
+      o.speed = Math.min(o.speed, 0.25);
+    }
     this.settle(o, dt);
+  }
+
+  private askWay(o: Officer, x: number, z: number): void {
+    if (o.askIn > 0 || this.ways.waiting(o.id)) return;
+    o.askIn = 1.4 + Math.random() * 0.6;
+    const id = o.id;
+    this.ways.ask(id, o.pos, x, z, (legs) => {
+      if (o.id !== id || !o.alive || o.aboard) return;
+      o.way = legs?.length ? legs : null;
+      o.wayTo.set(x, 0, z);
+      if (!legs && !inStation(o.pos.x, o.pos.z)) o.scramble = 1.8;
+    });
+  }
+
+  /** Could they walk straight there? */
+  private straight(o: Officer, x: number, z: number): boolean {
+    eye.set(o.pos.x, o.pos.y + 0.8, o.pos.z);
+    dir.set(x - o.pos.x, terrainHeight(x, z) + pavedHeight(x, z) - o.pos.y, z - o.pos.z);
+    const d = dir.length();
+    return d < 0.5 || this.h.collision.rayStatic(eye, dir.divideScalar(d), d - 0.3) === null;
   }
 
   private wayRound(o: Officer, want: number, height: number, reach: number): number {

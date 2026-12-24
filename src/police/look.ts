@@ -75,7 +75,7 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   }).map((l) => l.map((c) => new Color(c)));
 
   const extras: Extra[] = [...face(style)];
-  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot']) => extras.push({ part, at, size, colour: new Color(colour), rot });
+  const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot'], shape?: Extra['shape']) => extras.push({ part, at, size, colour: new Color(colour), rot, shape });
   belt(add);
   boots(add);
   if (kind === 'patrol' || kind === 'sergeant') beatKit(add, kind === 'sergeant', hair, shirtSleeves);
@@ -106,7 +106,7 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   return { paint, figure, drawn: heavy ? figure : { build, bulk, extras: out }, rifle: kind === 'armed' };
 }
 
-type Add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot']) => void;
+type Add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot'], shape?: Extra['shape']) => void;
 
 /** Duty belt: buckle, cuffs, spray, baton and a holster on the right hip. */
 function belt(add: Add): void {
@@ -214,17 +214,16 @@ function riotKit(add: Add): void {
   add(P.torso, [0.12, 0.38, -0.186], [0.045, 0.05, 0.01], 0xd9b64a);
   add(P.torso, [-0.12, 0.36, -0.19], [0.06, 0.11, 0.035], BLACK); // radio
   add(P.torso, [-0.14, 0.46, -0.19], [0.01, 0.1, 0.01], BLACK);
-  // A domed shell, in layers, down over the ears and the back of the neck.
-  add(P.helmet, [0, 0.235, 0.012], [0.302, 0.1, 0.335], NAVY);
-  add(P.helmet, [0, 0.3, 0.014], [0.282, 0.06, 0.312], NAVY);
-  add(P.helmet, [0, 0.342, 0.016], [0.232, 0.05, 0.256], NAVY);
-  add(P.helmet, [0, 0.366, 0.016], [0.04, 0.024, 0.2], 0x2b3a5c);
-  for (const s of [-1, 1]) add(P.helmet, [s * 0.14, 0.13, 0.03], [0.026, 0.13, 0.17], NAVY);
-  add(P.helmet, [0, 0.15, 0.165], [0.27, 0.12, 0.03], NAVY);
-  for (const z of [-0.158, 0.181]) for (let i = 0; i < 9; i++) add(P.helmet, [-0.12 + i * 0.03, 0.225 + (i % 2) * 0.016, z], [0.03, 0.016, 0.005], 0xf4f6f8);
+  // A smooth domed shell over a rounded rim, down over the ears and the back of the neck.
+  const flat: [number, number, number] = [0, 0, 0];
+  add(P.helmet, [0, 0.225, 0.012], [0.318, 0.35, 0.352], NAVY, flat, 'ball');
+  add(P.helmet, [0, 0.196, 0.012], [0.324, 0.05, 0.36], 0x141d33, flat, 'round');
+  add(P.helmet, [0, 0.388, 0.016], [0.045, 0.03, 0.17], 0x2b3a5c, flat, 'round');
+  for (const s of [-1, 1]) add(P.helmet, [s * 0.142, 0.13, 0.03], [0.034, 0.15, 0.18], NAVY, flat, 'round');
+  add(P.helmet, [0, 0.14, 0.158], [0.27, 0.14, 0.045], NAVY, flat, 'round');
   add(P.head, [0, 0.075, 0.12], [0.24, 0.13, 0.03], BLACK); // neck guard
   // Visor: a frame round a pale strip above the eyes, so the face still shows.
-  add(P.helmet, [0, 0.21, -0.17], [0.27, 0.03, 0.025], BLACK);
+  add(P.helmet, [0, 0.235, -0.168], [0.27, 0.055, 0.03], BLACK, flat, 'round');
   for (const s of [-1, 1]) add(P.head, [s * 0.128, 0.12, -0.13], [0.014, 0.18, 0.06], 0x6f8b99);
   add(P.head, [0, 0.035, -0.172], [0.25, 0.012, 0.012], 0x9db4c0);
   for (const p of [P.armUL, P.armUR]) add(p, [0, -0.05, 0], [0.16, 0.13, 0.17], 0x23272d);

@@ -352,7 +352,7 @@ export class WarehouseSolo {
     this.hooks.strike.removeTarget(b.hitbox.handle);
     this.hooks.strike.removeTarget(b.hitbox.headHandle);
     b.hitbox.setEnabled(false);
-    b.hitbox.body.setNextKinematicTranslation({ x: 0, y: -100, z: 0 });
+    b.hitbox.away();
     this.pool.push(b.hitbox);
   }
 

@@ -268,6 +268,10 @@ interface Debris {
   body: RAPIER.RigidBody;
 }
 
+/** Where the player's looking from (kept by StrikeWorld), and how far off traffic can take the ground on trust (m). */
+export const vehicleEye = new Vector3();
+const FAR_ROAD = 130;
+
 export class Vehicle {
   readonly group = new Group();
   readonly kind: VehicleKind;
@@ -347,6 +351,7 @@ export class Vehicle {
     private readonly home: { x: number; z: number; heading: number; paint?: number },
     readonly route: Route | null,
   ) {
+    this.group.userData.tracked = true;
     const kind: VehicleKind = KINDS[kindId];
     this.kind = kind;
     this.radius = Math.hypot(kind.half[0], kind.half[1] + 1, kind.half[2]) + 1.5;
@@ -990,12 +995,27 @@ export class Vehicle {
 
   /** How far above the bare ground it's riding (m). */
   private ride = 0.1;
+  /** The slope it's on (rad), and how many frames since it last looked. */
+  private slope = 0;
+  private coast = 0;
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
   private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' ? 0.03 : 0.1): void {
+    const gone = Math.hypot(x - this.group.position.x, z - this.group.position.z);
+    // Across town, traffic carries on up or down the slope it's on, and only looks at the road again every few frames.
+    if (gone < 1.5 && this.coast < 4 && vehicleEye.distanceToSquared(this.group.position) > FAR_ROAD ** 2) {
+      this.coast++;
+      this.heading = heading;
+      const a = heading * DEG;
+      const ahead = (x - this.group.position.x) * Math.sin(a) - (z - this.group.position.z) * Math.cos(a);
+      this.group.position.set(x, this.group.position.y + Math.tan(this.slope) * ahead, z);
+      this.group.quaternion.setFromAxisAngle(UP, -a).multiply(qa.setFromAxisAngle(RIGHT, this.slope));
+      this.stand();
+      return;
+    }
+    this.coast = 0;
     // Wheels on the tarmac, which lies a little above the ground (easing up onto a junction's patch).
     const want = Math.max(lift, pavedHeight(x, z));
-    const gone = Math.hypot(x - this.group.position.x, z - this.group.position.z);
     this.ride = gone > 3 ? want : this.ride + (want - this.ride) * Math.min(1, gone * 0.6);
     lift = this.ride;
     this.heading = heading;
@@ -1005,10 +1025,15 @@ export class Vehicle {
     const fz = -Math.cos(h) * base;
     const front = terrainHeight(x + fx, z + fz);
     const back = terrainHeight(x - fx, z - fz);
-    const pitch = Math.atan2(front - back, base * 2);
+    const pitch = (this.slope = Math.atan2(front - back, base * 2));
     // The bus stands on its axles: its middle can be well off the ground over a dip.
     this.group.position.set(x, (this.bus ? (front + back) / 2 : terrainHeight(x, z)) + lift, z);
     this.group.quaternion.setFromAxisAngle(UP, -h).multiply(qa.setFromAxisAngle(RIGHT, pitch));
+    this.stand();
+  }
+
+  /** Its parts and its solid body, where the vehicle now is. */
+  private stand(): void {
     this.group.updateMatrixWorld();
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);

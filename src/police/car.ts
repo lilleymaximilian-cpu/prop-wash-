@@ -18,6 +18,10 @@ export interface CarWorld {
   clear(from: Vector3, dir: Vector3, max: number): boolean;
 }
 
+const unit = (x: number, z: number): [number, number] => {
+  const l = Math.hypot(x, z) || 1;
+  return [x / l, z / l];
+};
 const from = new Vector3();
 const dir = new Vector3();
 
@@ -30,6 +34,9 @@ export class Car {
   task: CarTask = 'patrol';
   target = 0;
   siren = false;
+  /** Can its crew see who they're after, and when they next look (s). */
+  sees = false;
+  lookIn = 0;
   /** After somebody in a car, rather than on foot. */
   hunting = false;
   readonly crew: Officer[] = [];
@@ -59,18 +66,43 @@ export class Car {
     this.heading = heading;
     this.speed = 0;
     this.path = [];
-    this.hunting = false;
+    this.hunting = this.sees = false;
     this.arrived = this.jam = this.idle = this.stuck = this.backing = 0;
     this.planIn = 0;
   }
 
-  /** Drive to near (x, z). */
-  goTo(x: number, z: number, again = false): void {
+  /** Drive to near (x, z). `going`: which way whoever's there is off, to carry on up the road after them. */
+  goTo(x: number, z: number, again = false, going: Vector3 | null = null): void {
     if (!again && this.goal.x === x && this.goal.z === z && this.path.length) return;
     this.goal.set(x, 0, z);
     const here = nearestStop(this.x, this.z);
     this.path = plan(here, nearestStop(x, z));
     this.at = 0;
+    if (going && going.lengthSq() > 9) {
+      const all = roadStops();
+      const seen = new Set(this.path.slice(-3));
+      for (let k = 0; k < 14; k++) {
+        const n = this.path[this.path.length - 1]!;
+        let best = -1;
+        let most = -0.2;
+        const len = going.length();
+        for (const m of all[n]!.next) {
+          if (seen.has(m)) continue;
+          // The way they were going to start with, then wherever the road leads.
+          const p = this.path[this.path.length - 2];
+          const [ux, uz] = k < 2 || p === undefined ? [going.x / len, going.z / len] : unit(all[n]!.x - all[p]!.x, all[n]!.z - all[p]!.z);
+          const [vx, vz] = unit(all[m]!.x - all[n]!.x, all[m]!.z - all[n]!.z);
+          const along = ux * vx + uz * vz;
+          if (along > most) {
+            most = along;
+            best = m;
+          }
+        }
+        if (best < 0) break;
+        seen.add(best);
+        this.path.push(best);
+      }
+    }
     // Don't double back to a stop already behind the car.
     const s = roadStops();
     if (this.path.length > 1) {
@@ -78,7 +110,7 @@ export class Car {
       const b = s[this.path[1]!]!;
       if ((b.x - a.x) * (this.x - a.x) + (b.z - a.z) * (this.z - a.z) > 0) this.at = 1;
     }
-    this.planIn = 3;
+    this.planIn = going ? 1.5 : 3;
     this.arrived = 0;
   }
 
@@ -87,8 +119,8 @@ export class Car {
     return this.at >= this.path.length;
   }
 
-  /** `chase`: drive straight at this point rather than along the road, stopping `gap` m short; or null. */
-  update(dt: number, w: CarWorld, chase: Vector3 | null, gap: number): void {
+  /** `going`: how fast that point's moving. `chase`: drive straight at this point rather than along the road, stopping `gap` m short; or null. */
+  update(dt: number, w: CarWorld, chase: Vector3 | null, gap: number, going: Vector3 | null = null): void {
     const v = this.v;
     if (v.destroyed || v.taken) return;
     if (v.sliding) {
@@ -109,7 +141,9 @@ export class Car {
       tx = chase.x;
       tz = chase.z;
       const d = Math.hypot(tx - this.x, tz - this.z);
-      want = Math.min(top, Math.max(0, (d - gap) * 1.1));
+      // On their bumper: at their speed, not stopping and starting.
+      const pace = going && d > 1 ? Math.max(0, (going.x * (tx - this.x) + going.z * (tz - this.z)) / d) : 0;
+      want = Math.min(top, Math.max(0, (d - gap) * 1.1 + pace));
       parked = want === 0;
     } else {
       const ahead = 5 + this.speed * 0.45;
@@ -139,10 +173,13 @@ export class Car {
       this.speed += (-4 - this.speed) * Math.min(1, dt * 3);
       turn = -Math.sign(turn || 1) * 30;
     } else {
+      const quick = this.task === 'respond' && !this.army;
       want *= Math.max(0.22, 1 - Math.abs(turn) / 85);
+      // Swinging round after somebody: keep it moving, a car can't turn on the spot.
+      if (quick && !parked && Math.abs(turn) > 45 && want > 0.3) want = Math.max(want, 6.5);
       const block = this.ahead(w, 0);
       if (block < 3.5 + this.speed * 0.75) want = Math.min(want, Math.max(0, (block - 3.5) * 0.9));
-      this.speed += Math.max(-13 * dt, Math.min(6.5 * dt, want - this.speed));
+      this.speed += Math.max(-13 * dt, Math.min((quick ? 8.5 : 6.5) * dt, want - this.speed));
       // Wanting to move but not moving: back up and try again.
       this.stuck = want < 0.5 && (parked || !(block < 5)) ? 0 : Math.abs(this.speed) < 0.6 ? this.stuck + dt : 0;
       if (this.stuck > 2.6) {
@@ -151,7 +188,7 @@ export class Car {
       }
     }
     if (Math.abs(this.speed) > 0.05) {
-      const rate = Math.min(120, Math.abs(this.speed) * 17) * Math.sign(this.speed);
+      const rate = Math.min(this.task === 'respond' ? 150 : 120, Math.abs(this.speed) * (this.task === 'respond' ? 21 : 17)) * Math.sign(this.speed);
       this.heading = wrap(this.heading + Math.max(-Math.abs(rate) * dt, Math.min(Math.abs(rate) * dt, turn * dt * 6)) * Math.sign(rate || 1));
     }
     const step = this.speed * dt;

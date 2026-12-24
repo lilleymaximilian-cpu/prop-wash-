@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
 import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
-import { FLAT_ZONES, FOREST, GATES, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
+import { FLAT_ZONES, FOREST, GATES, POLICE_STATION, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
 import { onYard } from './countryside';
 import { CUT_TOP, FIELDS, surfaceHeight, spokeAngle, tunnelFrame } from './terrain';
 import { SHADOW_LAYER } from './sky';
@@ -322,6 +322,12 @@ function placeTrees(): Tree[] {
     const r = i % 2 ? FIELDS.middle : FIELDS.outer;
     const a = spokeAngle(i, r);
     wood(Math.cos(a) * r, Math.sin(a) * r, 17, 15);
+  }
+  // On the lawn behind the police station, and beside it.
+  for (const [dx, dz, scale] of [[-20, 2, 0.78], [-19.6, 13, 0.9], [-20, 23.5, 0.72], [3.5, 25.6, 0.66]] as const) {
+    const x = POLICE_STATION.x + dx;
+    const z = POLICE_STATION.z + dz;
+    out.push({ x, z, y: surfaceHeight(x, z), scale, pine: false });
   }
   return out;
 }
