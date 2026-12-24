@@ -266,6 +266,38 @@ export const SPAWNS: SpawnSpot[] = [
  */
 export const POLICE_STATION: GateSpot = { x: 2.6, z: -83.6, headingDeg: 90 };
 
+/** Jubilee Park: the block between downtown and the police station, round a boating lake (see structures/park.ts). */
+export const PARK: Spot = { x: -4, z: -137 };
+/** The lake's shore, relative to PARK: two pools with a narrow waist between them, which the bridge crosses. */
+export const LAKE: [number, number][] = [
+  [-19, -3], [-16.4, -9.4], [-9.5, -11.6], [-4, -8.8], [0, -5.2], [4.2, -6], [10, -8.8], [16, -6.6],
+  [18, -0.4], [15.4, 6], [9, 8.4], [3.6, 4.6], [0, 1.4], [-4, 2.6], [-9.4, 6.2], [-15.4, 4.4],
+];
+/** The petrol station, on the corner opposite the start. */
+export const PETROL: Spot = { x: 42, z: 1 };
+/** St Aidan's, on the hill east of the start; the tower end faces west. */
+export const CHURCH: Spot = { x: 95, z: -4 };
+/** The floodlit cage pitch on the south-east estate, long side along X. */
+export const PITCH: Spot & { hx: number; hz: number } = { x: 107.5, z: 184, hx: 20, hz: 12.5 };
+/** Trees planted on purpose in those places: x, z, size. */
+export const PLANTED: [number, number, number][] = [
+  // The park, round its edge and by the water.
+  [-28, -158, 1], [-17, -160, 0.85], [-6, -161, 1.05], [16, -158, 0.9], [19, -149, 1.05], [-29, -146, 0.9], [-29.5, -131, 1.1], [-28, -119, 0.95],
+  [-17, -114.5, 0.8], [18.5, -115.5, 0.95], [19.5, -126, 0.8], [2.5, -148.5, 0.62], [-21, -126.5, 0.7],
+  // The churchyard.
+  [80, -13, 0.95], [84, 6.5, 0.8], [108, 7, 1], [111, -9, 0.9], [99, -18.5, 0.8],
+  // By the pitch.
+  [84, 201, 0.8], [99, 203, 0.9],
+];
+
+/** Ground those places take up (x0, x1, z0, z1): no wild trees or hedges on it. */
+export const PLOTS: [number, number, number, number][] = [
+  [PARK.x - 30, PARK.x + 28, PARK.z - 28, PARK.z + 24],
+  [PETROL.x - 18, PETROL.x + 18, PETROL.z - 19, PETROL.z + 19],
+  [CHURCH.x - 20, CHURCH.x + 19, CHURCH.z - 18, CHURCH.z + 17],
+  [PITCH.x - 26, PITCH.x + 36, PITCH.z - 20, PITCH.z + 19],
+];
+
 /** Areas the terrain is flattened for, so buildings and gates sit level. */
 export interface FlatZone extends Spot {
   radius: number;

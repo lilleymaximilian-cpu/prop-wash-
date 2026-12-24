@@ -1,10 +1,14 @@
 import { SmallThings } from './smallThings';
-import { type Mesh, type Object3D, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { type Mesh, MeshBasicMaterial, type Object3D, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, CHURCH, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
+import { PETROL_LIGHTS, buildPetrolStation } from './structures/petrolStation';
+import { CHURCH_LIGHTS, buildChurch } from './structures/church';
+import { PITCH_FLOODS, buildCagePitch } from './structures/cagePitch';
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
 import { buildParade } from './structures/parade';
@@ -159,6 +163,24 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     return { mesh: m, c: sph.center.clone().applyMatrix4(m.matrixWorld), r2: (sph.radius + INSIDE_VIEW) ** 2 };
   });
 
+  // The places between the streets: the park, the petrol station, the church and the cage pitch.
+  const lit = b.twin(77);
+  b.levelPlot = lit.levelPlot = true;
+  const places: Object3D[] = [];
+  b.setFrame(PARK.x, ground(PARK.x + 24, PARK.z - 22), PARK.z);
+  places.push(...buildPark(b, lit));
+  b.setFrame(PETROL.x, ground(PETROL.x, PETROL.z), PETROL.z);
+  places.push(...buildPetrolStation(b, lit, (x, y, z, sx, sy, sz) => shopGlass.add(b.toWorld(x, y, z), new Vector3(sx, sy, sz), b.rotation)));
+  b.setFrame(CHURCH.x, ground(CHURCH.x, CHURCH.z), CHURCH.z);
+  places.push(...buildChurch(b, lit));
+  b.setFrame(PITCH.x, ground(PITCH.x, PITCH.z), PITCH.z);
+  places.push(...buildCagePitch(b, lit));
+  b.levelPlot = false;
+  const placeGlow = lit.build();
+  placeGlow.material = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  placeGlow.castShadow = placeGlow.receiveShadow = false;
+  scene.add(...places, placeGlow);
+
   b.setFrame(COMBAT_ZONE.x, ground(COMBAT_ZONE.x, COMBAT_ZONE.z), COMBAT_ZONE.z, 0);
   scene.add(buildCombatZone(b));
 
@@ -173,7 +195,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   buildDowntown(b);
   const glass = b.sibling(41);
   // The street lamps stand on their own (a car can knock them down, see lampPosts.ts), not in the merged scenery.
-  const spots = streetLights().map((l) => ({ ...l, y: ground(l.x, l.z) }));
+  const spots = [...streetLights(), ...PARK_LAMPS.map(([x, z, headingDeg]) => ({ x, z, headingDeg }))].map((l) => ({ ...l, y: ground(l.x, l.z) }));
   const heads: Vector3[] = spots.map((l) => {
     b.setFrame(l.x, l.y, l.z, l.headingDeg);
     return b.toWorld(...LAMP_HEAD);
@@ -194,6 +216,14 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     floors.push(l.floor);
     pools.push(l.pool);
   }
+  for (const [p, list, pool] of [[PETROL, PETROL_LIGHTS, 9], [CHURCH, CHURCH_LIGHTS, 5]] as const) {
+    for (const [x, y, z] of list) {
+      const g = ground(p.x, p.z);
+      heads.push(new Vector3(p.x + x, g + y, p.z + z));
+      floors.push(g + 0.09);
+      pools.push(pool);
+    }
+  }
   // And the floodlight masts round the military base, which go over like the street lamps.
   const postSpots: { x: number; y: number; z: number; headingDeg: number; kind?: LampKind; light?: number }[] = [...spots];
   for (const l of baseLights(BASE.x, ground(BASE.x, BASE.z), BASE.z)) {
@@ -201,6 +231,13 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     heads.push(new Vector3(l.x + FLOOD_HEAD[0], l.y + FLOOD_HEAD[1], l.z + FLOOD_HEAD[2]));
     floors.push(l.floor);
     pools.push(l.pool);
+  }
+  for (const [x, z] of PITCH_FLOODS) {
+    const at = { x: PITCH.x + x, y: ground(PITCH.x + x, PITCH.z + z), z: PITCH.z + z };
+    postSpots.push({ ...at, headingDeg: 0, kind: 'flood', light: heads.length });
+    heads.push(new Vector3(at.x + FLOOD_HEAD[0], at.y + FLOOD_HEAD[1], at.z + FLOOD_HEAD[2]));
+    floors.push(at.y + 0.08);
+    pools.push(13);
   }
   const lamps = new StreetLighting(heads, glass.build(), floors, pools);
   scene.add(lamps.group);
@@ -295,6 +332,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       lamps.setNight(on);
       setSpoonsNight(on);
       setBanjoNight(on);
+      for (const o of places) (o.userData.night as ((on: boolean) => void) | undefined)?.(on);
+      (placeGlow.material as MeshBasicMaterial).color.setScalar(on ? 1.15 : 0.7);
     },
     behind,
     pieces: { sky: sky.dome, grass: grass.group, buildings: chunks, land, roads },
@@ -306,6 +345,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
         return sky.wholeMap(TOP_DOWN.half);
       }),
     update(time, dt, cameraPos, dronePos) {
+      waterTime.value = time;
       grass.update(time, cameraPos);
       sky.update(cameraPos, dronePos);
       lamps.update(cameraPos);

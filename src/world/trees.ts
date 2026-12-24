@@ -19,7 +19,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
 import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
-import { FLAT_ZONES, FOREST, GATES, POLICE_STATION, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
+import { FLAT_ZONES, FOREST, GATES, PLANTED, PLOTS, POLICE_STATION, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
 import { onYard } from './countryside';
 import { CUT_TOP, FIELDS, surfaceHeight, spokeAngle, tunnelFrame } from './terrain';
 import { SHADOW_LAYER } from './sky';
@@ -323,6 +323,7 @@ function placeTrees(): Tree[] {
     const a = spokeAngle(i, r);
     wood(Math.cos(a) * r, Math.sin(a) * r, 17, 15);
   }
+  for (const [x, z, scale] of PLANTED) out.push({ x, z, y: surfaceHeight(x, z), scale, pine: false });
   // On the lawn behind the police station, and beside it.
   for (const [dx, dz, scale] of [[-20, 2, 0.78], [-19.6, 13, 0.9], [-20, 23.5, 0.72], [3.5, 25.6, 0.66]] as const) {
     const x = POLICE_STATION.x + dx;
@@ -336,6 +337,7 @@ const TUNNEL_LEN = Math.hypot(TUNNEL.b[0] - TUNNEL.a[0], TUNNEL.b[1] - TUNNEL.a[
 
 function isClear(x: number, z: number): boolean {
   for (const zone of FLAT_ZONES) if (Math.hypot(x - zone.x, z - zone.z) < zone.radius + 6) return false;
+  for (const [x0, x1, z0, z1] of PLOTS) if (x > x0 && x < x1 && z > z0 && z < z1) return false;
   for (const h of SAFE_HOUSES) if (Math.hypot(x - h.x, z - h.z) < 12) return false; // the safe houses and their gardens
   if (Math.abs(x - POWER_LINE.x) < 9) return false;
   if (distanceToRoad(x, z) < 4) return false;

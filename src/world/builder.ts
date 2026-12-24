@@ -69,15 +69,20 @@ export class StaticBuilder {
   private readonly parts: BufferGeometry[] = [];
   /** The big solid blocks among the parts (see behind.ts). */
   readonly solids: Solid[] = [];
-  private readonly frame = new Matrix4();
-  private readonly frameRot = new Quaternion();
+  /** Set while building on a plot already levelled all over: nothing needs stretching down to the ground. */
+  levelPlot = false;
+  private readonly frame: Matrix4;
+  private readonly frameRot: Quaternion;
   private readonly rand: () => number;
   private readonly saved: { frame: Matrix4; rot: Quaternion }[] = [];
 
   constructor(
     private readonly collision: CollisionWorld | null,
     seed = 1,
+    shares?: StaticBuilder,
   ) {
+    this.frame = shares?.frame ?? new Matrix4();
+    this.frameRot = shares?.frameRot ?? new Quaternion();
     this.rand = mulberry32(seed);
   }
 
@@ -109,10 +114,12 @@ export class StaticBuilder {
     return this;
   }
 
-  /**
-   * A second builder in the same frame with no collision (for parts that need
-   * their own material, like see-through glass: build it and set its material).
-   */
+  /** Like sibling(), but always drawing wherever this one is: for lit parts put in alongside the rest. */
+  twin(seed = 3): StaticBuilder {
+    return new StaticBuilder(null, seed, this);
+  }
+
+  /** A separate builder, set down where this one is now, that adds nothing solid (for see-through or glowing parts). */
   sibling(seed = 2): StaticBuilder {
     const b = new StaticBuilder(null, seed);
     b.frame.copy(this.frame);
@@ -153,6 +160,7 @@ export class StaticBuilder {
    * aren't standing on the ground (upper floors, roofs) are left alone.
    */
   private reachGround(center: Vector3, rot: Quaternion, sx: number, sy: number, sz: number): number {
+    if (this.levelPlot) return sy;
     const bottom = center.y - sy / 2;
     const here = terrainHeight(center.x, center.z);
     if (bottom - here > 0.8 || bottom - here < -0.6) return sy;

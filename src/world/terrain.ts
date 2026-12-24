@@ -13,7 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, HOUSES, PARADE, pavementWidth, ROADS, SAFE_HOUSES, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, HOUSES, CHURCH, PARADE, PARK, PETROL, PITCH, pavementWidth, ROADS, SAFE_HOUSES, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
 import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
@@ -207,10 +207,16 @@ const PADS: Pad[] = [
   pad(PARADE.x, PARADE.z, PARADE.headingDeg, -12.4, 30.4, -5.8, 15.2, 2),
   // Safe houses (zombie mode boards them up).
   ...SAFE_HOUSES.map((h) => pad(h.x, h.z, h.headingDeg, -7.8, 7.8, -9, 5.8, 3)),
+  // The park, the petrol station, the churchyard, and the cage pitch with its changing rooms.
+  pad(PARK.x, PARK.z, 0, -27, 25, -25.6, 22.1, 4.8),
+  pad(PETROL.x, PETROL.z, 0, -14.6, 15, -15.6, 15.6, 6),
+  pad(CHURCH.x, CHURCH.z, 0, -16, 16, -15, 13, 9),
+  pad(PITCH.x, PITCH.z, 0, -22.4, 32, -17, 15.4, 6),
   // Spoons, with its entrance steps.
   pad(SPOONS.x, SPOONS.z, SPOONS.headingDeg, -11.4, 11.4, -12.2, 10.4, 2),
 ];
 const PAD_REACH = 26;
+const LAKE_BOWLS = [[PARK.x - 11, PARK.z - 2.7], [PARK.x + 10, PARK.z - 0.3]] as const;
 
 /*
  * The ridge the tunnel goes through: a grassy spur running down off the northern hills and across
@@ -320,7 +326,13 @@ function workOutHeight(x: number, z: number, whole = false): number {
       bestLevel = p.level;
     }
   }
-  return bestW > 0 ? h + (bestLevel - h) * bestW : h;
+  if (bestW > 0) h += (bestLevel - h) * bestW;
+  // The bed of the park's lake: two shallow bowls, well inside the shore.
+  for (const [cx, cz] of LAKE_BOWLS) {
+    const r = Math.hypot(x - cx, z - cz);
+    if (r < 6) h -= 0.85 * (1 - smoothstep(1.5, 6, r));
+  }
+  return h;
 }
 
 function samplesNear(cx: number, cz: number): RoadSample[][] {
@@ -380,6 +392,7 @@ function roadedHeight(x: number, z: number): number {
 
 const GRASS = new Color(0x58702f);
 const LUSH = new Color(0x4a6a26);
+const LAWN = new Color(0x527a2c);
 const DRY = new Color(0x948a5c);
 const STRAW = new Color(0x8f8a4a);
 const DARK = new Color(0x3a4f26);
@@ -428,6 +441,8 @@ export function groundColour(x: number, z: number, y: number, out: Color): Color
   const worn = Math.max(0, Math.sin(x / 23 + 1.3) * Math.sin(z / 29 - 0.7) - 0.82) * 4 * (1 - smoothstep(200, 300, r));
   if (r > 300) farmland(x, z, r, out);
   out.lerp(SOIL, Math.min(0.6, worn));
+  // The park's lawns are watered and mown.
+  out.lerp(LAWN, 0.85 * (1 - smoothstep(24, 32, Math.max(Math.abs(x - PARK.x), Math.abs(z - PARK.z)))));
   const inForest = 1 - smoothstep(FOREST.radius * 0.6, FOREST.radius * 1.2, Math.hypot(x - FOREST.x, z - FOREST.z));
   return out.lerp(DARK, inForest * 0.7);
 }

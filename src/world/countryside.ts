@@ -1,10 +1,10 @@
 import {
-  BufferAttribute, BufferGeometry, CanvasTexture, Color, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, RepeatWrapping,
+  BufferAttribute, BufferGeometry, CanvasTexture, CatmullRomCurve3, Vector3, Color, LinearMipmapLinearFilter, Mesh, MeshLambertMaterial, RepeatWrapping,
 } from 'three';
 import { mulberry32, type StaticBuilder } from './builder';
 import { weather } from './concrete';
 import { LATE } from './drawOrder';
-import { BANDO, BASE, CHECKPOINT, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
+import { BANDO, BASE, CHECKPOINT, CHURCH, LAKE, PARK, PETROL, PITCH, PLOTS, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
 import { distanceToRoad } from './roads';
 import { drawnHeight, FIELDS, groundColour, spokeAngle, terrainHeight, tunnelFrame } from './terrain';
 
@@ -20,7 +20,10 @@ const CONCRETE = new Color(0x918e86);
 const GRAVEL = new Color(0x8b8272);
 const EARTH = new Color(0x6f5b41);
 const FLAGS = new Color(0xa19c91);
+/** Soft rubber under the swings. */
+const PLAY = new Color(0x7a4638);
 const LIFT = 0.07;
+
 
 /** A straight-edged yard: centre, heading, half-sizes. */
 interface Yard { x: number; z: number; headingDeg: number; hx: number; hz: number; c: Color }
@@ -50,6 +53,10 @@ const YARDS: Yard[] = [
   { x: PS.x - 14.7, z: PS.z + 10, headingDeg: 0, hx: 1.5, hz: 14, c: FLAGS },
   { x: PS.x - 3.5, z: PS.z + 22.4, headingDeg: 0, hx: 9.8, hz: 1.4, c: FLAGS },
   { x: PS.x - 5.8, z: PS.z + 25.6, headingDeg: 0, hx: 1.1, hz: 2.4, c: FLAGS },
+  // The petrol station's forecourt, the hard standing by the cage pitch, and the park's play area.
+  { x: PETROL.x, z: PETROL.z, headingDeg: 0, hx: 14.4, hz: 15.5, c: TARMAC },
+  { x: PITCH.x + 26.5, z: PITCH.z - 2, headingDeg: 0, hx: 5, hz: 9, c: TARMAC },
+  { x: PARK.x - 9, z: PARK.z + 14.2, headingDeg: 0, hx: 9.2, hz: 4.3, c: PLAY },
   // Inside the base's walls.
   { x: BASE.x, z: BASE.z, headingDeg: 0, hx: 39.5, hz: 31.5, c: GRAVEL },
 ];
@@ -61,7 +68,28 @@ const TRACKS: Track[] = [
   { pts: [[-134, -232], [-127, -227], [-121, -222]], half: 2.4, soft: 0, c: FLAGS },
 ];
 
+// Jubilee Park's paths: round the lake, up to the bridge both ends, and out to its gates.
+{
+  const P = (x: number, z: number): [number, number] => [PARK.x + x, PARK.z + z];
+  const ring = shoreRing(2.3, 72);
+  TRACKS.push(
+    { pts: [...ring, ring[0]!, ring[1]!], half: 1.05, soft: 0, c: FLAGS },
+    { pts: [P(0, 5), P(0.6, 8), P(1.2, 11.5)], half: 1.4, soft: 0, c: FLAGS },
+    { pts: [P(19.5, -1), P(24.5, -1), P(29.5, 0)], half: 1.5, soft: 0, c: FLAGS },
+    {
+      pts: new CatmullRomCurve3([P(0, -8.6), P(-0.4, -13), P(-2.4, -17.4), P(-5, -21.4), P(-6, -25), P(-6, -27)].map(([x, z]) => new Vector3(x, 0, z))).getPoints(26).map((p): [number, number] => [p.x, p.z]),
+      half: 1.2, soft: 0, c: FLAGS,
+    },
+  );
+}
+// The gravel drive up to the church, round by its porch; and the path out to the road from the cage pitch.
+TRACKS.push(
+  { pts: [[70, 60.5], [77, 48], [81, 34], [82.5, 20], [84, 9], [88, 3.5], [CHURCH.x + 3, CHURCH.z + 7.2], [106, 3]], half: 1.7, soft: 0.7, c: GRAVEL },
+  { pts: [[PITCH.x + 26.5, PITCH.z + 6.5], [PITCH.x + 27.5, PITCH.z + 15]], half: 2.2, soft: 0, c: TARMAC },
+);
+
 const PATCHES: Patch[] = [
+  { x: CHURCH.x - 13.5, z: CHURCH.z + 1, r: 5.5, c: GRAVEL },
   { x: BANDO.x, z: BANDO.z, r: 17, c: EARTH },
   { x: HILLTOP.x, z: HILLTOP.z, r: 12, c: GRAVEL },
   { x: HILLTOP.x + 20, z: HILLTOP.z + 8, r: 9, c: EARTH },
@@ -84,8 +112,34 @@ for (const h of SAFE_HOUSES) {
   }
 }
 
+/** Points round the lake, `out` metres back from its shore. */
+export function shoreRing(out: number, n: number): [number, number][] {
+  const pts = new CatmullRomCurve3(LAKE.map(([x, z]) => new Vector3(PARK.x + x, 0, PARK.z + z)), true, 'centripetal').getSpacedPoints(n).slice(0, n);
+  return pts.map((p, i) => {
+    const a = pts[(i + n - 1) % n]!;
+    const b = pts[(i + 1) % n]!;
+    const l = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    return [p.x + ((b.z - a.z) / l) * out, p.z - ((b.x - a.x) / l) * out];
+  });
+}
+
+/** Is (x, z) in the lake? */
+export function inLake(x: number, z: number): boolean {
+  let inside = false;
+  for (let i = 0, j = LAKE.length - 1; i < LAKE.length; j = i++) {
+    const [ax, az] = LAKE[i]!;
+    const [bx, bz] = LAKE[j]!;
+    const px = x - PARK.x;
+    const pz = z - PARK.z;
+    if (az > pz !== bz > pz && px < ((bx - ax) * (pz - az)) / (bz - az) + ax) inside = !inside;
+  }
+  return inside;
+}
+
 /** Is (x, z) on one of these surfaces (or within `margin` m)? Nothing grows there. */
 export function onYard(x: number, z: number, margin = 0): boolean {
+  if (Math.abs(x - PARK.x) < 21 && Math.abs(z - PARK.z) < 14 && inLake(x, z)) return true;
+  if (Math.abs(x - PITCH.x) < PITCH.hx + 1.8 + margin && Math.abs(z - PITCH.z) < PITCH.hz + 1.8 + margin) return true;
   for (const y of YARDS) {
     if (Math.abs(x - y.x) < y.hx + margin && Math.abs(z - y.z) < y.hz + margin) return true; // (all square to the map)
   }
@@ -231,6 +285,7 @@ const DRYSTONE = [new Color(0x7d786c), new Color(0x8c8678), new Color(0x6d685d)]
 function hedgeRoom(x: number, z: number): boolean {
   if (distanceToRoad(x, z) < 2.2 || onYard(x, z, 1.5)) return false;
   for (const zone of FLAT_ZONES) if (Math.hypot(x - zone.x, z - zone.z) < zone.radius + 2) return false;
+  for (const [x0, x1, z0, z1] of PLOTS) if (x > x0 && x < x1 && z > z0 && z < z1) return false;
   for (const h of SAFE_HOUSES) if (Math.hypot(x - h.x, z - h.z) < 13) return false;
   const { s, d } = tunnelFrame(x, z);
   if (s > -45 && s < 245 && Math.abs(d) < 30) return false;
