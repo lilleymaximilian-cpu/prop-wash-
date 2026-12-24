@@ -71,6 +71,9 @@ export const POLICE = {
     perimeter: 45,
   },
 
+  /** The siren (s): how long it sounds as a chase starts, each burst after that, about how long between them, and how long without one before a chase counts as new. */
+  siren: { first: 5, burst: 2.6, gap: 24, fresh: 40 },
+
   arrest: { reach: 1.7, seconds: 3 },
   search: { seconds: 25, radius: 22 },
 

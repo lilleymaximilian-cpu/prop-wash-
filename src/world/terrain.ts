@@ -124,6 +124,11 @@ interface RoadSample {
   gap: number;
 }
 
+/** Level ground kept beside a road, clear of any building's bank (m). */
+const VERGE = 1;
+/** How far the last spot asked about was from the nearest road's edge (m). */
+let roadEdge = Infinity;
+
 const roadGrid = new Map<number, RoadSample[]>();
 /** For each grid cell, the samples of each road within reach of it (worked out the first time it's asked for). */
 const nearCache = new Map<number, RoadSample[][]>();
@@ -270,6 +275,65 @@ export function surfaceHeight(x: number, z: number): number {
   return lidHeight(x, z) ?? terrainHeight(x, z);
 }
 
+/**
+ * The ground is drawn (and driven on) in 5 m triangles, so on a tight bend or beside a steep bank
+ * a corner of one can stand up through a road. Wherever that happens its corners are let down until
+ * the road's clear: how far, by grid corner.
+ */
+let trims: Map<number, number> | null = null;
+function trimmed(): Map<number, number> {
+  if (trims) return trims;
+  trims = new Map();
+  const c = SIZE / SEGMENTS;
+  const clear = 0.03;
+  for (let pass = 0; pass < 6; pass++) {
+    let any = false;
+    ROADS.forEach((road, ri) => {
+      const curve = roadCurve(road);
+      const pts = curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / ROAD_STEP)));
+      const edge = road.width / 2;
+      const walk = pavementWidth(road);
+      // The carriageway, and a pavement either side (a kerb higher).
+      const strips = [[-edge, edge, 0.1 + ri * 0.01]];
+      if (walk > 0) strips.push([-edge - walk, -edge, 0.25 + ri * 0.01], [edge, edge + walk, 0.25 + ri * 0.01]);
+      for (const [from, to, lift] of strips as [number, number, number][]) for (let i = 0; i < pts.length - 1; i++) {
+        const p = pts[i]!;
+        const q = pts[i + 1]!;
+        const len = Math.hypot(q.x - p.x, q.z - p.z) || 1;
+        const sx = -(q.z - p.z) / len;
+        const sz = (q.x - p.x) / len;
+        const lp = terrainHeight(p.x + sx * from, p.z + sz * from);
+        const rp = terrainHeight(p.x + sx * to, p.z + sz * to);
+        const lq = terrainHeight(q.x + sx * from, q.z + sz * from);
+        const rq = terrainHeight(q.x + sx * to, q.z + sz * to);
+        for (const f of [0, 0.5]) {
+          for (let k = 0; k <= 6; k++) {
+            const g = k / 6;
+            const x = p.x + (q.x - p.x) * f + sx * (from + (to - from) * g);
+            const z = p.z + (q.z - p.z) * f + sz * (from + (to - from) * g);
+            const over = drawnHeight(x, z) - ((lp * (1 - f) + lq * f) * (1 - g) + (rp * (1 - f) + rq * f) * g + lift - clear);
+            if (over <= 0) continue;
+            any = true;
+            const ci = Math.floor((x + SIZE / 2) / c);
+            const cj = Math.floor((z + SIZE / 2) / c);
+            const near = (x + SIZE / 2) / c - ci + (z + SIZE / 2) / c - cj <= 1;
+            for (const [a, b] of [near ? [0, 0] : [1, 1], [1, 0], [0, 1]] as const) {
+              const key = (cj + b) * (SEGMENTS + 1) + ci + a;
+              trims!.set(key, (trims!.get(key) ?? 0) + over);
+            }
+          }
+        }
+      }
+    });
+    if (!any) break;
+  }
+  return trims;
+}
+/** Height of the ground's grid corner (i along X, j along Z). */
+function cornerHeight(i: number, j: number): number {
+  return terrainHeight((i * SIZE) / SEGMENTS - SIZE / 2, (j * SIZE) / SEGMENTS - SIZE / 2) - (trimmed().get(j * (SEGMENTS + 1) + i) ?? 0);
+}
+
 /** Height of the ground as drawn: straight across each 5 m triangle, so anything laid on it hugs it. */
 export function drawnHeight(x: number, z: number): number {
   const c = SIZE / SEGMENTS;
@@ -279,13 +343,13 @@ export function drawnHeight(x: number, z: number): number {
   const z0 = j * c - SIZE / 2;
   const fx = (x - x0) / c;
   const fz = (z - z0) / c;
-  const b = terrainHeight(x0, z0 + c);
-  const d = terrainHeight(x0 + c, z0);
+  const b = cornerHeight(i, j + 1);
+  const d = cornerHeight(i + 1, j);
   if (fx + fz <= 1) {
-    const a = terrainHeight(x0, z0);
+    const a = cornerHeight(i, j);
     return a + (d - a) * fx + (b - a) * fz;
   }
-  const e = terrainHeight(x0 + c, z0 + c);
+  const e = cornerHeight(i + 1, j + 1);
   return e + (b - e) * (1 - fx) + (d - e) * (1 - fz);
 }
 
@@ -301,6 +365,7 @@ export function terrainHeight(x: number, z: number): number {
 
 function workOutHeight(x: number, z: number, whole = false): number {
   let h = roadedHeight(x, z);
+  const verge = roadEdge;
   const { s, d } = tunnelFrame(x, z);
   const lift = ridgeLift(s, d);
   // Out past each portal the cutting opens out, so its banks lie back from the road.
@@ -319,7 +384,9 @@ function workOutHeight(x: number, z: number, whole = false): number {
     const out = Math.hypot(ox, oz);
     if (out >= p.blend) continue;
     // Where two pads' edges meet, the one we're further inside wins (so a neighbour's back garden can't tilt a house).
-    const w = 1 - smoothstep(0, p.blend, out);
+    // (With a road close by, the bank has to be done by the verge, or it would stand up through the tarmac.)
+    // And a plot's corner that comes right up to a road gives way to it.
+    const w = (1 - smoothstep(0, Math.min(p.blend, Math.max(0.01, out + verge - VERGE)), out)) * smoothstep(-1.5, 2.5, verge);
     if (w > bestW) {
       bestW = w;
       bestLevel = p.level;
@@ -361,6 +428,7 @@ function roadedHeight(x: number, z: number): number {
   const cz = Math.floor(z / ROAD_CELL);
   // Each road near here pulls the ground towards its profile (nearest sample per road).
   const near = samplesNear(cx, cz);
+  roadEdge = Infinity;
   if (near.length === 0) return h;
   let pull = 0;
   let wsum = 0;
@@ -377,6 +445,7 @@ function roadedHeight(x: number, z: number): number {
     const along = (x - s.x) * s.sz - (z - s.z) * s.sx;
     // Distance off the road: sideways, plus how far past a road's end we are.
     const across = Math.hypot((x - s.x) * s.sx + (z - s.z) * s.sz, Math.max(0, Math.abs(along) - s.gap));
+    roadEdge = Math.min(roadEdge, across - s.half);
     // Half eased, half straight: a long even bank rather than a steep one in the middle.
     const lin = Math.min(1, Math.max(0, (across - s.half) / ROAD_SHOULDER));
     const w = 1 - (0.5 * lin + 0.5 * smoothstep(s.half, s.half + ROAD_SHOULDER, across));
@@ -462,7 +531,7 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    const y = terrainHeight(x, z);
+    const y = cornerHeight(i % (SEGMENTS + 1), Math.floor(i / (SEGMENTS + 1)));
     pos.setY(i, y);
     groundColour(x, z, y, c);
     colors.set([c.r, c.g, c.b], i * 3);

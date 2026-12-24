@@ -82,7 +82,7 @@ export const TERRACES: (GateSpot & { houses: number; seed: number; style?: Terra
   { x: 169.8, z: -28.6, headingDeg: 10, houses: 3, seed: 210, style: 'render' },
   { x: 221.7, z: -17.7, headingDeg: 14, houses: 3, seed: 211, style: 'plain' },
   { x: 122.6, z: -93.9, headingDeg: 79, houses: 3, seed: 212, style: 'render' },
-  { x: 76.2, z: 83.1, headingDeg: 269, houses: 3, seed: 213, style: 'bay' },
+  { x: 76.2, z: 86, headingDeg: 269, houses: 3, seed: 213, style: 'bay' },
   { x: 76.5, z: 104.6, headingDeg: 269, houses: 3, seed: 214, style: 'plain' },
   { x: 76.6, z: 126.1, headingDeg: 270, houses: 3, seed: 215, style: 'render' },
   { x: 76.2, z: 155.2, headingDeg: 271, houses: 3, seed: 216, style: 'plain' },
@@ -335,6 +335,6 @@ export const SAFE_HOUSES: (Spot & { headingDeg: number })[] = [
   { x: -80.5, z: -210, headingDeg: 180 }, // Spoons
   { x: -231.6, z: -7.6, headingDeg: 120 }, // Banjo's estate
   { x: -56.6, z: 143.6, headingDeg: 110 }, // The woods
-  { x: 51.2, z: -148.5, headingDeg: 290 }, // The warehouse
+  { x: 53.2, z: -149.2, headingDeg: 290 }, // The warehouse
   { x: 24, z: 138.5, headingDeg: 280 }, // The new estates
 ];

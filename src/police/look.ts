@@ -97,11 +97,16 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   }
   const out = [...extras];
   if (!heavy) {
-    // Held out from the right hand: the forearm hangs down −Y, so the barrel runs along it.
-    const g = (at: Extra['at'], size: Extra['size'], c = 0x1b1c1e) => out.push({ part: P.armLR, at, size, colour: new Color(c) });
-    g([0, -0.36, 0.0], [0.035, 0.05, 0.1]); // grip
-    g([0, -0.44, 0.045], [0.032, 0.2, 0.036]); // slide
-    g([0, -0.545, 0.045], [0.014, 0.012, 0.014], 0x050505); // muzzle
+    // Held out from the right hand. With the arm up and forward, −Y runs along the barrel, −Z is up and +Z down.
+    const g = (at: Extra['at'], size: Extra['size'], c = 0x1b1c1e, rot?: Extra['rot']) => out.push({ part: P.armLR, at, size, colour: new Color(c), rot });
+    g([0, -0.325, 0.012], [0.03, 0.048, 0.11], 0x232528, [-0.22, 0, 0]); // grip, raked back into the palm
+    g([0, -0.4, -0.036], [0.028, 0.17, 0.026], 0x232528); // frame
+    g([0, -0.402, -0.062], [0.03, 0.2, 0.032]); // slide
+    g([0, -0.372, 0.0], [0.008, 0.05, 0.008]); // trigger guard
+    g([0, -0.396, -0.018], [0.008, 0.008, 0.034]);
+    g([0, -0.49, -0.082], [0.005, 0.01, 0.01], 0xd8dcdf); // sights
+    g([0, -0.312, -0.082], [0.018, 0.01, 0.01], 0x050505);
+    g([0, -0.504, -0.062], [0.013, 0.008, 0.013], 0x050505); // muzzle
   }
   const figure: Figure = { build, bulk, extras: holstered };
   return { paint, figure, drawn: heavy ? figure : { build, bulk, extras: out }, rifle: kind === 'armed' };

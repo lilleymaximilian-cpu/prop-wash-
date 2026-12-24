@@ -232,7 +232,7 @@ export class Osd {
     if (i.heli) {
       help = i.heli.gunner
         ? 'R STICK: SWING THE DOOR GUN · RT / L-CLICK: FIRE\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
-        : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`;
+        : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons.startsWith('SEARCHLIGHT') ? 'Y / C: SEARCHLIGHT' : i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`;
       this.setWeapon(i.heli.weapons, pad(Math.round(i.heli.kmh), 3), 'KM/H', `ALT ${Math.max(0, i.heli.alt).toFixed(0)} M`, null);
       this.setHealth(null);
     } else if (i.car) {

@@ -329,7 +329,7 @@ export class DroneSound {
       wail.start();
       this.siren = { out, tone };
     }
-    this.siren.out.gain.setTargetAtTime(near * 0.13, t, 0.2);
+    this.siren.out.gain.setTargetAtTime(near * 0.075, t, near ? 0.25 : 0.7);
     this.siren.tone.frequency.setTargetAtTime(500 + 2400 * near, t, 0.2);
   }
 

@@ -1,6 +1,6 @@
 import { Police, type Suspect } from './police/police';
 import { POLICE, type Crime } from './police/config';
-import { RELEASE_SPOT } from './world/structures/policeStation';
+import { PAD_TOP, RELEASE_SPOT, ROOF_PAD } from './world/structures/policeStation';
 import './style.css';
 import { setBusLight } from './strike/busModel';
 import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
@@ -234,11 +234,17 @@ const coop = new Coop({
 if (settings.car.model === 'tank') settings.car.colour = 6; // not the army's green
 if (borrowed()) settings.car.model = 'supercar';
 const car = new Car(scene, collision);
-/** The helicopter parked at the base, which anyone can climb into and fly (strike/stolenHeli.ts). */
-const heli = new StolenHeli(scene, collision, new Vector3(HELI_PARK.x, terrainHeight(BASE.x, BASE.z) + HELI_PARK.raised, HELI_PARK.z), (HELI_PARK.headingDeg * Math.PI) / 180, {
-  blast: (at, size) => strike.wreckBlast(at, size),
-  burn: (at, size) => strike.burn(at, size),
-});
+/** The helicopters anyone can climb into and fly (strike/stolenHeli.ts): the army's at the base, and the police one on the roof of the station. */
+const heliFx = {
+  blast: (at: Vector3, size: number) => strike.wreckBlast(at, size),
+  burn: (at: Vector3, size: number) => strike.burn(at, size),
+};
+const helis = [
+  new StolenHeli(scene, collision, new Vector3(HELI_PARK.x, terrainHeight(BASE.x, BASE.z) + HELI_PARK.raised, HELI_PARK.z), (-HELI_PARK.headingDeg * Math.PI) / 180, heliFx),
+  new StolenHeli(scene, collision, new Vector3(ROOF_PAD.x, terrainHeight(POLICE_STATION.x, POLICE_STATION.z) + PAD_TOP + 0.01, ROOF_PAD.z), (-ROOF_PAD.headingDeg * Math.PI) / 180, heliFx, 'police'),
+] as const;
+/** The one you're in, or the nearest. */
+let heli: StolenHeli = helis[0];
 /** Flying the helicopter. */
 let flying = false;
 /** On the helicopter's door gun, while another player flies it (co-op). */
@@ -246,10 +252,9 @@ let gunner = false;
 /** The gunner's aim, relative to straight out of the right-hand door (rad): round (+ towards the nose) and up. */
 let gunYaw = 0.1;
 let gunPitch = -0.2;
-/** The door gun firing this frame (yours, or the gunner's as they last said), and how the gunner last aimed it (co-op). */
+/** The door gun firing this frame. */
 let doorFiring = false;
 let doorSendFor = 0;
-const doorRemote = { yaw: 0.25, pitch: -0.35, firing: false, heard: 0 };
 /** Its weapons: a chin chain gun and two pods of unguided rockets, reloaded on the move. */
 const CHAIN_RATE = 10;
 const HELI_RANGE = 500;
@@ -271,7 +276,6 @@ scene.add(canopy.group);
 let canopyOpen = 0;
 /** How close (m) to its cockpit you have to be to climb in. */
 const HELI_REACH = 3;
-let heliSendFor = 0;
 const heliCam = new Vector3();
 const heliEye = new Vector3();
 const heliAt = new Vector3();
@@ -923,6 +927,30 @@ const UNIT_NAMES = { patrol: 'OFFICER', sergeant: 'SERGEANT', armed: 'ARMED OFFI
 const crimeAt = new Vector3();
 function policeCrime(kind: Crime): void {
   police.crime(kind, crimeAt.copy(herePos()));
+}
+
+/**
+ * A shot rang out. Nobody rings the police over a Charva: rounds at (or near) one, or at one
+ * coming for you, go unreported, as does everything else for a few seconds after.
+ */
+let charvaTill = 0;
+function shotsFired(from: Vector3, to: Vector3): void {
+  const now = performance.now();
+  const len = Math.max(0.1, from.distanceTo(to));
+  const line = crimeAt.copy(to).sub(from).divideScalar(len);
+  const me = herePos();
+  for (const p of strike.people) {
+    if (p.side !== 'charva' || (!p.alive && p.deadFor > 5)) continue;
+    const at = p.at;
+    const near = Math.hypot(at.x - me.x, at.z - me.z);
+    const t = Math.max(0, Math.min(len + 2, (at.x - from.x) * line.x + (at.y + 1 - from.y) * line.y + (at.z - from.z) * line.z));
+    const wide = Math.hypot(from.x + line.x * t - at.x, from.y + line.y * t - at.y - 1, from.z + line.z * t - at.z);
+    if (wide < 2.5 + t * 0.03 || (p.alive && p.prey && near < 14)) {
+      charvaTill = now + 4000;
+      break;
+    }
+  }
+  if (now >= charvaTill) policeCrime('shotsFired');
 }
 
 /** Shot (or hit with a baton) by the police, or a soldier they've called in. */
@@ -1636,7 +1664,7 @@ function frame(now: number): void {
     sound.impact(Math.min(1, carHit / config.driving.hardHit));
   }
   carCrashed(carDt);
-  updateHeli(carDt, input);
+  updateHelis(carDt, input);
   // Road traffic stops behind the players' cars rather than driving through them.
   strike.playerCars.length = 0;
   if (car.present) {
@@ -1739,10 +1767,23 @@ function frame(now: number): void {
   let heliDistance = Infinity;
   for (const h of strike.helicopters) if (!h.crashed) heliDistance = Math.min(heliDistance, h.position.distanceTo(rig.camera.position));
   // The one you can fly: as loud as its rotor is fast (right on top of you when you're in it).
-  if (heli.spool > 0.02) heliDistance = Math.min(heliDistance, (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool);
   // Your own helicopter's rotor speed when it's the one you hear; the patrols' always spin at full speed.
-  const ownHeli = heli.spool > 0.02 && heliDistance === (flying || gunner ? 5 : heli.pos.distanceTo(rig.camera.position)) / heli.spool;
-  sound.setHelicopter(uiOpen() || heliDistance === Infinity ? null : heliDistance, ownHeli ? heli.spool : 1, flying || gunner);
+  let heliSpin = 1;
+  for (const h of helis) {
+    if (h.spool <= 0.02) continue;
+    const far = ((flying || gunner) && h === heli ? 5 : h.pos.distanceTo(rig.camera.position)) / h.spool;
+    if (far >= heliDistance) continue;
+    heliDistance = far;
+    heliSpin = h.spool;
+  }
+  if (police.heli.on && !police.heli.down) {
+    const far = police.heli.pos.distanceTo(rig.camera.position);
+    if (far < heliDistance) {
+      heliDistance = far;
+      heliSpin = 1;
+    }
+  }
+  sound.setHelicopter(uiOpen() || heliDistance === Infinity ? null : heliDistance, heliSpin, flying || gunner);
 
   // Draw the drone part-way between the last two physics states, so motion is
   // smooth even though physics and display ticks don't line up.
@@ -1799,7 +1840,7 @@ function frame(now: number): void {
     car.showBody(true);
     rig.update(shown, dt);
   }
-  updateDoorGun(dt);
+  for (const h of helis) updateDoorGun(dt, h);
   footGun(dt, tankCam ? { ...input.foot, fire: false, aim: false, gunStep: 0, gunPick: -1 } : driveGun ? { ...input.foot, fire: input.drive.fire, aim: input.drive.aim, gunStep: 0, gunPick: -1 } : input.foot, input.pad);
   if (tankCam) crosshair.update(dt, !uiOpen(), 5, false);
   heliWeapons(dt, input);
@@ -1913,7 +1954,7 @@ function frame(now: number): void {
     flightTime,
     altitude: shown.pos.y - currentSpawn().y,
     soundOff: !sound.running,
-    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'DOOR GUN' : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
+    heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'DOOR GUN' : !heli.armed ? (heli.lit ? 'SEARCHLIGHT ON' : 'SEARCHLIGHT OFF') : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
       ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: car.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : driveGun ? ammoLine() : undefined, tank: car.isTank, bus: car.kind === 'bus' }
       : ride && riding
@@ -1959,7 +2000,7 @@ function mapYou(): { x: number; z: number; heading: number } {
 function mapMarks(): BigMapMark[] {
   const out: BigMapMark[] = [
     { x: car.pos.x, z: car.pos.z, kind: 'car' as const, label: 'CAR' },
-    { x: heli.pos.x, z: heli.pos.z, kind: 'heli' as const, label: 'HELI' },
+    ...helis.map((h) => ({ x: h.pos.x, z: h.pos.z, kind: 'heli' as const, label: h.kind === 'police' ? 'POLICE HELI' : 'HELI' })),
     { x: SPOONS.x, z: SPOONS.z, kind: 'place' as const, label: 'SPOONS' },
     { x: WAREHOUSE.x, z: WAREHOUSE.z, kind: 'place' as const, label: 'WAREHOUSE' },
     { x: BASE.x, z: BASE.z, kind: 'place' as const, label: 'BASE' },
@@ -2018,8 +2059,8 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   blips.push({ x: POLICE_STATION.x, z: POLICE_STATION.z, kind: 'place', label: 'POLICE' });
   // Your car, where you left it.
   if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
-  // The helicopter you can fly, wherever it's been left.
-  if (!flying && !gunner && !heli.wrecked && !pursuit.active && !sniper.fighting) blips.push({ x: heli.pos.x, z: heli.pos.z, kind: 'car' });
+  // The helicopters you can fly, wherever they've been left.
+  if (!flying && !gunner && !pursuit.active && !sniper.fighting) for (const h of helis) if (!h.wrecked) blips.push({ x: h.pos.x, z: h.pos.z, kind: 'car' });
   rig.camera.getWorldDirection(lookDir);
   minimap.show({ x: at.x, z: at.z, fx: lookDir.x, fz: lookDir.z, range, night: settings.graphics.night, blips }, dt);
 }
@@ -2557,9 +2598,15 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   }
   if (pressed.menu) menu.open(rootMenu);
   if (flying && pressed.camera) {
-    heliArmed = !heliArmed;
-    osd.flash(heliArmed ? 'WEAPONS ON' : 'WEAPONS OFF', 1.2);
-    sound.beep(heliArmed ? 'arm' : 'disarm');
+    if (heli.armed) {
+      heliArmed = !heliArmed;
+      osd.flash(heliArmed ? 'WEAPONS ON' : 'WEAPONS OFF', 1.2);
+      sound.beep(heliArmed ? 'arm' : 'disarm');
+    } else {
+      heli.lit = !heli.lit;
+      osd.flash(!heli.lit ? 'SEARCHLIGHT OFF' : settings.graphics.night ? 'SEARCHLIGHT ON' : 'SEARCHLIGHT ON  ·  FOR AFTER DARK', 1.4);
+      sound.beep(heli.lit ? 'arm' : 'disarm');
+    }
   }
   if (flying || gunner) return;
   if (driving || riding) {
@@ -2787,7 +2834,7 @@ function switchPanel(): OsdInfo['switches'] {
           ? [{ keys: 'RT / L-CLICK', label: 'FIRE THE DOOR GUN', ok: true }]
           : [
               { keys: 'RT / ↑', label: heli.landed ? 'LIFT OFF' : 'CLIMB', ok: heli.spool > 0.95 },
-              { keys: 'Y / C', label: heliArmed ? 'WEAPONS OFF' : 'WEAPONS ON', ok: true },
+              { keys: 'Y / C', label: !heli.armed ? 'SEARCHLIGHT' : heliArmed ? 'WEAPONS OFF' : 'WEAPONS ON', ok: true },
               ...(heliArmed
                 ? [
                     { keys: 'RB / L-CLICK', label: 'CHAIN GUN', ok: heli.spool > 0.5 },
@@ -3222,6 +3269,11 @@ function enterHeli(): void {
   driving = false;
   flying = true;
   heliArmed = false;
+  // Theirs: it's on the radio straight away.
+  if (heli.kind === 'police' && heli.atHome) {
+    policeCrime('policeCarTheft');
+    if (settings.graphics.night) heli.lit = true;
+  }
   heli.holder = coop.active ? coop.me : 0;
   heliCamReady = false;
   sound.beep('arm');
@@ -3238,7 +3290,7 @@ function enterGunner(): void {
   gunPitch = -0.2;
   heliCamReady = false;
   heli.gunner = coop.me;
-  coop.sendGame({ t: 'hx-g', on: 1 });
+  coop.sendGame({ t: 'hx-g', on: 1, n: helis.indexOf(heli) });
   sound.beep('arm');
 }
 
@@ -3248,7 +3300,7 @@ function leaveGunnerSeat(): void {
   gunner = false;
   heli.doorGun.showHands(false);
   if (heli.gunner === coop.me) heli.gunner = 0;
-  coop.sendGame({ t: 'hx-g', on: 0 });
+  coop.sendGame({ t: 'hx-g', on: 0, n: helis.indexOf(heli) });
 }
 
 /**
@@ -3300,7 +3352,41 @@ function heliInput(input: ControlState): HeliInput {
   return { moveX: f.moveX, moveY: f.moveY, yaw: f.lookX, climb: pad ? input.drive.gas - input.drive.brake : f.lookY };
 }
 
-/** Fly (or coast) the helicopter for a frame, and keep the others in the room up to date with it. */
+/** The helicopters, every frame: the one you're flying does as it's told, the rest stand (or coast, or fall). */
+function updateHelis(dt: number, input: ControlState): void {
+  if (!flying && !gunner) {
+    const here = herePos();
+    for (const h of helis) if (h !== heli && h.pos.distanceToSquared(here) < heli.pos.distanceToSquared(here)) heli = h;
+  }
+  updateHeli(dt, input);
+  for (const h of helis) {
+    if (h !== heli) idleHeli(h, dt);
+    h.night = settings.graphics.night;
+    h.show(dt, h.gunner !== 0 || (gunner && h === heli));
+  }
+}
+
+/** One you've nothing to do with. */
+function idleHeli(h: StolenHeli, dt: number): void {
+  if (coop.active && h.holder !== 0 && h.holder !== coop.me) {
+    if (h.heardFor > 4) h.release();
+    else {
+      h.coast(dt);
+      return;
+    }
+  }
+  h.update(dt, null);
+  heliNews(h, dt);
+}
+
+/** Keep the others in the room up to date with one you had last. */
+function heliNews(h: StolenHeli, dt: number): void {
+  if (!coop.active || h.holder !== coop.me || dt <= 0 || (h.sendIn -= dt) > 0) return;
+  sendHeli(h);
+  h.sendIn = (flying && h === heli) || !h.landed || h.spool > 0.02 ? 0.1 : 1;
+}
+
+/** Fly (or coast) the helicopter you're in or nearest, and keep the others in the room up to date with it. */
 function updateHeli(dt: number, input: ControlState): void {
   if (coop.active && heli.holder !== 0 && heli.holder !== coop.me && !flying) {
     // Someone else had it last: their copy leads. Gone quiet (left the room)? Ours carries on.
@@ -3318,42 +3404,37 @@ function updateHeli(dt: number, input: ControlState): void {
     sound.impact(Math.min(1, hit / 12));
   }
   if (flying && heli.wrecked) heliCrashed();
-  if (coop.active && heli.holder === coop.me && dt > 0) {
-    heliSendFor -= dt;
-    if (heliSendFor <= 0) {
-      sendHeli();
-      heliSendFor = flying || !heli.landed || heli.spool > 0.02 ? 0.1 : 1;
-    }
-  }
+  heliNews(heli, dt);
 }
 
-function sendHeli(): void {
-  if (coop.active) coop.sendGame({ t: 'hx-s', ...heli.sync(flying) });
+function sendHeli(h = heli): void {
+  if (coop.active) coop.sendGame({ t: 'hx-s', n: helis.indexOf(h), ...h.sync(flying && h === heli) });
 }
 
 /** Another player's helicopter update, or someone getting into or out of its gunner's seat. */
 function heliFromRoom(msg: Message, from: number): void {
+  const h: StolenHeli = msg.n === 1 ? helis[1] : helis[0];
   if (msg.t === 'hx-a') {
     // The gunner swinging the door gun round (and whether it's firing).
-    if (from === heli.gunner && !gunner) {
-      doorRemote.yaw = Number(msg.y) || 0;
-      doorRemote.pitch = Number(msg.p) || 0;
-      doorRemote.firing = msg.f === 1;
-      doorRemote.heard = 0;
+    if (from === h.gunner && !(gunner && h === heli)) {
+      h.aimed.yaw = Number(msg.y) || 0;
+      h.aimed.pitch = Number(msg.p) || 0;
+      h.aimed.firing = msg.f === 1;
+      h.aimed.heard = 0;
     }
     return;
   }
   if (msg.t === 'hx-g') {
     // Only whoever has it keeps the seat list (and sends it on with its updates).
-    if (msg.on === 1 && heli.gunner === 0) heli.gunner = from;
-    else if (msg.on !== 1 && heli.gunner === from) heli.gunner = 0;
+    if (msg.on === 1 && h.gunner === 0) h.gunner = from;
+    else if (msg.on !== 1 && h.gunner === from) h.gunner = 0;
     return;
   }
-  if (msg.t !== 'hx-s' || flying) return;
+  if (msg.t !== 'hx-s' || (flying && h === heli)) return;
   const s = msg as unknown as HeliSync;
-  heli.follow(s, from);
+  h.follow(s, from);
   // Someone else got the gunner's seat first.
-  if (gunner && s.g && s.g !== coop.me) {
+  if (gunner && h === heli && s.g && s.g !== coop.me) {
     gunner = false;
     const at = heli.local(2.3, 1.4, -2.55, new Vector3());
     if (heli.landed) landOnFoot(at, -heli.yaw, new Vector3(), new Vector3(1, 0, 0));
@@ -3385,20 +3466,20 @@ function gunnerCamera(dt: number, lookX: number, lookY: number): void {
 }
 
 /** The door gun every frame: aimed by you (gunner), by the gunner as they last said (co-op), or swung back to rest. */
-function updateDoorGun(dt: number): void {
-  const g = heli.doorGun;
-  if (gunner) {
+function updateDoorGun(dt: number, h: StolenHeli): void {
+  const g = h.doorGun;
+  if (gunner && h === heli) {
     g.update(dt, doorFiring);
     if (coop.active && (doorSendFor -= dt) <= 0) {
       doorSendFor = 0.1;
-      coop.sendGame({ t: 'hx-a', y: Math.round(gunYaw * 100) / 100, p: Math.round(gunPitch * 100) / 100, f: doorFiring ? 1 : 0 });
+      coop.sendGame({ t: 'hx-a', n: helis.indexOf(heli), y: Math.round(gunYaw * 100) / 100, p: Math.round(gunPitch * 100) / 100, f: doorFiring ? 1 : 0 });
     }
     return;
   }
-  doorRemote.heard += dt;
-  if (heli.gunner && heli.gunner !== coop.me && doorRemote.heard < 1.5) {
-    g.setAim(doorRemote.yaw, doorRemote.pitch);
-    g.update(dt, doorRemote.firing);
+  h.aimed.heard += dt;
+  if (h.gunner && h.gunner !== coop.me && h.aimed.heard < 1.5) {
+    g.setAim(h.aimed.yaw, h.aimed.pitch);
+    g.update(dt, h.aimed.firing);
   } else {
     g.rest(dt);
     g.update(dt, false);
@@ -3465,7 +3546,7 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
     hit = block;
     shotEnd.copy(muzzleAt).addScaledVector(shotDir, block.toi);
   }
-  policeCrime('shotsFired');
+  shotsFired(muzzleAt, shotEnd);
   if (hit && !hitPolice(hit.handle, 45, 200, muzzleAt, 'lmg', 0.05)) {
     const person = strike.personByHandle(hit.handle);
     const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;
@@ -4571,7 +4652,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   }
   gunFx.shot(muzzleAt, shotEnd, lead ? (first ? 0.75 : 1) * gun.flash : 0, lead && !gun.suppressed && gun.rounds.tracer);
   if (!lead) return;
-  if (!gun.suppressed) policeCrime('shotsFired');
+  if (!gun.suppressed) shotsFired(muzzleAt, shotEnd);
   if (!gun.weapon.bolt) gunFx.eject(portAt, gunRight, walker.pos.y);
   if (coop.active) coop.gunfire(muzzleAt, shotEnd, gun.suppressed, gun.weapon.heavy);
   rumble(pad, Math.min(1, 0.35 * gun.weapon.kick), 0.6, 45);
@@ -4631,7 +4712,7 @@ function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, 
 
 /** Another player sat in the car or helicopter whose collider `handle` a round hit (0 if none): they take the round through the bodywork. */
 function inVehicleHit(handle: number): number {
-  if (handle === heli.handle && heli.holder && heli.holder !== coop.me) return heli.holder;
+  for (const h of helis) if (handle === h.handle && h.holder && h.holder !== coop.me && h.occupied) return h.holder;
   return coop.occupantOfCar(handle);
 }
 

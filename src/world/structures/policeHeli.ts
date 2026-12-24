@@ -1,4 +1,6 @@
+import type { Mesh } from 'three';
 import type { StaticBuilder } from '../builder';
+import { makeSign } from '../sign';
 
 /*
  * The police helicopter: a light twin with a rounded, glazed cabin, a slim
@@ -89,6 +91,16 @@ export function policeHeli(b: StaticBuilder): void {
   b.rod(P_LAMP[0], P_LAMP[1], P_LAMP[2], 0.16, 0.34, DARK, { ...nc, pitchDeg: 60 });
   b.box(0, 0.56, 0.3, 0.16, 0.08, 0.16, 0x3f7dff, nc);
   b.box(0, 2.62, 3.4, 0.02, 0.34, 0.2, WHITE, { ...nc, pitchDeg: 25 });
+}
+
+/** POLICE down both sides. */
+export function policeSigns(): Mesh[] {
+  return [-1, 1].map((s) => {
+    const sign = makeSign('POLICE', 1.3, 0.27, '#f0d02a', '#14264d', false, 'Arial, Helvetica, sans-serif');
+    sign.position.set(s * 0.972, 1.16, 0.2);
+    sign.rotation.y = (s * Math.PI) / 2;
+    return sign;
+  });
 }
 
 /** Four slim blades with yellow tips, centred on the hub. */

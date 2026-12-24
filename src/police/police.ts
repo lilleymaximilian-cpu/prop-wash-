@@ -73,6 +73,7 @@ const r2 = (v: number): number => Math.round(v * 100) / 100;
 const tmp = new Vector3();
 const eye = new Vector3();
 const chest = new Vector3();
+const ring = new Vector3();
 const dir = new Vector3();
 const end = new Vector3();
 const muzzle = new Vector3();
@@ -316,8 +317,9 @@ export class Police {
     const lit = beat < 2 ? 1 : beat === 2 ? 0 : beat < 5 ? 2 : 0;
     for (const c of this.cars) {
       c.v.setFlash(c.siren && !c.army ? lit : 0);
-      if (c.siren && !c.v.destroyed && !c.army) this.sirenAt = Math.min(this.sirenAt, Math.hypot(c.x - camera.x, c.z - camera.z));
+      if (c.siren && !c.v.destroyed && !c.army && Math.abs(c.speed) > 3) this.sirenAt = Math.min(this.sirenAt, Math.hypot(c.x - camera.x, c.z - camera.z));
     }
+    this.wail(dt);
     for (const o of this.officers) {
       if (!o.alive || o.aboard) continue;
       const near = o.pos.distanceToSquared(camera) < 90 * 90;
@@ -492,7 +494,7 @@ export class Police {
       return;
     }
     const gap = Math.hypot(next.x - o.pos.x, next.z - o.pos.z);
-    o.heading = turnTo(o.heading, bearing(next.x - o.pos.x, next.z - o.pos.z), 540 * dt);
+    o.heading = o.course = turnTo(o.heading, bearing(next.x - o.pos.x, next.z - o.pos.z), 540 * dt);
     o.speed += (speed - o.speed) * Math.min(1, dt * 6);
     const step = Math.min(gap, o.speed * dt);
     o.pos.x += ((next.x - o.pos.x) / gap) * step;
@@ -566,6 +568,30 @@ export class Police {
       this.tell();
     }
   }
+
+  /** The lights stay on, but the siren only comes in bursts: as they set off after somebody, then a short one every so often while a car's still moving. */
+  private wail(dt: number): void {
+    const S = POLICE.siren;
+    const going = Number.isFinite(this.sirenAt);
+    this.quietFor = going ? 0 : this.quietFor + dt;
+    this.wailFor -= dt;
+    this.wailIn -= dt;
+    if (going && this.wailIn <= 0 && this.wailFor <= 0) {
+      this.wailFor = this.wailFresh ? S.first : S.burst;
+      this.wailFresh = false;
+      this.wailIn = this.wailFor + S.gap * (0.8 + Math.random() * 0.5);
+    }
+    // All over (or they've stopped for good): the next chase starts with its own.
+    if (this.quietFor > S.fresh) {
+      this.wailFresh = true;
+      this.wailIn = 0;
+    }
+    if (this.wailFor <= 0) this.sirenAt = Infinity;
+  }
+  private wailFor = 0;
+  private wailIn = 0;
+  private quietFor = 0;
+  private wailFresh = true;
 
   /** Something a player did: does anybody see (or hear) it, and do they tell the police? */
   private reported(player: number, kind: Crime, at: Vector3): void {
@@ -1229,7 +1255,8 @@ export class Police {
     const lethal = o.kind === 'soldier' || this.lethal(w, s);
     // The army's here, or the bank's being robbed: the police hold a cordon.
     const siege = this.siege && !o.storm && inBank(s.at.x, s.at.z, 1.5) ? this.siege : null;
-    if ((siege || w.armyHere) && o.kind !== 'soldier' && !o.post) {
+    // (Not the shields: they stay in front of whoever it is.)
+    if ((siege || (w.armyHere && o.kind !== 'riot')) && o.kind !== 'soldier' && !o.post) {
       // (At the bank: out on the avenue in front, two in every seven round the back.)
       const a = siege ? (o.id % 7 < 5 ? 180 + ((o.id * 47) % 120) - 60 : ((o.id * 31) % 50) - 25) * DEG : o.flank * DEG;
       const R = siege ? siege.cordon : POLICE.military.perimeter;
@@ -1237,8 +1264,10 @@ export class Police {
       const z = (siege ? BANK.z : w.last.z) - Math.cos(a) * R;
       o.duty = 'combat';
       if (Math.hypot(x - o.pos.x, z - o.pos.z) > 5 && o.goalFor <= 0) {
-        this.walk(o, x, z, spec.speed * 0.8, dt);
-        this.gait(o, false);
+        // Pulling back with an eye (and a gun) on them, not strolling off with their backs turned.
+        const watch = o.sees && d < 40 ? s : null;
+        this.walk(o, x, z, spec.speed * (watch ? 0.6 : 0.8), dt, watch);
+        this.gait(o, !!watch);
         if (o.t > 25) {
           o.goalFor = 1; // near enough: something's in the way
         }
@@ -1264,9 +1293,12 @@ export class Police {
     }
     if (o.kind === 'riot') {
       o.duty = 'combat';
+      const crowded = this.ringSpot(o, s, d);
       if (d < 1.9 && o.sees && s.mode === 'foot') {
+        // Shuffling round them until each has room.
+        if (crowded) this.walk(o, ring.x, ring.z, 1.3, dt, s);
+        else o.speed = 0;
         this.face(o, s, dt);
-        o.speed = 0;
         o.pose = 'shield';
         if ((o.wait -= dt) <= 0) {
           o.wait = spec.gap;
@@ -1274,9 +1306,8 @@ export class Police {
         }
         return;
       }
-      const spread = Math.min(4, d * 0.25);
-      const a = o.flank * DEG;
-      this.walk(o, s.at.x + Math.sin(a) * spread * 0.5, s.at.z - Math.cos(a) * spread * 0.5, spec.speed * (d > 14 ? 1 : 0.8), dt);
+      // Straight at them, side by side; within sight the shield stays between the two of them.
+      this.walk(o, ring.x, ring.z, spec.speed * (d > 14 ? 1 : 0.8), dt, o.sees && d < 40 ? s : null);
       this.gait(o, false);
       return;
     }
@@ -1338,13 +1369,11 @@ export class Police {
     const left = Math.hypot(gx, gz);
     if (left > 0.8 && !tether) {
       const run = d > 24 || o.covering;
-      this.walk(o, o.goal.x, o.goal.z, run ? spec.speed : 1.9, dt);
-      this.gait(o, !run && o.sees);
-      if (!run && o.sees && !o.look.rifle) {
-        // Moving up with the pistol on them.
-        o.heading = turnTo(o.heading, bearing(s.at.x - o.pos.x, s.at.z - o.pos.z), 400 * dt);
-        this.fire(o, w, s, d, dt);
-      }
+      // Moving up with their gun on them.
+      const watch = !run && o.sees ? s : null;
+      this.walk(o, o.goal.x, o.goal.z, run ? spec.speed : 1.9, dt, watch);
+      this.gait(o, !!watch);
+      if (watch && !o.look.rifle) this.fire(o, w, s, d, dt);
       return;
     }
     o.speed = 0;
@@ -1524,7 +1553,40 @@ export class Police {
   // ------------------------------------------------------------ getting about
 
   /** One step towards (x, z) at `speed`, round whatever's in the way. */
-  private walk(o: Officer, x: number, z: number, speed: number, dt: number): void {
+  /** Where a riot officer's making for: right in front of whoever it is on their own side of them, edged round from any others (true: one's too close). */
+  private ringSpot(o: Officer, s: Suspect, d: number): boolean {
+    let a = Math.atan2(o.pos.x - s.at.x, o.pos.z - s.at.z);
+    let crowded = false;
+    for (const other of this.officers) {
+      if (other === o || !other.alive || other.aboard || other.kind !== 'riot' || other.target !== o.target) continue;
+      const [ox, oz] = [other.pos.x - s.at.x, other.pos.z - s.at.z];
+      if (Math.hypot(ox, oz) > d + 3 || Math.hypot(other.pos.x - o.pos.x, other.pos.z - o.pos.z) > 1.15) continue;
+      const off = ((Math.atan2(ox, oz) - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+      a -= (Math.abs(off) < 0.02 ? (o.id > other.id ? 1 : -1) : Math.sign(off)) * 0.6;
+      crowded = true;
+    }
+    ring.set(s.at.x + Math.sin(a) * 1.55, 0, s.at.z + Math.cos(a) * 1.55);
+    return crowded;
+  }
+
+  /** Nobody walks through (or stands inside) anybody else on the same side. */
+  private elbowRoom(o: Officer, dt: number): void {
+    for (const other of this.officers) {
+      if (other === o || !other.alive || other.aboard) continue;
+      const dx = o.pos.x - other.pos.x;
+      const dz = o.pos.z - other.pos.z;
+      const gap = Math.hypot(dx, dz);
+      if (gap > 0.75 || Math.abs(o.pos.y - other.pos.y) > 1.5) continue;
+      if (gap > 0.01) dir.set(dx / gap, 0, dz / gap);
+      else dir.set(Math.sin(o.id), 0, Math.cos(o.id));
+      const push = Math.min(0.75 - gap, 1.6 * dt);
+      eye.set(o.pos.x, o.pos.y + 0.9, o.pos.z);
+      if (this.h.collision.rayStatic(eye, dir, 0.36 + push) === null) o.pos.addScaledVector(dir, push);
+    }
+  }
+
+  /** Walk to (x, z), facing the way they go, or (with `watch`) facing somebody all the while. */
+  private walk(o: Officer, x: number, z: number, speed: number, dt: number, watch: Suspect | null = null): void {
     if (this.bank?.ready) {
       const inside = inBank(o.pos.x, o.pos.z, 0.6);
       if ((inside || inBank(x, z, 0.6)) && this.bank.covers(o.pos.x, o.pos.z, 0.5)) {
@@ -1577,9 +1639,12 @@ export class Police {
       if (!o.way && gap > 3 && Math.abs(o.detour) > 40) this.askWay(o, x, z);
       this.h.openDoor(o.pos);
     }
-    o.heading = turnTo(o.heading, want + o.detour, 420 * dt);
+    if (o.speed < 0.2) o.course = watch ? want : o.heading;
+    o.course = turnTo(o.course, want + o.detour, 420 * dt);
+    if (watch) this.face(o, watch, dt);
+    else o.heading = turnTo(o.heading, o.course, 600 * dt);
     o.speed += (speed - o.speed) * Math.min(1, dt * 6);
-    const h = o.heading * DEG;
+    const h = o.course * DEG;
     const step = Math.min(gap, o.speed * dt);
     dir.set(Math.sin(h), 0, -Math.cos(h));
     eye.set(o.pos.x, o.pos.y + (o.scramble > 0 ? 2.1 : 0.9), o.pos.z);
@@ -1589,6 +1654,7 @@ export class Police {
       o.detourIn = 0;
       o.speed = Math.min(o.speed, 0.25);
     }
+    this.elbowRoom(o, dt);
     this.settle(o, dt);
   }
 

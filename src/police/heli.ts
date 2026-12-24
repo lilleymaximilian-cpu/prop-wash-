@@ -1,15 +1,14 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { AdditiveBlending, ConeGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, Quaternion, Vector3, type Scene } from 'three';
+import { Group, Quaternion, Vector3, type Mesh, type Scene } from 'three';
 import { GROUP } from '../physics/collision';
 import { build } from '../strike/helicopter';
-import { makeSign } from '../world/sign';
-import { P_LAMP, P_MAST, P_TAIL, policeHeli, policeRotor, policeTailRotor } from '../world/structures/policeHeli';
+import { P_LAMP, P_MAST, P_TAIL, policeHeli, policeRotor, policeSigns, policeTailRotor } from '../world/structures/policeHeli';
 import { terrainHeight } from '../world/terrain';
 import { POLICE } from './config';
+import { SearchLight } from './searchLight';
 
 const UP = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
-const DOWN = new Vector3(0, -1, 0);
 const q = new Quaternion();
 const d = new Vector3();
 
@@ -19,7 +18,8 @@ export class PoliceHeli {
   readonly handle: number;
   private readonly rotor: Mesh;
   private readonly tail: Mesh;
-  private readonly beam: Mesh;
+  private readonly light: SearchLight;
+  private night = false;
   private readonly rigid: RAPIER.RigidBody;
   private angle = 0;
   private yaw = 0;
@@ -39,17 +39,8 @@ export class PoliceHeli {
     this.rotor.position.set(...P_MAST);
     this.tail = build(policeTailRotor);
     this.tail.position.set(...P_TAIL);
-    for (const s of [-1, 1]) {
-      const sign = makeSign('POLICE', 1.3, 0.27, '#f0d02a', '#14264d', false, 'Arial, Helvetica, sans-serif');
-      sign.position.set(s * 0.972, 1.16, 0.2);
-      sign.rotation.y = (s * Math.PI) / 2;
-      this.group.add(sign);
-    }
-    const cone = new ConeGeometry(3.2, 1, 24, 1, true).translate(0, -0.5, 0);
-    this.beam = new Mesh(cone, new MeshBasicMaterial({ color: 0xcfe0ff, transparent: true, opacity: 0.045, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, toneMapped: false, fog: false }));
-    this.beam.visible = false;
-    scene.add(this.beam);
-    this.group.add(body, this.rotor, this.tail);
+    this.light = new SearchLight(scene);
+    this.group.add(...policeSigns(), body, this.rotor, this.tail);
     this.group.visible = false;
     scene.add(this.group);
     this.rigid = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(0, -200, 0));
@@ -103,29 +94,25 @@ export class PoliceHeli {
     this.yaw += ((((this.netYaw - this.yaw + 180) % 360) + 360) % 360 - 180) * Math.min(1, dt * 5);
   }
 
-  /** At night the light's bright; by day you can barely see it. */
+  /** The searchlight's only for after dark. */
   setNight(on: boolean): void {
-    (this.beam.material as MeshBasicMaterial).opacity = on ? 0.09 : 0.025;
+    this.night = on;
   }
 
   /** Every frame, for everyone: put it where it is, spin the blades, point the light. */
   show(dt: number, light: Vector3 | null): void {
     this.group.visible = this.on;
-    this.beam.visible = this.on && !this.down && !!light;
     this.rigid.setNextKinematicTranslation(this.pos);
-    if (!this.on) return;
+    if (!this.on) {
+      this.light.shine(dt, this.pos, null);
+      return;
+    }
     this.angle += dt * 32;
     this.rotor.rotation.y = this.angle;
     this.tail.rotation.x = this.angle * 2;
     this.group.position.copy(this.pos);
     this.group.quaternion.setFromAxisAngle(UP, (-this.yaw * Math.PI) / 180).multiply(q.setFromAxisAngle(X, -0.1));
     this.rigid.setNextKinematicRotation(this.group.quaternion);
-    if (light) {
-      this.beam.position.set(...P_LAMP).applyMatrix4(this.group.matrixWorld);
-      d.copy(light).sub(this.beam.position);
-      const len = d.length();
-      this.beam.scale.set(1, len, 1);
-      this.beam.quaternion.setFromUnitVectors(DOWN, d.divideScalar(len));
-    }
+    this.light.shine(dt, d.set(...P_LAMP).applyMatrix4(this.group.matrixWorld), this.night && !this.down ? light : null);
   }
 }

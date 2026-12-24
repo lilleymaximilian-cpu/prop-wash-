@@ -3,6 +3,7 @@ import { mulberry32, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { POLICE_STATION } from '../layout';
 import { makeSign } from '../sign';
+import { flight, rail } from './bank';
 
 /*
  * The town's police station, on the warehouse road: a two-storey brick front
@@ -68,6 +69,12 @@ export function inArmoury(x: number, z: number): boolean {
   return Math.abs(x - c.x) < (HD - K1) / 2 && Math.abs(z - c.z) < 4;
 }
 export const STATION_FLOOR = F;
+/** The helipad on the roof: a raised steel deck (building's frame), and how high its top is above the ground. */
+const PAD = { x: 2.8, z: -2, hx: 5.4, hz: 5.2 };
+export const PAD_TOP = TOP + 0.85;
+export const ROOF_PAD = { ...stationPoint(PAD.x, PAD.z - 0.4), headingDeg: POLICE_STATION.headingDeg };
+/** Where the stairs come up through the back parapet (x). */
+const ROOF_GAP: [number, number] = [-1.15, -0.1];
 
 /** Where someone let out of the cells finds themselves: on the forecourt, facing the street. */
 export const RELEASE_SPOT = { ...stationPoint(3.4, -13.2), headingDeg: POLICE_STATION.headingDeg };
@@ -288,22 +295,30 @@ function outside(
   ring(3.62, 0.24, 0.1, STONE);
   ring(TOP + 0.02, 0.26, 0.26, STONE);
   for (const s of [-1, 1]) {
-    b.box(0, TOP + 0.45, s * HD, HW * 2 + T, 0.6, T, BRICK, { ...nc, jitter: 0.05 });
-    b.box(s * HW, TOP + 0.45, 0, T, 0.6, HD * 2, BRICK, { ...nc, jitter: 0.05 });
-    b.box(0, TOP + 0.78, s * HD, HW * 2 + 0.5, 0.09, 0.5, STONE, nc);
+    // (The back one has a gap in it where the roof stairs come up.)
+    for (const [x0, x1] of s < 0 ? [[-HW, HW]] as const : [[-HW, ROOF_GAP[0]], [ROOF_GAP[1], HW]] as const) {
+      const end = (x: number) => (Math.abs(x) === HW ? Math.sign(x) : 0);
+      const [a0, a1] = [x0 + (end(x0) * T) / 2, x1 + (end(x1) * T) / 2];
+      b.box((a0 + a1) / 2, TOP + 0.45, s * HD, a1 - a0, 0.6, T, BRICK, { jitter: 0.05 });
+      const [c0, c1] = [x0 + end(x0) * 0.25, x1 + end(x1) * 0.25];
+      b.box((c0 + c1) / 2, TOP + 0.78, s * HD, c1 - c0, 0.09, 0.5, STONE, nc);
+    }
+    b.box(s * HW, TOP + 0.45, 0, T, 0.6, HD * 2, BRICK, { jitter: 0.05 });
     b.box(s * HW, TOP + 0.78, 0, 0.5, 0.09, HD * 2 + 0.5, STONE, nc);
   }
   b.slab(-HW, HW, -HD, HD, TOP, 0.25, SLATE);
   // Up on the roof: plant, a vent, the radio mast and its dish.
-  b.box(-6, TOP + 0.55, 3, 2.6, 1.1, 1.8, 0x8d9296);
-  for (let i = 0; i < 5; i++) b.box(-6, TOP + 0.25 + i * 0.16, 2.08, 2.2, 0.05, 0.03, 0x5a5f64, nc);
-  b.box(4, TOP + 0.4, 5, 1.2, 0.8, 1.2, 0x9aa0a4);
-  b.cylinder(8, TOP, 6, 0.07, 6.5, STEEL);
+  b.box(-8.8, TOP + 0.55, 6, 2.6, 1.1, 1.8, 0x8d9296);
+  for (let i = 0; i < 5; i++) b.box(-8.8, TOP + 0.25 + i * 0.16, 5.08, 2.2, 0.05, 0.03, 0x5a5f64, nc);
+  b.box(-9.4, TOP + 0.4, -6.6, 1.2, 0.8, 1.2, 0x9aa0a4);
+  const [mx, mz] = [-10.4, 1.4];
+  b.cylinder(mx, TOP, mz, 0.07, 6.5, STEEL);
   for (const y of [2, 3.6, 5.2]) {
-    b.box(8, TOP + y, 6, 1.4 - y * 0.15, 0.04, 0.04, STEEL, nc);
-    b.box(8, TOP + y, 6, 0.04, 0.04, 1.4 - y * 0.15, STEEL, nc);
+    b.box(mx, TOP + y, mz, 1.4 - y * 0.15, 0.04, 0.04, STEEL, nc);
+    b.box(mx, TOP + y, mz, 0.04, 0.04, 1.4 - y * 0.15, STEEL, nc);
   }
-  glow.box(8, TOP + 6.55, 6, 0.14, 0.14, 0.14, 0xff3020, nc);
+  glow.box(mx, TOP + 6.55, mz, 0.14, 0.14, 0.14, 0xff3020, nc);
+  helipad(b, glow);
   // Corner quoins and pilasters either side of the entrance bay, which stands proud.
   for (const sx of [-1, 1]) for (let i = 0; i < 9; i++) b.box(sx * (HW - 0.05), F + 0.3 + i * 0.74, -HD - 0.02, 0.6 - (i % 2) * 0.2, 0.34, T + 0.08, STONE, nc);
   for (const s of [-1, 1]) {
@@ -386,6 +401,85 @@ function outside(
   }
 }
 /** The back and far side: a fire escape down from upstairs, air conditioning, climbers on the brick, benches on the path. */
+/** The helipad: a dark deck on steel legs, a white ring and H, a yellow edge, green lights round it, safety netting and a windsock. */
+function helipad(b: StaticBuilder, glow: StaticBuilder): void {
+  const { x, z, hx, hz } = PAD;
+  const top = PAD_TOP;
+  const deck = 0x33383d;
+  b.box(x, top - 0.1, z, hx * 2, 0.2, hz * 2, deck);
+  // The beams and legs it stands on, all the way down to the roof.
+  for (const s of [-1, 1]) {
+    b.box(x, top - 0.3, z + s * (hz - 0.5), hx * 2 - 0.3, 0.2, 0.18, STEEL, nc);
+    b.box(x + s * (hx - 0.5), top - 0.3, z, 0.18, 0.2, hz * 2 - 0.3, STEEL, nc);
+    for (const k of [-1, 0, 1]) {
+      b.box(x + k * (hx - 0.5), (TOP + top) / 2 - 0.1, z + s * (hz - 0.5), 0.2, top - TOP - 0.1, 0.2, STEEL, nc);
+      b.box(x + k * (hx - 0.5), TOP + 0.03, z + s * (hz - 0.5), 0.42, 0.06, 0.42, 0x6d7278, nc);
+    }
+  }
+  b.collider(x, (TOP + top) / 2 - 0.1, z, hx * 2 - 0.4, top - TOP - 0.05, hz * 2 - 0.4);
+  // Markings, just clear of the deck.
+  const y = top + 0.006;
+  const yellow = 0xe2b52a;
+  for (const s of [-1, 1]) {
+    b.box(x, y, z + s * (hz - 0.16), hx * 2 - 0.1, 0.012, 0.16, yellow, nc);
+    b.box(x + s * (hx - 0.16), y, z, 0.16, 0.012, hz * 2 - 0.4, yellow, nc);
+    b.box(x + s * 0.95, y, z, 0.42, 0.012, 3.1, 0xf0f2f2, nc);
+  }
+  b.box(x, y, z, 1.6, 0.012, 0.42, 0xf0f2f2, nc);
+  const n = 40;
+  for (let i = 0; i < n; i++) {
+    const a = ((i + 0.5) / n) * Math.PI * 2;
+    b.box(x + Math.sin(a) * 3.55, y, z + Math.cos(a) * 3.55, (Math.PI * 7.1) / n + 0.04, 0.012, 0.26, 0xf0f2f2, { ...nc, yawDeg: (a * 180) / Math.PI });
+  }
+  // Green lights let into the edge, and the net hung out round it.
+  const strand = 0x7d838a;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i <= 4; i++) {
+      const k = -1 + i / 2;
+      b.box(x + k * (hx - 0.4), top + 0.03, z + s * (hz - 0.4), 0.16, 0.06, 0.16, DARK, nc);
+      glow.box(x + k * (hx - 0.4), top + 0.075, z + s * (hz - 0.4), 0.1, 0.04, 0.1, 0x58ff9a, nc);
+      if (i > 0 && i < 4) {
+        b.box(x + s * (hx - 0.4), top + 0.03, z + k * (hz - 0.4), 0.16, 0.06, 0.16, DARK, nc);
+        glow.box(x + s * (hx - 0.4), top + 0.075, z + k * (hz - 0.4), 0.1, 0.04, 0.1, 0x58ff9a, nc);
+      }
+    }
+    // (None on the side the steps come up.)
+
+    for (let j = 0; j < 4; j++) {
+      const out = 0.12 + j * 0.24;
+      b.box(x, top - 0.12 + out * 0.12, z + s * (hz + out), hx * 2, 0.025, 0.03, j === 3 ? STEEL : strand, nc);
+      if (s > 0) b.box(x + hx + out, top - 0.12 + out * 0.12, z, 0.03, 0.025, hz * 2, j === 3 ? STEEL : strand, nc);
+    }
+    for (let i = 0; i <= 22; i++) b.box(x - hx + (i * hx) / 11, top - 0.075, z + s * (hz + 0.43), 0.02, 0.02, 0.9, strand, nc);
+  }
+  for (let i = 0; i <= 21; i++) b.box(x + hx + 0.43, top - 0.075, z - hz + (i * hz * 2) / 21, 0.9, 0.02, 0.02, strand, nc);
+  // Up onto it from the side, by a short flight with a rail each side.
+  flight(b, b, x - hx - 1.5, TOP, x - hx, top, 0.2, 1.7, [0.2, 1.7], FRAME);
+  // A windsock on the corner of the roof, and a fire point by the steps.
+  b.cylinder(10.9, TOP, 8.6, 0.05, 3.1, 0xd9dcdd);
+  for (let i = 0; i < 5; i++) b.box(10.9 - 0.25 - i * 0.3, TOP + 2.95 - i * i * 0.022, 8.6, 0.3, 0.34 - i * 0.045, 0.34 - i * 0.045, i % 2 ? 0xf2f2ee : 0xe8622a, { ...nc, rollDeg: i * 4 });
+  b.box(-4.9, TOP + 0.5, -1.2, 0.5, 1.0, 0.7, 0xc4252b);
+  b.box(-4.64, TOP + 0.55, -1.2, 0.02, 0.6, 0.5, 0xf2f2ee, nc);
+}
+
+/** The outside stairs on from the first-floor landing up to the roof. */
+function roofStairs(b: StaticBuilder, L: number): void {
+  const [z0, z1] = [HD + 1.62, HD + 2.62];
+  const [xa, xb] = [5.8, ROOF_GAP[1]];
+  const y = TOP + 0.02;
+  // The landing carried out to the second flight's foot.
+  b.box(6.9, L - 0.05, HD + 2.06, 2.2, 0.1, 1.14, STEEL);
+  flight(b, b, xa, L, xb, y, z0, z1, [z0, z1], FRAME);
+  const [d0, d1] = [ROOF_GAP[0], ROOF_GAP[1]];
+  b.box((d0 + d1) / 2, y - 0.05, (HD - 0.1 + z1) / 2, d1 - d0, 0.1, z1 - HD + 0.1, STEEL);
+  rail(b, b, d0, z1, d1, z1, y, FRAME);
+  rail(b, b, d0, HD + 0.15, d0, z1, y, FRAME);
+  rail(b, b, d1, HD + 0.15, d1, z0, y, FRAME);
+  rail(b, b, 5.8, z1, 8.0, z1, L, FRAME);
+  rail(b, b, 8.0, HD + 1.5, 8.0, z1, L, FRAME);
+  for (const [x, top] of [[d0, y], [d1, y], [2.8, L + (y - L) * 0.51], [6.0, L], [7.9, L]] as const) b.box(x, top / 2, z1 - 0.04, 0.1, top, 0.1, FRAME);
+}
+
 function roundTheBack(b: StaticBuilder, glow: StaticBuilder, sign: (text: string, w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, faceDeg?: number) => void): void {
   const rand = mulberry32(77);
   // The fire door upstairs, its landing, and the flight down along the wall.
@@ -411,13 +505,10 @@ function roundTheBack(b: StaticBuilder, glow: StaticBuilder, sign: (text: string
     b.box(x0 - run / 2, L / 2 + 0.95, z + s * 0.6, slope, 0.05, 0.05, FRAME, { ...nc, rollDeg: deg });
     for (let i = 0; i <= 6; i++) b.box(x0 - (run * i) / 6, L * (1 - i / 6) + 0.45, z + s * 0.6, 0.04, 1.0, 0.04, FRAME, nc);
   }
-  b.box(6.9, L + 1.0, z + 0.62, 2.2, 0.05, 0.05, FRAME, nc);
   b.box(8.0, L + 1.0, z, 0.05, 0.05, 1.3, FRAME, nc);
-  for (let i = 0; i <= 6; i++) b.box(5.8 + i * 0.366, L + 0.5, z + 0.62, 0.035, 1.0, 0.035, FRAME, nc);
   for (const dz of [-0.4, 0, 0.4]) b.box(8.0, L + 0.5, z + dz, 0.035, 1.0, 0.035, FRAME, nc);
-  b.collider(6.9, L + 0.5, z + 0.64, 2.2, 1, 0.06, { seeThrough: true });
   b.collider(8.02, L + 0.5, z, 0.06, 1, 1.3, { seeThrough: true });
-  for (const x of [6.0, 7.8]) b.box(x, L / 2, z + 0.55, 0.1, L, 0.1, FRAME);
+  roofStairs(b, L);
   // Air conditioning on the ground by the wall, with its pipes going up.
   for (const x of [-4.6, -3.2]) {
     b.box(x, 0.55, HD + 0.75, 1.1, 0.95, 0.6, 0xc9cdcf);

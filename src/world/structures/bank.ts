@@ -822,7 +822,7 @@ function rooms(v: StaticBuilder, low: StaticBuilder): void {
 }
 
 /** A flight along x between z0 and z1, from (xa, ya) up to (xb, yb). */
-function flight(b: StaticBuilder, s: StaticBuilder, xa: number, ya: number, xb: number, yb: number, z0: number, z1: number, open: number[], bar = WALNUT): void {
+export function flight(b: StaticBuilder, s: StaticBuilder, xa: number, ya: number, xb: number, yb: number, z0: number, z1: number, open: number[], bar = WALNUT): void {
   const n = Math.round((yb - ya) / 0.19);
   const rise = (yb - ya) / n;
   const dir = Math.sign(xb - xa);
@@ -852,7 +852,7 @@ function flight(b: StaticBuilder, s: StaticBuilder, xa: number, ya: number, xb: 
   }
 }
 /** A banister from (x0, z0) to (x1, z1), standing on `y`. */
-function rail(b: StaticBuilder, s: StaticBuilder, x0: number, z0: number, x1: number, z1: number, y: number, bar = WALNUT): void {
+export function rail(b: StaticBuilder, s: StaticBuilder, x0: number, z0: number, x1: number, z1: number, y: number, bar = WALNUT): void {
   const along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
   const L = Math.abs(along ? x1 - x0 : z1 - z0);
   const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];

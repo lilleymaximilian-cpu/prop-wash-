@@ -35,6 +35,8 @@ export class Officer {
   readonly pos = new Vector3();
   /** Degrees, 0 = −Z, clockwise. */
   heading = 0;
+  /** The way they're walking (they can be facing another: backing off with a shield up). */
+  course = 0;
   speed = 0;
   hp = 100;
   alive = true;
@@ -112,7 +114,7 @@ export class Officer {
     this.pos.set(x, y, z);
     this.net.copy(this.pos);
     this.floor = y;
-    this.heading = this.netHeading = heading;
+    this.heading = this.netHeading = this.course = heading;
     this.hp = specOf(kind).health;
     this.alive = true;
     this.speed = 0;
@@ -148,7 +150,7 @@ export class Officer {
 
   muzzle(out: Vector3): Vector3 {
     const f = this.frames[this.look.rifle ? P.rifle : P.armLR]!;
-    return this.look.rifle ? out.set(0, 0, -0.55).applyMatrix4(f) : out.set(0, -0.56, 0.05).applyMatrix4(f);
+    return this.look.rifle ? out.set(0, 0, -0.55).applyMatrix4(f) : out.set(0, -0.52, -0.062).applyMatrix4(f);
   }
 
   /** Work out the body for this frame. */

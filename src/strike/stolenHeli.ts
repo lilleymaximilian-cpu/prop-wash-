@@ -1,13 +1,16 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Color, Group, Quaternion, Vector3, type Mesh, type MeshLambertMaterial, type Scene } from 'three';
 import { GROUP, type CollisionWorld } from '../physics/collision';
+import { SearchLight } from '../police/searchLight';
+import { P_LAMP, P_MAST, P_TAIL, policeHeli, policeRotor, policeSigns, policeTailRotor } from '../world/structures/policeHeli';
 import { MAST_TOP, TAIL_ROTOR, helicopterBody, mainRotor, tailRotor } from '../world/structures/helicopter';
 import { DoorGun } from './doorGun';
 import { build } from './helicopter';
+import { terrainHeight } from '../world/terrain';
 
 /**
- * The helicopter parked on the second pad at the base, which anyone can
- * climb into and fly. Arcade handling, like a game helicopter rather than a
+ * A helicopter anyone can climb into and fly: the army's, parked on the
+ * second pad at the base, and the police one on the roof of their station. Arcade handling, like a game helicopter rather than a
  * simulator: it spools its rotor up for a few seconds, then the left stick
  * tilts it (and it flies the way it leans), the right stick turns it, and
  * the triggers take it up and down. Let go of the sticks and it slows to a
@@ -45,13 +48,22 @@ export interface HeliSync {
   v?: [number, number, number];
   /** Player in the gunner's seat (0: empty). */
   g?: number;
+  /** Its searchlight's on. */
+  l?: number;
 }
 
-/** Collision box (half-size) and its centre in the model, as the patrol helicopters. */
-const HALF = new Vector3(1.15, 1.3, 6.2);
-const CENTRE = new Vector3(0, 2.1, 3.0);
-/** Where the pilot sits (the raised rear cockpit), model space. */
-export const PILOT_SEAT = new Vector3(0, 2.25, -1.3);
+/** The two sorts: their models, collision box (half-size, and its centre in the model), and where the door gun's mounted. */
+const KINDS = {
+  army: {
+    label: 'HELICOPTER', body: helicopterBody, rotor: mainRotor, tail: tailRotor, mast: MAST_TOP, tailAt: TAIL_ROTOR,
+    half: new Vector3(1.15, 1.3, 6.2), centre: new Vector3(0, 2.1, 3.0), mount: null,
+  },
+  police: {
+    label: 'POLICE HELICOPTER', body: policeHeli, rotor: policeRotor, tail: policeTailRotor, mast: P_MAST, tailAt: P_TAIL,
+    half: new Vector3(1.05, 1.25, 4.6), centre: new Vector3(0, 1.27, 1.9), mount: new Vector3(0.98, 1.5, 0.35),
+  },
+} as const;
+export type HeliKind = keyof typeof KINDS;
 /** Seconds to spool the rotor up from stopped. */
 const SPOOL_UP = 3.2;
 const SPOOL_DOWN = 7;
@@ -104,6 +116,14 @@ export class StolenHeli {
   occupied = false;
   /** Player in the front (gunner's) seat, 0 for nobody (co-op). */
   gunner = 0;
+  /** Its searchlight (the police one only): switched on, for after dark. */
+  lit = false;
+  night = false;
+  private readonly light: SearchLight | null;
+  /** Seconds until this copy's next update goes out (co-op). */
+  sendIn = 0;
+  /** How another player last aimed the door gun, and whether they're firing it (co-op). */
+  readonly aimed: { yaw: number; pitch: number; firing: boolean; heard: number } = { yaw: 0.25, pitch: -0.35, firing: false, heard: 0 };
   /** The gun on the right-hand side, which the gunner works. */
   readonly doorGun = new DoorGun();
   /** Where the holder's copy is, carried on by its velocity between their updates (co-op). */
@@ -132,24 +152,38 @@ export class StolenHeli {
     private readonly home: Vector3,
     private readonly homeYaw: number,
     private readonly fx: { blast(at: Vector3, size: number): void; burn(at: Vector3, size: number): { stop(): void } },
+    readonly kind: HeliKind = 'army',
   ) {
+    const k = KINDS[kind];
     this.group.userData.tracked = true;
     this.yaw = homeYaw;
-    this.body = build(helicopterBody);
-    this.rotor = build(mainRotor);
-    this.rotor.position.set(...MAST_TOP);
-    this.tail = build(tailRotor);
-    this.tail.position.set(...TAIL_ROTOR);
+    this.body = build(k.body);
+    this.rotor = build(k.rotor);
+    this.rotor.position.set(...k.mast);
+    this.tail = build(k.tail);
+    this.tail.position.set(...k.tailAt);
     this.group.add(this.body, this.rotor, this.tail, this.doorGun.group);
+    if (kind === 'police') this.group.add(...policeSigns());
+    if (k.mount) this.doorGun.group.position.copy(k.mount);
+    this.light = kind === 'police' ? new SearchLight(scene) : null;
     scene.add(this.group);
     const world = collision.world;
     this.rigid = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
     this.collider = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(HALF.x, HALF.y, HALF.z).setTranslation(CENTRE.x, CENTRE.y, CENTRE.z).setCollisionGroups(GROUP.vehicle),
+      RAPIER.ColliderDesc.cuboid(k.half.x, k.half.y, k.half.z).setTranslation(k.centre.x, k.centre.y, k.centre.z).setCollisionGroups(GROUP.vehicle),
       this.rigid,
     );
     this.handle = this.collider.handle;
     this.toPad();
+  }
+
+  get label(): string {
+    return KINDS[this.kind].label;
+  }
+
+  /** Only the army's carries a chain gun and rockets. */
+  get armed(): boolean {
+    return this.kind === 'army';
   }
 
   get pos(): Vector3 {
@@ -195,7 +229,7 @@ export class StolenHeli {
     this.emptyFor = 0;
     this.pos.copy(this.home);
     this.tail.visible = true;
-    this.doorGun.group.visible = true;
+    this.lit = false;
     (this.body.material as MeshLambertMaterial).color.copy(WHITE);
     this.place();
   }
@@ -273,6 +307,7 @@ export class StolenHeli {
     this.heardFor = 0;
     this.occupied = s.o === 1;
     this.gunner = Number.isInteger(s.g) ? (s.g as number) : 0;
+    this.lit = s.l === 1;
     const wasWrecked = this.wrecked;
     this.target.set(...s.p);
     if (Array.isArray(s.v)) this.targetVel.set(...s.v);
@@ -318,7 +353,7 @@ export class StolenHeli {
   /** Its state, for the others in co-op. */
   sync(occupied: boolean): HeliSync {
     const r = (v: number) => Math.round(v * 100) / 100;
-    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], y: r(this.yaw), a: r(this.pitch), r: r(this.roll), s: r(this.spool), w: this.wrecked ? 1 : 0, o: occupied ? 1 : 0, v: [r(this.vel.x), r(this.vel.y), r(this.vel.z)], g: this.gunner };
+    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], y: r(this.yaw), a: r(this.pitch), r: r(this.roll), s: r(this.spool), w: this.wrecked ? 1 : 0, o: occupied ? 1 : 0, v: [r(this.vel.x), r(this.vel.y), r(this.vel.z)], g: this.gunner, l: this.lit ? 1 : 0 };
   }
 
   /** Blow it up where it is (`boom`: with the explosion; a co-op copy that's told it's gone has already had one). */
@@ -327,7 +362,7 @@ export class StolenHeli {
     this.wrecked = true;
     this.wreckFor = 0;
     this.tail.visible = false;
-    this.doorGun.group.visible = false;
+    this.lit = false;
     (this.body.material as MeshLambertMaterial).color.copy(CHARRED);
     this.local(0, 2.5, 0.5, this.fireAt);
     if (boom) this.fx.blast(this.fireAt.clone(), 7);
@@ -337,9 +372,9 @@ export class StolenHeli {
   /** Move by its velocity, sweeping its body so it can't pass through anything: land on what's below, crash into what's hard. */
   private move(dt: number): number {
     yawQ.setFromAxisAngle(UP, this.yaw);
-    from.copy(CENTRE).applyQuaternion(yawQ).add(this.pos);
+    from.copy(KINDS[this.kind].centre).applyQuaternion(yawQ).add(this.pos);
     to.copy(from).addScaledVector(this.vel, dt);
-    const hit = this.collision.sweepBox(HALF, from, to, yawQ, this.collider);
+    const hit = this.collision.sweepBox(KINDS[this.kind].half, from, to, yawQ, this.collider);
     if (!hit) {
       this.pos.addScaledVector(this.vel, dt);
       // Nothing below for a moment after take-off is fine; check we're not sat on something already.
@@ -366,6 +401,26 @@ export class StolenHeli {
     // Glanced off a wall: lose the speed going into it, keep the rest.
     this.vel.addScaledVector(hit.normal, Math.max(0, into) * 1.3);
     return into > 3 ? into : 0;
+  }
+
+  /** What it shows every frame, wherever it is: the door gun (on the police one, only with somebody on it) and the searchlight, out ahead of it. */
+  show(dt: number, manned: boolean): void {
+    this.doorGun.group.visible = !this.wrecked && (this.kind === 'army' || manned);
+    if (!this.light) return;
+    const on = this.lit && this.night && !this.wrecked && this.spool > 0.5;
+    this.local(...P_LAMP, from);
+    let aim: Vector3 | null = null;
+    if (on) {
+      const ahead = 9 + Math.min(26, Math.max(0, this.pos.y - terrainHeight(this.pos.x, this.pos.z)) * 0.7);
+      aim = to.set(this.pos.x - Math.sin(this.yaw) * ahead, 0, this.pos.z - Math.cos(this.yaw) * ahead);
+      aim.y = terrainHeight(aim.x, aim.z);
+      // A roof in the way takes the light instead.
+      tmp.copy(aim).sub(from);
+      const len = tmp.length();
+      const hit = this.collision.rayStatic(from, tmp.divideScalar(len), len - 1);
+      if (hit !== null) aim.copy(from).addScaledVector(tmp, hit);
+    }
+    this.light.shine(dt, from, aim);
   }
 
   private spinRotors(dt: number): void {
