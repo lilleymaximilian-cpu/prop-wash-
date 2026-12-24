@@ -1979,6 +1979,11 @@ export class Heist {
     return { level, near: p === 'inside' && this.alarmed && !this.pushing ? Math.max(0, 1 - this.waveIn / HEIST.show.tightSec) : 0 };
   }
 
+  /** For the performance test (Shift+B): the alarm's gone and they're coming in now, not in a minute. */
+  rush(): void {
+    if (!this.guest && this.job === 'inside' && this.alarmed && !this.pushing) this.waveIn = 0;
+  }
+
   /** How far off the alarm bell is (m), or null when it isn't ringing; and the drill. */
   bell(from: Vector3): number | null {
     if (!this.alarmed || !this.on || this.alarmFor > HEIST.show.bellSec) return null;

@@ -5156,6 +5156,7 @@ const perf = new PerfMonitor({
   renderer,
   scene,
   scenes: perfScenes(),
+  bank: bankScenes(),
   spot: perfScenes()[0]!,
   cuts: perfCuts(),
   people: () => {
@@ -5226,6 +5227,61 @@ function perfCuts(): PerfCut[] {
     pixels('Quarter of the pixels', 0.5),
     pixels('1/16 of the pixels', 0.25),
     all,
+  ];
+}
+
+/** ...and round the bank (Shift+B): from over the road, in the hall, in the vault, and in the hall with the police coming in. */
+function bankScenes(): PerfScene[] {
+  const stand = (x: number, y: number, z: number) => {
+    menu.close();
+    if (sniper.active) sniper.endRound();
+    respawn();
+    walker.view = 'third';
+    const p = bankPoint(x, z);
+    putOnFoot(p.x, terrainHeight(BANK.x, BANK.z) + y + 0.1, p.z, 0);
+  };
+  const turn = (t: number) => {
+    walker.yaw = t * Math.PI * 2;
+    walker.pitch = -0.05;
+  };
+  const at = (name: string, x: number, y: number, z: number, hold = turn): PerfScene => ({
+    name,
+    begin: () => {
+      stand(x, y, z);
+      return true;
+    },
+    hold,
+  });
+  return [
+    at('Bank, over the road', 0, 0.2, -27, (t) => {
+      walker.yaw = 0.45 * Math.sin(t * Math.PI * 2);
+      walker.pitch = 0.08;
+    }),
+    at('Bank hall', 0, 0.9, -5),
+    at('Bank vault', -7, -3.3, 1),
+    {
+      name: 'Bank, police inside',
+      settle: 16,
+      begin: () => {
+        if (coop.active) return false;
+        heist.stop();
+        heist.cooldown = 0;
+        heist.prepare('normal');
+        stand(0, 0.9, -5);
+        return true;
+      },
+      hold: (t) => {
+        turn(t);
+        walkerHp = 100;
+        if (heist.job === 'ready' || heist.job === 'quiet') heist.noise(walker.pos, false);
+        heist.rush();
+      },
+      end: () => {
+        heist.stop();
+        heist.cooldown = 0;
+        police.setStars(1, 0);
+      },
+    },
   ];
 }
 

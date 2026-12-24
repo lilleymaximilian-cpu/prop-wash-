@@ -11,6 +11,11 @@ import { Mesh, type Material, type Object3D, type Scene, type Texture, type WebG
  * the pixels: if that's quicker, the graphics chip was the limit; if not,
  * it's the processor. Costs nothing while it's switched off.
  *
+ * Shift+B is the same test round the bank only. Its second pass draws more
+ * pixels rather than fewer: a screen shows at most so many frames a second,
+ * so a place that's already at that limit can get slower without it showing;
+ * drawing 2.25 times the pixels brings it into the open.
+ *
  * Shift+O finds out what the time goes on: it stands still in one busy place
  * and switches one thing off at a time.
  */
@@ -23,6 +28,8 @@ export interface Traffic {
 /** A place to measure. `begin` puts the player there and returns false if it can't be measured now. */
 export interface PerfScene {
   name: string;
+  /** Seconds to let things get going before measuring (else SETTLE). */
+  settle?: number;
   begin(): boolean;
   /** Each frame while it's measured: `t` runs 0 to 1. */
   hold(t: number): void;
@@ -44,6 +51,8 @@ export interface PerfHooks {
   renderer: WebGLRenderer;
   scene: Scene;
   scenes: PerfScene[];
+  /** ...and round the bank. */
+  bank: PerfScene[];
   /** People being thought about, and those near enough to see. */
   people(): { active: number; near: number; zombies: number; vehicles: number };
   /** Total bytes over the room's connections so far, or null when playing alone. */
@@ -116,7 +125,7 @@ export class PerfMonitor {
   private net: { at: number; total: Traffic; rate: Traffic } | null = null;
   private asking = false;
   /** The running test: which scene, seconds into it, and the lines so far. */
-  private test: { i: number; t: number; begun: boolean; arrive: number; full: Sample[]; quarter: Sample[]; netFrom: Traffic | null; netAt: number; lines: string[]; notes: string[] } | null = null;
+  private test: { scenes: PerfScene[]; second: number; i: number; t: number; begun: boolean; arrive: number; full: Sample[]; quarter: Sample[]; netFrom: Traffic | null; netAt: number; lines: string[]; notes: string[] } | null = null;
 
   /** The running switching-off test: which one, seconds into it. */
   private cut: { i: number; t: number; begun: boolean; from: Sample[]; rows: { name: string; avg: number; mid: number; game: number; draw: number }[] } | null = null;
@@ -133,10 +142,15 @@ export class PerfMonitor {
         return;
       }
       if (this.cut) return;
+      if (e.code === 'KeyB' && e.shiftKey && !e.repeat && !(e.target instanceof HTMLInputElement)) {
+        if (this.test) this.finish('Stopped early.');
+        else this.begin(this.hooks.bank, 1.5);
+        return;
+      }
       if (e.code !== 'KeyP' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.target instanceof HTMLInputElement) return;
       if (e.shiftKey) {
         if (this.test) this.finish('Stopped early.');
-        else this.begin();
+        else this.begin(this.hooks.scenes, 0.5);
       } else if (!this.test) this.show(!this.on);
     });
   }
@@ -204,8 +218,9 @@ export class PerfMonitor {
     if (this.samples.length > KEEP) this.samples.shift();
     const test = this.test;
     if (test?.begun) {
-      if (test.t > SETTLE + FULL + 0.5) test.quarter.push(s);
-      else if (test.t > SETTLE && test.t <= SETTLE + FULL) test.full.push(s);
+      const settle = test.scenes[test.i]?.settle ?? SETTLE;
+      if (test.t > settle + FULL + 0.5) test.quarter.push(s);
+      else if (test.t > settle && test.t <= settle + FULL) test.full.push(s);
     }
     if (this.cut?.begun && this.cut.t > CUT_SETTLE) this.cut.from.push(s);
     if (now - this.shownAt > 500 && !this.cut) {
@@ -255,7 +270,7 @@ export class PerfMonitor {
       `People       ${p.near} near, ${p.active} active${p.zombies ? `, ${p.zombies} zombies` : ''}, ${p.vehicles} vehicles`,
       `Network      ${this.net ? `${(this.net.rate.in / 1024).toFixed(1)} KB/s in, ${(this.net.rate.out / 1024).toFixed(1)} KB/s out` : 'playing alone'}`,
       '',
-      'P: hide    Shift+P: full test    Shift+O: what is slow',
+      'P: hide    Shift+P: full test    Shift+B: bank test    Shift+O: what is slow',
     ].join('\n');
   }
 
@@ -312,18 +327,18 @@ export class PerfMonitor {
 
   // ---- The test.
 
-  private begin(): void {
+  private begin(scenes: PerfScene[], second: number): void {
     this.show(true);
-    this.test = { i: 0, t: 0, begun: false, arrive: 0, full: [], quarter: [], netFrom: null, netAt: 0, lines: [], notes: [] };
+    this.test = { scenes, second, i: 0, t: 0, begun: false, arrive: 0, full: [], quarter: [], netFrom: null, netAt: 0, lines: [], notes: [] };
   }
 
   private progress(t: NonNullable<PerfMonitor['test']>): string {
-    const s = this.hooks.scenes[t.i];
-    return `PERFORMANCE TEST  ${t.i + 1} of ${this.hooks.scenes.length}: ${s?.name ?? ''}\nHands off the controls. Shift+P stops it.`;
+    return `PERFORMANCE TEST  ${t.i + 1} of ${t.scenes.length}: ${t.scenes[t.i]?.name ?? ''}\nHands off the controls. ${t.second > 1 ? 'Shift+B' : 'Shift+P'} stops it.`;
   }
 
   private step(t: NonNullable<PerfMonitor['test']>, dt: number): void {
-    const scene = this.hooks.scenes[t.i];
+    const scene = t.scenes[t.i];
+    const SETTLED = scene?.settle ?? SETTLE;
     if (!scene) {
       this.finish();
       return;
@@ -346,15 +361,15 @@ export class PerfMonitor {
     const before = t.t;
     t.t += dt;
     const lastMs = this.samples[this.samples.length - 1]?.ms ?? 0;
-    if (t.t <= SETTLE) t.arrive = Math.max(t.arrive, lastMs);
+    if (t.t <= SETTLED) t.arrive = Math.max(t.arrive, lastMs);
     else if (!t.netFrom && this.net) {
       t.netFrom = this.net.total;
       t.netAt = this.net.at;
     }
-    if (before <= SETTLE + FULL && t.t > SETTLE + FULL) this.hooks.resolution(0.5);
-    const through = t.t <= SETTLE ? 0 : t.t <= SETTLE + FULL ? (t.t - SETTLE) / FULL : (t.t - SETTLE - FULL) / QUARTER;
+    if (before <= SETTLED + FULL && t.t > SETTLED + FULL) this.hooks.resolution(t.second);
+    const through = t.t <= SETTLED ? 0 : t.t <= SETTLED + FULL ? (t.t - SETTLED) / FULL : (t.t - SETTLED - FULL) / QUARTER;
     scene.hold(Math.min(1, through));
-    if (t.t < SETTLE + FULL + QUARTER) return;
+    if (t.t < SETTLED + FULL + QUARTER) return;
     this.record(t, scene.name);
     scene.end?.();
     t.begun = false;
@@ -388,16 +403,16 @@ export class PerfMonitor {
   private finish(why = ''): void {
     const t = this.test;
     if (!t) return;
-    if (t.begun) this.hooks.scenes[t.i]?.end?.();
+    if (t.begun) t.scenes[t.i]?.end?.();
     this.test = null;
     this.hooks.resolution(null);
     this.hooks.finished();
     const report = [
-      `PERFORMANCE TEST  ${why}`,
+      `${t.second > 1 ? 'BANK' : 'PERFORMANCE'} TEST  ${why}`,
       this.hooks.about(),
       `Memory: ${this.memory()}, about ${mb(pictureBytes(this.hooks.scene))} MB of pictures`,
       '',
-      'Times in ms          FPS    avg  worst1%  max  1/4 pix   game   draw  calls  tris(k) near  arrive',
+      `Times in ms          FPS    avg  worst1%  max  ${t.second > 1 ? '2.2x pix' : ' 1/4 pix'}  game   draw  calls  tris(k) near  arrive`,
       ...t.lines,
       ...(t.notes.length ? ['', ...t.notes] : []),
     ].join('\n');
