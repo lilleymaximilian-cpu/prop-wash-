@@ -90,6 +90,7 @@ import { BankNav } from './heist/bankNav';
 import { Heist } from './heist/heist';
 import { HEIST } from './heist/config';
 import { BagView } from './heist/bagView';
+import { BankShow } from './heist/show';
 import { HeistHud, showHeistResults } from './ui/heistHud';
 import { showDuelResult, showWarehouseResults } from './ui/warehouseResults';
 import { RifleDuel } from './modes/rifleDuel';
@@ -1139,7 +1140,8 @@ const heist = new Heist({
     } else if (what === 'jam') {
       sound.poleClang(0.6);
       rumble(controls.state.pad, 0.6, 0.6, 200);
-    } else if (what === 'open') sound.poleClang(0.9, true);
+    } else if (what === 'open') return; // (heard where it is: see bankShow)
+    else if (what === 'alarm' || what === 'wave' || what === 'lose' || what === 'down') sound.heistHit(what === 'wave' ? 0.8 : 1);
     else if (what === 'win') sound.beep('lap');
     else if (what === 'click') sound.gunClick(1.4, 0.5);
     else sound.beep('error');
@@ -1159,6 +1161,14 @@ const heist = new Heist({
   },
 });
 const heistHud = new HeistHud();
+const bankShow = new BankShow({
+  scene,
+  props: map.bank,
+  doors: map.doors,
+  collision,
+  effects: strike.fx,
+  sound: (what, level) => (what === 'vault' ? sound.vaultDoor(level) : what === 'shutters' ? sound.shutters(level) : what === 'gold' ? sound.gold(level) : sound.notes(level)),
+});
 /** Everyone's holdall, by player (yours is 0). */
 const bagViews = [0, 1, 2, 3, 4].map(() => new BagView());
 for (const b of bagViews) scene.add(b.mesh);
@@ -1631,6 +1641,8 @@ function frame(now: number): void {
   if (heist.job !== 'off' && (inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active)) heist.stop();
   heist.update(carDt, walking && !uiOpen() && input.held.vehicle);
   strike.charvasMind = heist.job !== 'off';
+  bankShow.update(carDt, heist.stage, rig.camera.position);
+  music.score(heist.danger);
   sound.setBell(heist.bell(rig.camera.position));
   sound.setDrill(uiOpen() ? null : heist.drilling(rig.camera.position));
   drawDuelBoard();

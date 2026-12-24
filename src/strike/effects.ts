@@ -168,6 +168,15 @@ export class Effects {
     if (at.y - floor < size * 1.5) this.decal(at, floor, size * 0.75, new Color(0x16130f));
   }
 
+  /** A drill biting into steel: a few sparks thrown back along `out`. */
+  grind(at: Vector3, out: Vector3, floor: number): void {
+    for (let i = 0; i < 3; i++) {
+      const v = randomDir().multiplyScalar(1 + Math.random() * 1.6).addScaledVector(out, 1.5 + Math.random() * 2.5);
+      const hot = Math.random();
+      this.spawn(at, v, 0.012 + Math.random() * 0.018, new Color(1, 0.55 + hot * 0.4, hot * 0.35), floor, false, 0.35 + Math.random() * 0.4);
+    }
+  }
+
   /** Hot sparks and fragments thrown out of a burning wreck (ammunition cooking off). */
   sparks(at: Vector3, floor: number, count: number): void {
     for (let i = 0; i < count; i++) {

@@ -10,7 +10,6 @@ import { footHeight } from '../world/roads';
 import { BANK } from '../world/layout';
 import { inBank } from '../world/structures/bank';
 import { BANK_WAYS_IN, type BankNav } from '../heist/bankNav';
-import { HEIST } from '../heist/config';
 import { terrainHeight } from '../world/terrain';
 import { CORRIDOR_BEAT, inArmoury, inStation, POLICE_BAYS, STATION_EXIT, STATION_FLOOR, STATION_STAFF, stationPoint } from '../world/structures/policeStation';
 import { POLICE_STATION } from '../world/layout';
@@ -96,6 +95,8 @@ export class Police {
   deaf = false;
   /** Those still to go in: tried one at a time till there's somewhere unseen to start from. */
   private readonly storming: UnitKind[] = [];
+  /** Seconds between one of them coming in and the next. */
+  private stormGap = 1;
   private stormIn = 0;
   /** How high up (m) whoever's thinking wants to get to, for the ways round the bank. */
   private destY = 0;
@@ -368,7 +369,8 @@ export class Police {
   // ------------------------------------------------------------ the bank
 
   /** Send these into the bank, one every `gap` seconds. */
-  storm(kinds: readonly UnitKind[]): void {
+  storm(kinds: readonly UnitKind[], gap: number): void {
+    this.stormGap = gap;
     this.storming.push(...kinds);
   }
 
@@ -400,11 +402,12 @@ export class Police {
   }
 
   /** One of the bank's guards, gun out, after `player`. */
-  guard(x: number, y: number, z: number, heading: number, player: number): void {
+  guard(x: number, y: number, z: number, heading: number, player: number, after = 0): void {
     const o = this.hire('security', x, y, z, heading);
     this.assign(o, player, 'chase');
     o.storm = true;
     o.wait = 0.8 + Math.random() * 0.8;
+    o.late = after;
   }
 
   /** The bank's own guards still standing. */
@@ -423,7 +426,7 @@ export class Police {
 
   private sendStorm(dt: number): void {
     if ((this.stormIn -= dt) > 0 || !this.storming.length || !this.siege || !this.bank?.ready) return;
-    this.stormIn = HEIST.police.gapSec;
+    this.stormIn = this.stormGap;
     // After whichever of them is inside, a different one each time.
     const crew = this.siege.crew();
     const about = this.people.filter((p) => crew.includes(p.player) && p.mode !== 'away');
@@ -1386,7 +1389,8 @@ export class Police {
     if (o.duty !== 'combat') {
       o.duty = 'combat';
       o.goalFor = 0;
-      o.wait = 0.5 + Math.random() * 0.6;
+      o.wait = 0.5 + Math.random() * 0.6 + o.late;
+      o.late = 0;
     }
     const spec = specOf(o.kind);
     const bank = !!this.bank?.ready && (inBank(o.pos.x, o.pos.z, 0.6) || inBank(s.at.x, s.at.z, 0.6)) && this.bank.covers(o.pos.x, o.pos.z);

@@ -1782,6 +1782,96 @@ export class DroneSound {
     thud(long, 190, 0.3, 0.16);
   }
 
+  /** One soft burst of filtered noise: `at` seconds from now, `f` Hz. */
+  private puff(at: number, f: number, amp: number, dur: number, q = 1.1, rise = 0.004): void {
+    const t = this.ctx.currentTime + at;
+    const src = this.noiseSource();
+    const band = this.ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = f;
+    band.Q.value = q;
+    src.connect(band);
+    const g = gain(this.ctx, 0, this.master, band);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, amp), t + rise);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + rise + dur);
+    src.start(t, Math.random());
+    src.stop(t + rise + dur + 0.03);
+  }
+  /** One tone that dies away, sliding from `f0` to `f1` Hz. */
+  private knell(at: number, f0: number, f1: number, amp: number, dur: number, type: OscillatorType = 'sine', rise = 0.005): void {
+    const t = this.ctx.currentTime + at;
+    const o = this.ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f1, t + rise + dur);
+    const g = gain(this.ctx, 0, this.master, o);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(0.0002, amp), t + rise);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + rise + dur);
+    o.start(t);
+    o.stop(t + rise + dur + 0.03);
+  }
+
+  /** The vault opening: the wheel's ratchet running round, sixteen bolts drawing back, then tons of steel easing off its seat. */
+  vaultDoor(level: number): void {
+    if (!this.started || level < 0.02) return;
+    const s = Math.min(1, level);
+    // Slow to start, quick in the middle, slowing as the bolts come home.
+    for (let i = 0; i < 26; i++) {
+      const k = (i + 0.5) / 26;
+      this.puff(2.1 * (0.5 - Math.sin(Math.asin(1 - 2 * k) / 3)), 2300 + (i % 2) * 500, 0.09 * s, 0.025, 4);
+    }
+    this.puff(1.35, 420, 0.4 * s, 0.12);
+    this.knell(1.35, 190, 150, 0.13 * s, 0.5, 'triangle');
+    this.puff(2.2, 300, 0.7 * s, 0.22);
+    this.knell(2.2, 92, 48, 0.5 * s, 0.9);
+    // Air let in, and the hinge taking the weight.
+    this.puff(2.35, 900, 0.16 * s, 1.5, 0.6, 0.25);
+    this.knell(2.5, 58, 74, 0.11 * s, 2.6, 'triangle', 0.5);
+    this.knell(3.1, 233, 208, 0.018 * s, 1.5, 'sawtooth', 0.4);
+    this.puff(5.5, 200, 0.45 * s, 0.25);
+    this.knell(5.5, 70, 42, 0.32 * s, 0.7);
+  }
+
+  /** Steel shutters coming down all round: a rattle getting quicker, and a slam. */
+  shutters(level: number): void {
+    if (!this.started || level < 0.02) return;
+    const s = Math.min(1, level);
+    for (let i = 0; i < 22; i++) this.puff(1.35 * ((i + 1) / 22) ** 0.6, 1500 + Math.random() * 1300, (0.05 + 0.004 * i) * s, 0.035, 2);
+    this.puff(1.4, 480, 0.42 * s, 0.16);
+    this.puff(1.46, 340, 0.3 * s, 0.2);
+    this.knell(1.4, 88, 46, 0.32 * s, 0.5);
+  }
+
+  /** A stack of notes swept into a bag. */
+  notes(level: number): void {
+    if (!this.started || level < 0.03) return;
+    const s = Math.min(1, level);
+    for (let i = 0; i < 7; i++) this.puff(i * 0.045 + Math.random() * 0.02, 3200 + Math.random() * 2600, (0.05 + Math.random() * 0.05) * s, 0.05, 0.8, 0.012);
+    this.puff(0.34, 260, 0.16 * s, 0.09);
+  }
+
+  /** Bars going in on top of one another. */
+  gold(level: number): void {
+    if (!this.started || level < 0.03) return;
+    const s = Math.min(1, level);
+    for (const [at, f] of [[0, 1180], [0.11, 1320], [0.27, 1090]] as const) {
+      this.knell(at, f, f * 0.995, 0.05 * s, 0.35);
+      this.knell(at, f * 2.41, f * 2.4, 0.022 * s, 0.2);
+      this.puff(at, 700, 0.12 * s, 0.05);
+    }
+  }
+
+  /** Something's just gone badly wrong (or it's all over): one low hit that hangs in the air. */
+  heistHit(level = 1): void {
+    if (!this.started) return;
+    this.puff(0, 180, 0.4 * level, 0.3);
+    this.knell(0, 82, 36, 0.5 * level, 1.3);
+    this.knell(0, 146.8, 146, 0.05 * level, 1.8, 'triangle', 0.03);
+    this.knell(0, 155.6, 155, 0.04 * level, 1.6, 'triangle', 0.03);
+  }
+
   /**
    * A street lamp going over: a hollow metal clang from the pole (lower and
    * with a thump when it hits the ground, `landing`), and glass tinkling as

@@ -25,6 +25,8 @@ export interface Leaf {
   draw: (v: StaticBuilder) => void;
   /** Panes of glass in it (centre and size, frame coordinates), if any. */
   glass?: { c: [number, number, number]; s: [number, number, number] }[];
+  /** A vault's: a wheel that spins and bolts that draw in, before the door itself moves. (Both turn about, or shrink towards, `at`, along the frame's X.) */
+  works?: { at: [number, number, number]; wheel: (v: StaticBuilder) => void; bolts: (v: StaticBuilder) => void };
 }
 
 interface Part {
@@ -36,6 +38,8 @@ interface Part {
   slide: Vector3;
   /** The way back along the ceiling, in the world. */
   back: Vector3;
+  wheel?: Object3D;
+  bolts?: Object3D;
 }
 
 interface Door {
@@ -52,6 +56,8 @@ interface Door {
   t: number;
   seconds: number;
   parts: Part[];
+  /** How much of `t` goes on the wheel and the bolts first. */
+  hold: number;
   /** Opens by itself for a car. */
   forCars: boolean;
 }
@@ -99,10 +105,26 @@ export class Doors {
         pane.renderOrder = 2;
         mesh.add(pane);
       }
+      const extra = (draw: (v: StaticBuilder) => void, at: [number, number, number], k: number): Object3D => {
+        const w = b.sibling(900 + this.doors.length * 7 + k);
+        draw(w);
+        const g = w.build();
+        if (opts.material) g.material = opts.material;
+        g.castShadow = g.receiveShadow = false;
+        const c = b.toWorld(...at);
+        g.geometry.translate(-c.x, -c.y, -c.z);
+        g.position.copy(c).sub(home);
+        mesh.add(g);
+        return g;
+      };
+      const wheel = l.works && extra(l.works.wheel, l.works.at, 0);
+      const bolts = l.works && extra(l.works.bolts, l.works.at, 1);
       this.add3d(mesh);
       const m = l.motion;
       return {
         mesh,
+        wheel,
+        bolts,
         home,
         turn: new Quaternion(),
         motion: m,
@@ -112,7 +134,7 @@ export class Doors {
     });
     const handle = this.collision.addBox(centre, half, rot);
     const open = !!opts.open;
-    const d: Door = { name, centre, half, rot, inv: rot.clone().invert(), handle, solid: true, open, t: open ? 1 : 0, seconds: opts.seconds ?? 0.55, parts, forCars: !!opts.forCars };
+    const d: Door = { name, centre, half, rot, inv: rot.clone().invert(), handle, solid: true, open, t: open ? 1 : 0, seconds: opts.seconds ?? 0.55, parts, hold: leaves.some((l) => l.works) ? 0.42 : 0, forCars: !!opts.forCars };
     this.doors.push(d);
     if (open) this.setSolid(d, false);
     this.pose(d);
@@ -204,7 +226,7 @@ export class Doors {
     const d = this.doors[i];
     if (!d || d.open === open || (open && !force && this.locked.has(i))) return false;
     d.open = open;
-    if (open) this.setSolid(d, false);
+    if (open && !d.hold) this.setSolid(d, false);
     this.onMove?.(d.centre, open, d.forCars);
     return true;
   }
@@ -229,6 +251,8 @@ export class Doors {
         const step = dt / d.seconds;
         d.t = d.t < goal ? Math.min(goal, d.t + step) : Math.max(goal, d.t - step);
         this.pose(d);
+        // (Nobody walks through a vault door while its wheel's still turning.)
+        if (d.open && d.solid && d.t > d.hold + 0.3) this.setSolid(d, false);
       }
       if (!d.open && d.t === 0 && !d.solid && !bodies.some((o) => this.inWay(d, o.at, o.r))) this.setSolid(d, true);
     }
@@ -245,8 +269,13 @@ export class Doors {
   }
 
   private pose(d: Door): void {
-    const k = d.t * d.t * (3 - 2 * d.t);
+    const ease = (v: number) => v * v * (3 - 2 * v);
+    const k = ease(Math.max(0, d.t - d.hold) / (1 - d.hold));
+    const pre = d.hold ? Math.min(1, d.t / d.hold) : 0;
     for (const p of d.parts) {
+      p.wheel?.quaternion.setFromAxisAngle(local.set(1, 0, 0).applyQuaternion(d.rot), ease(pre) * Math.PI * 5);
+      // The bolts wait for the wheel to get going.
+      if (p.bolts) p.bolts.scale.y = p.bolts.scale.z = 1 - 0.13 * ease(Math.max(0, pre - 0.45) / 0.55);
       const m = p.motion;
       if ('swing' in m) {
         p.mesh.quaternion.setFromAxisAngle(UP, (m.swing * k * Math.PI) / 180);

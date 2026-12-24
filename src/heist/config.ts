@@ -9,9 +9,14 @@ export const HEIST = {
   cooldownMin: 5,
   failedMin: 1,
 
+  /**
+   * `guardGap`: seconds between one of the bank's guards going for his gun and
+   * the next. `atOnce` and `gapSec`: the most police inside at once, and the
+   * seconds between one coming in and the next.
+   */
   difficulty: {
-    normal: { label: 'Normal', drillSec: 70, jams: 2, policeSec: 50, lullSec: 26, waveScale: 1, pay: 1, guards: 5, sharp: 1, radioSec: 3.2, digits: 4 },
-    hard: { label: 'Hard', drillSec: 95, jams: 3, policeSec: 35, lullSec: 18, waveScale: 1.5, pay: 1.6, guards: 5, sharp: 1.35, radioSec: 2.2, digits: 5 },
+    normal: { label: 'Normal', drillSec: 70, jams: 2, policeSec: 50, lullSec: 24, waveScale: 1, atOnce: 7, gapSec: 1, guardGap: 1.6, pay: 1, guards: 5, sharp: 1, radioSec: 3.2, digits: 4 },
+    hard: { label: 'Hard', drillSec: 95, jams: 3, policeSec: 35, lullSec: 15, waveScale: 1.6, atOnce: 10, gapSec: 0.6, guardGap: 0.5, pay: 1.6, guards: 5, sharp: 1.35, radioSec: 2.2, digits: 5 },
   },
 
   crowd: {
@@ -113,14 +118,11 @@ export const HEIST = {
   police: {
     /** Officers in each push into the bank, and how many stars (so which units) it comes with. The last repeats, bigger each time. */
     waves: [
-      { n: 3, stars: 2, kinds: ['patrol', 'patrol', 'sergeant'] },
+      { n: 4, stars: 2, kinds: ['patrol', 'patrol', 'sergeant'] },
       { n: 5, stars: 3, kinds: ['armed', 'armed', 'patrol'] },
       { n: 6, stars: 4, kinds: ['armed', 'riot', 'armed'] },
     ],
     more: 1,
-    /** The most inside at once, and seconds between one and the next. */
-    atOnce: 7,
-    gapSec: 1.1,
     /** A push that's dragged on this long (s) is over anyway. */
     longestSec: 75,
     /** How far (m) from the building the rest hold the cordon. */
@@ -145,6 +147,22 @@ export const HEIST = {
   },
   /** How near (m) the drop-off you have to get. */
   dropReach: 5,
+
+  /** What it looks and sounds like (see show.ts). */
+  show: {
+    /** Seconds round for a beacon, for the lights to go, before the shutters start down, and how long those take. */
+    beaconSec: 1.7,
+    dimSec: 0.5,
+    shutterWait: 0.7,
+    shutterSec: 1.5,
+    /** Notes in the air: how many at most, how long (s) they lie about, and how many go up when you bag a stack, open the vault, drop a bag and hand it over. */
+    notes: { max: 260, lieSec: 14, stack: 12, vault: 46, dropped: 22, handed: 30 },
+    /** The bell rings this long (s), the first part of it loud. */
+    bellSec: 30,
+    bellLoud: 8,
+    /** The music starts pulling tight this long (s) before a push. */
+    tightSec: 12,
+  },
 } as const;
 
 export type HeistDifficulty = keyof typeof HEIST.difficulty;

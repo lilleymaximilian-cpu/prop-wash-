@@ -61,6 +61,8 @@ export class Officer {
   sees = false;
   lookIn = Math.random() * 0.4;
   wait = 1;
+  /** Slower than the rest to get his gun out, by this many seconds. */
+  late = 0;
   burst = 0;
   shots = 0;
   /** A flinch or a baton swing under way (s left, and how long it takes). */

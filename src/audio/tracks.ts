@@ -452,6 +452,84 @@ const overclock: Track = {
 
 // ---- Recordings: the player's own songs, played from audio files and looped ----
 
+// ---- THE VAULT: 122 BPM, D minor. Only for the bank heist ------------------
+// No fixed arrangement: each bar plays as hot as the job is (Music.danger).
+//   0  nobody knows: a low drone, a muted pulse, a clock ticking
+//   1  somebody's looking (or you're away clean): a heartbeat and a quicker pulse
+//   2  the alarm's gone: kick, rolling bass, a snare that crowds in as the next push gets close
+//   3  they're in the building: everything, with war drums on the turnarounds
+//   4  on the run: straight-ahead drive with the bass going flat out
+
+/** D, D, B♭, A (low roots), and the chords over them. */
+const VAULT_ROOTS = [26, 26, 22, 21];
+const VAULT_CHORDS = [[50, 53, 57], [50, 53, 57], [46, 50, 53], [45, 49, 52]];
+/** The pulse: which sixteenths, and how far above the root (the last leans on the flat second). */
+const VAULT_PULSE: readonly (readonly [number, number])[] = [[0, 0], [3, 0], [6, 0], [8, 0], [11, 0], [14, 1]];
+/** What the last bar was at, so a step up can be heard. */
+let vaultWas = 0;
+let vaultLevel = 0;
+
+export const heistScore: Track = {
+  name: 'The Vault',
+  bpm: 122,
+  bars: 16,
+  loopTo: 0,
+  play(m, step, t) {
+    const bar = Math.floor(step / 16);
+    const s = step % 16;
+    const S = m.stepSec;
+    if (s === 0) {
+      vaultWas = vaultLevel;
+      vaultLevel = m.danger.level;
+      if (vaultLevel >= 2 && vaultLevel > vaultWas) m.impact(t);
+    }
+    const L = vaultLevel;
+    const { near } = m.danger;
+    const root = VAULT_ROOTS[bar % 4]!;
+    const chord = VAULT_CHORDS[bar % 4]!;
+    const pulse = VAULT_PULSE.find(([at]) => at === s);
+
+    if (L <= 1) {
+      if (s === 0 && bar % 4 === 0) m.drone(50, t, 64 * S, 0.055);
+      if (pulse) m.roll(root + 12 + pulse[1], t, L ? 420 : 260, L ? 0.16 : 0.11);
+      if (s === 0 && bar % 2 === 0) m.tom(t, 62, 0.4);
+      if (s % 8 === 4) m.noiseHit(t, 0.001, 0.02, 5200, 'bandpass', 0.05, true); // the clock
+      if (s % 8 === 0) m.noiseHit(t, 0.001, 0.02, 3900, 'bandpass', 0.04, true);
+      if (bar % 4 === 3 && (s === 6 || s === 9)) m.blip(t, s === 6 ? 587 : 622, S * 1.4, 0.022);
+      if (!L) return;
+      if (s === 0 || s === 3) m.kick(t, s ? 0.4 : 0.55, 95, 38, 0.3);
+      if (s % 4 === 2) m.hat(t, 0.02, false);
+      if (s === 0 && bar % 2 === 0) m.pad(chord, t, 32 * S, 0.03);
+      return;
+    }
+
+    const all = L >= 3;
+    if (s % 4 === 0) m.kick(t, all ? 0.85 : 0.7, 130, 40, 0.32);
+    if (s % 4 !== 0) m.roll(root + 12 + (s === 14 ? 1 : 0), t, L === 4 ? 760 : all ? 620 : 380, L === 4 ? 0.21 : 0.17);
+    if (s === 0 && bar % 2 === 0) m.sub(root + 12, t, 14 * S);
+    if (s === 4 || s === 12) m.clap(t, all ? 0.3 : 0.2);
+    if (s % 4 === 2) m.hat(t, all ? 0.055 : 0.035, all);
+    else if (all) m.hat(t, 0.022, false);
+    // Strings of a sort, sawing away on the off beats.
+    if (L === 2 && s === 0 && bar % 4 === 0) m.pad([50, 53, 57], t, 32 * S, 0.035);
+    if (near > 0) {
+      // They're nearly here: the snare crowds in.
+      const every = near > 0.75 ? 1 : near > 0.4 ? 2 : 4;
+      if (s % every === 0) m.snare(t, 0.05 + 0.15 * near, 200 + 900 * near);
+    }
+    if (!all) return;
+    if (L === 3) {
+      if (s === 6 || s === 14) m.stab(chord, t);
+      m.arp(chord, s, t, 900 + 90 * (bar % 8), 0.035);
+      if (bar % 4 === 3 && s >= 8 && s % 2 === 0) m.tom(t, 150 - (s - 8) * 9, 0.42);
+    } else {
+      if (s === 3 || s === 6 || s === 10) m.stab(chord, t);
+      if (bar % 2 === 1 && (s === 7 || s === 15)) m.acid(root + 36, t, 1, 700, 0.4, 0.05);
+      if (bar % 8 === 7 && s === 0) m.riser(t, 16 * S);
+    }
+  },
+};
+
 /** A recorded track: `file` in public/music, looped; the step clock only paces the playlist. */
 function recorded(name: string, file: string, once = false): Track {
   const url = `${import.meta.env.BASE_URL}music/${file}`;

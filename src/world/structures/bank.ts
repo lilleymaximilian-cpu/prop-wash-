@@ -112,6 +112,15 @@ export interface BankProps {
   cameras: BankCamera[];
   /** The manager's keycard, wherever it's been left (see BANK_CARDS). */
   card: Object3D;
+  /** What everything indoors is lit by: the furniture and walls, and the lamps themselves. */
+  light: MeshLambertMaterial;
+  bulbs: MeshBasicMaterial[];
+  /** The alarm's sweep over all that: how far round it is (radians), and how strong (0-1). */
+  alarm: { uTurn: { value: number }; uRed: { value: number } };
+  /** Steel shutters over the windows, drawn shut (all one mesh): each one's middle and half size in the world, and the height they roll up into. */
+  shutters: { mesh: Mesh; boxes: { c: Vector3; half: Vector3 }[]; top: number; drop: number };
+  /** Alarm beacons (world), and how far from each you can still see it from. */
+  beacons: { at: Vector3; out: Vector3 }[];
 }
 /** A security camera that looks about, and can be shot out or switched off. */
 export interface BankCamera {
@@ -179,8 +188,10 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   rooms(v, low);
   stairs(b, v, low);
   const up = new Fit(b, v, glow);
-  const light = indoorLight();
-  const kit = new Kit(b, light);
+  const reds = beacons(b);
+  const alarm = { uTurn: { value: 0 }, uRed: { value: 0 } };
+  const light = indoorLight(reds, alarm);
+  const kit = new Kit(b, light, reds, alarm);
   hall(up, sign, kit);
   managersOffice(up, sign, kit);
   securityRoom(up, sign);
@@ -192,14 +203,63 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   vault(down, kit);
   drill(kit);
   allDoors(b, v, low, doors, light);
-  return { props: kit.props, loose: kit.loose, rigs: kit.rigs, interiors: [indoors(v, light), lamps(glow), indoors(low, light, 16), lamps(lowGlow, 16)], signs };
+  const lit2 = [lamps(glow), lamps(lowGlow, 16)] as const;
+  kit.props.bulbs.push(...lit2.map((m) => m.material as MeshBasicMaterial));
+  return { props: kit.props, loose: kit.loose, rigs: kit.rigs, interiors: [indoors(v, light), lit2[0], indoors(low, light, 16), lit2[1]], signs };
 }
 
 /** Lit like the other interiors: every surface glows a little in its own colour, brightest facing up. */
-function indoorLight(): MeshLambertMaterial {
+/** How far round each beacon is ahead of the last (radians), so they don't all swing together. */
+export const BEACON_STEP = 1.3;
+/**
+ * Lit softly by itself, in the colour it's painted. While the alarm's on
+ * (`uRed` above 0) each beacon sweeps two beams of red round the walls and
+ * floor: worked out here rather than with real lights, which would slow every
+ * other thing in the scene down.
+ */
+function indoorLight(reds: BankProps['beacons'], alarm: BankProps['alarm']): MeshLambertMaterial {
+  const q = new Quaternion();
+  const up = new Vector3(0, 1, 0);
+  const turn = reds.map((r) => q.setFromUnitVectors(up, r.out) && { x: new Vector3(1, 0, 0).applyQuaternion(q), z: new Vector3(0, 0, 1).applyQuaternion(q) });
+  const N = reds.length;
   const mat = new MeshLambertMaterial({ vertexColors: true, color: 0x8a8a8a, emissive: 0xfff3e0, emissiveIntensity: 0.6 });
   mat.onBeforeCompile = (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb;');
+    Object.assign(sh.uniforms, alarm, {
+      uBeacon: { value: reds.map((r) => r.at.clone().addScaledVector(r.out, 0.14)) },
+      uTurnX: { value: turn.map((t) => t.x) },
+      uTurnZ: { value: turn.map((t) => t.z) },
+    });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vHere;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHere = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', `#include <common>
+varying vec3 vHere;
+uniform float uTurn;
+uniform float uRed;
+uniform vec3 uBeacon[${N}];
+uniform vec3 uTurnX[${N}];
+uniform vec3 uTurnZ[${N}];`)
+      .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb;')
+      .replace('#include <emissivemap_fragment>', `
+if (uRed > 0.0) {
+  vec3 wn = inverseTransformDirection(normal, viewMatrix);
+  float red = 0.0;
+  for (int i = 0; i < ${N}; i++) {
+    vec3 l = uBeacon[i] - vHere;
+    float d2 = dot(l, l);
+    if (d2 < 150.0) {
+      float a = uTurn + float(i) * ${BEACON_STEP.toFixed(2)};
+      vec3 dir = uTurnX[i] * cos(a) - uTurnZ[i] * sin(a);
+      l /= sqrt(d2);
+      float beam = dot(l, dir);
+      beam *= beam;
+      // The lit side, a soft edge to the beam, and a glow round the lamp whichever way it's pointing.
+      red += max(0.0, dot(wn, l) * 0.85 + 0.15) * (beam * beam * beam * 7.0 + 0.7) * (1.0 - d2 / 150.0) / (2.2 + d2 * 0.55);
+    }
+  }
+  totalEmissiveRadiance += (vColor.rgb * 0.8 + 0.2) * vec3(1.35, 0.05, 0.02) * min(red, 1.05) * uRed;
+}`);
   };
   return mat;
 }
@@ -229,9 +289,9 @@ class Kit {
   readonly rigs: Object3D[] = [];
   readonly props: BankProps;
   private n = 0;
-  constructor(readonly b: StaticBuilder, private readonly light: MeshLambertMaterial) {
+  constructor(readonly b: StaticBuilder, private readonly light: MeshLambertMaterial, reds: BankProps['beacons'], alarm: BankProps['alarm']) {
     const none = new Group();
-    this.props = { counted: [], cash: [], gold: [], boxes: [], drill: none, drillRun: none, drillJam: none, drop: dropRing(), cameras: [], card: this.keycard() };
+    this.props = { counted: [], cash: [], gold: [], boxes: [], drill: none, drillRun: none, drillJam: none, drop: dropRing(), cameras: [], card: this.keycard(), light, alarm, bulbs: [], shutters: shutters(b, light), beacons: reds };
     this.loose.push(this.props.drop);
   }
   /** A security camera on the wall or ceiling, looking towards (cx, cz). */
@@ -304,6 +364,46 @@ class Kit {
     this.loose.push(g);
     return g;
   }
+}
+
+/** Rolled-up steel shutters inside each window: slats, a bottom rail, and the box they come down out of. */
+function shutters(b: StaticBuilder, light: MeshLambertMaterial): BankProps['shutters'] {
+  const v = b.sibling(1290);
+  const [y0, y1] = WIN_Y;
+  const drop = y1 - y0 + 0.1;
+  const boxes: { c: Vector3; half: Vector3 }[] = [];
+  const one = (o: Hole, axis: 'x' | 'z', at: number, into: number) => {
+    const m = (o.a0 + o.a1) / 2;
+    const w = o.a1 - o.a0 + 0.1;
+    const bit = (y: number, off: number, sa: number, sy: number, sd: number, col: number) =>
+      axis === 'x' ? v.box(m, y, at + into * off, sa, sy, sd, col, nc) : v.box(at + into * off, y, m, sd, sy, sa, col, nc);
+    const n = 17;
+    for (let i = 0; i < n; i++) {
+      const y = y0 + ((i + 0.5) * drop) / n;
+      bit(y, 0.21, w, drop / n - 0.012, 0.03, i % 2 ? 0x8d969d : 0x7f888f);
+      bit(y + 0.06, 0.235, w, 0.04, 0.03, 0x9aa2a8);
+    }
+    bit(y0 + 0.03, 0.225, w + 0.02, 0.09, 0.07, 0xd6a32a);
+    const c = axis === 'x' ? b.toWorld(m, (y0 + y1) / 2, at + into * 0.21) : b.toWorld(at + into * 0.21, (y0 + y1) / 2, m);
+    boxes.push({ c, half: axis === 'x' ? new Vector3(w / 2, drop / 2, 0.05) : new Vector3(0.05, drop / 2, w / 2) });
+  };
+  const wall = HD - T / 2;
+  for (const o of WINDOWS) one(o, 'x', -wall, 1);
+  for (const o of SIDE_WINDOWS) one(o, 'z', -(HW - T / 2), 1);
+  one(SIDE_WINDOWS[0]!, 'z', HW - T / 2, -1);
+  const mesh = indoors(v, light);
+  mesh.visible = false;
+  return { mesh, boxes, top: b.toWorld(0, y1 + 0.06, 0).y, drop };
+}
+
+/** Where the red beacons are: over the doors in the hall, along the corridor, down by the vault and in it. */
+function beacons(b: StaticBuilder): BankProps['beacons'] {
+  const o = b.toWorld(0, 0, 0);
+  return ([
+    [4.25, 3.75, 1.46, 0, -1], [-8.05, 3.75, 1.46, 0, -1], [0, 4.75, -9.96, 0, 1],
+    [2.4, 3.6, 3.98, 0, -1], [-6, 3.6, 3.98, 0, -1],
+    [-2.36, 0.12, -1.35, 1, 0], [-12.2, 0.12, 1, 1, 0],
+  ] as const).map(([x, y, z, ox, oz]) => ({ at: b.toWorld(x, y, z), out: b.toWorld(ox, 0, oz).sub(o) }));
 }
 
 /** The glimmer in front of a lens: bright at the point, gone in a metre. Along −Z. */
@@ -1441,25 +1541,36 @@ function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors:
       for (let i = 0; i < 16; i++) {
         const a = ((i + 0.5) / 16) * Math.PI * 2;
         l.rod(x + 0.15, vy + Math.sin(a) * 0.86, vz + Math.cos(a) * 0.86, 0.055, 0.06, 0x5d656b, { collide: false, rollDeg: 90 });
-        // The bolts, radiating out from the plug.
-        const g = new CylinderGeometry(0.065, 0.065, 0.24, 12).rotateX(Math.PI / 2 - a).toNonIndexed();
-        put(l, g, x - 0.32, vy + Math.sin(a) * 1.08, vz + Math.cos(a) * 1.08, 0xd3d8dc);
       }
-      // The wheel: five spokes with brass knobs, and a dial above it.
-      put(l, new TorusGeometry(0.34, 0.03, 8, 28).rotateY(Math.PI / 2), x + 0.34, vy, vz, BRASS);
-      l.rod(x + 0.27, vy, vz, 0.05, 0.2, BRASS, { collide: false, rollDeg: 90 });
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        l.box(x + 0.34, vy + Math.sin(a) * 0.23, vz + Math.cos(a) * 0.23, 0.035, 0.46, 0.035, BRASS, { collide: false, pitchDeg: 90 - (a * 180) / Math.PI });
-        put(l, new SphereGeometry(0.05, 10, 8), x + 0.34, vy + Math.sin(a) * 0.47, vz + Math.cos(a) * 0.47, BRASS);
-      }
+      // A dial above the wheel.
       l.rod(x + 0.2, vy + 0.68, vz, 0.13, 0.08, DARK, { collide: false, rollDeg: 90 });
       l.rod(x + 0.25, vy + 0.68, vz, 0.05, 0.06, 0xe6e9eb, { collide: false, rollDeg: 90 });
       // The hinge arm.
       l.box(x + 0.02, vy, o.a1 + 0.2, 0.22, 0.5, 0.6, 0x9aa2a8, nc);
       put(l, new CylinderGeometry(0.13, 0.13, 1.4, 16), x, vy, o.a1 + 0.42, 0xc2c9ce);
     },
-  }], { seconds: 3.2, material: light });
+    works: {
+      at: [x, vy, vz],
+      // Five spokes with brass knobs.
+      wheel: (l) => {
+        put(l, new TorusGeometry(0.34, 0.03, 8, 28).rotateY(Math.PI / 2), x + 0.34, vy, vz, BRASS);
+        l.rod(x + 0.27, vy, vz, 0.05, 0.2, BRASS, { collide: false, rollDeg: 90 });
+        for (let i = 0; i < 5; i++) {
+          const a = (i / 5) * Math.PI * 2;
+          l.box(x + 0.34, vy + Math.sin(a) * 0.23, vz + Math.cos(a) * 0.23, 0.035, 0.46, 0.035, BRASS, { collide: false, pitchDeg: 90 - (a * 180) / Math.PI });
+          put(l, new SphereGeometry(0.05, 10, 8), x + 0.34, vy + Math.sin(a) * 0.47, vz + Math.cos(a) * 0.47, BRASS);
+        }
+      },
+      // The bolts, radiating out from the plug.
+      bolts: (l) => {
+        for (let i = 0; i < 16; i++) {
+          const a = ((i + 0.5) / 16) * Math.PI * 2;
+          const g = new CylinderGeometry(0.065, 0.065, 0.24, 12).rotateX(Math.PI / 2 - a).toNonIndexed();
+          put(l, g, x - 0.32, vy + Math.sin(a) * 1.08, vz + Math.cos(a) * 1.08, 0xd3d8dc);
+        }
+      },
+    },
+  }], { seconds: 5.6, material: light });
 }
 
 // ---------------------------------------------------------------------------

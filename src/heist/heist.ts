@@ -12,6 +12,7 @@ import type { Message } from '../net/room';
 import { holdall } from './bagView';
 import { BANK_WAYS_IN, type BankNav } from './bankNav';
 import { HEIST, type HeistDifficulty, type LootKind } from './config';
+import type { Stage } from './show';
 import { Crook, split, total, type Take, type You } from './crew';
 import { glint, Quiet, type Notice, type Prowler } from './quiet';
 
@@ -517,7 +518,7 @@ export class Heist {
         const facing = p.facing;
         p.stow();
         this.stowed.add(p);
-        if (was && guards++ < this.rules.guards) police.guard(where.x, where.y, where.z, facing, this.nearest(where).n);
+        if (was && guards++ < this.rules.guards) police.guard(where.x, where.y, where.z, facing, this.nearest(where).n, (guards - 1) * this.rules.guardGap);
       }
     }
     for (const f of this.faces) {
@@ -1453,7 +1454,7 @@ export class Heist {
     const more = this.crew.length - 1;
     const last = cfg.waves.length - 1;
     const w = cfg.waves[Math.min(this.waveNo, last)]!;
-    const n = Math.min(cfg.atOnce + more * HEIST.crew.moreAtOnce, Math.round((w.n + Math.max(0, this.waveNo - last) * cfg.more) * this.rules.waveScale * (1 + more * HEIST.crew.morePolice))) - police.stormers;
+    const n = Math.min(this.rules.atOnce + more * HEIST.crew.moreAtOnce, Math.round((w.n + Math.max(0, this.waveNo - last) * cfg.more) * this.rules.waveScale * (1 + more * HEIST.crew.morePolice))) - police.stormers;
     this.waveNo++;
     this.pushing = 0.01;
     this.waveIn = 0;
@@ -1461,7 +1462,7 @@ export class Heist {
     // Each push brings the next lot of units, whatever's gone on in here.
     this.capStars(w.stars);
     for (const c of this.crew) if (w.stars > police.starsOf(c.n)) police.setStars(c.n, w.stars);
-    police.storm(Array.from({ length: Math.max(0, n) }, (_, i): UnitKind => w.kinds[i % w.kinds.length]!));
+    police.storm(Array.from({ length: Math.max(0, n) }, (_, i): UnitKind => w.kinds[i % w.kinds.length]!), this.rules.gapSec);
     this.say(null, `THEY’RE COMING IN\nWAVE ${this.waveNo}`, 2.5, 'wave');
   }
 
@@ -1947,10 +1948,41 @@ export class Heist {
     else b.tip = `Spotted: guards ${c.guards}/${c.of}, cameras ${c.cameras}/${c.eyes}${q.camerasOff ? ' (off)' : ''}`;
   }
 
+  /** How it all stands, for the lights, the shutters and the money (see show.ts). */
+  get stage(): Stage {
+    const s = this.look2;
+    s.id = this.dirty ? this.id : 0;
+    s.lockdown = this.dirty && this.alarmed;
+    s.live = this.on && this.job === 'inside';
+    s.lots = this.dirty ? this.lots : [];
+    s.bags = this.bags;
+    s.carriers = this.on ? this.crew.filter((c) => c.lots).map((c) => ({ n: c.n, at: c.you.at, full: c.kg / HEIST.bag.max, up: c.standing })) : [];
+    s.got = this.gotValue;
+    s.drop = this.dropAt;
+    s.drilling = this.on && !!this.drill && !this.drill.jammed && !this.drill.done;
+    return s;
+  }
+  private readonly look2: Stage = { id: 0, lockdown: false, live: false, lots: [], bags: [], carriers: [], got: 0, drop: new Vector3(), drilling: false };
+
+  /**
+   * How dangerous it's getting, for the music: null (nothing on), 0 quiet, 1
+   * somebody's suspicious (or you're away clean), 2 the alarm's gone, 3
+   * they're in the building, 4 on the run. `near`: 0-1 over the last seconds before a push.
+   */
+  get danger(): { level: number; near: number } | null {
+    const p = this.phase;
+    if (p === 'off' || p === 'ready') return null;
+    let level = 0;
+    if (p === 'quiet') level = this.quiet.calling || this.quiet.watch.some((w) => w.sure > 0.45) ? 1 : 0;
+    else if (p === 'inside') level = this.pushing > 0 ? 3 : 2;
+    else level = this.h.police.starsOf(this.h.me()) ? 4 : 1;
+    return { level, near: p === 'inside' && this.alarmed && !this.pushing ? Math.max(0, 1 - this.waveIn / HEIST.show.tightSec) : 0 };
+  }
+
   /** How far off the alarm bell is (m), or null when it isn't ringing; and the drill. */
   bell(from: Vector3): number | null {
-    if (!this.alarmed || !this.on || this.alarmFor > 45) return null;
-    return from.distanceTo(eye.set(BANK.x, terrainHeight(BANK.x, BANK.z) + 5, BANK.z)) + (this.alarmFor > 12 ? 25 : 0);
+    if (!this.alarmed || !this.on || this.alarmFor > HEIST.show.bellSec) return null;
+    return from.distanceTo(eye.set(BANK.x, terrainHeight(BANK.x, BANK.z) + 5, BANK.z)) + (this.alarmFor > HEIST.show.bellLoud ? 25 : 0);
   }
   drilling(from: Vector3): number | null {
     return this.drill && !this.drill.done && !this.drill.jammed && this.on ? from.distanceTo(place(...BANK_SPOTS.drill)) : null;

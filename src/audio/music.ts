@@ -12,7 +12,7 @@
  */
 
 import { mixer } from './mixer';
-import { OPENING, TRACKS, type Track } from './tracks';
+import { heistScore, OPENING, TRACKS, type Track } from './tracks';
 
 /** How far ahead notes are scheduled (s): enough to ride out a long frame or a slow timer. */
 const LOOKAHEAD = 0.3;
@@ -46,6 +46,12 @@ export class Music {
   private readonly files = new Map<string, Promise<AudioBuffer | null>>();
   private fileSrc: AudioBufferSourceNode | null = null;
   private fileUrl = '';
+  /** Changing track without saying so. */
+  private quietly = false;
+  /** What was on before the heist's own score took over. */
+  private before: Track | null = null;
+  /** How dangerous it is (0-4) and how close the next push is (0-1): what the heist's score plays from bar to bar. */
+  danger = { level: 0, near: 0 };
   /** Called when a new track starts (for a "now playing" line). */
   onTrack: ((name: string) => void) | null = null;
 
@@ -66,13 +72,31 @@ export class Music {
   choose(index: number | null): void {
     this.playlist = index === null;
     const next = index === null ? OPENING : TRACKS[index] ?? OPENING;
+    if (this.before) {
+      // (Kept for when the job's over.)
+      this.before = index === null ? this.before : next;
+      return;
+    }
     if (next === this.track && !this.playlist) return;
     if (this.timer !== null && this.ctx) this.begin(index === null ? this.track : next);
     else this.track = next;
   }
 
+  /** The heist's score, which builds with the danger; null: back to whatever was on. */
+  score(danger: { level: number; near: number } | null): void {
+    if (danger) this.danger = danger;
+    if (!!danger === !!this.before) return;
+    const to = danger ? heistScore : this.before!;
+    this.before = danger ? this.track : null;
+    this.quietly = true;
+    if (this.timer !== null && this.ctx) this.begin(to);
+    else this.track = to;
+    this.quietly = false;
+  }
+
   /** Skip to the next track. */
   next(): void {
+    if (this.before) return;
     const i = TRACKS.indexOf(this.track);
     this.begin(TRACKS[(i + 1) % TRACKS.length]!);
   }
@@ -92,7 +116,7 @@ export class Music {
     if (!this.ctx) return;
     this.bassOff(Math.max(this.nextTime, this.ctx.currentTime));
     this.echo.delayTime.setValueAtTime(this.stepSec * 3, this.ctx.currentTime);
-    this.onTrack?.(track.name);
+    if (track !== heistScore && !this.quietly) this.onTrack?.(track.name);
   }
 
   /**
@@ -236,7 +260,7 @@ export class Music {
       this.nextTime += this.stepSec;
       if (this.step >= tr.bars * 16) {
         if (tr.once) this.step = 0; // a play-once recording moves on when it ends, not on the clock
-        else if (this.playlist && this.played >= PLAYLIST_SEC) this.next();
+        else if (this.playlist && !this.before && this.played >= PLAYLIST_SEC) this.next();
         else this.step = tr.loopTo * 16;
       }
     }
