@@ -6,7 +6,8 @@ import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, CHURCH, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
 import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
-import { PETROL_LIGHTS, buildPetrolStation } from './structures/petrolStation';
+import { LivePumps } from './pumps';
+import { PETROL_LIGHTS, PUMP_SPOTS, buildPetrolStation, pumpModels } from './structures/petrolStation';
 import { CHURCH_LIGHTS, buildChurch } from './structures/church';
 import { PITCH_FLOODS, buildCagePitch } from './structures/cagePitch';
 import { buildForumStreet } from './structures/forumStreet';
@@ -70,6 +71,8 @@ export interface GameMap {
   lampPosts: LampPosts;
   /** Bins that can be knocked flying (see bins.ts). */
   bins: LiveBins;
+  /** The petrol pumps, which can blow up (see pumps.ts). */
+  pumps: LivePumps;
   /** The parade's shop windows, which break. */
   shopGlass: ShopGlass;
   /** Doors, gates and the garage at Banjo's. */
@@ -244,6 +247,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const posts = new LampPosts(postSpots, collision, lamps.glassMaterial);
   const bins = new LiveBins(BIN_SPOTS.splice(0), collision);
   scene.add(bins.group);
+  const pumps = new LivePumps(PUMP_SPOTS.splice(0), pumpModels(), collision);
+  scene.add(pumps.group);
   posts.onOut = (i, out) => lamps.setOut(i, out);
   scene.add(posts.group);
 
@@ -322,6 +327,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     race,
     lampPosts: posts,
     bins,
+    pumps,
     shopGlass,
     doors,
     diveRings,
@@ -351,6 +357,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       lamps.update(cameraPos);
       posts.update(dt, cameraPos);
       bins.update(dt, cameraPos);
+      pumps.update(dt, cameraPos);
       shopGlass.update(dt);
       for (const it of interiorSpots) it.mesh.visible = it.c.distanceToSquared(cameraPos) < it.r2;
       race.updateLooks(time);

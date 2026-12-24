@@ -185,12 +185,9 @@ const coop = new Coop({
   strike,
   scene,
   strikeLanded: (result, at, bomb, player, mine, n) => {
-    // A bomb or missile throws the street lamps round it over (rounds don't).
-    if (bomb !== config.bombs.rounds) map.lampPosts.blast(at, Math.max(5, bomb.fireball * 1.8));
-    if (bomb !== config.bombs.rounds) for (const i of map.bins.blast(at, Math.max(6, bomb.fireball * 2.2))) binDebris(i, 0.8);
-    if (bomb !== config.bombs.rounds) for (const i of map.shopGlass.near(at, Math.max(6, bomb.fireball * 2.5))) smashGlass(i, false);
-    const weapon = bomb === config.bombs.rounds || bomb === config.bombs.missile;
-    if (mine && weapon) weaponStrike(result, bomb === config.bombs.missile);
+    if (bomb !== config.bombs.rounds) blastScenery(at, bomb, mine);
+    const weapon = bomb === config.bombs.rounds || bomb === config.bombs.missile || bomb === config.bombs.pump;
+    if (mine && weapon) weaponStrike(result, bomb === config.bombs.missile, bomb === config.bombs.pump ? 'Petrol pump' : undefined);
     else if (mine) ownStrikeLanded(result, n);
     else otherStrike(result, at, bomb, player);
   },
@@ -307,6 +304,9 @@ function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Ve
   // A bin: sent flying.
   const bin = map.bins.byCollider(handle);
   if (bin >= 0) return knockBin(bin, dx, dz, speed, true);
+  // A petrol pump: over it goes, and up a moment later. Keep driving.
+  const pump = map.pumps.byCollider(handle);
+  if (pump >= 0) return speed > 4 && lightPump(pump, 1.5, true, dx, dz);
   const i = map.lampPosts.byCollider(handle);
   if (i < 0 || !map.lampPosts.knock(i, dx, dz, speed)) return false;
   coop.sendGame({ t: 'wl-lamp', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
@@ -348,6 +348,77 @@ function knockBin(i: number, dx: number, dz: number, speed: number, tell: boolea
   if (tell) coop.sendGame({ t: 'wl-bin', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
   return true;
 }
+/** A bomb, missile or pump going off throws over the lamps and bins round it, breaks windows and sets off petrol pumps. */
+function blastScenery(at: Vector3, bomb: BombSpec, mine: boolean): void {
+  map.lampPosts.blast(at, Math.max(5, bomb.fireball * 1.8));
+  for (const i of map.bins.blast(at, Math.max(6, bomb.fireball * 2.2))) binDebris(i, 0.8);
+  for (const i of map.shopGlass.near(at, Math.max(6, bomb.fireball * 2.5))) smashGlass(i, false);
+  // Whoever set it off says which pumps caught (see lightPump), so the whole room agrees.
+  if (mine) for (const i of map.pumps.near(at, Math.max(4, bomb.radius * 0.8))) lightPump(i, 0.3 + Math.random() * 0.8, true);
+}
+/** Flames on each pump that's caught, and the fires left burning once they've gone up (one to an island). */
+const pumpFlames = new Map<number, ReturnType<StrikeWorld['burn']>>();
+const forecourt = new Map<number, { fire: ReturnType<StrikeWorld['burn']>; left: number }>();
+const pumpAt = new Vector3();
+/** Petrol pump `i` catches light: people run, and it goes up in `fuse` s. `mine`: you did it, so your game works out what it gets. */
+function lightPump(i: number, fuse: number, mine: boolean, dx = 0, dz = 0): boolean {
+  if (!map.pumps.light(i, fuse, mine, dx, dz)) return false;
+  map.pumps.centre(i, pumpAt);
+  if (fuse > 1) pumpFlames.set(i, strike.burn(pumpAt.clone(), 0.7));
+  strike.scatter(pumpAt, 32);
+  const d = pumpAt.distanceTo(rig.camera.position);
+  sound.impact(1 / (1 + d / 25));
+  if (fuse > 1 && d < 18) osd.flash("PUMP'S ON FIRE - GET BACK!", 1.4);
+  if (mine) coop.sendGame({ t: 'wl-pump', i, b: 0, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: fuse > 1 ? 1 : 0 });
+  return true;
+}
+/** What's left once pump `i` has gone up. */
+function pumpGone(i: number): boolean {
+  if (!map.pumps.blow(i)) return false;
+  pumpFlames.get(i)?.stop();
+  pumpFlames.delete(i);
+  const isle = i >> 1;
+  const was = forecourt.get(isle);
+  if (was) was.left = 35;
+  else forecourt.set(isle, { fire: strike.burn(map.pumps.centre(i).setY(map.pumps.centre(i).y - 0.7), 1.5), left: 35 });
+  return true;
+}
+map.pumps.onBlow = (i, mine) => {
+  if (!pumpGone(i) || !mine) return;
+  coop.sendGame({ t: 'wl-pump', i, b: 1 });
+  weaponBlast(map.pumps.centre(i), 'pump', 'CAUGHT IN THE EXPLOSION');
+};
+function updatePumpFires(dt: number): void {
+  for (const [isle, f] of forecourt) if ((f.left -= dt) <= 0) {
+    f.fire.stop();
+    forecourt.delete(isle);
+  }
+}
+/** A round into something: true if it was a petrol pump (which may now be on fire). */
+function shootPump(handle: number, power: number): boolean {
+  const i = map.pumps.byCollider(handle);
+  if (i < 0) return false;
+  if (map.pumps.hurt(i, power)) lightPump(i, 1.3, true);
+  return true;
+}
+/** Your missile, shell or petrol pump goes off at `at`: everything it does to people, vehicles, the scenery and you. */
+function weaponBlast(at: Vector3, id: 'missile' | 'pump', killed: string): void {
+  const bomb = config.bombs[id];
+  sound.explosion(bomb.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 40));
+  const { result } = coop.detonate(at, id);
+  lastHit = { dist: walker.pilot.chest(footFist).distanceTo(at), head: false, t: performance.now() };
+  if (result) {
+    weaponStrike(result, id === 'missile', id === 'pump' ? 'Petrol pump' : undefined);
+    blastScenery(at, bomb, true);
+  }
+  if (walking && walkerDeadFor === null && !tumble && strike.blastKills(at, bomb, walker.pilot.chest(footFist))) {
+    walkerKilled(killed, at, config.strike.throwSpeed);
+  }
+  vehicleBlast(at, bomb, killed);
+  horde.blast(at, bomb.radius, coop.me || 1);
+  police.blast(at, bomb.radius, coop.me || 1);
+}
+
 /**
  * A door, a gate or the garage at Banjo's opening or shutting. `tell`: let the
  * others in the room know.
@@ -416,6 +487,12 @@ function lampFromRoom(msg: Message): void {
   }
   if (msg.t === 'wl-bin') {
     if (Number.isInteger(i)) knockBin(i, Number(msg.x) || 0, Number(msg.z) || 0, Math.min(30, Math.max(0, Number(msg.s) || 0)), false);
+    return;
+  }
+  if (msg.t === 'wl-pump') {
+    if (!Number.isInteger(i) || i < 0 || i >= map.pumps.count) return;
+    if (msg.b === 1) pumpGone(i);
+    else lightPump(i, msg.s === 1 ? 1.3 : 0.5, false, Number(msg.x) || 0, Number(msg.z) || 0);
     return;
   }
   if (msg.t === 'wl-glass') {
@@ -624,16 +701,7 @@ const lockBox = new LockBox();
  * kill you if you're too close.
  */
 const missiles = new Missiles(scene, collision, (t, out) => strike.machineCentre(t.m, t.i, out), (at) => {
-  sound.explosion(config.bombs.missile.fireball, 1 / (1 + at.distanceTo(rig.camera.position) / 40));
-  const { result } = coop.detonate(at, 'missile');
-  lastHit = { dist: walker.pilot.chest(footFist).distanceTo(at), head: false, t: performance.now() };
-  if (result) weaponStrike(result, true);
-  if (walking && walkerDeadFor === null && !tumble && strike.blastKills(at, config.bombs.missile, walker.pilot.chest(footFist))) {
-    walkerKilled('KILLED BY YOUR OWN MISSILE', at, config.strike.throwSpeed);
-  }
-  vehicleBlast(at, config.bombs.missile, 'KILLED BY YOUR OWN MISSILE');
-  horde.blast(at, config.bombs.missile.radius, coop.me || 1);
-  police.blast(at, config.bombs.missile.radius, coop.me || 1);
+  weaponBlast(at, 'missile', 'KILLED BY YOUR OWN MISSILE');
 });
 const NO_TRIGGER = { fire: false, aim: false, reload: false };
 /** How far a round carries (m). */
@@ -1570,6 +1638,8 @@ function frame(now: number): void {
   }
   strike.setView(rig.camera, scene.fog instanceof Fog ? scene.fog.far : Infinity);
   strike.update((coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale()) * (ragdollTest?.timeScale ?? 1), now / 1000);
+  strike.playFootball(uiOpen() && !coop.active ? 0 : dt, rig.camera.position, walking && walkerDeadFor === null ? walker.pos : null);
+  updatePumpFires(dt);
   ragdollTest?.update();
   missiles.update(coop.active ? dt : uiOpen() ? 0 : dt * strikeTimeScale());
   // The rotor sound follows the nearest helicopter still in the air.
@@ -1934,6 +2004,7 @@ function detonate(pad: Gamepad | null): void {
   drone.disarm();
   // The feed dies either way; the aftermath takes over if the bomb got anything.
   crashedFor = 0;
+  if (result && bomb.radius > 0) blastScenery(at, bomb, true);
   if (result) showAftermath(result, at, approach, 0);
   else pendingStrike = { n, at, approach };
 }
@@ -1961,12 +2032,12 @@ function ownStrikeLanded(result: StrikeResult, n: number): void {
 }
 
 /** Your rounds or missile wrecked something (or someone): say what. */
-function weaponStrike(r: StrikeResult, missile: boolean): void {
+function weaponStrike(r: StrikeResult, missile: boolean, by: string = missile ? 'Homing launcher' : gun.weapon.label): void {
   if (r.civilians + r.specials.length) policeCrime('murder');
   if (r.vehicles.some((v) => v.includes('POLICE'))) policeCrime('wreckPoliceCar');
   const hit = recentHit();
   if (r.specials[0]) {
-    punchLanded(r, false, false, [missile ? 'Homing launcher' : gun.weapon.label, 'KILL CONFIRMED']);
+    punchLanded(r, false, false, [by, 'KILL CONFIRMED']);
     return;
   }
   if (r.blimp === 'destroyed') blimpDown();
@@ -1983,7 +2054,7 @@ function otherStrike(result: StrikeResult, at: Vector3, bomb: BombSpec, player: 
   }
   vehicleBlast(at, bomb, `KILLED BY P${player}`, player);
   horde.blast(at, bomb.radius, player);
-  police.blast(at, bomb.radius, bomb === config.bombs.missile ? player : 0);
+  police.blast(at, bomb.radius, bomb === config.bombs.missile || bomb === config.bombs.pump ? player : 0);
   if (result.blimp === 'destroyed') blimpDown();
   else if (hitAnything(result)) osd.flash(`P${player} STRIKE  ${strikeSummary(result)}`, 3);
 }
@@ -3315,6 +3386,7 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
       // A round into a bin knocks it over.
       const bin = map.bins.byCollider(hit.handle);
       if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
+      shootPump(hit.handle, 1.2);
       strike.bulletHit(shotEnd, hit.normal);
       const machine = strike.shotAt(hit.handle, CHAIN_VEHICLE_POWER);
       if (machine) {
@@ -4362,6 +4434,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       // A round into a bin knocks it over.
       const bin = map.bins.byCollider(hit.handle);
       if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
+      shootPump(hit.handle, gun.weapon.damage * gun.rounds.vehicle);
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
       const machine = strike.shotAt(hit.handle, gun.weapon.damage * gun.rounds.vehicle);

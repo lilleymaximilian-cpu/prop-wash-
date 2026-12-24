@@ -502,7 +502,7 @@ export function createDroneModel(look: DroneLook): Group {
  *   thermobaric  fat rounded canister with marking bands
  */
 function bombModel(id: BombId): { group: Group; radius: number } | null {
-  if (id === 'none' || id === 'rounds' || id === 'missile') return null;
+  if (id === 'none' || id === 'rounds' || id === 'missile' || id === 'pump') return null;
   const g = new Group();
   const p = new Parts();
   const olive = phong(0x4d5536, 28, 0x2a2a22);

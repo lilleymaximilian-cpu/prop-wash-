@@ -1,8 +1,9 @@
 import { POLICE_BAYS } from '../world/structures/policeStation';
 import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
 import { GLUTTON_SEAT, SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons';
+import { PARK_BENCHES } from '../world/structures/park';
 import { CHIPPY, SHOP_X } from '../world/structures/parade';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BASE, CHURCH, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
 import { BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT } from '../world/structures/houses';
@@ -332,7 +333,56 @@ function westRoadFolk(): Post[] {
   return out;
 }
 
-export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...westRoadFolk(), ...DOWNTOWN_PEOPLE, ...WOODS];
+/** The park, the petrol station, the church and the cage pitch (all square to the map: offsets from each one's middle). */
+function placesFolk(): Post[] {
+  type Act = Extract<Post, { kind: 'guard' }>['act'];
+  type Guard = Extract<Post, { kind: 'guard' }>;
+  const out: Post[] = [];
+  const by = (s: Spot, x: number, z: number, heading: number, act?: Act, more: Partial<Guard> = {}) =>
+    out.push({ kind: 'guard', side: 'civilian', ...at(s, x, z), heading, act, ...more });
+  const walk = (s: Spot, ax: number, az: number, bx: number, bz: number, jog = false) =>
+    out.push({ kind: 'patrol', side: 'civilian', a: [s.x + ax, s.z + az], b: [s.x + bx, s.z + bz], jog });
+  // The park: people on the benches by the water, a jogger, walkers, friends in the bandstand and somebody on the bridge.
+  PARK_BENCHES.forEach(([x, z, face], i) => {
+    const c = Math.cos(face * DEG) * 0.45;
+    const s = Math.sin(face * DEG) * 0.45;
+    if (i % 3 !== 1) by(PARK, x + c, z + s, face, 'sit');
+    if (i % 3 === 0) by(PARK, x - c, z - s, face, 'sit');
+  });
+  walk(PARK, 22.4, -9, 22.4, 16, true);
+  walk(PARK, -23.6, 15, -23.6, -14);
+  walk(PARK, 2.5, -22.8, 18, -21.8);
+  by(PARK, -14.9, -19.4, 100, 'chat', { y: ground(at(PARK, 24, -22)) + 0.78 });
+  by(PARK, -13.6, -19.7, 280, 'chat', { y: ground(at(PARK, 24, -22)) + 0.78 });
+  by(PARK, 0.95, -1.9, 90, undefined, { y: ground(at(PARK, 24, -22)) + 1.41 });
+  by(PARK, 21.4, -3.6, 200, 'call');
+  // The petrol station: the cashier, a customer paying and one at the fridges, two filling up, one on the phone.
+  const shop = ground(PETROL) + 0.15;
+  by(PETROL, 11.4, 4.0, 270, undefined, { y: shop, wear: 'cashier' });
+  by(PETROL, 9.0, 3.8, 90, undefined, { y: shop });
+  by(PETROL, 11.9, -3.0, 90, undefined, { y: shop });
+  by(PETROL, -8.2, -2.7, 90);
+  by(PETROL, 1.3, 3.9, 270);
+  by(PETROL, 11.4, 12.9, 30, 'call');
+  walk(PETROL, 5.9, 0.9, 5.9, 9.2);
+  // The church: the vicar at the porch, a couple by the lychgate, visitors among the graves.
+  by(CHURCH, -4.2, 6.9, 180, undefined, { wear: 'vicar' });
+  by(CHURCH, -12.9, 2.6, 160, 'chat');
+  by(CHURCH, -12.6, 3.7, 340, 'chat');
+  walk(CHURCH, -1.5, 7.6, 13, 7.6);
+  by(CHURCH, 11.6, -8.4, 270);
+  // The cage pitch: a game on, the coach shouting it on, a few watching from the bleachers.
+  ([['keeperA', -18.6, 0], ['red', -9, -4.5], ['red', -7, 5], ['red', -2.2, 0.5], ['keeperB', 18.6, 0], ['green', 9, 4.5], ['green', 7, -5], ['green', 2.2, -0.5], ['ref', 0, 5.5]] as const)
+    .forEach(([wear, x, z]) => by(PITCH, x, z, x < 0 ? 90 : 270, undefined, { wear }));
+  by(PITCH, -6, 13.3, 0, 'call');
+  const seat = ground(PITCH);
+  for (const [x, row, act] of [[-4.2, 1, 'sit'], [-3.4, 1, 'sit'], [0.6, 2, 'sit'], [3.3, 1, 'sit'], [4.6, 2, 'sit']] as const)
+    by(PITCH, x, -PITCH.hz - 1.6 - 2.0 + 0.9 - row * 0.72, 180, act, { y: seat + 0.045 + row * 0.38 });
+  by(PITCH, 24.5, 1.5, 200, 'smoke');
+  return out;
+}
+
+export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...westRoadFolk(), ...DOWNTOWN_PEOPLE, ...WOODS, ...placesFolk()];
 
 /** Banjo's supercars: two nosed into the bays under the balcony (the third is free for yours) and one in the garage. */
 const BANJO_SUPERCARS = [
@@ -344,6 +394,9 @@ const BANJO_SUPERCARS = [
 /** Parked vehicles. Crew stand nearby (above); these sit empty. */
 export const PARKED: { kind: KindId; x: number; z: number; heading: number; paint?: number }[] = [
   ...BANJO_SUPERCARS,
+  // Filling up at the pumps.
+  { kind: 'car', ...at(PETROL, -9.9, -3.2), heading: 0, paint: 0x2c5fa8 },
+  { kind: 'van', ...at(PETROL, 3.0, 3.2), heading: 180, paint: 0xe8e6e0 },
   ...POLICE_BAYS.filter((b) => b.parked).map((b) => ({ kind: 'police' as const, x: b.x, z: b.z, heading: b.headingDeg, paint: 0xeef0f1 })),
   { kind: 'tank', ...at(BASE, 16, 0.5), heading: 0 }, // out in the open in front of the vehicle park, ready to take
   { kind: 'apc', ...at(BASE, 24.5, 10), heading: 0 },

@@ -415,15 +415,17 @@ function shrubs(b: StaticBuilder): void {
   }
 }
 
+/** The benches round the water: x and z from the park's middle, and which way they face (at the lake). */
+export const PARK_BENCHES: [number, number, number][] = [3, 7, 14, 17, 24, 31, 35].map((i): [number, number, number] => {
+  const [wx, wz] = shoreRing(4.1, 40)[i]!;
+  const [ix, iz] = shoreRing(0, 40)[i]!;
+  return [wx - PARK.x, wz - PARK.z, (Math.atan2(ix - wx, -(iz - wz)) * 180) / Math.PI];
+}).filter(([x, z]) => !(z > 9 && x < 1.2)); // (none where the play area's fence comes up to the path)
+
 function furniture(b: StaticBuilder): void {
   // Benches round the water, facing it.
-  const ring = shoreRing(4.1, 40);
-  for (const i of [3, 7, 14, 17, 24, 31, 35]) {
-    const [wx, wz] = ring[i]!;
-    const [ix, iz] = shoreRing(0, 40)[i]!;
-    const x = wx - PARK.x;
-    const z = wz - PARK.z;
-    b.pushFrame(x, 0, z, (Math.atan2(ix - wx, -(iz - wz)) * 180) / Math.PI);
+  for (const [x, z, face] of PARK_BENCHES) {
+    b.pushFrame(x, 0, z, face);
     bench(b);
     b.popFrame();
   }
@@ -432,7 +434,7 @@ function furniture(b: StaticBuilder): void {
   bed(b, 16.8, -13.6, 1.5, 1.5, 9);
   bed(b, 12, 15, 3.4, 2.0, 11);
   bed(b, 19, 9.8, 1.6, 2.4, 23);
-  for (const [x, z] of [[2, -12], [18.8, -4.6], [-12.6, 9.6], [5.6, 13]] as const) addBin(b, x, 0, z, 'litter', 0x1d3f2e, 0x14251d);
+  for (const [x, z] of [[2, -12], [18.8, -4.6], [-12.6, 9.3], [5.6, 13]] as const) addBin(b, x, 0, z, 'litter', 0x1d3f2e, 0x14251d);
 }
 
 function bench(b: StaticBuilder): void {

@@ -1,6 +1,6 @@
-import { AdditiveBlending, CanvasTexture, CylinderGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, type Object3D } from 'three';
+import { AdditiveBlending, CanvasTexture, CylinderGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import { addBin } from '../bins';
-import { mulberry32, type StaticBuilder } from '../builder';
+import { StaticBuilder, mulberry32 } from '../builder';
 import { makeSign } from '../sign';
 import { put } from './park';
 
@@ -27,7 +27,14 @@ export function buildPetrolStation(b: StaticBuilder, glow: StaticBuilder, glass:
     extra.push(s);
   };
   canopy(b, glow, sign);
-  for (const x of ISLES) for (const z of [-3.6, 3.0]) pump(b, glow, x, z);
+  for (const x of ISLES) {
+    b.box(x, 0.13, -0.25, 1.15, 0.24, 12.4, 0xb9b7ae);
+    for (const s of [-1, 1]) {
+      put(b, new CylinderGeometry(0.575, 0.575, 0.24, 18), x, 0.13, -0.25 + s * 6.2, 0xb9b7ae);
+      b.rod(x, 0.75, -0.25 + s * 6.35, 0.055, 1.1, 0xe3b52a);
+    }
+    for (const z of [-3.6, 3.0]) PUMP_SPOTS.push(b.toWorld(x, 0.25, z));
+  }
   shop(b, glow, glass, sign);
   carWash(b, glow, sign);
   board(b, extra);
@@ -69,16 +76,27 @@ function canopy(b: StaticBuilder, glow: StaticBuilder, sign: (t: string, w: numb
   sign('SHIFTERS FUEL', 5.6, 0.74, '#c4252b', '#ffffff', CX, y + 0.52, hz + 0.14, 0);
 }
 
-function pump(b: StaticBuilder, glow: StaticBuilder, x: number, z: number): void {
-  // The island (shared by the two pumps on it) is drawn once, with the first.
-  if (z < 0) {
-    b.box(x, 0.13, -0.25, 1.15, 0.24, 12.4, 0xb9b7ae);
-    for (const s of [-1, 1]) {
-      put(b, new CylinderGeometry(0.575, 0.575, 0.24, 18), x, 0.13, -0.25 + s * 6.2, 0xb9b7ae);
-      b.rod(x, 0.75, -0.25 + s * 6.35, 0.055, 1.1, 0xe3b52a);
-    }
-  }
-  b.pushFrame(x, 0.25, z);
+/** Where the pumps stand (they're drawn on their own: see pumps.ts), filled in as the station's built. */
+export const PUMP_SPOTS: Vector3[] = [];
+
+/** A pump, its lit screens, and what's left of one that's gone up. */
+export function pumpModels(): { body: Mesh; glow: Mesh; burnt: Mesh } {
+  const [b, glow, burnt] = [new StaticBuilder(null, 5), new StaticBuilder(null, 6), new StaticBuilder(null, 7)];
+  b.levelPlot = glow.levelPlot = burnt.levelPlot = true;
+  pump(b, glow);
+  // The plinth, a split and buckled shell, bent pipes and a scatter of bits, all black.
+  const rand = mulberry32(13);
+  burnt.box(0, 0.05, 0, 1.13, 0.02, 2.6, 0x1b1a18, nc);
+  burnt.box(0, 0.16, 0, 0.66, 0.32, 1.09, 0x201d1a, nc);
+  burnt.box(-0.2, 0.55, -0.1, 0.05, 0.75, 0.9, 0x2a2420, { ...nc, rollDeg: 14, yawDeg: 8 });
+  burnt.box(0.24, 0.42, 0.15, 0.05, 0.5, 0.7, 0x35291f, { ...nc, rollDeg: -24, yawDeg: -12 });
+  burnt.box(0.05, 0.42, 0.5, 0.5, 0.42, 0.05, 0x1f1c19, { ...nc, pitchDeg: 18 });
+  for (let i = 0; i < 4; i++) burnt.rod(-0.15 + i * 0.1, 0.55, -0.3 + i * 0.18, 0.022, 0.6, 0x3a2a20, { ...nc, rollDeg: (rand() - 0.5) * 70, pitchDeg: (rand() - 0.5) * 60 });
+  for (let i = 0; i < 9; i++) burnt.box((rand() - 0.5) * 1.0, 0.08, (rand() - 0.5) * 2.4, 0.08 + rand() * 0.2, 0.04, 0.06 + rand() * 0.2, i % 3 ? 0x23201d : 0x4a3626, { ...nc, yawDeg: rand() * 90, rollDeg: rand() * 20 });
+  return { body: b.build(), glow: glow.build(), burnt: burnt.build() };
+}
+
+function pump(b: StaticBuilder, glow: StaticBuilder): void {
   b.box(0, 0.95, 0, 0.62, 1.9, 1.05, WHITE);
   b.box(0, 0.2, 0, 0.66, 0.4, 1.09, DARK, nc);
   b.box(0, 1.98, 0, 0.7, 0.16, 1.13, RED, nc);
@@ -100,7 +118,6 @@ function pump(b: StaticBuilder, glow: StaticBuilder, x: number, z: number): void
       }
     });
   }
-  b.popFrame();
 }
 
 function shop(b: StaticBuilder, glow: StaticBuilder, glass: (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number) => void, sign: (t: string, w: number, h: number, bg: string, fg: string, x: number, y: number, z: number, f: number) => void): void {

@@ -219,6 +219,8 @@ export const config = {
     // Not drone payloads (left out of the Hangar's list): rounds from a gun on foot, and the launcher's missile.
     rounds: { label: 'Rounds', massKg: 0, radius: 0, personnel: 0, armour: 0, cover: 0, fireball: 0 },
     missile: { label: 'Missile', massKg: 0, radius: 7, personnel: 1, armour: 1.2, cover: 0.3, fireball: 3.2 },
+    // A petrol pump going up (world/pumps.ts).
+    pump: { label: 'Petrol pump', massKg: 0, radius: 10, personnel: 1, armour: 0.9, cover: 0.35, fireball: 4.2 },
   },
 
   /** Paint choices for the frame and the accent parts (front arms, camera). */

@@ -16,6 +16,7 @@ import { P } from './humanoid';
 import type { Figure } from './figure';
 import { BusService } from './busService';
 import { Person, setBlockedAhead, setFloorUnder } from './person';
+import { Kickabout } from './kickabout';
 import { CONVOYS, PARKED, PEOPLE } from './placements';
 import { Ragdoll, type Shot } from './ragdoll';
 import { vehicleEye, Vehicle, vehicleMass, type Obstacle } from './vehicle';
@@ -247,6 +248,7 @@ export class StrikeWorld {
   /** Zombie mode: no soldiers, military vehicles, helicopters or road traffic (see setCalm). */
   private calmOn = false;
   private readonly calmHeld = new Set<Person>();
+  private kickabout!: Kickabout;
   private bus!: Vehicle;
   private busService!: BusService;
 
@@ -267,6 +269,7 @@ export class StrikeWorld {
       const d = collision.rayStatic(at, DOWN, 1.5);
       return d === null ? NaN : at.y - d;
     });
+    this.kickabout = new Kickabout(scene, this.people);
     this.gunfire = new Gunfire(scene, collision, this.people, (at) => sounds.shot(at), (damage, from) => this.onPlayerShot(damage, from));
     for (const s of this.people) if (s.side === 'gremlin') this.dogs.set(s, new Dog(scene, collision.world));
     for (const s of this.people) if (s.hitbox) this.targets.add(s.hitbox.handle).add(s.hitbox.headHandle);
@@ -1561,6 +1564,16 @@ export class StrikeWorld {
     if (len < 0.3) return true;
     const hit = this.collision.rayStatic(a, dir.normalize(), len - 0.3);
     return hit === null;
+  }
+
+  /** Something's about to go up at `at`: everyone on the ground within `range` m who isn't a soldier runs for it. */
+  scatter(at: Vector3, range: number): void {
+    for (const p of this.people) if (p.skittish && !p.fleeing && p.at.distanceTo(at) < range) this.timers.push({ t: 0.1 + Math.random() * 0.4, run: () => p.flee(at.x, at.z) });
+  }
+
+  /** The game on the cage pitch; `feet` if you're on foot (you can kick the ball). */
+  playFootball(dt: number, viewer: Vector3, feet: Vector3 | null): void {
+    this.kickabout.update(dt, viewer, feet, !this.calmOn);
   }
 
   /** A vehicle blowing up at `at` (fireball `size`, sparks and the boom), e.g. a stolen helicopter crashing. */
