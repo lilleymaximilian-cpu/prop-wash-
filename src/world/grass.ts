@@ -217,7 +217,7 @@ export class Grass {
       const size = 0.55 + rand() * 0.45;
       const tint = rand();
       if (!clear && distanceToRoad(x, z) < 0.4) continue;
-      if (onYard(x, z) || onLaidYard(x, z)) continue;
+      if (onYard(x, z) || onLaidYard(x, z) || onPlaza(x, z)) continue;
       const y = surfaceHeight(x, z);
       // Something built over the ground here (a floor, a slab, a wall)? No grass.
       probe.set(x, y + 3, z);
@@ -236,6 +236,11 @@ export class Grass {
     this.work = null;
     return tile;
   }
+}
+
+/** On the paving of the two blocks inside the downtown ring (the bank and its cellar stand on one of them). */
+function onPlaza(x: number, z: number): boolean {
+  return z > -258.4 && z < -201.8 && ((x > -103.4 && x < -51.8) || (x > -38.4 && x < 13.4));
 }
 
 /**

@@ -4,7 +4,7 @@ import {
 import { mulberry32, type StaticBuilder } from './builder';
 import { weather } from './concrete';
 import { LATE } from './drawOrder';
-import { BANDO, BASE, CHECKPOINT, CHURCH, LAKE, PARK, PETROL, PITCH, PLOTS, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
+import { BANDO, BASE, CHECKPOINT, LAKE, PARK, PETROL, PITCH, PLOTS, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
 import { distanceToRoad } from './roads';
 import { drawnHeight, FIELDS, groundColour, spokeAngle, terrainHeight, tunnelFrame } from './terrain';
 
@@ -82,14 +82,12 @@ const TRACKS: Track[] = [
     },
   );
 }
-// The gravel drive up to the church, round by its porch; and the path out to the road from the cage pitch.
+// The path out to the road from the cage pitch.
 TRACKS.push(
-  { pts: [[70, 60.5], [77, 48], [81, 34], [82.5, 20], [84, 9], [88, 3.5], [CHURCH.x + 3, CHURCH.z + 7.2], [106, 3]], half: 1.7, soft: 0.7, c: GRAVEL },
   { pts: [[PITCH.x + 26.5, PITCH.z + 6.5], [PITCH.x + 27.5, PITCH.z + 15]], half: 2.2, soft: 0, c: TARMAC },
 );
 
 const PATCHES: Patch[] = [
-  { x: CHURCH.x - 13.5, z: CHURCH.z + 1, r: 5.5, c: GRAVEL },
   { x: BANDO.x, z: BANDO.z, r: 17, c: EARTH },
   { x: HILLTOP.x, z: HILLTOP.z, r: 12, c: GRAVEL },
   { x: HILLTOP.x + 20, z: HILLTOP.z + 8, r: 9, c: EARTH },

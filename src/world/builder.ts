@@ -124,6 +124,7 @@ export class StaticBuilder {
     const b = new StaticBuilder(null, seed);
     b.frame.copy(this.frame);
     b.frameRot.copy(this.frameRot);
+    b.levelPlot = this.levelPlot;
     return b;
   }
 
@@ -482,7 +483,8 @@ function indexed(geo: BufferGeometry): BufferGeometry {
  * cut into strips at every hole edge along `a`, then within each strip keep the
  * `b` ranges no hole covers.
  */
-function solidRects(a0: number, a1: number, b0: number, b1: number, holes: Hole[]): Hole[] {
+/** What's left of a rectangle once the holes are taken out, in as few rectangles as it takes. */
+export function solidRects(a0: number, a1: number, b0: number, b1: number, holes: Hole[]): Hole[] {
   const cuts = [a0, a1, ...holes.flatMap((h) => [h.a0, h.a1])].filter((v) => v >= a0 && v <= a1).sort((p, q) => p - q);
   const out: Hole[] = [];
   for (let i = 0; i < cuts.length - 1; i++) {

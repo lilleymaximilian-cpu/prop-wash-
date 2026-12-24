@@ -3,14 +3,15 @@ import { PUB_AT, PUB_FOLK } from '../world/structures/pub';
 import { GLUTTON_SEAT, SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons';
 import { PARK_BENCHES } from '../world/structures/park';
 import { CHIPPY, SHOP_X } from '../world/structures/parade';
-import { BANDO, BANJOS_HOUSE, BASE, CHURCH, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANK_BASEMENT, BANK_FLOOR, BANK_TELLERS, bankPoint } from '../world/structures/bank';
+import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
 import { BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT } from '../world/structures/houses';
 import { BANJO_BALCONY, BANJO_BAYS, G0, SMOKERS_CORNER } from '../world/structures/banjosHouse';
 import { terrainHeight } from '../world/terrain';
 import { roadCurve } from '../world/roadCurve';
-import type { Post, Side } from './person';
+import type { Post, Side, Wear } from './person';
 import type { KindId, Route } from './vehicle';
 
 /*
@@ -154,10 +155,10 @@ const DOWNTOWN_PEOPLE: Post[] = [
   stand('vip', pave(-60, -205), 180, plazaY()),
   // In the plazas. The delivery gremlin walks his dog up and down the east plaza, past the crane.
   patrol(pave(6, -250), pave(6, -212), plazaY(), 'gremlin'),
-  // Dax Pumbleton wanders the north of the east plaza, eyes on his phone.
-  patrol(pave(-34, -214), pave(10, -225), plazaY(), 'hoodie'),
+  // Dax Pumbleton wanders the west of the east plaza, eyes on his phone.
+  patrol(pave(-33, -206), pave(-33, -232), plazaY(), 'hoodie'),
   patrol(pave(-98, -205), pave(-98, -224), plazaY(), 'civilian'),
-  patrol(pave(-30, -205), pave(-6, -205), plazaY(), 'civilian'),
+  patrol(pave(-30, -200.2), pave(4, -200.2), paveY(), 'civilian'),
   { kind: 'guard', side: 'civilian', ...pave(-72, -222), y: plazaY(), heading: 200, act: 'smoke' },
   { kind: 'guard', side: 'civilian', ...pave(-71, -223.2), y: plazaY(), heading: 20, act: 'smoke' },
 ];
@@ -333,7 +334,7 @@ function westRoadFolk(): Post[] {
   return out;
 }
 
-/** The park, the petrol station, the church and the cage pitch (all square to the map: offsets from each one's middle). */
+/** The park, the petrol station and the cage pitch (all square to the map: offsets from each one's middle). */
 function placesFolk(): Post[] {
   type Act = Extract<Post, { kind: 'guard' }>['act'];
   type Guard = Extract<Post, { kind: 'guard' }>;
@@ -365,12 +366,6 @@ function placesFolk(): Post[] {
   by(PETROL, 1.3, 3.9, 270);
   by(PETROL, 11.4, 12.9, 30, 'call');
   walk(PETROL, 5.9, 0.9, 5.9, 9.2);
-  // The church: the vicar at the porch, a couple by the lychgate, visitors among the graves.
-  by(CHURCH, -4.2, 6.9, 180, undefined, { wear: 'vicar' });
-  by(CHURCH, -12.9, 2.6, 160, 'chat');
-  by(CHURCH, -12.6, 3.7, 340, 'chat');
-  walk(CHURCH, -1.5, 7.6, 13, 7.6);
-  by(CHURCH, 11.6, -8.4, 270);
   // The cage pitch: a game on, the coach shouting it on, a few watching from the bleachers.
   ([['keeperA', -18.6, 0], ['red', -9, -4.5], ['red', -7, 5], ['red', -2.2, 0.5], ['keeperB', 18.6, 0], ['green', 9, 4.5], ['green', 7, -5], ['green', 2.2, -0.5], ['ref', 0, 5.5]] as const)
     .forEach(([wear, x, z]) => by(PITCH, x, z, x < 0 ? 90 : 270, undefined, { wear }));
@@ -382,7 +377,45 @@ function placesFolk(): Post[] {
   return out;
 }
 
-export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...westRoadFolk(), ...DOWNTOWN_PEOPLE, ...WOODS, ...placesFolk()];
+/** The bank: tellers at the counter, the manager, customers, and its own security guards on their rounds (places in the bank's frame). */
+function bankFolk(): Post[] {
+  type Guard = Extract<Post, { kind: 'guard' }>;
+  const out: Post[] = [];
+  const up = ground(BANK) + BANK_FLOOR + 0.01;
+  const low = ground(BANK) + BANK_BASEMENT + 0.01;
+  const by = (x: number, z: number, face: number, more: Partial<Guard> = {}) =>
+    out.push({ kind: 'guard', side: 'civilian', ...bankPoint(x, z), y: up, heading: BANK.headingDeg + face, ...more });
+  const beat = (ax: number, az: number, bx: number, bz: number, y: number, wear?: Wear) => {
+    const [a, b] = [bankPoint(ax, az), bankPoint(bx, bz)];
+    out.push({ kind: 'patrol', side: 'civilian', a: [a.x, a.z], b: [b.x, b.z], y, wear });
+  };
+  for (const t of BANK_TELLERS) by(t.x, t.z, t.face, { wear: 'teller' });
+  by(4.1, -1.45, 0, { act: 'sit', wear: 'teller' }); // enquiries
+  by(11.65, -6.8, 270, { act: 'sit', wear: 'manager' });
+  // Guards: by the doors, on the screens, round the hall, along the corridor, down at the vault.
+  by(2.0, -9.3, 180, { wear: 'security' });
+  by(9.2, -1.5, 0, { act: 'sit', wear: 'security' });
+  beat(-13, -6.2, 4.8, -6.2, up, 'security');
+  beat(-12.6, 2.9, 13.2, 2.9, up, 'security');
+  beat(0.6, -5, 0.6, 6, low, 'security');
+  // Customers: at the counter, in the queue, at the writing desk, waiting, and one just looking.
+  by(-9.6, -2.75, 180);
+  by(-0.6, -2.75, 180);
+  by(-7.9, -4.9, 270);
+  by(-9.2, -4.9, 270, { act: 'call' });
+  by(-3.6, -7.45, 180);
+  by(-13.95, -7.0, 90, { act: 'sit' });
+  by(3.6, -3.5, 180, { act: 'sit' });
+  // The staff room: someone on a break.
+  by(-7.2, 9.5, 0, { act: 'sit', wear: 'teller' });
+  // Outside: a smoke in the alley, friends on the steps.
+  by(3.2, 12.6, 150, { y: ground(BANK) + 0.14, act: 'smoke', wear: 'teller' });
+  by(4.6, -12.0, 60, { act: 'chat' });
+  by(5.5, -11.5, 240, { act: 'chat' });
+  return out;
+}
+
+export const PEOPLE: Post[] = [...SOLDIERS, ...CIVILIANS, ...terraceFolk(), ...westRoadFolk(), ...DOWNTOWN_PEOPLE, ...WOODS, ...placesFolk(), ...bankFolk()];
 
 /** Banjo's supercars: two nosed into the bays under the balcony (the third is free for yours) and one in the garage. */
 const BANJO_SUPERCARS = [

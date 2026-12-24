@@ -40,11 +40,11 @@ export type Side = 'enemy' | 'civilian' | 'vip' | 'special' | 'gremlin' | 'hoodi
  */
 export type Post =
   | { kind: 'guard'; side: Side; x: number; z: number; y?: number; heading: number; act?: 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'sit'; lethal?: boolean; wear?: Wear }
-  | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean; jog?: boolean }
+  | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean; jog?: boolean; wear?: Wear }
   | { kind: 'crew'; side: Side };
 
-/** Clothes for a job (civilians only): the two sides on the cage pitch, their keepers and referee, the vicar, the garage's cashier. */
-export type Wear = 'red' | 'green' | 'keeperA' | 'keeperB' | 'ref' | 'vicar' | 'cashier';
+/** Clothes for a job (civilians only): the two sides on the cage pitch, their keepers and referee, the garage's cashier, the bank's staff. */
+export type Wear = 'red' | 'green' | 'keeperA' | 'keeperB' | 'ref' | 'cashier' | 'teller' | 'manager' | 'security';
 
 /** Half-size townspeople: how often, and how big. */
 const SMALL_CHANCE = 0.14;
@@ -256,7 +256,9 @@ function workLook(skin: number, wear: Wear): Look {
     keeperA: () => kit(0xf0b429, 0x1a1a1c, 0xf0b429, [0xf0f0ec, 0xf0b429, 0xf0b429, 0xf0b429]),
     keeperB: () => kit(0x3f7fd0, 0x1a1a1c, 0x3f7fd0, [0xf0f0ec, 0x3f7fd0, 0x3f7fd0, 0x3f7fd0]),
     ref: () => kit(0x17181b, 0x17181b, 0x17181b),
-    vicar: () => suit([0x141416], 0x141416, 0x1c1c20),
+    teller: () => suit([0x1f3a32, 0x1f3a32, 0x1f3a32, 0xeceae4, 0xeceae4], 0xeceae4, 0x23262a),
+    manager: () => suit([0x2a2f3c], 0x2a2f3c, 0x2a2f3c),
+    security: () => suit([0x1d2a3a, 0x1d2a3a, 0xdfe5ea, 0xdfe5ea], 0xdfe5ea, 0x1a2230),
     cashier: () => suit([0xc4252b, 0xc4252b, 0xc4252b, 0xc4252b, 0xeceae4], 0xc4252b, 0x23262a),
   }[wear]();
   const bands = PARTS.map((_, i) => {
@@ -272,10 +274,12 @@ function workLook(skin: number, wear: Wear): Look {
     }
   });
   const face = { ...randomFace('civilian', skin, hair), lips: undefined };
-  if (wear !== 'vicar' && wear !== 'cashier') face.glasses = false;
+  const office = wear === 'cashier' || wear === 'teller' || wear === 'manager' || wear === 'security';
+  if (!office) face.glasses = false;
   const outfit: Outfit = {
-    ...look.outfit!, hat: 'none', bag: 'none', scarf: null, hiVis: false, tie: null, collar: wear === 'vicar', hairColour: hair,
-    hair: wear === 'vicar' ? 'short' : pick(['short', 'short', 'quiff', 'curly', 'spiky', 'fringe'] as const),
+    ...look.outfit!, hat: wear === 'security' ? 'cap' : 'none', hatColour: 0x1a2230, bag: 'none', scarf: null, hiVis: false,
+    tie: wear === 'teller' ? 0xc79a3f : wear === 'manager' ? 0x7a2430 : wear === 'security' ? 0x1a2230 : null, hairColour: hair,
+    hair: office ? pick(['short', 'short', 'fringe'] as const) : pick(['short', 'short', 'quiff', 'curly', 'spiky', 'fringe'] as const),
     wide: 0.94 + Math.random() * 0.12, tall: 0.95 + Math.random() * 0.1,
   };
   return { bands, face, outfit };
@@ -617,7 +621,7 @@ export class Person {
   ) {
     this.side = post.side;
     this.armed = post.side === 'enemy';
-    const look = dress(post.side, post.kind === 'guard' ? post.wear : undefined);
+    const look = dress(post.side, post.kind === 'crew' ? undefined : post.wear);
     this.figure = !look.face
       ? specialFigure()
       : look.kit !== undefined ? soldierFigure(look.face, look.kit)

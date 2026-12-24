@@ -156,8 +156,6 @@ export interface Outfit {
   scarf: number | null;
   hiVis: boolean;
   tie: number | null;
-  /** A clergyman's white collar. */
-  collar?: boolean;
   /** Whole-body width and height relative to standard. */
   wide: number;
   tall: number;
@@ -168,7 +166,6 @@ export function civilianFigure(style: FaceStyle, o: Outfit): Figure {
   const extras: Extra[] = [];
   const add = (part: number, at: Extra['at'], size: Extra['size'], colour: number | Color) =>
     extras.push({ part, at, size, colour: colour instanceof Color ? colour : new Color(colour) });
-  if (o.collar) add(P.head, [0, -0.005, -0.005], [0.15, 0.035, 0.16], 0xf6f6f2);
   const hair = new Color(o.hairColour);
   if (o.hair === 'long' && o.hat !== 'beanie' && o.hat !== 'bobble') {
     add(P.head, [0, 0.12, 0.112], [0.25, 0.3, 0.06], hair); // down the back

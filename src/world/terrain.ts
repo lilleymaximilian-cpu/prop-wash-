@@ -13,7 +13,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
-import { FLAT_ZONES, FOREST, HOUSES, CHURCH, PARADE, PARK, PETROL, PITCH, pavementWidth, ROADS, SAFE_HOUSES, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
+import { FLAT_ZONES, FOREST, HOUSES, BANK_HOLE, PARADE, PARK, PETROL, PITCH, pavementWidth, ROADS, SAFE_HOUSES, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
 import { roadCurve } from './roadCurve';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
@@ -207,10 +207,9 @@ const PADS: Pad[] = [
   pad(PARADE.x, PARADE.z, PARADE.headingDeg, -12.4, 30.4, -5.8, 15.2, 2),
   // Safe houses (zombie mode boards them up).
   ...SAFE_HOUSES.map((h) => pad(h.x, h.z, h.headingDeg, -7.8, 7.8, -9, 5.8, 3)),
-  // The park, the petrol station, the churchyard, and the cage pitch with its changing rooms.
+  // The park, the petrol station, and the cage pitch with its changing rooms.
   pad(PARK.x, PARK.z, 0, -27, 25, -25.6, 22.1, 4.8),
   pad(PETROL.x, PETROL.z, 0, -14.6, 15, -15.6, 15.6, 6),
-  pad(CHURCH.x, CHURCH.z, 0, -16, 16, -15, 13, 9),
   pad(PITCH.x, PITCH.z, 0, -22.4, 32, -17, 15.4, 6),
   // Spoons, with its entrance steps.
   pad(SPOONS.x, SPOONS.z, SPOONS.headingDeg, -11.4, 11.4, -12.2, 10.4, 2),
@@ -494,8 +493,20 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
 
   const index = geo.getIndex();
   if (!index) throw new Error('terrain geometry has no index');
-  collision.addTrimesh(new Float32Array(pos.array), new Uint32Array(index.array));
+  // (Six to a cell.)
+  const solid = index.array.filter((_: number, k: number) => {
+    const cell = Math.floor(k / 6);
+    return !dugOut(cell % SEGMENTS, Math.floor(cell / SEGMENTS));
+  });
+  collision.addTrimesh(new Float32Array(pos.array), new Uint32Array(solid));
   return group;
+}
+
+/** Is this cell of the ground dug away, for a cellar? */
+function dugOut(i: number, j: number): boolean {
+  const x = -SIZE / 2 + (i + 0.5) * (SIZE / SEGMENTS);
+  const z = -SIZE / 2 + (j + 0.5) * (SIZE / SEGMENTS);
+  return x > BANK_HOLE.x0 && x < BANK_HOLE.x1 && z > BANK_HOLE.z0 && z < BANK_HOLE.z1;
 }
 
 /**
@@ -524,6 +535,7 @@ function terrainTile(full: BufferGeometry, tx: number, ty: number): BufferGeomet
   const index: number[] = [];
   for (let j = 0; j < per; j++) {
     for (let i = 0; i < per; i++) {
+      if (dugOut(tx * per + i, ty * per + j)) continue;
       const a = j * side + i;
       const b = (j + 1) * side + i;
       const c = (j + 1) * side + i + 1;

@@ -4,11 +4,11 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BASE, CHECKPOINT, CHURCH, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
 import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
 import { LivePumps } from './pumps';
 import { PETROL_LIGHTS, PUMP_SPOTS, buildPetrolStation, pumpModels } from './structures/petrolStation';
-import { CHURCH_LIGHTS, buildChurch } from './structures/church';
+import { BANK_LIGHTS, buildBank } from './structures/bank';
 import { PITCH_FLOODS, buildCagePitch } from './structures/cagePitch';
 import { buildForumStreet } from './structures/forumStreet';
 import { buildSpoons, setSpoonsNight } from './structures/spoons';
@@ -158,24 +158,29 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const police = buildPoliceStation(b, (c, size, rot) => shopGlass.add(c, size, rot), doors);
   interiors.push(...(police.slice(0, 2) as Mesh[]));
   scene.add(...police);
+  // The bank, downtown. (Its frame is shared with the lamps that glow outside at night.)
+  const lit = b.twin(77);
+  b.levelPlot = lit.levelPlot = true;
+  b.setFrame(BANK.x, ground(BANK.x, BANK.z), BANK.z, BANK.headingDeg);
+  const bank = buildBank(b, lit, (c, size, rot) => shopGlass.add(c, size, rot), doors);
+  b.levelPlot = false;
+  interiors.push(...bank.interiors);
+  scene.add(...bank.interiors, ...bank.signs);
   const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
   const interiorSpots = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
     const sph = m.geometry.boundingSphere!;
     m.updateWorldMatrix(true, false); // some are built in place, others moved there
-    return { mesh: m, c: sph.center.clone().applyMatrix4(m.matrixWorld), r2: (sph.radius + INSIDE_VIEW) ** 2 };
+    return { mesh: m, c: sph.center.clone().applyMatrix4(m.matrixWorld), r2: (sph.radius + ((m.userData.view as number | undefined) ?? INSIDE_VIEW)) ** 2 };
   });
 
-  // The places between the streets: the park, the petrol station, the church and the cage pitch.
-  const lit = b.twin(77);
+  // The places between the streets: the park, the petrol station and the cage pitch.
   b.levelPlot = lit.levelPlot = true;
   const places: Object3D[] = [];
   b.setFrame(PARK.x, ground(PARK.x + 24, PARK.z - 22), PARK.z);
   places.push(...buildPark(b, lit));
   b.setFrame(PETROL.x, ground(PETROL.x, PETROL.z), PETROL.z);
   places.push(...buildPetrolStation(b, lit, (x, y, z, sx, sy, sz) => shopGlass.add(b.toWorld(x, y, z), new Vector3(sx, sy, sz), b.rotation)));
-  b.setFrame(CHURCH.x, ground(CHURCH.x, CHURCH.z), CHURCH.z);
-  places.push(...buildChurch(b, lit));
   b.setFrame(PITCH.x, ground(PITCH.x, PITCH.z), PITCH.z);
   places.push(...buildCagePitch(b, lit));
   b.levelPlot = false;
@@ -219,13 +224,19 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     floors.push(l.floor);
     pools.push(l.pool);
   }
-  for (const [p, list, pool] of [[PETROL, PETROL_LIGHTS, 9], [CHURCH, CHURCH_LIGHTS, 5]] as const) {
+  for (const [p, list, pool] of [[PETROL, PETROL_LIGHTS, 9]] as const) {
     for (const [x, y, z] of list) {
       const g = ground(p.x, p.z);
       heads.push(new Vector3(p.x + x, g + y, p.z + z));
       floors.push(g + 0.09);
       pools.push(pool);
     }
+  }
+  for (const [x, y, z, pool] of BANK_LIGHTS) {
+    const g = ground(BANK.x, BANK.z);
+    heads.push(new Vector3(BANK.x + x, g + y, BANK.z + z));
+    floors.push(g + 0.19 + (z > 0 && z < 13.5 ? 0.75 : 0));
+    pools.push(pool);
   }
   // And the floodlight masts round the military base, which go over like the street lamps.
   const postSpots: { x: number; y: number; z: number; headingDeg: number; kind?: LampKind; light?: number }[] = [...spots];

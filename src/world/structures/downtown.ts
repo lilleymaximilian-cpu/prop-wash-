@@ -1,5 +1,5 @@
 import type { StaticBuilder } from '../builder';
-import { OFFICE_TOWER } from '../layout';
+import { BANK, OFFICE_TOWER } from '../layout';
 import { terrainHeight } from '../terrain';
 import { addBin } from '../bins';
 
@@ -290,10 +290,13 @@ function lamp(b: StaticBuilder, x: number, y: number, z: number): void {
 function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number, seed: number, keep: Rect[]): void {
   const y = terrainHeight((x0 + x1) / 2, (z0 + z1) / 2) + 0.12;
   b.setFrame(0, 0, 0);
-  b.box((x0 + x1) / 2, y - 0.3, (z0 + z1) / 2, x1 - x0, 0.6, z1 - z0, 0x8f8c85, { collide: false, jitter: 0.03 });
+  // (Not under the bank: its vault is down there.)
+  const under = { a0: BANK.x - 14.8, a1: BANK.x + 14.8, b0: BANK.z - 10.3, b1: BANK.z + 10.3 };
+  const holes = under.a0 > x0 && under.a1 < x1 ? [under] : [];
+  b.slab(x0, x1, z0, z1, y, 0.6, 0x8f8c85, holes, { collide: false, jitter: 0.03 });
   // Paving bands: a lighter strip every 6 m each way.
-  for (let x = x0 + 6; x < x1 - 1; x += 6) b.box(x, y + 0.005, (z0 + z1) / 2, 0.35, 0.01, z1 - z0 - 0.4, 0xa9a59c, { collide: false });
-  for (let z = z0 + 6; z < z1 - 1; z += 6) b.box((x0 + x1) / 2, y + 0.005, z, x1 - x0 - 0.4, 0.01, 0.35, 0xa9a59c, { collide: false });
+  for (let x = x0 + 6; x < x1 - 1; x += 6) b.slab(x - 0.175, x + 0.175, z0 + 0.2, z1 - 0.2, y + 0.01, 0.01, 0xa9a59c, holes, { collide: false });
+  for (let z = z0 + 6; z < z1 - 1; z += 6) b.slab(x0 + 0.2, x1 - 0.2, z - 0.175, z + 0.175, y + 0.01, 0.01, 0xa9a59c, holes, { collide: false });
   let r = seed;
   const rand = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
   // Round the edge: trees every 9 m, a lamp between every other pair, bollards at the corners.
@@ -386,14 +389,14 @@ export function buildDowntown(b: StaticBuilder): void {
   // Paved plazas filling the two blocks inside the ring (inside the pavements), dressed round the buildings in them.
   const fp = (x: number, z: number, w: number, d: number): Rect => [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
   plaza(b, -103.4, -51.8, -258.4, -201.8, 7, [fp(OFFICE_TOWER.x, OFFICE_TOWER.z, OFFICE_TOWER.width + 1, OFFICE_TOWER.width + 1), fp(-62, -212, 16, 12)]);
-  plaza(b, -38.4, 13.4, -258.4, -201.8, 13, [fp(-20, -240, 22, 22), fp(-15, -210, 18, 10)]);
+  plaza(b, -38.4, 13.4, -258.4, -201.8, 13, [fp(-20, -246, 22, 22), [BANK.x - 16.5, BANK.x + 16.5, BANK.z - 19, BANK.z + 15.5]]);
   const put = (x: number, z: number, heading: number, fn: (b: StaticBuilder) => void, apron = 0, w = 0, d = 0) => {
     b.setFrame(x, terrainHeight(x, z), z, heading);
     if (apron > 0) forecourt(b, w, d, apron);
     fn(b);
   };
   put(OFFICE_TOWER.x, OFFICE_TOWER.z, 0, officeTower);
-  put(-20, -240, 0, construction);
+  put(-20, -246, 0, construction);
   put(-45, -300, 180, apartments, 4, 32, 16);
   // Moved off the west road's pavement (it stood 4 m into it).
   put(-145, -232, 90, slimTower, 3, 16, 16);
@@ -403,7 +406,6 @@ export function buildDowntown(b: StaticBuilder): void {
   put(-10, -178, 0, (bb) => shopRow(bb, 26, 12, 3, 0x7a6a5a, 0x3d5a80), 2.5, 26, 12);
   put(-80, -282, 180, (bb) => shopRow(bb, 24, 12, 5, 0x9a8f80, 0xc98b2b), 2.5, 24, 12);
   put(48, -285, 180, (bb) => shopRow(bb, 20, 16, 6, 0xa49a8a, 0x6b4f8a), 4, 20, 16);
-  put(-15, -210, 180, (bb) => shopRow(bb, 18, 10, 2, 0xc2b8a3, 0x9c2f2f));
   put(62, -208, 270, carPark, 4, 30, 18);
   // Beside the west road (not on it: it overlapped the pavement by 2 m), its shopfront facing the road.
   put(-139.5, -167, 317, (bb) => shopRow(bb, 20, 14, 5, 0x8a7a6a, 0x2f6b4a), 3, 20, 14);
