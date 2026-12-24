@@ -1183,7 +1183,8 @@ function musterAtBank(i: number): void {
   leaveGunnerSeat();
   driving = false;
   endRide();
-  const at = bankPoint(-3 + i * 1.6, -26.4);
+  // (On the pavement over the road: any nearer and you start in the traffic.)
+  const at = bankPoint(0.6 + i * 1.6, -30.5);
   putOnFoot(at.x, terrainHeight(at.x, at.z), at.z, 0);
   const by = bankPoint(-9 - i * 6.5, -17);
   if (!carGone) car.parkNear(by.x, by.z, 90);
@@ -4086,6 +4087,8 @@ function backToDrone(): void {
   rig.snap();
 }
 
+/** When you'll next be told your gun's under your coat (ms). */
+let gunTipAt = 0;
 /** On foot or not; your pilot is drawn (and a target) only while on foot and alive. */
 function setWalking(on: boolean): void {
   endRide();
@@ -4397,6 +4400,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const first = ride ? carView === 'bonnet' : walker.firstPerson;
   weaponLight.intensity = 0;
   walker.pilot.torch = false;
+  const hidden = walker.concealed;
   walker.concealed = false;
   viewKatana.group.visible = bodyKatana.group.visible = false;
   if (ride && p.bladeOut) drawBlade(false);
@@ -4425,7 +4429,11 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     return;
   }
   // In the bank as a customer: the gun's under your coat till you go for it.
-  walker.concealed = !ride && heist.concealed && gun.ads < 0.15 && !f.fire && !f.aim;
+  walker.concealed = !ride && heist.conceals(hidden) && gun.ads < 0.15 && !f.fire && !f.aim;
+  if (walker.concealed && !hidden && performance.now() > gunTipAt) {
+    osd.flash('GUN HIDDEN · AIM TO DRAW IT', 2.5);
+    gunTipAt = performance.now() + 30000;
+  }
   const canShoot = !uiOpen() && !walker.sprinting && p.punch < 0 && !sniper.holdFire && !duel.holdFire && !duelFrozen;
   const shots = gun.update(dt, uiOpen() ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);

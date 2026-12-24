@@ -981,12 +981,12 @@ export class Heist {
     return { ...c.you, n: c.n, aiming: c.you.aiming && c.you.walking, busy: c.busy };
   }
 
-  /** In a car, or a customer with the gun out of sight: true while your hands should look empty. */
-  get concealed(): boolean {
+  /** Inside as a customer, with the gun under your coat: true while your hands should look empty (`was`: they did a moment ago). */
+  conceals(was: boolean): boolean {
     const me = this.mine;
     if (this.job !== 'quiet' || !me) return false;
     const { you } = me;
-    return !you.aiming && inBank(you.at.x, you.at.z, 14) && this.quiet.allowed(this.prowler(me));
+    return !you.aiming && inBank(you.at.x, you.at.z, was ? 1.5 : 0) && this.quiet.allowed(this.prowler(me));
   }
 
   /** Still quiet? False when it's just stopped being. */
@@ -1942,7 +1942,7 @@ export class Heist {
       return;
     }
     const c = q.cased;
-    b.note = q.tension > 0.35 ? 'Someone’s suspicious' : !inside ? '' : this.concealed ? 'Just a customer' : 'Not seen';
+    b.note = q.tension > 0.35 ? 'Someone’s suspicious' : !inside ? '' : this.conceals(true) ? 'Gun hidden: you’re just a customer' : 'Not seen';
     if (q.behind(you)) b.tip = 'Behind him: right stick click / Space takes him down';
     else if (!this.opened && this.card !== 'yours' && !this.cardSeen && inside) b.tip = 'Try his office, his belt, the security room, the staff room';
     else b.tip = `Spotted: guards ${c.guards}/${c.of}, cameras ${c.cameras}/${c.eyes}${q.camerasOff ? ' (off)' : ''}`;
