@@ -17,6 +17,7 @@ import type { Effects } from '../strike/effects';
 import type { BankProps } from '../world/structures/bank';
 import type { Doors } from '../world/doors';
 import { BANK_BASEMENT, bankPoint, BEACON_STEP } from '../world/structures/bank';
+import { setBankShutters } from '../world/structures/bankSkin';
 import { terrainHeight } from '../world/terrain';
 import { BANK } from '../world/layout';
 import { HEIST, type LootKind } from './config';
@@ -99,7 +100,7 @@ export class BankShow {
   private gust = 0;
   private spark = 0;
   private readonly drips = new Map<number, { t: number; was: Vector3 }>();
-  private readonly plain: { light: Color; glow: Color };
+  private readonly plain: Color;
   private readonly at = new Vector3(BANK.x, terrainHeight(BANK.x, BANK.z) + 2, BANK.z);
   private readonly mouth: Vector3;
   private readonly bit: Vector3;
@@ -113,7 +114,7 @@ export class BankShow {
     };
     this.mouth = spot(-2.9, BANK_BASEMENT + 1.1, 1);
     this.bit = spot(-2.5, BANK_BASEMENT + 1.25, 1);
-    this.plain = { light: props.light.color.clone(), glow: props.light.emissive.clone() };
+    this.plain = props.light.emissive.clone();
 
     // The shutters: one mesh, let down out of the box above each window (whatever's still in the box isn't drawn).
     const { shutters } = props;
@@ -136,7 +137,7 @@ export class BankShow {
     // The beacons: a black base, a red dome, and two beams out of it that swing round.
     const n = props.beacons.length;
     const base = new CylinderGeometry(0.1, 0.12, 0.07, 18).translate(0, 0.035, 0);
-    const bases = new InstancedMesh(base, props.light, n);
+    const bases = new InstancedMesh(base, new MeshLambertMaterial({ color: 0x17181a }), n);
     this.domes = new InstancedMesh(new SphereGeometry(0.085, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 1.5, 1).translate(0, 0.07, 0), new MeshBasicMaterial({ color: 0x4a0d08, toneMapped: false }), n);
     const cone = new ConeGeometry(0.62, 2.6, 16, 1, true).translate(0, -1.3, 0).rotateZ(Math.PI / 2);
     const fade = cone.getAttribute('position');
@@ -255,8 +256,7 @@ void main() { float e = abs(dot(normalize(vN), normalize(vE))); gl_FragColor = v
     const turning = s.live ? 1 : 0;
     const swell = turning * (0.5 + 0.5 * Math.cos((this.time / ROUND) * Math.PI * 2));
     const k = this.red;
-    light.emissive.copy(this.plain.glow).lerp(tint.setRGB(0.19, 0.18, 0.2), k);
-    light.color.copy(this.plain.light).multiplyScalar(1 - 0.7 * k);
+    light.emissive.copy(this.plain).lerp(tint.setRGB(0.27, 0.26, 0.32), k);
     alarm.uTurn.value = (this.time / ROUND) * Math.PI * 2;
     alarm.uRed.value += (k * turning - alarm.uRed.value) * Math.min(1, dt * 5);
     for (const b of bulbs) b.color.setRGB(1 - 0.62 * k, 1 - 0.74 * k, 1 - 0.78 * k);
@@ -283,6 +283,7 @@ void main() { float e = abs(dot(normalize(vN), normalize(vE))); gl_FragColor = v
     this.shut = goal ? Math.min(1, this.shut + dt / MOOD.shutterSec) : Math.max(0, this.shut - dt / 4);
     mesh.visible = this.shut > 0 && far < 120;
     this.h.props.shutters.shut = this.shut === 1;
+    setBankShutters(this.shut);
     // Falling: quicker and quicker, with a knock at the bottom.
     this.shutter.value = drop * (1 - this.shut ** 1.7);
     const solid = this.shut > 0.75;

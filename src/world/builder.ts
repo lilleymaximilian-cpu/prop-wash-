@@ -13,6 +13,7 @@ import {
   Quaternion,
   Vector3,
   type ColorRepresentation,
+  type Material,
 } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
@@ -71,6 +72,8 @@ export class StaticBuilder {
   readonly solids: Solid[] = [];
   /** Set while building on a plot already levelled all over: nothing needs stretching down to the ground. */
   levelPlot = false;
+  /** What each colour is made of (see bankSkin.ts). While it's set, every part carries its `kind`, for a material that tells them apart. */
+  kinds: ReadonlyMap<number, number> | null = null;
   private readonly frame: Matrix4;
   private readonly frameRot: Quaternion;
   private readonly rand: () => number;
@@ -125,6 +128,7 @@ export class StaticBuilder {
     b.frame.copy(this.frame);
     b.frameRot.copy(this.frameRot);
     b.levelPlot = this.levelPlot;
+    b.kinds = this.kinds;
     return b;
   }
 
@@ -452,9 +456,10 @@ export class StaticBuilder {
   }
 
   /** A ready-made shape in world coordinates that brings its own vertex colours (hedges, walls). No collider. */
-  raw(geo: BufferGeometry): this {
+  raw(geo: BufferGeometry, color?: number): this {
     const g = indexed(geo);
     g.deleteAttribute('uv');
+    this.kindOf(g, color);
     this.parts.push(g);
     return this;
   }
@@ -468,8 +473,43 @@ export class StaticBuilder {
     const colors = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) colors.set([c.r, c.g, c.b], i * 3);
     g.setAttribute('color', new BufferAttribute(colors, 3));
+    this.kindOf(g, color);
     this.parts.push(g);
   }
+  private kindOf(g: BufferGeometry, color?: ColorRepresentation): void {
+    if (!this.kinds) return;
+    const kind = typeof color === 'number' ? this.kinds.get(color) ?? 0 : 0;
+    g.setAttribute('kind', new BufferAttribute(new Uint8Array(g.getAttribute('position').count).fill(kind), 1));
+  }
+
+  /** How many parts there are so far; and, later, every part since then taken back out as two meshes: the main shapes, and the fine trim (null if there's none). */
+  get mark(): number {
+    return this.parts.length;
+  }
+  takeSince(mark: number, material: Material): { main: Mesh; fine: Mesh | null } {
+    const sorted: [BufferGeometry[], BufferGeometry[]] = [[], []];
+    for (const p of this.parts.splice(mark)) sorted[isFine(p) ? 1 : 0].push(p);
+    const [main, fine] = sorted.map((list, i) => {
+      if (!list.length) return null;
+      const m = new Mesh(mergeGeometries(list), material);
+      m.geometry.computeBoundingSphere();
+      m.castShadow = i === 0;
+      m.receiveShadow = true;
+      m.matrixAutoUpdate = false;
+      return m;
+    });
+    return { main: main!, fine: fine ?? null };
+  }
+}
+
+const extent = new Vector3();
+/** Trim: only a pixel or two across from far off. */
+function isFine(part: BufferGeometry): boolean {
+  part.computeBoundingBox();
+  part.boundingBox!.getSize(extent);
+  const [, b, c] = [extent.x, extent.y, extent.z].sort((p, q) => p - q) as [number, number, number];
+  // (A hair under, so a part right on the limit falls the same side whatever the rounding: see bankSkin.ts.)
+  return c < FINE_MAX - 1e-3 || (b < FINE_THIN - 1e-3 && c < FINE_THIN_MAX - 1e-3);
 }
 
 /** Every part shares corners through an index (a box is 24 points to work out rather than 36). */

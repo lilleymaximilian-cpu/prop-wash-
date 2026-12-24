@@ -70,6 +70,7 @@ import { createDroneModel, type DroneLook } from './world/droneModel';
 import { createRenderer } from './world/renderer';
 import { blankCanvas } from './world/topDown';
 import { buildMap } from './world/map';
+import { lightBank } from './world/structures/bankSkin';
 import { BANK, POLICE_STATION, BANJOS_HOUSE, BASE, DOWNTOWN, HELI_PARK, PARADE, ROADS, SPOONS, WAREHOUSE } from './world/layout';
 import { roadCurve } from './world/roadCurve';
 import { SPOONS_UP } from './world/structures/spoons';
@@ -115,7 +116,7 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await Promise.all([loadSupercarModel(gunEnv), loadTownCar(), loadOperatorModel('operator'), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
+await Promise.all([lightBank(map.bankSkins), loadSupercarModel(gunEnv), loadTownCar(), loadOperatorModel('operator'), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);

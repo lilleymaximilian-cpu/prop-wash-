@@ -1,4 +1,4 @@
-import { MeshStandardMaterial, type Material, Quaternion, Vector3, type Object3D } from 'three';
+import { MeshStandardMaterial, type Material, type Mesh, Quaternion, Vector3, type Object3D } from 'three';
 import type { CollisionWorld } from '../physics/collision';
 import type { StaticBuilder } from './builder';
 
@@ -77,7 +77,7 @@ export class Doors {
   constructor(private readonly add3d: (o: Object3D) => void, private readonly collision: CollisionWorld) {}
 
   /** A door filling the opening centred at `c` (size `s`), in `b`'s current frame. */
-  add(b: StaticBuilder, name: string, c: [number, number, number], s: [number, number, number], leaves: Leaf[], opts: { open?: boolean; seconds?: number; forCars?: boolean; material?: Material } = {}): number {
+  add(b: StaticBuilder, name: string, c: [number, number, number], s: [number, number, number], leaves: Leaf[], opts: { open?: boolean; seconds?: number; forCars?: boolean; material?: Material; dress?: (m: Mesh) => void } = {}): number {
     const centre = b.toWorld(...c);
     const rot = b.rotation;
     const half = new Vector3(s[0] / 2, s[1] / 2, s[2] / 2);
@@ -90,6 +90,7 @@ export class Doors {
         mesh.material = opts.material;
         mesh.castShadow = mesh.receiveShadow = false;
       }
+      opts.dress?.(mesh);
       const home = b.toWorld(...l.at);
       mesh.geometry.translate(-home.x, -home.y, -home.z);
       mesh.geometry.computeBoundingSphere();
@@ -110,6 +111,7 @@ export class Doors {
         draw(w);
         const g = w.build();
         if (opts.material) g.material = opts.material;
+        opts.dress?.(g);
         g.castShadow = g.receiveShadow = false;
         const c = b.toWorld(...at);
         g.geometry.translate(-c.x, -c.y, -c.z);

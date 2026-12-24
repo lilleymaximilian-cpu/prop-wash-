@@ -56,8 +56,8 @@ export class BankView {
   private far = 0;
   private auto = true;
 
-  /** Call once the map's built, before anything else goes in the scene. `inside`: what's only seen from indoors (or through the windows). */
-  constructor(scene: Scene, private readonly doors: Doors, inside: { o: Object3D; rooms?: BankRoom[] }[], outside: Object3D[], private readonly shut: () => boolean) {
+  /** Call once the map's built, before anything else goes in the scene. `inside`: what's only seen from indoors (or through the windows); `shell`: its outside; `leave`: things to keep out of. */
+  constructor(scene: Scene, private readonly doors: Doors, inside: { o: Object3D; rooms?: BankRoom[] }[], shell: Object3D[], leave: Object3D[], private readonly shut: () => boolean) {
     const at = (x: number, y: number, z: number) => {
       const p = bankPoint(x, z);
       return new Vector3(p.x, this.ground + y, p.z);
@@ -72,7 +72,8 @@ export class BankView {
       if (w.door && door < 0) throw new Error(`No door called ${w.door}`);
       return { a: w.a, b: w.b, corners: c, middle: c.reduce((m, v) => m.add(v), new Vector3()).multiplyScalar(0.25), door, shuttered: !!w.shuttered };
     });
-    const mine = new Set<Object3D>(outside);
+    const mine = new Set<Object3D>([...shell, ...leave]);
+    this.town.push(...shell);
     for (const { o, rooms } of inside) {
       mine.add(o);
       const where = rooms ?? this.roomsOf(o);

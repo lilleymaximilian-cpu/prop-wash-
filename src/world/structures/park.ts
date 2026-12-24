@@ -57,7 +57,7 @@ export function put(b: StaticBuilder, geo: BufferGeometry, x: number, y: number,
   geo.applyMatrix4(new Matrix4().makeRotationY(yaw));
   geo.applyMatrix4(new Matrix4().makeRotationFromQuaternion(b.rotation));
   geo.applyMatrix4(new Matrix4().makeTranslation(at.x, at.y, at.z));
-  b.raw(geo);
+  b.raw(geo, color);
 }
 
 // ---------------------------------------------------------------- the lake

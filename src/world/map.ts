@@ -9,6 +9,7 @@ import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
 import { LivePumps } from './pumps';
 import { PETROL_LIGHTS, PUMP_SPOTS, buildPetrolStation, pumpModels } from './structures/petrolStation';
 import { BankView } from './bankView';
+import type { Skinned } from './structures/bankSkin';
 import { BANK_INTERIOR_ROOMS, BANK_LIGHTS, buildBank, type BankProps } from './structures/bank';
 import { PITCH_FLOODS, buildCagePitch } from './structures/cagePitch';
 import { buildForumStreet } from './structures/forumStreet';
@@ -78,6 +79,8 @@ export interface GameMap {
   shopGlass: ShopGlass;
   /** The bank's takings and the drill (see src/heist/). */
   bank: BankProps;
+  /** What the bank's light goes on (see bankSkin.ts). */
+  bankSkins: Skinned[];
   /** Leaves out what can't be seen from inside it, and what can't be seen of it. */
   bankView: BankView;
   /** Doors, gates and the garage at Banjo's. */
@@ -172,6 +175,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   interiors.push(...bank.interiors);
   interiors.push(...bank.loose.flatMap((g) => g.children.filter((m) => !(m as Mesh).geometry.type.match(/Torus|Cylinder/)) as Mesh[]));
   scene.add(...bank.interiors, ...bank.loose, ...bank.rigs, ...bank.signs);
+  const bankOut = [bank.outside.main, ...(bank.outside.fine ? [bank.outside.fine] : [])];
+  scene.add(...bankOut);
   const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
   const interiorSpots: { mesh: Object3D; c: Vector3; r2: number }[] = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
@@ -317,12 +322,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     const s = mesh.geometry.boundingSphere!;
     return { mesh, c: s.center.clone(), reach2: (range + s.radius) ** 2 };
   });
-  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE)];
+  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE), ...lod(bankOut.slice(1), FINE_RANGE)];
   const fineMeshes = new Set<Object3D>(fine.map((f) => f.mesh));
   const trees = buildTrees(collision);
   scene.add(trees);
   const behind = new Behind(solids, ground);
-  for (const o of [land, roads, chunks, trees]) behind.addStill(o);
+  for (const o of [land, roads, chunks, trees, ...bankOut]) behind.addStill(o);
 
   // Placed once, for good: hundreds of pieces that never move again.
   for (const o of [land, roads, chunks, trees]) {
@@ -341,7 +346,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const bankView = new BankView(scene, doors, [
     ...bank.interiors.map((o, i) => ({ o, rooms: BANK_INTERIOR_ROOMS[i] })),
     ...[...bank.loose, ...bank.rigs, ...bank.signs].filter((o) => o !== bank.props.drop && o !== bank.props.card && !o.userData.outside).map((o) => ({ o })),
-  ], [bank.props.drop, bank.props.card], () => bank.props.shutters.shut);
+  ], bankOut, [bank.props.drop, bank.props.card], () => bank.props.shutters.shut);
 
   // Blades of grass round the camera (built lazily, once everything that stands on the ground is in).
   const grass = new Grass(scene, collision);
@@ -353,6 +358,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     pumps,
     shopGlass,
     bank: bank.props,
+    bankSkins: bank.skins,
     bankView,
     doors,
     diveRings,

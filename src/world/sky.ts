@@ -1,4 +1,5 @@
 import { LATE } from './drawOrder';
+import { setBankSky } from './structures/bankSkin';
 import {
   BackSide,
   Color,
@@ -270,6 +271,7 @@ export class Sky {
         fog.far *= 0.8;
       }
     }
+    setBankSky(this.fill.color, this.fill.intensity, this.sun.color, this.sun.intensity, on);
   }
 
   /** Turn sun shadows on or off and set their resolution (Graphics quality). */

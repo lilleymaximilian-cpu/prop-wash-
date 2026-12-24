@@ -2,7 +2,9 @@ import { AdditiveBlending, BoxGeometry, BufferAttribute, ConeGeometry, CylinderG
 import { solidRects, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { BANK } from '../layout';
+import { terrainHeight } from '../terrain';
 import { makeSign } from '../sign';
+import { bankMaterials, evenLight, KIND, type Skinned } from './bankSkin';
 import { put } from './park';
 
 /*
@@ -50,6 +52,21 @@ const LEATHER = 0x24443a;
 const PAPER = 0xf4f1e6;
 const NOTE = 0x7ea27a;
 const GOLD = 0xe2b33c;
+
+/** What each colour used in here is made of (see bankSkin.ts). Anything not listed is painted. */
+const KINDS = new Map<number, number>((Object.entries({
+  ashlar: [LIME],
+  stone: [LIME_LIGHT, LIME_DARK, GRANITE, 0xb9b09c, 0xc3baa6, 0x8b8880, 0x99968d, 0x55575a, 0x77756f, 0x5d5b57],
+  marble: [MARBLE, MARBLE_GREEN, 0x8fa399, 0x9db3a6],
+  wood: [WALNUT, WALNUT_LIGHT, 0x6b4529, 0xa98a63, 0x9b7b50, 0x3a2416, 0xa98a5e, 0x93764f],
+  steel: [STEEL, 0x7d858b, 0x8d959b, 0xa9b0b5, 0x9aa0a3, 0x858c90, 0xb4bbc1, 0x6f777d, 0xb9c0c5, 0xa7afb5, 0x747c82, 0xb9c1c7, 0x9aa2a8, 0xc2c9ce, 0xd3d8dc, 0x8b9399, 0x5d656b, 0xc9cdcf, 0x8d949a, 0x5b636a],
+  brass: [BRASS, BRONZE, GOLD, 0x80592f],
+  cloth: [0x7a2430, 0x2f4a40, 0x6d2a32, 0x8a3a3f, 0x3f4c5c, 0x8c2434, 0xcbbd95, 0xb9ab84],
+  terrazzo: [0x7d8488, 0x84878a, 0x6f7274, 0x8b908f, 0x5c6664, 0x6d7375, 0x8f9396, 0x3a3f46],
+  copper: [COPPER, 0x4a8370],
+  leather: [LEATHER, 0x5a2a22],
+  plain: [PAPER, NOTE, 0x9bb793, DARK, FRAME],
+}) as [keyof typeof KIND, number[]][]).flatMap(([k, list]) => list.map((c): [number, number] => [c, KIND[k]])));
 
 /** A point in the bank's frame, in the world. */
 export function bankPoint(x: number, z: number): { x: number; z: number } {
@@ -210,10 +227,16 @@ export interface BankParts {
   loose: Object3D[];
   /** Things that move about: only drawn from close to. */
   rigs: Object3D[];
+  /** The front, the roof and the alley, and its fine trim. */
+  outside: { main: Mesh; fine: Mesh | null };
+  /** Everything the worked-out light goes on, in the order it was worked out. */
+  skins: Skinned[];
   signs: Object3D[];
 }
 
 export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass, doors: Doors): BankParts {
+  const mark = b.mark;
+  b.kinds = KINDS;
   const v = b.sibling(1201);
   const glow = b.sibling(1202);
   const low = b.sibling(1203);
@@ -237,8 +260,9 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   const up = new Fit(b, v, glow);
   const reds = beacons(b);
   const alarm = { uTurn: { value: 0 }, uRed: { value: 0 } };
-  const light = indoorLight(reds, alarm);
-  const kit = new Kit(b, light, reds, alarm);
+  const { inside: light, outside } = bankMaterials(terrainHeight(BANK.x, BANK.z), sweep(reds, alarm));
+  const skins: Skinned[] = [];
+  const kit = new Kit(b, light, skins, reds, alarm);
   hall(up, sign, kit);
   managersOffice(up, sign, kit);
   securityRoom(up, sign);
@@ -249,51 +273,56 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   basement(down, sign, kit);
   vault(down, kit);
   drill(kit);
-  allDoors(b, v, low, doors, light);
+  allDoors(b, v, low, doors, (m, out) => {
+    m.material = out ? outside : light;
+    m.castShadow = m.receiveShadow = out;
+    evenLight(m.geometry);
+    skins.push({ mesh: m, how: 'door' });
+  });
   const lit2 = [lamps(glow), lamps(lowGlow, 16)] as const;
   kit.props.bulbs.push(...lit2.map((m) => m.material as MeshBasicMaterial));
-  return { props: kit.props, loose: kit.loose, rigs: kit.rigs, interiors: [indoors(v, light), lit2[0], indoors(low, light, 16), lit2[1]], signs };
+  const up2 = indoors(v, light);
+  const down2 = indoors(low, light, 16);
+  const shellMeshes = b.takeSince(mark, outside);
+  b.kinds = null;
+  for (const m of [shellMeshes.main, shellMeshes.fine]) if (m) {
+    evenLight(m.geometry);
+    skins.push({ mesh: m, how: 'outside' });
+  }
+  skins.push({ mesh: up2, how: 'still' }, { mesh: down2, how: 'still' });
+  return { props: kit.props, loose: kit.loose, rigs: kit.rigs, interiors: [up2, lit2[0], down2, lit2[1]], signs, outside: shellMeshes, skins };
 }
 
-/** Lit like the other interiors: every surface glows a little in its own colour, brightest facing up. */
 /** How far round each beacon is ahead of the last (radians), so they don't all swing together. */
 export const BEACON_STEP = 1.3;
 /**
- * Lit softly by itself, in the colour it's painted. While the alarm's on
- * (`uRed` above 0) each beacon sweeps two beams of red round the walls and
- * floor: worked out here rather than with real lights, which would slow every
- * other thing in the scene down.
+ * While the alarm's on (`uRed` above 0) each beacon sweeps two beams of red
+ * round the walls and floor: worked out in the bank's own material rather than
+ * with real lights, which would slow every other thing in the scene down.
  */
-function indoorLight(reds: BankProps['beacons'], alarm: BankProps['alarm']): MeshLambertMaterial {
+function sweep(reds: BankProps['beacons'], alarm: BankProps['alarm']): { uniforms: object; head: string; body: string } {
   const q = new Quaternion();
   const up = new Vector3(0, 1, 0);
   const turn = reds.map((r) => q.setFromUnitVectors(up, r.out) && { x: new Vector3(1, 0, 0).applyQuaternion(q), z: new Vector3(0, 0, 1).applyQuaternion(q) });
   const N = reds.length;
-  const mat = new MeshLambertMaterial({ vertexColors: true, color: 0x8a8a8a, emissive: 0xfff3e0, emissiveIntensity: 0.6 });
-  mat.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, alarm, {
+  return {
+    uniforms: {
+      ...alarm,
       uBeacon: { value: reds.map((r) => r.at.clone().addScaledVector(r.out, 0.14)) },
       uTurnX: { value: turn.map((t) => t.x) },
       uTurnZ: { value: turn.map((t) => t.z) },
-    });
-    sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vHere;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHere = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', `#include <common>
-varying vec3 vHere;
+    },
+    head: `
 uniform float uTurn;
 uniform float uRed;
 uniform vec3 uBeacon[${N}];
 uniform vec3 uTurnX[${N}];
-uniform vec3 uTurnZ[${N}];`)
-      .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = emissive * vColor.rgb;')
-      .replace('#include <emissivemap_fragment>', `
+uniform vec3 uTurnZ[${N}];`,
+    body: `
 if (uRed > 0.0) {
-  vec3 wn = inverseTransformDirection(normal, viewMatrix);
   float red = 0.0;
   for (int i = 0; i < ${N}; i++) {
-    vec3 l = uBeacon[i] - vHere;
+    vec3 l = uBeacon[i] - vBw;
     float d2 = dot(l, l);
     if (d2 < 150.0) {
       float a = uTurn + float(i) * ${BEACON_STEP.toFixed(2)};
@@ -302,19 +331,19 @@ if (uRed > 0.0) {
       float beam = dot(l, dir);
       beam *= beam;
       // The lit side, a soft edge to the beam, and a glow round the lamp whichever way it's pointing.
-      red += max(0.0, dot(wn, l) * 0.85 + 0.15) * (beam * beam * beam * 7.0 + 0.7) * (1.0 - d2 / 150.0) / (2.2 + d2 * 0.55);
+      red += max(0.0, dot(bn, l) * 0.85 + 0.15) * (beam * beam * beam * 7.0 + 0.7) * (1.0 - d2 / 150.0) / (2.2 + d2 * 0.55);
     }
   }
-  totalEmissiveRadiance += (vColor.rgb * 0.8 + 0.2) * vec3(1.35, 0.05, 0.02) * min(red, 1.05) * uRed;
-}`);
+  totalEmissiveRadiance += (base * 0.8 + 0.2) * vec3(1.35, 0.05, 0.02) * min(red, 1.05) * uRed;
+}`,
   };
-  return mat;
 }
 function indoors(s: StaticBuilder, material: MeshLambertMaterial, view?: number): Mesh {
   const m = s.build();
   m.material = material;
   m.castShadow = m.receiveShadow = false;
   m.userData.view = view;
+  evenLight(m.geometry);
   return m;
 }
 function lamps(s: StaticBuilder, view?: number): Mesh {
@@ -336,7 +365,7 @@ class Kit {
   readonly rigs: Object3D[] = [];
   readonly props: BankProps;
   private n = 0;
-  constructor(readonly b: StaticBuilder, private readonly light: MeshLambertMaterial, reds: BankProps['beacons'], alarm: BankProps['alarm']) {
+  constructor(readonly b: StaticBuilder, private readonly light: MeshLambertMaterial, private readonly skins: Skinned[], reds: BankProps['beacons'], alarm: BankProps['alarm']) {
     const none = new Group();
     this.props = { counted: [], cash: [], gold: [], boxes: [], drill: none, drillRun: none, drillJam: none, drop: dropRing(), cameras: [], card: this.keycard(), light, alarm, bulbs: [], shutters: shutters(b, light), beacons: reds };
     this.loose.push(this.props.drop);
@@ -362,6 +391,7 @@ class Kit {
       v.box(0, -0.045, -0.28, 0.09, 0.09, 0.04, DARK, nc);
     });
     body.material = this.light;
+    evenLight(body.geometry);
     const led = part((v) => v.box(0.045, 0.02, -0.29, 0.028, 0.028, 0.02, 0xffffff, nc));
     const mat = new MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false });
     led.material = mat;
@@ -401,11 +431,12 @@ class Kit {
     return g;
   }
 
-  /** Draw something: `lit` glows by itself. */
-  make(draw: (v: StaticBuilder) => void, lit = false): Object3D {
+  /** Draw something: `lit` glows by itself, `ghost` isn't there to start with. */
+  make(draw: (v: StaticBuilder) => void, how: 'loose' | 'ghost' | 'lit' = 'loose'): Object3D {
     const v = this.b.sibling(1300 + this.n++);
     draw(v);
-    const m = lit ? lamps(v) : indoors(v, this.light);
+    const m = how === 'lit' ? lamps(v) : indoors(v, this.light);
+    if (how !== 'lit') this.skins.push({ mesh: m, how });
     const g = new Group();
     g.add(m);
     this.loose.push(g);
@@ -1410,7 +1441,7 @@ function vault(f: Fit, kit: Kit): void {
           bit(g, 0, 0.8 + s * 0.2, 0.44, 0.44, 0.025, 0.02, 0xffc84a);
         }
         bit(g, 0.12, 0.8, 0.445, 0.05, 0.05, 0.03, 0xffe7a0);
-      }, true),
+      }, 'lit'),
       after: kit.make((g) => {
         bit(g, 0, 0.8, 0.43, 0.4, 0.35, 0.02, 0x0b0d0f); // the hole
         bit(g, 0, 0.66, 0.6, 0.36, 0.03, 0.4, 0x8b9399); // its drawer, pulled out and empty
@@ -1419,7 +1450,7 @@ function vault(f: Fit, kit: Kit): void {
         bit(g, 0, 0.74, 0.8, 0.36, 0.16, 0.02, 0x8b9399);
         bit(g, 0.1, 0.02, 0.85, 0.24, 0.01, 0.16, PAPER); // papers on the floor
         bit(g, -0.16, 0.02, 0.98, 0.18, 0.012, 0.22, PAPER);
-      }),
+      }, 'ghost'),
     });
   };
   for (const a of [-11, -9.7, -8.6, -5]) {
@@ -1500,12 +1531,12 @@ function drill(kit: Kit): void {
       const n = Math.ceil(Math.hypot(...d) / 0.028);
       for (let k = 0; k < n; k++) g.box(a[0] + (d[0] * k) / n, a[1] + (d[1] * k) / n, a[2] + (d[2] * k) / n, 0.034, 0.034, 0.034, DARK, nc);
     }
-  });
+  }, 'ghost');
   const lights = (col: number) => kit.make((g) => {
     g.box(X + 0.66, B + 0.46, 2.05, 0.012, 0.09, 0.3, col, nc);
     g.box(X + 0.45, B + 0.61, 2.2, 0.06, 0.05, 0.06, col, nc);
     g.box(X + 0.16, y + 0.14, 1, 0.05, 0.03, 0.05, col, nc);
-  }, true);
+  }, 'lit');
   kit.props.drillRun = lights(0x5dff7a);
   kit.props.drillJam = lights(0xff3b2e);
 }
@@ -1513,7 +1544,7 @@ function drill(kit: Kit): void {
 // ---------------------------------------------------------------------------
 // Doors. (The order matters: it's how the room says which door it means.)
 // ---------------------------------------------------------------------------
-function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors: Doors, light: MeshLambertMaterial): void {
+function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors: Doors, skin: (m: Mesh, outside: boolean) => void): void {
   const y = (FRONT.b0 + FRONT.b1) / 2;
   const w = 1.5;
   const front = -(HD - T / 2);
@@ -1528,7 +1559,7 @@ function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors:
       for (const d of [-1, 1]) l.box(s * 0.2, FRONT.b0 + 1.3, front + d * 0.1, 0.05, 0.9, 0.05, BRASS, nc);
     },
     glass: [{ c: [(s * w) / 2, F + 2.14, front] as [number, number, number], s: [w - 0.32, 1.66, 0.03] as [number, number, number] }],
-  })));
+  })), { dress: (m) => skin(m, true) });
 
   const inner = (s: StaticBuilder, name: string, axis: 'x' | 'z', at: number, o: Hole, col: number, swing: number, kind: 'wood' | 'steel', deep = 0.34) => {
     const a = (o.a0 + o.a1) / 2;
@@ -1557,7 +1588,7 @@ function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors:
           box(l, dw / 2 - 0.15, o.b0 + 1.02, q * 0.07, 0.14, 0.035, 0.035, kind === 'wood' ? BRASS : STEEL);
         }
       },
-    }], { seconds: kind === 'steel' ? 0.7 : 0.55, material: s === b ? undefined : light });
+    }], { seconds: kind === 'steel' ? 0.7 : 0.55, dress: (m) => skin(m, s === b) });
   };
   inner(v, "MANAGER'S DOOR", 'z', 6.15, TO.manager, 0x6b4529, 95, 'wood');
   inner(v, 'STAFF DOOR', 'x', 1.65, TO.staff, 0x3f5a50, 95, 'steel');
@@ -1617,7 +1648,7 @@ function allDoors(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder, doors:
         }
       },
     },
-  }], { seconds: 5.6, material: light });
+  }], { seconds: 5.6, dress: (m) => skin(m, false) });
 }
 
 // ---------------------------------------------------------------------------
