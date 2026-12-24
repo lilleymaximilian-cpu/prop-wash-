@@ -10,8 +10,8 @@ export const HEIST = {
   failedMin: 1,
 
   difficulty: {
-    normal: { label: 'Normal', drillSec: 70, jams: 2, policeSec: 50, lullSec: 26, waveScale: 1, pay: 1, guards: 5 },
-    hard: { label: 'Hard', drillSec: 95, jams: 3, policeSec: 35, lullSec: 18, waveScale: 1.5, pay: 1.6, guards: 5 },
+    normal: { label: 'Normal', drillSec: 70, jams: 2, policeSec: 50, lullSec: 26, waveScale: 1, pay: 1, guards: 5, sharp: 1, radioSec: 3.2, digits: 4 },
+    hard: { label: 'Hard', drillSec: 95, jams: 3, policeSec: 35, lullSec: 18, waveScale: 1.5, pay: 1.6, guards: 5, sharp: 1.35, radioSec: 2.2, digits: 5 },
   },
 
   crowd: {
@@ -23,6 +23,57 @@ export const HEIST = {
     nerveSec: 5,
     /** The odds that a customer by the doors runs for it at the start. */
     runOdds: 0.55,
+  },
+
+  /**
+   * The quiet way in. (`sharp` above makes guards and cameras notice that much
+   * quicker and see further; `radioSec` is how long you've got to stop one
+   * who's seen you; `digits` is how many the vault's keypad wants.)
+   */
+  quiet: {
+    guard: {
+      /** How far (m) a guard sees, half the angle he sees over (degrees), and how near he'll notice you whichever way he's facing. */
+      sees: 13,
+      angle: 58,
+      near: 1.1,
+      /** Seconds for him to be sure of you: right in front of him, and at the edge of his sight. */
+      sureNear: 0.55,
+      sureFar: 2.6,
+      /** Walking his beat, and going to see what that was (m/s). */
+      walk: 1.35,
+      hurry: 2.1,
+      /** Seconds stood at each end of his beat, and looking round where he thought he saw something. */
+      stops: [2, 6],
+      searchSec: 6,
+    },
+    /** Crouched, it takes them this many times as long to notice you; with a gun up, this much. */
+    crouched: 1.7,
+    armed: 0.35,
+    /** Tellers and the manager aren't paid to look: this many times as long. */
+    staff: 1.8,
+    /** How far off (m) they hear you: running, walking, a suppressed shot, breaking glass, the vault door, a slip on the keypad. (Crouched, you make no noise.) */
+    hear: { run: 8, walk: 2.6, shot: 10, glass: 15, vault: 7, keypad: 5 },
+    camera: {
+      sees: 12,
+      angle: 27,
+      sureSec: 1.7,
+      /** How far it swings each way (degrees), and how long there and back takes (s). */
+      swing: 38,
+      cycleSec: 11,
+      /** Seconds before the man on the screens sends someone to look at a dead one. */
+      deadSec: 5,
+    },
+    /** Seconds holding the button: a lock, the switch for the cameras, the card off a desk, the card off the manager's belt, and the card through the reader. */
+    pickSec: 4.5,
+    switchSec: 2.5,
+    takeSec: 0.8,
+    liftSec: 2,
+    swipeSec: 0.8,
+    /** The keypad: how fast the needle goes (degrees/s) and how much quicker each time, how wide the green is (degrees), and slips before it locks up. */
+    hack: { speed: 165, quicker: 1.09, green: 52, slips: 3 },
+    /** Seconds after you've got out clean before somebody opens the vault, and the stars that brings. */
+    foundSec: [45, 70],
+    foundStars: 2,
   },
 
   drill: { setupSec: 2.5, unjamSec: 3, /** Never jams in the first or last this much of the job (0-1). */ clear: 0.12 },
@@ -67,6 +118,8 @@ export const HEIST = {
     fast: 0.15,
     /** Nobody in the bank hurt. */
     unharmed: 0.2,
+    /** In and out without the alarm going. */
+    unseen: 0.4,
     /** Taken off for each civilian killed (£). */
     fine: 4000,
   },

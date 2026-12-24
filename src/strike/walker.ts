@@ -66,6 +66,8 @@ export class Walker {
   yaw = 0;
   pitch = 0;
   /** How far the rifle is up on the sights, 0..1 (set from the gun each frame). */
+  /** The gun's under your coat: arms by your sides. */
+  concealed = false;
   /** How fast you can go with what you're carrying (1 = nothing). */
   load = 1;
   ads = 0;
@@ -418,7 +420,7 @@ export class Walker {
     if (square) p.heading = face;
     else if (speed >= 0.25) p.heading += wrap(face - p.heading) * Math.min(1, dt * 10);
     p.look = this.firstPerson ? this.pitch : this.pitch * 0.5;
-    p.armed = true;
+    p.armed = !this.concealed;
     p.aiming = gunUp;
     p.aimPitch = this.pitch;
     const hit = p.advance(dt, sliding ? 0 : speed);

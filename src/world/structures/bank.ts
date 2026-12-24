@@ -1,4 +1,4 @@
-import { CylinderGeometry, Group, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Mesh, Quaternion, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three';
+import { AdditiveBlending, BoxGeometry, BufferAttribute, ConeGeometry, CylinderGeometry, Group, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Mesh, Quaternion, RingGeometry, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three';
 import { solidRects, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { BANK } from '../layout';
@@ -109,9 +109,41 @@ export interface BankProps {
   drillJam: Object3D;
   /** The ring of light at the drop-off (moved to wherever that is). */
   drop: Object3D;
+  cameras: BankCamera[];
+  /** The manager's keycard, wherever it's been left (see BANK_CARDS). */
+  card: Object3D;
 }
-/** Where to stand to work on the vault door. */
-export const BANK_SPOTS = { drill: [-1.55, B, 1] as [number, number, number] };
+/** A security camera that looks about, and can be shot out or switched off. */
+export interface BankCamera {
+  /** Where it is, and the way it's set to look (both in the bank's frame). */
+  at: [number, number, number];
+  to: [number, number];
+  /** Turns about its own middle. */
+  head: Object3D;
+  /** The little light on it. */
+  led: MeshBasicMaterial;
+  /** What it can see, faintly drawn (only during a quiet job). */
+  beam: Mesh;
+}
+/** Where to stand: at the drill, at the keypad by the vault, and at the desk that runs the cameras. */
+export const BANK_SPOTS = {
+  drill: [-1.55, B, 1] as [number, number, number],
+  keypad: [-1.95, B, -1.35] as [number, number, number],
+  console: [10.3, F, -1.75] as [number, number, number],
+};
+/** Places the manager's keycard gets left: where it lies (turned so), where to stand for it, and what to call it. */
+export const BANK_CARDS: { name: string; at: [number, number, number]; stand: [number, number, number]; hung: boolean }[] = [
+  { name: 'on the manager’s desk', at: [10.42, F + 0.83, -6.05], stand: [9.55, F, -6.8], hung: false },
+  { name: 'in the security room’s key cabinet', at: [6.53, F + 1.24, -0.9], stand: [7.2, F, -0.9], hung: true },
+  { name: 'on the staff room table', at: [-10.95, F + 0.8, 6.55], stand: [-10.3, F, 6.7], hung: false },
+];
+/** Is this spot (bank frame) somewhere customers can go? */
+export function bankPublic(x: number, y: number, z: number): boolean {
+  if (y < F - 0.6) return Math.abs(z) > HD || Math.abs(x) > HW; // below ground
+  if (Math.abs(x) > HW || Math.abs(z) > HD) return true;
+  if (y > ROOF - 1) return false;
+  return z < 1.5 && x < 6.15 && !(x < COUNTER_END + 0.1 && z > COUNTER_Z - 0.1);
+}
 
 export interface BankParts {
   /** The takings and the drill (see src/heist/). */
@@ -120,6 +152,8 @@ export interface BankParts {
   interiors: Mesh[];
   /** ...and the parts of `props`, each in its own holder. */
   loose: Object3D[];
+  /** Things that move about: only drawn from close to. */
+  rigs: Object3D[];
   signs: Object3D[];
 }
 
@@ -145,20 +179,20 @@ export function buildBank(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass,
   rooms(v, low);
   stairs(b, v, low);
   const up = new Fit(b, v, glow);
-  hall(up, sign);
-  managersOffice(up, sign);
-  securityRoom(up, sign);
-  corridor(up, sign);
-  staffRoom(up, sign);
-  loadingBay(up, sign);
-  const down = new Fit(b, low, lowGlow);
   const light = indoorLight();
   const kit = new Kit(b, light);
+  hall(up, sign, kit);
+  managersOffice(up, sign, kit);
+  securityRoom(up, sign);
+  corridor(up, sign, kit);
+  staffRoom(up, sign);
+  loadingBay(up, sign, kit);
+  const down = new Fit(b, low, lowGlow);
   basement(down, sign, kit);
   vault(down, kit);
   drill(kit);
   allDoors(b, v, low, doors, light);
-  return { props: kit.props, loose: kit.loose, interiors: [indoors(v, light), lamps(glow), indoors(low, light, 16), lamps(lowGlow, 16)], signs };
+  return { props: kit.props, loose: kit.loose, rigs: kit.rigs, interiors: [indoors(v, light), lamps(glow), indoors(low, light, 16), lamps(lowGlow, 16)], signs };
 }
 
 /** Lit like the other interiors: every surface glows a little in its own colour, brightest facing up. */
@@ -192,13 +226,74 @@ function round(s: StaticBuilder, x: number, y: number, z: number, r: number, hh:
 /** Things that come and go during a robbery, each drawn on its own. */
 class Kit {
   readonly loose: Object3D[] = [];
+  readonly rigs: Object3D[] = [];
   readonly props: BankProps;
   private n = 0;
   constructor(readonly b: StaticBuilder, private readonly light: MeshLambertMaterial) {
     const none = new Group();
-    this.props = { counted: [], cash: [], gold: [], boxes: [], drill: none, drillRun: none, drillJam: none, drop: dropRing() };
+    this.props = { counted: [], cash: [], gold: [], boxes: [], drill: none, drillRun: none, drillJam: none, drop: dropRing(), cameras: [], card: this.keycard() };
     this.loose.push(this.props.drop);
   }
+  /** A security camera on the wall or ceiling, looking towards (cx, cz). */
+  camera(f: Fit, x: number, y: number, z: number, cx = -4, cz = -5): void {
+    const yaw = (Math.atan2(cx - x, -(cz - z)) * 180) / Math.PI;
+    f.box(x, y + 0.14, z, 0.08, 0.2, 0.08, STEEL);
+    const home = this.b.toWorld(x, y, z);
+    const part = (draw: (v: StaticBuilder) => void): Mesh => {
+      const v = this.b.sibling(1300 + this.n++);
+      v.pushFrame(x, y, z, yaw);
+      draw(v);
+      v.popFrame();
+      const m = v.build();
+      m.geometry.translate(-home.x, -home.y, -home.z);
+      m.castShadow = m.receiveShadow = false;
+      return m;
+    };
+    const body = part((v) => {
+      v.box(0, 0, -0.1, 0.13, 0.13, 0.34, 0xe6e8e8, { collide: false, pitchDeg: -14 });
+      v.box(0, 0.075, -0.13, 0.16, 0.02, 0.42, 0xc9cdcf, { collide: false, pitchDeg: -14 });
+      v.box(0, -0.045, -0.28, 0.09, 0.09, 0.04, DARK, nc);
+    });
+    body.material = this.light;
+    const led = part((v) => v.box(0.045, 0.02, -0.29, 0.028, 0.028, 0.02, 0xffffff, nc));
+    const mat = new MeshBasicMaterial({ color: 0xff3a2a, toneMapped: false });
+    led.material = mat;
+    const beam = wedge();
+    // Down the way it looks: its own yaw, on top of the bank's.
+    const way = this.b.toWorld(x + Math.sin((yaw * Math.PI) / 180), y - 0.32, z - Math.cos((yaw * Math.PI) / 180)).sub(home);
+    beam.quaternion.setFromUnitVectors(new Vector3(0, 0, -1), way.normalize());
+    beam.visible = false;
+    beam.renderOrder = 3;
+    const head = new Group();
+    head.position.copy(home);
+    head.add(body, led, beam);
+    head.userData = { at: home, view: 26 };
+    this.rigs.push(head);
+    this.props.cameras.push({ at: [x, y, z], to: [cx, cz], head, led: mat, beam });
+  }
+
+  /** A white card with a blue band and a gold chip, on a lanyard, with a glint to it so you can find it. */
+  private keycard(): Object3D {
+    const g = new Group();
+    const flat = (w: number, d: number, col: number, x: number, z: number, y: number) => {
+      const m = new Mesh(new BoxGeometry(w, 0.006, d), new MeshBasicMaterial({ color: col, toneMapped: false }));
+      m.position.set(x, y, z);
+      g.add(m);
+    };
+    flat(0.15, 0.1, 0xf4f6f8, 0, 0, 0.004);
+    flat(0.15, 0.03, 0x2f6bd0, 0, -0.032, 0.007);
+    flat(0.026, 0.022, 0xe2b33c, -0.045, 0.014, 0.007);
+    const cord = new Mesh(new TorusGeometry(0.085, 0.006, 5, 24, 5).rotateX(Math.PI / 2), new MeshBasicMaterial({ color: 0x2f6bd0 }));
+    cord.position.set(0.15, 0.006, 0);
+    const halo = new Mesh(new RingGeometry(0.15, 0.175, 32).rotateX(-Math.PI / 2), new MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.75, side: DoubleSide, depthWrite: false, toneMapped: false }));
+    halo.position.y = 0.012;
+    g.add(cord, halo);
+    g.visible = false;
+    g.userData = { view: 24 };
+    this.rigs.push(g);
+    return g;
+  }
+
   /** Draw something: `lit` glows by itself. */
   make(draw: (v: StaticBuilder) => void, lit = false): Object3D {
     const v = this.b.sibling(1300 + this.n++);
@@ -209,6 +304,16 @@ class Kit {
     this.loose.push(g);
     return g;
   }
+}
+
+/** The glimmer in front of a lens: bright at the point, gone in a metre. Along −Z. */
+function wedge(): Mesh {
+  const g = new ConeGeometry(0.42, 1, 18, 1, true).translate(0, -0.5, 0).rotateX(Math.PI / 2);
+  const at = g.getAttribute('position');
+  const col = new Float32Array(at.count * 3);
+  for (let i = 0; i < at.count; i++) col.fill(at.getZ(i) > -0.1 ? 1 : 0, i * 3, i * 3 + 3);
+  g.setAttribute('color', new BufferAttribute(col, 3));
+  return new Mesh(g, new MeshBasicMaterial({ color: 0xff4a38, vertexColors: true, transparent: true, opacity: 0.22, blending: AdditiveBlending, depthWrite: false, toneMapped: false }));
 }
 
 /** A ring of light on the ground with a soft column over it. */
@@ -436,9 +541,9 @@ function portico(b: StaticBuilder, lit: StaticBuilder, sign: SignFn): void {
 function roof(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass): void {
   b.slab(-HW, HW, -HD, HD, ROOF, 0.3, 0x77756f, [UP, SKYLIGHT]);
   // Parapet: a low wall and balusters under a stone rail.
-  const run = (axis: 'x' | 'z', at: number, len: number) => {
+  const run = (axis: 'x' | 'z', at: number, len: number, mid = 0) => {
     const bit = (a: number, y: number, sa: number, sy: number, sd: number, col: number) =>
-      axis === 'x' ? b.box(a, y, at, sa, sy, sd, col, nc) : b.box(at, y, a, sd, sy, sa, col, nc);
+      axis === 'x' ? b.box(mid + a, y, at, sa, sy, sd, col, nc) : b.box(at, y, mid + a, sd, sy, sa, col, nc);
     bit(0, ROOF + 0.15, len, 0.3, 0.36, LIME);
     bit(0, ROOF + 1.02, len, 0.16, 0.4, LIME_LIGHT);
     const n = Math.round(len / 0.36);
@@ -447,11 +552,14 @@ function roof(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass): void {
       if (i % 12 === 0) bit(a, ROOF + 0.6, 0.5, 0.9, 0.42, LIME);
       else bit(a, ROOF + 0.62, 0.13, 0.66, 0.13, LIME_LIGHT);
     }
-    if (axis === 'x') b.collider(0, ROOF + 0.55, at, len, 1.1, 0.4);
-    else b.collider(at, ROOF + 0.55, 0, 0.4, 1.1, len);
+    if (axis === 'x') b.collider(mid, ROOF + 0.55, at, len, 1.1, 0.4);
+    else b.collider(at, ROOF + 0.55, mid, 0.4, 1.1, len);
   };
+  run('x', -(HD - 0.2), HW * 2);
+  // (At the back there's a gap where the fire escape comes up.)
+  run('x', HD - 0.2, HW + ESCAPE.gap[0], (ESCAPE.gap[0] - HW) / 2);
+  run('x', HD - 0.2, HW - ESCAPE.gap[1], (ESCAPE.gap[1] + HW) / 2);
   for (const s of [-1, 1]) {
-    run('x', s * (HD - 0.2), HW * 2);
     run('z', s * (HW - 0.2), HD * 2 - 0.8);
   }
   // The dome: a drum of windows, a copper cap with ribs, a lantern and a spike.
@@ -508,7 +616,41 @@ function roof(b: StaticBuilder, lit: StaticBuilder, addGlass: Glass): void {
   for (let i = 0; i < 5; i++) b.box(13, ROOF + 3 + i * 0.25, 2, 1.1 - i * 0.12, 0.03, 0.03, 0xb8bcc0, nc);
 }
 
+/** The fire escape up the back wall: its two ends, its two lanes (out from the wall), and the gap it comes through at the top. */
+const ESCAPE = { x: [9.95, 13.75], inner: [HD + 0.52, HD + 1.42], outer: [HD + 1.48, HD + 2.38], gap: [13.8, 14.6] } as const;
+
+function fireEscape(b: StaticBuilder): void {
+  const [xa, xb] = ESCAPE.x;
+  const [i0, i1] = ESCAPE.inner;
+  const [o0, o1] = ESCAPE.outer;
+  const [y1, y2, y3] = [2.86, 5.58, ROOF + 0.06];
+  flight(b, b, xa, 0.14, xb, y1, o0, o1, [o0, o1], FRAME);
+  flight(b, b, xb, y1, xa, y2, i0, i1, [i0, i1], FRAME);
+  flight(b, b, xa, y2, xb, y3, o0, o1, [o0, o1], FRAME);
+  // Landings: grated steel on brackets, railed round.
+  const deck = (x0: number, x1: number, z0: number, z1: number, y: number) => {
+    b.box((x0 + x1) / 2, y - 0.05, (z0 + z1) / 2, x1 - x0, 0.1, z1 - z0, 0x74787b);
+    for (let x = x0 + 0.08; x < x1; x += 0.14) b.box(x, y + 0.004, (z0 + z1) / 2, 0.03, 0.01, z1 - z0, 0x53585c, nc);
+  };
+  deck(xb, xb + 0.95, i0, o1, y1);
+  deck(xa - 0.95, xa, i0, o1, y2);
+  deck(xb, xb + 0.95, HD - 0.4, o1, y3);
+  for (const y of [y1, y3]) {
+    rail(b, b, xb, o1, xb + 0.95, o1, y, FRAME);
+    rail(b, b, xb + 0.95, y === y1 ? i0 : HD, xb + 0.95, o1, y, FRAME);
+  }
+  rail(b, b, xb, HD + 0.02, xb, o0, y3, FRAME);
+  rail(b, b, xa - 0.95, o1, xa, o1, y2, FRAME);
+  rail(b, b, xa - 0.95, i0, xa - 0.95, o1, y2, FRAME);
+  // Posts, and ties back to the wall.
+  for (const [x, top] of [[xb + 0.95, y3], [xb, y3], [xa - 0.95, y2], [xa, y2]] as const) {
+    b.box(x, top / 2, o1, 0.09, top, 0.09, 0x3a3f44);
+    for (const y of [y1, y2]) if (y < top + 0.1) b.box(x, y - 0.12, (HD + o1) / 2, 0.06, 0.08, o1 - HD, 0x3a3f44, nc);
+  }
+}
+
 function alley(b: StaticBuilder, lit: StaticBuilder, sign: SignFn): void {
+  fireEscape(b);
   // Worn tarmac down the length of it, with a gutter and drains.
   b.box(0, 0.05, HD + 3.9, 31, 0.18, 7.6, 0x55575a, { collide: false, jitter: 0.02 });
   b.box(0, 0.145, HD + 3.4, 31, 0.012, 0.35, 0x414346, nc);
@@ -679,56 +821,58 @@ function rooms(v: StaticBuilder, low: StaticBuilder): void {
   low.box(4.95, B - 0.02, -1, 0.34, 0.04, 1.2, 0x6d7375, nc);
 }
 
+/** A flight along x between z0 and z1, from (xa, ya) up to (xb, yb). */
+function flight(b: StaticBuilder, s: StaticBuilder, xa: number, ya: number, xb: number, yb: number, z0: number, z1: number, open: number[], bar = WALNUT): void {
+  const n = Math.round((yb - ya) / 0.19);
+  const rise = (yb - ya) / n;
+  const dir = Math.sign(xb - xa);
+  const run = Math.abs(xb - xa) / n;
+  const z = (z0 + z1) / 2;
+  const w = z1 - z0;
+  for (let i = 0; i < n; i++) {
+    const x = xa + dir * run * (i + 0.5);
+    const y = ya + rise * (i + 1);
+    s.box(x, y - 0.03, z, run + 0.03, 0.06, w, 0x8f9396, { collide: false, jitter: 0.02 });
+    s.box(x - (dir * run) / 2, y - rise / 2 - 0.02, z, 0.03, rise, w, 0x6c7073, nc);
+    s.box(x - dir * (run / 2 - 0.02), y + 0.003, z, 0.05, 0.012, w - 0.04, 0xd6b13a, nc);
+  }
+  const len = Math.hypot(xb - xa, yb - ya);
+  const a = Math.atan2(yb - ya, Math.abs(xb - xa));
+  const deg = (dir * a * 180) / Math.PI;
+  const [mx, my] = [(xa + xb) / 2, (ya + yb) / 2];
+  // What you walk on is one smooth slope; the steps are drawn over it.
+  b.collider(mx + dir * Math.sin(a) * 0.15, my + 0.05 - Math.cos(a) * 0.15, z, len + 0.1, 0.3, w, { rollDeg: deg });
+  s.box(mx + dir * Math.sin(a) * 0.12, my - Math.cos(a) * 0.14, z, len, 0.1, w - 0.02, 0x74787b, { collide: false, rollDeg: deg });
+  for (const zz of open) {
+    s.box(mx, my + 1, zz, len, 0.05, 0.06, bar, { collide: false, rollDeg: deg });
+    s.box(mx, my + 0.12, zz, len, 0.04, 0.03, FRAME, { collide: false, rollDeg: deg });
+    for (let i = 0; i < n; i++) s.box(xa + dir * run * (i + 0.5), ya + rise * (i + 1) + 0.46, zz, 0.025, 0.96, 0.025, FRAME, nc);
+    // (Short of both ends, so it doesn't lean out over the landings.)
+    b.collider(mx, my + 0.55, zz, len - 0.75, 0.95, 0.05, { rollDeg: deg, seeThrough: true });
+  }
+}
+/** A banister from (x0, z0) to (x1, z1), standing on `y`. */
+function rail(b: StaticBuilder, s: StaticBuilder, x0: number, z0: number, x1: number, z1: number, y: number, bar = WALNUT): void {
+  const along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+  const L = Math.abs(along ? x1 - x0 : z1 - z0);
+  const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+  s.box(cx, y + 1.02, cz, along ? L : 0.06, 0.05, along ? 0.06 : L, bar, nc);
+  s.box(cx, y + 0.1, cz, along ? L : 0.03, 0.03, along ? 0.03 : L, FRAME, nc);
+  const k = Math.max(1, Math.round(L / 0.16));
+  for (let i = 0; i <= k; i++) s.box(x0 + ((x1 - x0) * i) / k, y + 0.55, z0 + ((z1 - z0) * i) / k, 0.025, 0.95, 0.025, FRAME, nc);
+  b.collider(cx, y + 0.53, cz, along ? L : 0.06, 1.06, along ? 0.06 : L, { seeThrough: true });
+}
 function stairs(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder): void {
-  /** A flight along x between z0 and z1, from (xa, ya) up to (xb, yb). */
-  const flight = (s: StaticBuilder, xa: number, ya: number, xb: number, yb: number, z0: number, z1: number, open: number[]) => {
-    const n = Math.round((yb - ya) / 0.19);
-    const rise = (yb - ya) / n;
-    const dir = Math.sign(xb - xa);
-    const run = Math.abs(xb - xa) / n;
-    const z = (z0 + z1) / 2;
-    const w = z1 - z0;
-    for (let i = 0; i < n; i++) {
-      const x = xa + dir * run * (i + 0.5);
-      const y = ya + rise * (i + 1);
-      s.box(x, y - 0.03, z, run + 0.03, 0.06, w, 0x8f9396, { collide: false, jitter: 0.02 });
-      s.box(x - (dir * run) / 2, y - rise / 2 - 0.02, z, 0.03, rise, w, 0x6c7073, nc);
-      s.box(x - dir * (run / 2 - 0.02), y + 0.003, z, 0.05, 0.012, w - 0.04, 0xd6b13a, nc);
-    }
-    const len = Math.hypot(xb - xa, yb - ya);
-    const a = Math.atan2(yb - ya, Math.abs(xb - xa));
-    const deg = (dir * a * 180) / Math.PI;
-    const [mx, my] = [(xa + xb) / 2, (ya + yb) / 2];
-    // What you walk on is one smooth slope; the steps are drawn over it.
-    b.collider(mx + dir * Math.sin(a) * 0.15, my + 0.05 - Math.cos(a) * 0.15, z, len + 0.1, 0.3, w, { rollDeg: deg });
-    s.box(mx + dir * Math.sin(a) * 0.12, my - Math.cos(a) * 0.14, z, len, 0.1, w - 0.02, 0x74787b, { collide: false, rollDeg: deg });
-    for (const zz of open) {
-      s.box(mx, my + 1, zz, len, 0.05, 0.06, WALNUT, { collide: false, rollDeg: deg });
-      s.box(mx, my + 0.12, zz, len, 0.04, 0.03, FRAME, { collide: false, rollDeg: deg });
-      for (let i = 0; i < n; i++) s.box(xa + dir * run * (i + 0.5), ya + rise * (i + 1) + 0.46, zz, 0.025, 0.96, 0.025, FRAME, nc);
-      b.collider(mx, my + 0.55, zz, len, 0.95, 0.05, { rollDeg: deg, seeThrough: true });
-    }
-  };
-  flight(low, 4.9, B, 11.2, F, 4.42, 5.98, []);
-  flight(v, 6.2, F, 11.8, 4.55, 8.3, 9.96, [8.3]);
-  flight(v, 11.8, 4.55, 6.2, ROOF, 6.4, 8.0, [6.4, 8.0]);
+  flight(b, low, 4.9, B, 11.2, F, 4.42, 5.98, []);
+  flight(b, v, 6.2, F, 11.8, 4.55, 8.3, 9.96, [8.3]);
+  flight(b, v, 11.8, 4.55, 6.2, ROOF, 6.4, 8.0, [6.4, 8.0]);
   // The half landing, and a step across at the top into the hut.
   v.box(13.15, 4.47, 8.2, 2.7, 0.16, 3.56, 0x8f9396, nc);
   b.collider(13.15, 4.45, 8.2, 2.7, 0.2, 3.56);
-  const rail = (s: StaticBuilder, x0: number, z0: number, x1: number, z1: number, y: number) => {
-    const along = Math.abs(x1 - x0) > Math.abs(z1 - z0);
-    const L = Math.abs(along ? x1 - x0 : z1 - z0);
-    const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
-    s.box(cx, y + 1.02, cz, along ? L : 0.06, 0.05, along ? 0.06 : L, WALNUT, nc);
-    s.box(cx, y + 0.1, cz, along ? L : 0.03, 0.03, along ? 0.03 : L, FRAME, nc);
-    const k = Math.max(1, Math.round(L / 0.16));
-    for (let i = 0; i <= k; i++) s.box(x0 + ((x1 - x0) * i) / k, y + 0.55, z0 + ((z1 - z0) * i) / k, 0.025, 0.95, 0.025, FRAME, nc);
-    b.collider(cx, y + 0.53, cz, along ? L : 0.06, 1.06, along ? 0.06 : L, { seeThrough: true });
-  };
-  rail(v, 11.8, 6.42, 14.5, 6.42, 4.55);
-  rail(v, 4.95, 6.08, 11.2, 6.08, F);
-  rail(v, 4.95, 4.42, 4.95, 6.08, F);
-  rail(v, 6.25, 8.06, 10.62, 8.06, ROOF);
+  rail(b, v, 11.8, 6.42, 14.5, 6.42, 4.55);
+  rail(b, v, 4.95, 6.08, 11.2, 6.08, F);
+  rail(b, v, 4.95, 4.42, 4.95, 6.08, F);
+  rail(b, v, 6.25, 8.06, 10.62, 8.06, ROOF);
 }
 
 // ---------------------------------------------------------------------------
@@ -736,13 +880,14 @@ function stairs(b: StaticBuilder, v: StaticBuilder, low: StaticBuilder): void {
 // ---------------------------------------------------------------------------
 /** Where the counter's line is, and its five positions. */
 const COUNTER_Z = -1.9;
+const COUNTER_END = 1.4;
 const TELLER_X = [-12.6, -9.6, -6.6, -3.6, -0.6];
 
-function hall(f: Fit, sign: SignFn): void {
+function hall(f: Fit, sign: SignFn, kit: Kit): void {
   const { v } = f;
   // The counter: walnut panels, a marble top, brass rails, a glass screen at each position.
   const x0 = -14.47;
-  const x1 = 1.4;
+  const x1 = COUNTER_END;
   const mid = (x0 + x1) / 2;
   f.solid(mid, F, COUNTER_Z, x1 - x0, 1.08, 0.62, WALNUT);
   f.box(mid, F + 1.11, COUNTER_Z, x1 - x0 + 0.06, 0.07, 0.86, MARBLE_GREEN);
@@ -846,23 +991,10 @@ function hall(f: Fit, sign: SignFn): void {
   sign('VALE & THORNE', 6.4, 0.8, '#1f3a32', '#e6c874', -4.6, 6.1, 1.44);
   sign('TO THE VAULT: STAFF ONLY', 1.3, 0.22, '#7a2430', '#f4e6c8', 4.25, F + 2.5, 1.44);
   sign('SAVE WITH US  5%', 1.3, 0.85, '#2b4d72', '#ffffff', 5.95, F + 2.0, -8.3, 270);
-  for (const [x, z] of [[-14.2, 1.2], [5.7, -9.7], [5.7, 1.2]] as const) camera(f, x, 5.2, z);
+  for (const [x, z] of [[-14.2, 1.2], [5.7, -9.7], [5.7, 1.2]] as const) kit.camera(f, x, 5.2, z);
 }
 
-/** A security camera on the wall or ceiling, looking into the room. */
-function camera(f: Fit, x: number, y: number, z: number, cx = -4, cz = -5): void {
-  const yaw = (Math.atan2(cx - x, -(cz - z)) * 180) / Math.PI;
-  f.box(x, y + 0.14, z, 0.08, 0.2, 0.08, STEEL);
-  f.v.pushFrame(x, y, z, yaw);
-  f.glow.pushFrame(x, y, z, yaw);
-  f.v.box(0, 0, -0.1, 0.13, 0.13, 0.34, 0xe6e8e8, { collide: false, pitchDeg: -14 });
-  f.v.box(0, -0.045, -0.28, 0.09, 0.09, 0.04, DARK, nc);
-  f.glow.box(0.04, 0.02, -0.29, 0.02, 0.02, 0.02, 0xff3a2a, nc);
-  f.glow.popFrame();
-  f.v.popFrame();
-}
-
-function managersOffice(f: Fit, sign: SignFn): void {
+function managersOffice(f: Fit, sign: SignFn, kit: Kit): void {
   f.box(10.4, F + 0.012, -6.8, 4.6, 0.024, 3.6, 0x6d2a32);
   f.box(10.4, F + 0.02, -6.8, 4.2, 0.024, 3.2, 0x8a3a3f);
   // The partners' desk.
@@ -907,7 +1039,7 @@ function managersOffice(f: Fit, sign: SignFn): void {
   f.round(10.4, HALL - 1.6, -6.8, 0.03, 1.6, BRASS);
   f.box(10.4, HALL - 1.6, -6.8, 1.6, 0.06, 0.3, BRASS);
   f.lamp(10.4, HALL - 1.66, -6.8, 1.5, 0.06, 0.24);
-  camera(f, 14.2, 5.2, -9.7, 9, -5);
+  kit.camera(f, 14.2, 5.2, -9.7, 9, -5);
 }
 
 function securityRoom(f: Fit, sign: SignFn): void {
@@ -946,7 +1078,7 @@ function securityRoom(f: Fit, sign: SignFn): void {
   for (const x of [8.6, 12.2]) f.lamp(x, C - 0.02, -0.8, 1.2, 0.04, 0.3, 0xf2f7ff);
 }
 
-function corridor(f: Fit, sign: SignFn): void {
+function corridor(f: Fit, sign: SignFn, kit: Kit): void {
   for (const x of [-12, -7, -2, 3, 8, 13]) f.lamp(x, 3.88, 2.9, 1.2, 0.04, 0.26, 0xf4f7fa);
   sign('STAFF ROOM', 0.8, 0.18, '#22303c', '#e8eef2', -9.65, F + 2.5, 3.96);
   sign('LOADING BAY', 0.8, 0.18, '#22303c', '#e8eef2', 0, F + 2.5, 3.96);
@@ -961,8 +1093,8 @@ function corridor(f: Fit, sign: SignFn): void {
   }
   f.solid(-13.9, F, 3.7, 0.4, 1, 0.4, 0xe8ecee);
   f.round(-13.9, F + 1, 3.7, 0.16, 0.42, 0x8fc4dc);
-  camera(f, -14.2, 3.5, 2.9, 0, 2.9);
-  camera(f, 14.2, 3.5, 2.9, 0, 2.9);
+  kit.camera(f, -14.2, 3.5, 2.9, 0, 2.9);
+  kit.camera(f, 14.2, 3.5, 2.9, 0, 2.9);
 }
 
 function staffRoom(f: Fit, sign: SignFn): void {
@@ -999,7 +1131,7 @@ function staffRoom(f: Fit, sign: SignFn): void {
   for (const [x, z] of [[-11.6, 6.6], [-7.4, 7.6]] as const) f.lamp(x, C - 0.02, z, 1.2, 0.04, 0.3, 0xfff4e0);
 }
 
-function loadingBay(f: Fit, sign: SignFn): void {
+function loadingBay(f: Fit, sign: SignFn, kit: Kit): void {
   // Cages of coin bags, shelves of boxes, trolleys, a counting bench.
   const cage = (x: number, z: number) => {
     for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]] as const) f.box(x + a * 0.42, F + 0.85, z + c * 0.34, 0.04, 1.6, 0.04, STEEL);
@@ -1030,7 +1162,7 @@ function loadingBay(f: Fit, sign: SignFn): void {
   f.lamp(8.4, HALL - 0.02, 9.2, 1.2, 0.04, 0.26, 0xf2f7ff);
   sign('VAULT', 0.7, 0.2, '#7a2430', '#f4e6c8', 14.44, F + 1.9, 5.2, 270);
   sign('ROOF', 0.6, 0.2, '#22303c', '#e8eef2', 14.44, F + 2.3, 7.8, 270);
-  camera(f, 4.3, 3.7, 9.7, -1, 7);
+  kit.camera(f, 4.3, 3.7, 9.7, -1, 7);
 }
 
 // ---------------------------------------------------------------------------
@@ -1092,8 +1224,8 @@ function basement(f: Fit, sign: SignFn, kit: Kit): void {
     for (let i = 0; i < 13; i++) if ((i + Math.round(y * 4)) % 5) f.box(11.2, B + y + 0.17, -4.6 + i * 0.6, 0.38, 0.28, 0.42, [0x6b7a5c, 0xb48b58, 0x8a97a0][i % 3]!);
   }
   f.b.collider(11.2, B + 1, -1, 0.6, 2, 8.1);
-  camera(f, 4.5, 0.1, 7.6, -2, 1);
-  camera(f, -2.4, 0.1, -5.7, 4, 5);
+  kit.camera(f, 4.5, 0.1, 7.6, -2, 1);
+  kit.camera(f, -2.4, 0.1, -5.7, 4, 5);
 }
 
 /** Things worth taking: gold on pallets, trolleys of notes, walls of deposit boxes. */
@@ -1186,7 +1318,7 @@ function vault(f: Fit, kit: Kit): void {
   f.box(-6.1, B + 0.99, 1, 0.3, 0.14, 0.3, 0x33383e);
   f.round(-6.1, B + 1.06, 1, 0.16, 0.02, STEEL);
   for (const x of [-10.5, -5.5]) for (const z of [-3, 1, 5]) f.lamp(x, BC - 0.03, z, 1.1, 0.05, 0.3, 0xeaf3ff);
-  camera(f, -3.7, 0.1, -5.2, -9, 2);
+  kit.camera(f, -3.7, 0.1, -5.2, -9, 2);
 }
 
 /** The drill, clamped to the vault door: a magnetic plate, the motor on its slide, a box of tricks on legs, and the cable between. */

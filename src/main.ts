@@ -335,6 +335,7 @@ function smashGlass(i: number, tell: boolean): boolean {
   const at = map.shopGlass.centre(i);
   strike.carCrash(at, glassUp, 9, GLASS_SHARDS);
   sound.glassSmash(1 / (1 + at.distanceTo(rig.camera.position) / 30));
+  heist.broke(at);
   if (tell) coop.sendGame({ t: 'wl-glass', i });
   return true;
 }
@@ -1068,8 +1069,12 @@ const heist = new Heist({
     walking: walking && !tumble,
     alive: walkerDeadFor === null,
     aiming: walking && (gun.ads > 0.5 || walker.shooting),
+    crouched: walking && walker.pilot.crouched,
+    speed: walking ? walker.speed : 0,
+    running: walking && (walker.sprinting || walker.pilot.sliding),
   }),
   sight: (from, d, max) => collision.rayStatic(from, d, max, true),
+  shout: (at) => sound.oi(at.distanceTo(rig.camera.position)),
   moveDoor: (i, open) => moveDoor(i, open, true),
   flash: (text, seconds) => osd.flash(text, seconds),
   sound: (what) => {
@@ -1081,6 +1086,7 @@ const heist = new Heist({
       rumble(controls.state.pad, 0.6, 0.6, 200);
     } else if (what === 'open') sound.poleClang(0.9, true);
     else if (what === 'win') sound.beep('lap');
+    else if (what === 'click') sound.gunClick(1.4, 0.5);
     else sound.beep('error');
   },
   load: (k) => {
@@ -1399,7 +1405,7 @@ const menuHooks: PauseMenuHooks = {
       putOnFoot(at.x, terrainHeight(at.x, at.z), at.z, 0);
       const by = bankPoint(-9, -17);
       if (!carGone) car.parkNear(by.x, by.z, 90);
-      osd.flash('VALE & THORNE\nWALK IN AND POINT A GUN AT SOMEONE', 4.5);
+      osd.flash('VALE & THORNE\nSNEAK IN, OR WALK IN AND POINT A GUN AT SOMEONE', 5);
     },
     end: () => {
       menu.close();
@@ -4245,6 +4251,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   const first = ride ? carView === 'bonnet' : walker.firstPerson;
   weaponLight.intensity = 0;
   walker.pilot.torch = false;
+  walker.concealed = false;
   viewKatana.group.visible = bodyKatana.group.visible = false;
   if (ride && p.bladeOut) drawBlade(false);
   if (!alive) {
@@ -4271,6 +4278,8 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
     crosshair.update(dt, !uiOpen() && !walker.sprinting, 5, false);
     return;
   }
+  // In the bank as a customer: the gun's under your coat till you go for it.
+  walker.concealed = !ride && heist.concealed && gun.ads < 0.15 && !f.fire && !f.aim;
   const canShoot = !uiOpen() && !walker.sprinting && p.punch < 0 && !sniper.holdFire && !duel.holdFire && !duelFrozen;
   const shots = gun.update(dt, uiOpen() ? NO_TRIGGER : f, canShoot);
   walker.pitch = Math.min(1.1, walker.pitch + gun.recoil.pitch);
@@ -4306,11 +4315,11 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   // The rifle's own lens: narrower than the world's at the hip, about the sight's when aimed.
   viewFov = MathUtils.lerp(VIEW_FOV, MathUtils.clamp(gun.adsFov, 40, 62), gun.ads);
   viewPass.sync(cam, viewFov);
-  gun.placeView(dt, first, gunSpeed(), f.lookX, room, walker.sprinting);
-  p.hideArms = first;
+  gun.placeView(dt, first && !walker.concealed, gunSpeed(), f.lookX, room, walker.sprinting);
+  p.hideArms = first && !walker.concealed;
   const body = gun.body.group;
   // In a closed cab (see carSeats) your pilot isn't drawn, so neither is the rifle.
-  body.visible = !first && !(ride && carSeats(ride.kind)[riding ? riding.seat : 0]?.closed);
+  body.visible = !first && !walker.concealed && !(ride && carSeats(ride.kind)[riding ? riding.seat : 0]?.closed);
   if (!first) {
     p.placeRifle(body);
     body.updateMatrixWorld();
@@ -4346,7 +4355,7 @@ function footGun(dt: number, f: ControlState['foot'], pad: Gamepad | null): void
   // Crosshair: the spread across the screen, in pixels.
   const half = Math.tan(MathUtils.degToRad(cam.fov / 2));
   const gap = (Math.tan(gun.spread(gunSpeed())) / half) * (window.innerHeight / 2);
-  const show = !uiOpen() && !walker.sprinting && !(first && gun.ads > 0.6);
+  const show = !uiOpen() && !walker.concealed && !walker.sprinting && !(first && gun.ads > 0.6);
   crosshair.update(dt, show, gap, !first && gun.ads > 0.6);
 }
 
@@ -4476,6 +4485,12 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
   if (lead) sniper.fired();
   if (lead && warehouse.active) warehouse.fired(shotFrom);
   if (lead) heist.noise(p.chest(footFist), gun.suppressed);
+  const lens = heist.shot(shotFrom, shotDir, travelled);
+  if (lens) {
+    strike.bulletHit(lens, footDir.copy(shotDir).negate());
+    sound.glassSmash(0.35);
+    osd.flash('CAMERA OUT', 1.2);
+  }
   const steel = sniper.practice ? sniper.steelAlong(shotFrom, shotDir, travelled) : null;
   if (steel !== null) {
     shotEnd.copy(shotFrom).addScaledVector(shotDir, steel);

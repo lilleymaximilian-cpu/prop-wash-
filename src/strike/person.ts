@@ -646,6 +646,8 @@ export class Person {
   riding = false;
   /** Down on the floor with their hands on their head, or running for their life as they're marched along (the bank heist). */
   cower = false;
+  /** Someone else is moving them about (with stage()): what they do when they're stood still. */
+  staged: PoseKind | null = null;
   panicking = false;
   /** Being walked along by the bus's timetable this frame. */
   private marching = false;
@@ -653,11 +655,12 @@ export class Person {
   /** Stand (or walk, having come `moved` m since last frame) at a spot: the bus's passengers, on and off. */
   stage(x: number, y: number, z: number, heading: number, moved: number): void {
     const p = this.post;
-    if (p.kind !== 'guard') return;
-    p.x = x;
-    p.y = y;
-    p.z = z;
-    p.heading = heading;
+    if (p.kind === 'guard') {
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.heading = heading;
+    } else if (!this.staged) return;
     this.pos.set(x, y, z);
     this.heading = heading;
     this.marching = moved > 0;
@@ -681,6 +684,8 @@ export class Person {
   revive(): void {
     this.alive = true;
     this.reserve = false;
+    this.staged = null;
+    this.marching = false;
     this.order = null;
     this.fleeFor = 0;
     this.chasing = false;
@@ -696,7 +701,7 @@ export class Person {
       this.felt.x = NaN;
       this.heading = p.heading;
     } else if (p.kind === 'patrol') {
-      this.pos.set(p.a[0], 0, p.a[1]);
+      this.pos.set(p.a[0], p.y ?? 0, p.a[1]);
       this.target = 1;
     }
   }
@@ -795,6 +800,7 @@ export class Person {
     const p = this.post;
     if (!this.alive || p.kind === 'crew' || this.riding) return;
     let kind: PoseKind = this.armed ? 'stand' : this.side === 'gremlin' ? 'carry' : this.side === 'hoodie' ? 'phone' : p.kind === 'guard' && p.act ? p.act : 'idle';
+    if (this.staged) kind = this.staged;
     if (this.marching) kind = this.panicking ? 'flee' : 'stroll';
     let look = 0.5 * Math.sin(time * 0.35 + this.lookSeed);
     if (kind === 'smoke' || kind === 'smokeDrink' || kind === 'chat' || kind === 'call') this.phase += dt * 0.9;
@@ -907,7 +913,7 @@ export class Person {
         kind = g.speed > 2 ? 'jog' : 'stroll';
         this.pos.y = this.feel();
       }
-    } else if (p.kind === 'patrol') {
+    } else if (p.kind === 'patrol' && !this.staged) {
       const [tx, tz] = this.target ? p.b : p.a;
       tmp.set(tx - this.pos.x, 0, tz - this.pos.z);
       const dist = tmp.length();

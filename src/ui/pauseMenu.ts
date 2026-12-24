@@ -164,7 +164,7 @@ export function pauseMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'Zombies', hint: ZOMBIES_HINT, page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'Sniper 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
       { kind: 'page', label: 'Warehouse', hint: 'Close-quarters rifle fights: five waves of soldiers solo, or Rifle 1v1 with a friend.', page: () => warehousePage(hooks) },
-      { kind: 'page', label: 'Bank heist', hint: 'Rob Vale & Thorne downtown: drill the vault, fill a bag and get away with it.', page: () => heistPage(hooks) },
+      { kind: 'page', label: 'Bank heist', hint: 'Rob Vale & Thorne downtown, quietly or not: crack the vault, fill a bag and get away with it.', page: () => heistPage(hooks) },
       { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'section', label: 'ONLINE' },
@@ -242,7 +242,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       {
         image: card('heist'),
         badges: [['NEW', 'green'], ['SOLO']],
-        blurb: 'Rob Vale & Thorne. Drill the vault, fill your bag, fight your way out and lose the police.',
+        blurb: 'Rob Vale & Thorne. Sneak past the guards and crack the vault, or go in loud, drill it and fight your way out.',
         go: 'PLAN THE JOB',
       },
       {
@@ -449,7 +449,7 @@ function heistPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'choice',
         label: 'Difficulty',
-        hint: `Hard: the drill takes longer and jams more, the police come sooner and in bigger numbers, and it pays ${hard.pay} times as much.`,
+        hint: `Hard: guards and cameras notice you quicker, the drill jams more, the police come sooner and in bigger numbers, and it pays ${hard.pay} times as much.`,
         options: HEIST_LEVELS.map((k) => HEIST.difficulty[k].label),
         get: () => heistLevel,
         set: (i) => {
@@ -459,7 +459,7 @@ function heistPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'action',
         label: 'Start the job',
-        hint: 'You start across the road with your car. Walk in, point a gun at someone, then get down to the vault and drill it. Fill a bag, get out, lose the police and drop it off.',
+        hint: 'QUIET: get in by the front, the back door or the fire escape. Find the manager’s keycard, dodge guards and cameras, and crack the keypad by the vault. LOUD: point a gun at someone, then drill it. Fill a bag and get it to the drop-off.',
         run: () => hooks.heist.start(HEIST_LEVELS[heistLevel] ?? 'normal'),
       },
       { kind: 'action', label: 'Call it off', hint: 'Drop the job and leave the money.', run: hooks.heist.end },

@@ -168,14 +168,15 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   b.levelPlot = false;
   interiors.push(...bank.interiors);
   interiors.push(...bank.loose.flatMap((g) => g.children.filter((m) => !(m as Mesh).geometry.type.match(/Torus|Cylinder/)) as Mesh[]));
-  scene.add(...bank.interiors, ...bank.loose, ...bank.signs);
+  scene.add(...bank.interiors, ...bank.loose, ...bank.rigs, ...bank.signs);
   const INSIDE_VIEW = 110; // m past the edge of an interior beyond which it isn't drawn
-  const interiorSpots = interiors.map((m) => {
+  const interiorSpots: { mesh: Object3D; c: Vector3; r2: number }[] = interiors.map((m) => {
     m.geometry.computeBoundingSphere();
     const sph = m.geometry.boundingSphere!;
     m.updateWorldMatrix(true, false); // some are built in place, others moved there
     return { mesh: m, c: sph.center.clone().applyMatrix4(m.matrixWorld), r2: (sph.radius + ((m.userData.view as number | undefined) ?? INSIDE_VIEW)) ** 2 };
   });
+  for (const cam of bank.props.cameras) interiorSpots.push({ mesh: cam.head, c: cam.head.position, r2: (cam.head.userData.view as number) ** 2 });
 
   // The places between the streets: the park, the petrol station and the cage pitch.
   b.levelPlot = lit.levelPlot = true;
