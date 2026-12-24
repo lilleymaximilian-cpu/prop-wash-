@@ -68,6 +68,8 @@ export interface WalkerMsg {
   v?: number;
   /** 1 while sliding. */
   sl?: number;
+  /** No gun to be seen (tucked away, casing the bank). */
+  na?: number;
   /** 1 with the weapon light on. */
   tl?: number;
   /** 1: the mad scientist look, 2: arctic, 3: recon. */
@@ -243,6 +245,7 @@ export class RemoteWalker {
     this.pilot.crouched = msg.c === 1;
     this.pilot.chute = msg.pc === 1;
     this.pilot.sliding = msg.sl === 1;
+    this.pilot.armed = msg.na !== 1;
     this.pilot.torch = msg.tl === 1;
     this.pilot.setLook(msg.lk === 1 ? 'scientist' : msg.lk === 2 ? 'arctic' : msg.lk === 3 ? 'recon' : 'soldier');
     // Vaulting: where they are in the climb (carried on smoothly between messages in update).
@@ -331,7 +334,7 @@ export class RemoteWalker {
       return;
     }
     this.group.visible = this.visible;
-    this.rifle.visible = this.visible && !this.pilot.bladeOut;
+    this.rifle.visible = this.visible && !this.pilot.bladeOut && this.pilot.armed;
     this.katana.group.visible = false;
     this.placeTorch(false);
     if (!this.visible) return;

@@ -215,12 +215,25 @@ export class Coop {
     for (const [n, r] of this.remotes) if (r.shown) add(n, r.position);
   }
 
-  /** The other players, for zombie mode: where each is, and whether on foot (else in a car). */
   /** Is player `n` aiming a gun (or anything else worth an armed response)? */
   aimingPlayer(n: number): boolean {
     return !!this.walkers.get(n)?.pilot.aiming;
   }
 
+  /** Where player `n` is and whether they're on foot (else in a car), or null: dead, or in the air. */
+  whereIs(n: number): { at: Vector3; onFoot: boolean } | null {
+    const w = this.walkers.get(n);
+    if (w?.shown) return { at: w.position, onFoot: !w.riding };
+    const c = this.cars.get(n);
+    return c?.present ? { at: c.pos, onFoot: false } : null;
+  }
+  /** Another player's body on foot, as it's posed now, to hang things on. */
+  bodyOf(n: number): Pilot | null {
+    const w = this.walkers.get(n);
+    return w?.shown && !w.riding ? w.pilot : null;
+  }
+
+  /** The other players, for zombie mode: where each is, and whether on foot (else in a car). */
   zombiePlayers(out: { player: number; at: Vector3; onFoot: boolean }[]): void {
     const seen = new Set<number>();
     for (const [n, w] of this.walkers)
@@ -710,8 +723,8 @@ export class Coop {
     } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
-    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-')) {
-      // Zombie mode, Rifle 1v1 and the police: guests only report hits, which are the host's to judge (not passed on).
+    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) {
+      // Zombie mode, Rifle 1v1, the police and the bank job: guests only report hits, which are the host's to judge (not passed on).
       this.hooks.game(msg, from);
     }
   }
@@ -796,7 +809,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 
@@ -858,6 +871,7 @@ export class Coop {
       kt: Array.isArray(msg.kt) ? msg.kt.map((v) => num(v)) : undefined,
       v: typeof msg.v === 'number' && Number.isFinite(msg.v) ? msg.v : undefined,
       sl: num(msg.sl),
+      na: num(msg.na),
       tl: num(msg.tl),
       lk: num(msg.lk),
       hp: typeof msg.hp === 'number' && Number.isFinite(msg.hp) ? msg.hp : undefined,
@@ -952,6 +966,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.chute) msg.pc = 1;
   if (p.vault >= 0) msg.v = r3(p.vault);
   if (p.sliding) msg.sl = 1;
+  if (!p.armed && !p.bladeOut) msg.na = 1;
   if (p.bladeOut) msg.kt = [p.blade.swing, r3(p.blade.t)];
   if (p.torch) msg.tl = 1;
   if (p.outfit === 'scientist') msg.lk = 1;

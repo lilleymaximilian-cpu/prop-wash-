@@ -40,14 +40,15 @@ export class HeistHud {
 
   update(heist: Heist, hidden: boolean): void {
     const b = hidden ? null : heist.board;
-    const key = b ? `${b.goal}|${b.tip}|${b.clock}|${b.note}|${b.hot}|${b.drill === null ? '' : Math.floor(b.drill * 100)}|${b.jammed}|${b.kg}|${b.value}` : '';
+    const key = b ? `${b.goal}|${b.tip}|${b.clock}|${b.note}|${b.hot}|${b.drill === null ? '' : Math.floor(b.drill * 100)}|${b.jammed}|${b.kg}|${b.value}|${b.team.map((t) => t.text).join()}` : '';
     if (key !== this.shown) {
       this.shown = key;
       this.el.hidden = !b;
       if (b) {
         const drill = b.drill === null ? '' : `<div class="hs-bar${b.jammed ? ' jam' : ''}"><span>${b.jammed ? 'DRILL JAMMED' : 'DRILL'}</span><i><u style="width:${Math.floor(b.drill * 100)}%"></u></i><b>${Math.floor(b.drill * 100)}%</b></div>`;
         const bag = b.kg ? `<div class="hs-bar bag"><span>BAG</span><i><u style="width:${Math.round((100 * b.kg) / HEIST.bag.max)}%"></u></i><b>${money(b.value)}</b></div>` : '';
-        this.el.innerHTML = `${b.note ? `<div class="hs-note${b.hot ? ' hot' : ''}">${b.note}${b.clock ? `<b>${b.clock}</b>` : ''}</div>` : ''}<div class="hs-goal">${b.goal}</div>${b.tip ? `<div class="hs-tip">${b.tip}</div>` : ''}${drill}${bag}`;
+        const team = b.team.length ? `<div class="hs-team">${b.team.map((t) => `<span class="${t.bad ? 'bad' : ''}"><b>${t.name}</b>${t.text}</span>`).join('')}</div>` : '';
+        this.el.innerHTML = `${b.note ? `<div class="hs-note${b.hot ? ' hot' : ''}">${b.note}${b.clock ? `<b>${b.clock}</b>` : ''}</div>` : ''}<div class="hs-goal">${b.goal}</div>${b.tip ? `<div class="hs-tip">${b.tip}</div>` : ''}${drill}${bag}${team}`;
       }
     }
     const h = hidden ? null : heist.held;
@@ -116,7 +117,8 @@ export function showHeistResults(r: HeistResult, balance: number): void {
            ${r.unseen ? row('Never noticed', `+${money(r.unseen)}`) : ''}
            ${r.fines ? row('Bystanders killed', `−${money(r.fines)}`) : ''}
            ${extra}
-           ${row('Your cut', money(r.pay))}
+           ${r.crew.map(([n, v]) => row(`P${n}’s cut`, money(v))).join('')}
+           ${row('Your cut', money(r.cut))}
            ${row('In your pocket', money(balance))}`
         : row('What went wrong', r.why.charAt(0) + r.why.slice(1).toLowerCase())}
       ${row('Time', time)}

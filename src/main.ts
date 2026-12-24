@@ -205,7 +205,7 @@ const coop = new Coop({
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : msg.t.startsWith('po-') ? police.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
+  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : msg.t.startsWith('po-') ? police.fromRoom(msg, from) : msg.t.startsWith('bk-') ? heist.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -219,7 +219,7 @@ const coop = new Coop({
     if (mine) roadkill(result);
     else if (hitAnything(result)) osd.flash(`P${player} RAN DOWN  ${strikeSummary(result)}`, 2.5);
   },
-  knockedOut: (by, from) => walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
+  knockedOut: (by, from) => !heist.mates(by) && walkerKilled(`KNOCKED OUT BY P${by}`, from, 6, by),
   shot: (by, damage, from, head, vehicle, hit) => shotByPlayer(by, damage, from, head, vehicle, hit),
   droneShot: (by) => droneShotDown(by),
   bumped: (by, dv, spin, at, speed) => carBumped(by, dv, spin, at, speed),
@@ -955,6 +955,7 @@ function shotsFired(from: Vector3, to: Vector3): void {
 
 /** Shot (or hit with a baton) by the police, or a soldier they've called in. */
 function hurtByPolice(damage: number, from: Vector3, by: string): void {
+  if (zDowned && heist.active) return;
   if (walkerDeadFor !== null || tumble || crashedFor !== null || aftermath !== null) return;
   const what = by === 'riot' ? 'BATONED BY THE POLICE' : by === 'soldier' ? 'SHOT BY A SOLDIER' : by === 'heli' ? 'SHOT FROM THE POLICE HELICOPTER' : 'SHOT BY THE POLICE';
   if (walking) {
@@ -962,6 +963,12 @@ function hurtByPolice(damage: number, from: Vector3, by: string): void {
     dmgUi.hit(damage, from);
     walkerSafeFor = 0;
     rumble(controls.state.pad, 0.6, 0.9, 90);
+    if (walkerHp <= 0 && heist.fall()) {
+      // Down, not dead: somebody can still get you up.
+      walkerHp = 0;
+      zDowned = true;
+      return;
+    }
     if (walkerHp <= 0) {
       walkerKilled(what, from, by === 'riot' ? 6 : 4);
       return;
@@ -1024,13 +1031,13 @@ function policeSuspects(): Suspect[] {
     suspects.push({ player, at: at.clone(), mode, vel: w.vel, armed });
   };
   if (walkerDeadFor === null && !inTitle()) {
-    const mode = walking ? 'foot' : driving || riding ? 'car' : flying || gunner ? 'heli' : 'away';
+    const mode = zDowned && heist.active ? 'away' : walking ? 'foot' : driving || riding ? 'car' : flying || gunner ? 'heli' : 'away';
     add(coop.me || 1, herePos(), mode, (walking && (bladeOut() || gun.ads > 0.5)) || flying);
   }
   if (coop.active) {
     roomPlayers.length = 0;
     coop.zombiePlayers(roomPlayers);
-    for (const r of roomPlayers) add(r.player, r.at, r.onFoot ? 'foot' : 'car', coop.aimingPlayer(r.player));
+    for (const r of roomPlayers) add(r.player, r.at, heist.isDown(r.player) ? 'away' : r.onFoot ? 'foot' : 'car', coop.aimingPlayer(r.player));
   }
   return suspects;
 }
@@ -1090,6 +1097,26 @@ const heist = new Heist({
   props: map.bank,
   me: () => coop.me || 1,
   inRoom: () => coop.active,
+  guest: () => coop.active && coop.isGuest,
+  send: (msg) => coop.sendGame(msg),
+  players: () => (coop.active ? coop.players : [1]),
+  where: (n) => coop.whereIs(n),
+  muster: (i) => musterAtBank(i),
+  busy: () => inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active,
+  up: (saved) => {
+    if (!zDowned) return;
+    zDowned = false;
+    walkerHp = HEIST.crew.reviveHp;
+    walker.pilot.crouched = false;
+    if (saved) {
+      osd.flash('BACK ON YOUR FEET', 2);
+      sound.beep('gate');
+    }
+  },
+  bledOut: () => {
+    zDowned = false;
+    walkerKilled('YOU BLED OUT', walker.pos.clone(), 1);
+  },
   you: () => ({
     at: walking ? walker.pilot.pos : herePos(),
     look: rig.camera.getWorldDirection(heistLook),
@@ -1124,16 +1151,33 @@ const heist = new Heist({
     bigMap.waypoint = to ? { x: to.x, z: to.z } : null;
   },
   results: (r) => {
-    cash += r.pay;
-    if (r.pay) localStorage.setItem('propwash.cash', String(cash));
+    cash += r.cut;
+    if (r.cut) localStorage.setItem('propwash.cash', String(cash));
     const total = cash;
     // A moment first, so a death or an arrest is seen for what it is.
     setTimeout(() => showHeistResults(r, total), r.won ? 300 : 2200);
   },
 });
 const heistHud = new HeistHud();
-const bagView = new BagView();
-scene.add(bagView.mesh);
+/** Everyone's holdall, by player (yours is 0). */
+const bagViews = [0, 1, 2, 3, 4].map(() => new BagView());
+for (const b of bagViews) scene.add(b.mesh);
+/** Across the avenue from the bank's front steps, `i`th in the line, your car beside you and pointing away. */
+function musterAtBank(i: number): void {
+  if (menu.isOpen) menu.close();
+  if (flying) {
+    flying = false;
+    sendHeli();
+  }
+  leaveGunnerSeat();
+  driving = false;
+  endRide();
+  const at = bankPoint(-3 + i * 1.6, -26.4);
+  putOnFoot(at.x, terrainHeight(at.x, at.z), at.z, 0);
+  const by = bankPoint(-9 - i * 6.5, -17);
+  if (!carGone) car.parkNear(by.x, by.z, 90);
+  osd.flash(`${coop.active ? 'THE WHOLE ROOM’S IN ON IT\n' : 'VALE & THORNE\n'}SNEAK IN, OR WALK IN AND POINT A GUN AT SOMEONE`, 5);
+}
 
 const horde = new Horde({
   scene,
@@ -1426,14 +1470,9 @@ const menuHooks: PauseMenuHooks = {
     start: (d) => {
       menu.close();
       if (hostsRound()) return;
-      endModes();
-      if (!heist.prepare(d)) return;
-      // Across the avenue from the front steps, your car beside you, pointing away.
-      const at = bankPoint(-3, -26.4);
-      putOnFoot(at.x, terrainHeight(at.x, at.z), at.z, 0);
-      const by = bankPoint(-9, -17);
-      if (!carGone) car.parkNear(by.x, by.z, 90);
-      osd.flash('VALE & THORNE\nSNEAK IN, OR WALK IN AND POINT A GUN AT SOMEONE', 5);
+      // (A guest only drops what they're doing once the host's said yes.)
+      if (!coop.active || !coop.isGuest) endModes();
+      heist.prepare(d);
     },
     end: () => {
       menu.close();
@@ -1589,9 +1628,9 @@ function frame(now: number): void {
   arenaTick(carDt);
   warehouse.update(carDt);
   duel.update(carDt);
-  if (heist.phase !== 'off' && (inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active)) heist.stop();
+  if (heist.job !== 'off' && (inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active)) heist.stop();
   heist.update(carDt, walking && !uiOpen() && input.held.vehicle);
-  strike.charvasMind = heist.phase !== 'off';
+  strike.charvasMind = heist.job !== 'off';
   sound.setBell(heist.bell(rig.camera.position));
   sound.setDrill(uiOpen() ? null : heist.drilling(rig.camera.position));
   drawDuelBoard();
@@ -1683,7 +1722,14 @@ function frame(now: number): void {
     if (walkerDeadFor !== null) {
       walkerDeadFor += dt;
       // In a co-op zombie run you're back when the round ends (or the run does).
-      if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave') && !warehouse.active && !duel.active) respawn();
+      const back = heist.backSec;
+      if (back !== null) {
+        if (walkerDeadFor >= back) {
+          const i = heist.place;
+          respawn();
+          musterAtBank(i);
+        }
+      } else if (walkerDeadFor >= WALKER_RESPAWN_SEC && !(horde.active && coop.active && horde.phase === 'wave') && !warehouse.active && !duel.active) respawn();
     } else if (tumble) {
       tumbleFor += dt;
       if ((tumbleFor > 1.4 && tumble.speed < 0.5) || tumbleFor > 3.2) getUp();
@@ -1972,7 +2018,11 @@ function frame(now: number): void {
     switches: switchPanel(),
   });
   heistHud.update(heist, uiOpen() || inHangar);
-  bagView.update(heist.bag.lots && heist.active && walking && walkerDeadFor === null && !tumble && walker.view !== 'first' ? walker.pilot.frames[P.torso]! : null, heist.bag.kg / HEIST.bag.max);
+  bagViews[0]!.update(heist.bag.lots && heist.active && walking && walkerDeadFor === null && !tumble && walker.view !== 'first' ? walker.pilot.frames[P.torso]! : null, heist.bag.kg / HEIST.bag.max);
+  for (let n = 1; n < bagViews.length; n++) {
+    const c = coop.active && n !== coop.me ? heist.crew.find((x) => x.n === n) : undefined;
+    bagViews[n]!.update(c?.lots ? (coop.bodyOf(n)?.frames[P.torso] ?? null) : null, (c?.kg ?? 0) / HEIST.bag.max);
+  }
   weaponBar.update(uiOpen() || inHangar || !(walking || riding) || walkerDeadFor !== null);
   updateMinimap(dt, uiOpen() || inHangar || onTitle || aftermath !== null || crashedFor !== null, herePos());
   prompt.update(input.pad, !sound.running);
@@ -4660,6 +4710,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 
 /** Another player shot you on foot. */
 function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, vehicle = false, hit: Shot | null = null): void {
+  if (heist.mates(by)) return; // you're on the same side
   // In a Rifle 1v1 only the referee's word counts (see modes/rifleDuel.ts).
   if (duel.fighting) return;
   const seated = driving || !!riding || flying || gunner;

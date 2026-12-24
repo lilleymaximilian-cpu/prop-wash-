@@ -355,6 +355,9 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 .hs-bar.jam { color: #ff6a5a; }
 .hs-bar.jam u { background: #ff4a38; }
 .hs-bar b { min-width: 40px; text-align: right; font-size: 15px; letter-spacing: 0.02em; }
+.hs-team { display: flex; justify-content: center; gap: 16px; margin-top: 7px; font-size: 14px; font-weight: 600; color: #cfd6cf; }
+.hs-team b { margin-right: 5px; color: #fff; }
+.hs-team .bad, .hs-team .bad b { color: #ff6a5a; }
 .hs-tip { margin-top: 1px; font-size: 14px; font-weight: 500; color: #cfd6cf; }
 .hs-eyes { position: fixed; left: 50%; top: 50%; width: min(62vh, 560px); height: min(62vh, 560px); transform: translate(-50%, -50%); z-index: 19; pointer-events: none; overflow: visible; }
 .hs-eyes path { fill: none; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(0,0,0,0.7)); }

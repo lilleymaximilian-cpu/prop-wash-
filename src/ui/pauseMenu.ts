@@ -459,7 +459,7 @@ function heistPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'action',
         label: 'Start the job',
-        hint: 'QUIET: get in by the front, the back door or the fire escape. Find the manager’s keycard, dodge guards and cameras, and crack the keypad by the vault. LOUD: point a gun at someone, then drill it. Fill a bag and get it to the drop-off.',
+        hint: 'On your own or with up to four in your room. QUIET: get in by the front, the back door or the fire escape. Find the manager’s keycard, dodge guards and cameras, and crack the keypad by the vault. LOUD: point a gun at someone, then drill it. Fill a bag and get it to the drop-off.',
         run: () => hooks.heist.start(HEIST_LEVELS[heistLevel] ?? 'normal'),
       },
       { kind: 'action', label: 'Call it off', hint: 'Drop the job and leave the money.', run: hooks.heist.end },

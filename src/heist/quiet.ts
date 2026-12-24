@@ -20,8 +20,10 @@ const cfg = HEIST.quiet;
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
 const wrap = (a: number): number => ((((a + 180) % 360) + 360) % 360) - 180;
 
-/** What the player's up to, as far as anyone looking can tell. */
+/** What one of the players is up to, as far as anyone looking can tell. */
 export interface Prowler {
+  /** Their number in the room. */
+  n: number;
   at: Vector3;
   eye: Vector3;
   look: Vector3;
@@ -53,6 +55,8 @@ interface Watch {
   /** Seconds till he's told everyone. */
   radio: number;
   why: string;
+  /** Which player he's got his eye on (0: nobody). */
+  who: number;
   alive: boolean;
   mark: Mark;
 }
@@ -65,6 +69,7 @@ interface Eye {
   t: number;
   turn: number;
   sure: number;
+  who: number;
   broken: boolean;
   /** Seconds since it was, until someone's sent. */
   missed: number;
@@ -87,6 +92,7 @@ const WARY = new Color(0xffb02e);
 const SURE = new Color(0xff3b2e);
 /** Slices in a camera's patch of floor. */
 const SLICES = 18;
+const MODES = ['beat', 'stare', 'go', 'search', 'back', 'radio'] as const;
 const LED = { on: 0xff3a2a, wary: 0xffb02e, off: 0x1c1f22 } as const;
 
 const to = new Vector3();
@@ -154,17 +160,20 @@ export class Quiet {
   /** The bank's inside doors, and those the guards have opened and will shut again. */
   private readonly inner: number[] = [];
   private readonly ajar = new Set<number>();
-  private step = 0;
+  /** Seconds till each player's next footstep might be heard. */
+  private readonly step = new Map<number, number>();
   /** You've pulled a gun in front of the customers, and it's been seen: no more pretending. */
   heldUp = false;
-  /** You came through the ceiling: nobody takes you for a customer for a bit (s). */
+  /** Someone's come through the ceiling: nobody takes them for a customer for a bit (s). */
   private dropped = 0;
+  /** Following somebody else's copy of all this (see follow()): only drawn here, not decided. */
+  private copy = false;
 
   constructor(private readonly h: QuietHooks) {
     this.eyes = h.props.cameras.map((cam) => {
       const a = place(...cam.at);
       const b = place(cam.to[0], cam.at[1], cam.to[1]);
-      return { cam, at: a, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG, t: rand(0, cfg.camera.cycleSec), turn: 0, sure: 0, broken: false, missed: 0, mark: this.mark(0.012), patch: this.patch(a), lay: 0 };
+      return { cam, at: a, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG, t: rand(0, cfg.camera.cycleSec), turn: 0, sure: 0, who: 0, broken: false, missed: 0, mark: this.mark(0.012), patch: this.patch(a), lay: 0 };
     });
     for (let i = 0; i < h.doors.count; i++) {
       const c = h.doors.centre(i);
@@ -215,9 +224,10 @@ export class Quiet {
   }
 
   /** The shift starts. `staffed`: everyone who works here; `faces`: those of them who aren't guards. */
-  begin(staffed: Person[], level: { sharp: number; radioSec: number }): void {
+  begin(staffed: Person[], level: { sharp: number; radioSec: number }, copy = false): void {
     this.end();
     this.on = true;
+    this.copy = copy;
     this.sharp = level.sharp;
     this.radioSec = level.radioSec;
     this.camerasOff = false;
@@ -226,7 +236,7 @@ export class Quiet {
     this.heldUp = false;
     for (const p of staffed) {
       const post = p.post;
-      if ((post.kind !== 'guard' && post.kind !== 'patrol') || !p.alive) continue;
+      if ((post.kind !== 'guard' && post.kind !== 'patrol') || (!p.alive && !copy)) continue;
       const staff = post.wear === 'teller' || post.wear === 'manager';
       if (post.wear !== 'security' && !staff) continue;
       const at = p.at.clone();
@@ -234,7 +244,7 @@ export class Quiet {
       const role = staff ? 'staff' : post.kind === 'patrol' ? 'walks' : sits ? 'screens' : 'door';
       const w: Watch = {
         p, role, sure: 0, where: at.clone(), mode: 'beat', beat: [], leg: 0, way: [], wait: rand(0, 3),
-        face: p.facing, home: { at: at.clone(), heading: p.facing }, radio: 0, why: '', alive: true, mark: this.mark(0.016),
+        face: p.facing, home: { at: at.clone(), heading: p.facing }, radio: 0, why: '', who: 0, alive: true, mark: this.mark(0.016),
       };
       if (role !== 'staff') p.staged = sits ? 'sit' : 'idle';
       if (role === 'walks') {
@@ -318,15 +328,15 @@ export class Quiet {
   }
 
   /** Who's noticing, and which way from where you look. */
-  notices(you: { at: Vector3; look: Vector3 }): Notice[] {
+  notices(me: number, you: { at: Vector3; look: Vector3 }): Notice[] {
     const out: Notice[] = [];
     const yaw = Math.atan2(you.look.x, -you.look.z);
     const add = (at: Vector3, sure: number) => {
       const a = Math.atan2(at.x - you.at.x, -(at.z - you.at.z)) - yaw;
       out.push({ angle: Math.atan2(Math.sin(a), Math.cos(a)), sure });
     };
-    for (const w of this.watch) if (w.alive && w.sure > 0.06) add(w.p.at, w.mode === 'radio' ? 1 : w.sure);
-    if (this.watched) for (const e of this.eyes) if (!e.broken && e.sure > 0.06) add(e.at, e.sure);
+    for (const w of this.watch) if (w.alive && w.sure > 0.06 && (!w.who || w.who === me)) add(w.p.at, w.mode === 'radio' ? 1 : w.sure);
+    if (this.watched) for (const e of this.eyes) if (!e.broken && e.sure > 0.06 && (!e.who || e.who === me)) add(e.at, e.sure);
     return out.sort((a, b) => b.sure - a.sure).slice(0, 5);
   }
 
@@ -343,7 +353,7 @@ export class Quiet {
   // ------------------------------------------------------------ what gives you away
 
   /** A noise at `from` that carries `reach` metres: whoever hears it comes to look. */
-  hear(from: Vector3, reach: number): void {
+  hear(from: Vector3, reach: number, by = 0): void {
     for (const w of this.watch) {
       if (!w.alive || w.role === 'staff' || w.mode === 'radio') continue;
       const dy = Math.abs(w.p.at.y - from.y);
@@ -352,6 +362,7 @@ export class Quiet {
       if (d < reach && d > 1.5 && !this.clear(w.p.chest(head), chest.copy(from).setY(from.y + 1))) d *= 1.7;
       if (d > reach) continue;
       w.sure = Math.max(w.sure, 0.4);
+      w.who = by;
       this.look(w, from);
     }
   }
@@ -362,50 +373,100 @@ export class Quiet {
     if (at.y > terrainHeight(BANK.x, BANK.z) + 7) this.dropped = 6;
   }
 
-  /** Did a shot along there hit a camera? Its lens goes, and it hangs its head. */
-  shot(from: Vector3, dir: Vector3, reach: number): Vector3 | null {
-    for (const e of this.eyes) {
+  /** Did a shot along there hit a camera? Which one (and see smash()), or −1. */
+  shot(from: Vector3, dir: Vector3, reach: number): number {
+    for (const [i, e] of this.eyes.entries()) {
       if (e.broken) continue;
       to.copy(e.at).sub(from);
       const along = to.dot(dir);
       if (along < 0 || along > reach + 0.6 || to.addScaledVector(dir, -along).lengthSq() > 0.24 ** 2) continue;
-      e.broken = true;
-      e.missed = 0;
-      e.sure = 0;
-      e.cam.led.color.setHex(LED.off);
-      e.cam.beam.visible = e.patch.visible = false;
-      // Nose down, round the way it was looking.
-      const a = (e.heading + e.turn) * DEG;
-      e.cam.head.quaternion.setFromAxisAngle(spot.set(Math.cos(a), 0, Math.sin(a)), -0.85).multiply(q.setFromAxisAngle(UP, -e.turn * DEG));
-      return e.at;
+      this.smash(i);
+      return i;
     }
-    return null;
+    return -1;
+  }
+
+  /** That camera's had it. */
+  smash(i: number): void {
+    const e = this.eyes[i];
+    if (!e || e.broken) return;
+    e.broken = true;
+    e.missed = 0;
+    e.sure = 0;
+    e.cam.led.color.setHex(LED.off);
+    e.cam.beam.visible = e.patch.visible = false;
+    // Nose down, round the way it was looking.
+    const a = (e.heading + e.turn) * DEG;
+    e.cam.head.quaternion.setFromAxisAngle(spot.set(Math.cos(a), 0, Math.sin(a)), -0.85).multiply(q.setFromAxisAngle(UP, -e.turn * DEG));
   }
 
   // ------------------------------------------------------------ every frame
 
-  /** `you` is null when there's nobody to catch (you've gone). Returns why the alarm's going off, if it is. */
-  update(dt: number, you: Prowler | null): string | null {
+  /** `crew`: whoever's there to be caught (nobody, once they've all gone); `me`: the one who's looking at the screen. Returns why the alarm's going off, if it is. */
+  update(dt: number, crew: readonly Prowler[], me: Prowler | null): string | null {
     if (!this.on) return null;
     this.dropped = Math.max(0, this.dropped - dt);
-    const wrong = you ? this.wrong(you) : 0;
-    if (you && wrong && !you.crouched && inBank(you.at.x, you.at.z) && (this.step -= dt) <= 0) {
-      this.step = 0.3;
-      if (you.running) this.hear(you.at, cfg.hear.run);
-      else if (you.speed > 1) this.hear(you.at, cfg.hear.walk);
-    }
+    const bad = crew.map((you) => this.wrong(you));
+    if (!this.copy) crew.forEach((you, i) => {
+      const step = (this.step.get(you.n) ?? 0) - dt;
+      this.step.set(you.n, step);
+      if (!bad[i] || you.crouched || step > 0 || !inBank(you.at.x, you.at.z)) return;
+      this.step.set(you.n, 0.3);
+      if (you.running) this.hear(you.at, cfg.hear.run, you.n);
+      else if (you.speed > 1) this.hear(you.at, cfg.hear.walk, you.n);
+    });
     let alarm: string | null = null;
     for (const w of this.watch) {
       if (w.alive && !w.p.alive) this.fell(w);
       if (!w.alive) continue;
-      if (you) this.sees(w, you, wrong, dt);
-      if (w.mode === 'radio' && (w.radio -= dt) <= 0) alarm = w.why;
-      if (w.role !== 'staff') this.act(w, dt, you);
-      this.show(w.mark, w.p.chest(spot).setY(spot.y + 0.85), w.mode === 'radio' ? 1 : w.sure, you, dt, w.role !== 'staff');
+      if (this.copy) {
+        if (w.mode === 'radio') w.radio = Math.max(0, w.radio - dt);
+      } else {
+        if (crew.length) this.sees(w, crew, bad, dt);
+        if (w.mode === 'radio' && (w.radio -= dt) <= 0) alarm = w.why;
+        if (w.role !== 'staff') this.act(w, dt, crew);
+      }
+      this.show(w.mark, w.p.chest(spot).setY(spot.y + 0.85), w.mode === 'radio' ? 1 : w.sure, me, dt, w.role !== 'staff');
     }
-    this.cameras(dt, you, wrong);
-    this.shutDoors(you);
+    this.cameras(dt, crew, bad, me);
+    if (!this.copy) this.shutDoors(crew);
     return alarm;
+  }
+
+  /** For the others in the room: what everyone's thinking, and what the cameras are doing. */
+  pack(): { w: number[][]; e: number[][]; o: number; h: number } {
+    return {
+      w: this.watch.map((w) => [Math.round(w.sure * 100), MODES.indexOf(w.mode), Math.round(w.radio * 10), w.who]),
+      e: this.eyes.map((e) => [Math.round((e.t % cfg.camera.cycleSec) * 10), Math.round(e.sure * 100), e.who, e.broken ? 1 : 0]),
+      o: this.camerasOff ? 1 : 0,
+      h: this.dropped > 0 ? 1 : 0,
+    };
+  }
+
+  /** Somebody else's running it: this is how it stands. */
+  follow(s: ReturnType<Quiet['pack']>): void {
+    if (!this.copy) return;
+    this.camerasOff = s.o === 1;
+    this.dropped = s.h === 1 ? 1 : 0;
+    s.w.forEach(([sure = 0, mode = 0, radio = 0, who = 0], i) => {
+      const w = this.watch[i];
+      if (!w) return;
+      w.sure = sure / 100;
+      w.mode = MODES[mode] ?? 'beat';
+      w.radio = radio / 10;
+      w.who = who;
+      if (w.mode === 'radio') w.mark.on = true;
+    });
+    s.e.forEach(([t = 0, sure = 0, who = 0, broken = 0], i) => {
+      const e = this.eyes[i];
+      if (!e) return;
+      if (broken) return this.smash(i);
+      const c = cfg.camera.cycleSec;
+      const off = (((t / 10 - e.t) % c) + c * 1.5) % c - c / 2;
+      if (Math.abs(off) > 0.35) e.t += off;
+      e.sure = sure / 100;
+      e.who = who;
+    });
   }
 
   /** How bad you look: 0 a customer, 1 somewhere you shouldn't be, 2 with a gun out. */
@@ -434,7 +495,7 @@ export class Quiet {
     w.mark.dot.visible = false;
     this.bodies.push({ at: w.p.at.clone(), seen: false });
     this.hear(w.p.at, 3.5);
-    if (w.role !== 'staff') this.h.flash(w.mode === 'radio' ? 'GUARD DOWN\nNOBODY HEARD HIM' : 'GUARD DOWN', 1.8);
+    if (w.role !== 'staff' && !this.copy) this.h.flash(w.mode === 'radio' ? 'GUARD DOWN\nNOBODY HEARD HIM' : 'GUARD DOWN', 1.8);
   }
 
   /** Someone else's been hurt here. */
@@ -442,16 +503,14 @@ export class Quiet {
     this.bodies.push({ at: at.clone(), seen: false });
   }
 
-  private sees(w: Watch, you: Prowler, wrong: number, dt: number): void {
+  private sees(w: Watch, crew: readonly Prowler[], bad: readonly number[], dt: number): void {
     if (w.mode === 'radio') return;
     const g = cfg.guard;
     const range = g.sees * this.sharp;
     w.p.chest(head);
     head.y += 0.25;
     const facing = w.p.facing;
-    // Right behind them: a guard feels you there unless you're down low; the staff don't.
-    const near = w.role === 'staff' ? 0 : you.crouched ? 0.55 : g.near;
-    const spots = (at: Vector3, angle: number): number => {
+    const spots = (at: Vector3, angle: number, near: number): number => {
       const d = Math.hypot(at.x - head.x, at.z - head.z);
       if (d > range || Math.abs(at.y - w.p.at.y) > 3.2) return -1;
       if (d > near && Math.abs(wrap(Math.atan2(at.x - head.x, -(at.z - head.z)) / DEG - facing)) > angle) return -1;
@@ -459,30 +518,41 @@ export class Quiet {
     };
     // A body on the floor.
     for (const b of this.bodies) {
-      const d = spots(b.at, g.angle);
+      const d = spots(b.at, g.angle, w.role === 'staff' ? 0 : g.near);
       if (d < 0 || d > 10 || !this.clear(head, chest.copy(b.at).setY(b.at.y + 0.35))) continue;
       w.sure = 1;
       this.raise(w, b.at, w.role === 'staff' ? 'SOMEONE’S FOUND A BODY' : 'A GUARD’S FOUND A BODY');
       return;
     }
-    let seen = -1;
-    if (wrong) {
-      seen = spots(you.at, g.angle);
-      if (seen >= 0 && !this.clear(head, chest.copy(you.at).setY(you.at.y + (you.crouched ? 0.7 : 1.3)))) seen = -1;
-    }
-    if (seen < 0) {
+    // Whichever of them he'd be sure of soonest.
+    let you: Prowler | null = null;
+    let wrong = 0;
+    let sec = Infinity;
+    crew.forEach((c, i) => {
+      if (!bad[i]) return;
+      // Right behind them: a guard feels you there unless you're down low; the staff don't.
+      const seen = spots(c.at, g.angle, w.role === 'staff' ? 0 : c.crouched ? 0.55 : g.near);
+      if (seen < 0) return;
+      let s = g.sureNear + (g.sureFar - g.sureNear) * Math.min(1, seen / range);
+      if (c.crouched) s *= cfg.crouched;
+      if (w.role === 'staff') s *= cfg.staff;
+      if (bad[i]! > 1) s *= cfg.armed;
+      if (s >= sec || !this.clear(head, chest.copy(c.at).setY(c.at.y + (c.crouched ? 0.7 : 1.3)))) return;
+      you = c;
+      sec = s;
+      wrong = bad[i]!;
+    });
+    const got = you as Prowler | null;
+    if (!got) {
       if (w.mode === 'beat') w.sure = Math.max(0, w.sure - dt * 0.14);
       return;
     }
-    let sec = g.sureNear + (g.sureFar - g.sureNear) * Math.min(1, seen / range);
-    if (you.crouched) sec *= cfg.crouched;
-    if (w.role === 'staff') sec *= cfg.staff;
-    if (wrong > 1) sec *= cfg.armed;
+    w.who = got.n;
     w.sure = Math.min(1, w.sure + (dt * this.sharp) / sec);
-    w.where.copy(you.at);
-    if (w.sure >= 1 && wrong > 1 && this.open(you.at)) this.heldUp = true;
-    else if (w.sure >= 1) this.raise(w, you.at, w.role === 'staff' ? 'THE STAFF HAVE HIT THE ALARM' : 'A GUARD’S CALLED IT IN');
-    else if (w.role !== 'staff' && w.sure > 0.3) this.look(w, you.at);
+    w.where.copy(got.at);
+    if (w.sure >= 1 && wrong > 1 && this.open(got.at)) this.heldUp = true;
+    else if (w.sure >= 1) this.raise(w, got.at, w.role === 'staff' ? 'THE STAFF HAVE HIT THE ALARM' : 'A GUARD’S CALLED IT IN');
+    else if (w.role !== 'staff' && w.sure > 0.3) this.look(w, got.at);
   }
 
   /** Stop, and look over there. */
@@ -508,14 +578,14 @@ export class Quiet {
     this.h.shout(w.p.at);
   }
 
-  private act(w: Watch, dt: number, you: Prowler | null): void {
+  private act(w: Watch, dt: number, crew: readonly Prowler[]): void {
     const p = w.p;
     const g = cfg.guard;
     const toward = (at: Vector3): number => Math.atan2(at.x - p.at.x, -(at.z - p.at.z)) / DEG;
     p.staged = w.mode === 'radio' ? 'call' : w.role === 'screens' && w.mode === 'beat' && p.at.distanceTo(w.home.at) < 0.2 ? 'sit' : 'idle';
     switch (w.mode) {
       case 'radio':
-        w.face = toward(you ? you.at : w.where);
+        w.face = toward(crew.find((c) => c.n === w.who)?.at ?? w.where);
         break;
       case 'stare':
         w.face = toward(w.where);
@@ -600,25 +670,25 @@ export class Quiet {
   }
 
   /** The guards shut doors behind them. */
-  private shutDoors(you: Prowler | null): void {
+  private shutDoors(crew: readonly Prowler[]): void {
     for (const i of this.ajar) {
       if (!this.h.doors.isOpen(i)) {
         this.ajar.delete(i);
         continue;
       }
       const near = (at: Vector3) => Math.abs(at.y - this.h.doors.centre(i).y + 1.1) < 1.6 && this.h.doors.gap(i, at) < 1.5;
-      if (this.watch.some((w) => w.alive && near(w.p.at)) || (you && near(you.at))) continue;
+      if (this.watch.some((w) => w.alive && near(w.p.at)) || crew.some((c) => near(c.at))) continue;
       this.ajar.delete(i);
       this.h.moveDoor(i, false);
     }
   }
 
-  private cameras(dt: number, you: Prowler | null, wrong: number): void {
+  private cameras(dt: number, crew: readonly Prowler[], wrong: readonly number[], you: Prowler | null): void {
     const c = cfg.camera;
     const watched = this.watched;
     for (const e of this.eyes) {
       if (e.broken) {
-        if (watched && e.missed >= 0 && (e.missed += dt) > c.deadSec) {
+        if (!this.copy && watched && e.missed >= 0 && (e.missed += dt) > c.deadSec) {
           e.missed = -1;
           this.send(e.at);
         }
@@ -628,14 +698,20 @@ export class Quiet {
       const live = !this.camerasOff;
       e.cam.beam.visible = live;
       let bad = false;
+      let low = false;
       if (live) {
         if (e.sure < 0.15) e.t += dt;
         e.turn = Math.sin((e.t / c.cycleSec) * Math.PI * 2) * c.swing;
         e.cam.head.quaternion.setFromAxisAngle(UP, -e.turn * DEG);
-        if (you && wrong) bad = this.framed(e, you.at, you.crouched ? 0.7 : 1.2);
-        if (!bad) for (const b of this.bodies) if (this.framed(e, b.at, 0.35)) bad = true;
+        if (!this.copy) crew.forEach((c, i) => {
+          if (bad || !wrong[i] || !this.framed(e, c.at, c.crouched ? 0.7 : 1.2)) return;
+          bad = true;
+          e.who = c.n;
+          low = c.crouched && wrong[i]! < 2;
+        });
+        if (!bad && !this.copy) for (const b of this.bodies) if (this.framed(e, b.at, 0.35)) bad = true;
       }
-      e.sure = bad && watched ? Math.min(1, e.sure + (dt * this.sharp * (you?.crouched && wrong < 2 ? 0.75 : 1)) / c.sureSec) : Math.max(0, e.sure - dt * 0.35);
+      if (!this.copy) e.sure = bad && watched ? Math.min(1, e.sure + (dt * this.sharp * (low ? 0.75 : 1)) / c.sureSec) : Math.max(0, e.sure - dt * 0.35);
       e.cam.led.color.setHex(!live ? LED.off : e.sure > 0.05 ? LED.wary : LED.on);
       (e.cam.beam.material as SpriteMaterial).opacity = watched ? 0.4 : 0.12;
       // Its patch of floor, when you're near enough to care and there's someone watching.
@@ -648,9 +724,12 @@ export class Quiet {
           this.lay(e);
         }
       }
-      if (e.sure >= 1) {
+      if (e.sure >= 1 && !this.copy) {
         const man = this.watch.find((w) => w.role === 'screens' && w.alive);
-        if (man) this.raise(man, you?.at ?? e.at, 'THE CAMERAS HAVE GOT YOU');
+        if (man) {
+          man.who = e.who;
+          this.raise(man, crew.find((x) => x.n === e.who)?.at ?? e.at, 'THE CAMERAS HAVE GOT YOU');
+        }
         e.sure = 0.99;
       }
       this.show(e.mark, spot.copy(e.at).setY(e.at.y - 0.28), e.sure, you, dt, true);

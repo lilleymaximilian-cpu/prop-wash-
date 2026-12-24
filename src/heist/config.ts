@@ -78,6 +78,24 @@ export const HEIST = {
 
   drill: { setupSec: 2.5, unjamSec: 3, /** Never jams in the first or last this much of the job (0-1). */ clear: 0.12 },
 
+  /** Robbing it with friends. */
+  crew: {
+    /** Knocked down, how long (s) you last, how long it takes to get you up, how near (m) they have to be, and your health when you are. */
+    bleedSec: 40,
+    reviveSec: 3,
+    reviveReach: 2.2,
+    reviveHp: 60,
+    /** Killed while the others are still in there: this long (s) before you're back, across the road and empty-handed. */
+    backSec: 20,
+    /** Each extra pair of hands brings this much more police in every push, and this many more allowed inside at once. */
+    morePolice: 0.35,
+    moreAtOnce: 1,
+    /** A walk-in job (nobody picked it from the menu): anyone in the room this near (m) is in on it. */
+    near: 40,
+    /** Seconds a dropped bag's worth going back for, once you're all away. */
+    bagSec: 45,
+  },
+
   /** One bag each: how much it holds (kg), and your speed with it full (1 = no slower). */
   bag: { max: 40, slowest: 0.55 },
   /** `value` is a range (£); `kg` for one lot; `sec` to bag it. */
@@ -87,6 +105,8 @@ export const HEIST = {
     gold: { label: 'GOLD', value: [32000, 40000], kg: 15, sec: 3 },
     box: { label: 'DEPOSIT BOX', value: [3000, 34000], kg: 3, sec: 5.5 },
   },
+  /** How many of the big deposit boxes have something in them. */
+  boxes: 8,
   /** Lots of gold on each pallet. */
   goldLots: 2,
 

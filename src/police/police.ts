@@ -88,9 +88,11 @@ export class Police {
   bank: BankNav | null = null;
   /** A heist's on: who's in on it, and how far (m) the ones not going in keep back. */
   siege: { crew: () => number[]; cordon: number } | null = null;
+  /** Whoever's on the bank job, from the moment it starts: anyone after one of them will take another if that one's out of it. */
+  gang: (() => number[]) | null = null;
   /** The bank's guards have somebody to deal with, whether or not anyone's called it in. */
   robbing = false;
-  /** Nobody's heard about anything yet: crimes go unreported. */
+  /** Nobody's heard about anything yet: what the gang get up to goes unreported. */
   deaf = false;
   /** Those still to go in: tried one at a time till there's somewhere unseen to start from. */
   private readonly storming: UnitKind[] = [];
@@ -289,7 +291,7 @@ export class Police {
     this.told.clear();
     this.calls = [];
     this.storming.length = 0;
-    this.siege = null;
+    this.siege = this.gang = null;
     this.deaf = this.robbing = false;
     this.lastStars = 0;
     for (const o of this.officers) this.backToPost(o);
@@ -392,6 +394,11 @@ export class Police {
     }
   }
 
+  /** The bank's opening up again: that lot go home (the usual ones are back on the door). */
+  guardsGone(): void {
+    for (const o of [...this.officers]) if (o.kind === 'security' && o.alive) this.remove(o);
+  }
+
   /** One of the bank's guards, gun out, after `player`. */
   guard(x: number, y: number, z: number, heading: number, player: number): void {
     const o = this.hire('security', x, y, z, heading);
@@ -417,8 +424,12 @@ export class Police {
   private sendStorm(dt: number): void {
     if ((this.stormIn -= dt) > 0 || !this.storming.length || !this.siege || !this.bank?.ready) return;
     this.stormIn = HEIST.police.gapSec;
+    // After whichever of them is inside, a different one each time.
     const crew = this.siege.crew();
-    const s = this.people.find((p) => crew.includes(p.player));
+    const about = this.people.filter((p) => crew.includes(p.player) && p.mode !== 'away');
+    const within = about.filter((p) => inBank(p.at.x, p.at.z, 3));
+    const from = within.length ? within : about;
+    const s = from[Math.floor(Math.random() * from.length)];
     if (!s || this.officers.filter((o) => o.alive && !o.post).length >= POLICE.caps.officers) return;
     // Round the corners of the block: whichever nobody can see, a different one each time.
     const spots = [[-20, -17], [20, -17], [20, 14], [-20, 14], [21, -4], [-21, -4]] as const;
@@ -595,7 +606,7 @@ export class Police {
 
   /** Something a player did: does anybody see (or hear) it, and do they tell the police? */
   private reported(player: number, kind: Crime, at: Vector3): void {
-    if (this.deaf) return;
+    if (this.deaf && (!this.gang || this.gang().includes(player))) return;
     const w = this.of(player);
     if (kind !== 'carTheft' && kind !== 'robbery' && kind !== 'armoury') w.calm = 0;
     if (kind === 'hurtOfficer' || kind === 'killOfficer' || kind === 'attackStation' || kind === 'armoury' || kind === 'wreckPoliceCar' || kind === 'policeCarTheft') {
@@ -1083,8 +1094,17 @@ export class Police {
       this.atPost(o, dt);
       return;
     }
-    const w = o.target ? this.of(o.target) : null;
-    const s = this.suspect(o.target);
+    let w = o.target ? this.of(o.target) : null;
+    let s = this.suspect(o.target);
+    if (o.target && this.gang && (!s || s.mode === 'away')) {
+      // That one's down (or dead): on to the next of them.
+      const next = this.accomplice(o);
+      if (next) {
+        this.assign(o, next.player, 'chase');
+        w = this.of(next.player);
+        s = next;
+      }
+    }
     if (o.target && ((!w?.stars && !(o.kind === 'security' && this.robbing)) || !s || s.mode === 'away')) {
       this.assign(o, 0, 'return');
     }
@@ -1094,6 +1114,17 @@ export class Police {
       return;
     }
     this.pursue(o, w!, s!, dt);
+  }
+
+  /** The nearest of the bank's robbers still on their feet. */
+  private accomplice(o: Officer): Suspect | null {
+    const gang = this.gang?.() ?? [];
+    let best: Suspect | null = null;
+    for (const s of this.people) {
+      if (s.mode === 'away' || !gang.includes(s.player) || (!this.of(s.player).stars && !(o.kind === 'security' && this.robbing))) continue;
+      if (!best || s.at.distanceToSquared(o.pos) < best.at.distanceToSquared(o.pos)) best = s;
+    }
+    return best;
   }
 
   /** At the station: at their desk, on the door, up and down the corridor. */
