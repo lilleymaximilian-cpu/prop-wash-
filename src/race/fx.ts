@@ -15,13 +15,11 @@ import {
   type Scene,
   ShaderMaterial,
   Vector3,
-  type PerspectiveCamera,
 } from 'three';
 import { live, matt } from './dusk';
 import { glowTall } from './kit';
 import { Sculpt } from './sculpt';
 import { glowTexture } from './textures';
-import type { Track } from './track';
 
 const PUFFS = 420;
 const SPARKS = 220;
@@ -64,7 +62,6 @@ export class Fx {
 
   constructor(
     private readonly scene: Scene,
-    private readonly track: Track,
   ) {
     const g = new BufferGeometry();
     g.setAttribute('position', new BufferAttribute(this.puffAt, 3).setUsage(DynamicDrawUsage));
@@ -225,8 +222,7 @@ export class Fx {
   }
 
   /** `fast`: how strongly the air streaks show, 0…1; `run`: metres gone this frame. */
-  update(dt: number, cam: PerspectiveCamera, fast: number, run: number): void {
-    // (Their upload lists are used up when drawn.)
+  update(dt: number, fast: number, run: number): void {
     const p = this.puff;
     if (this.smokeLive > 0) {
       this.smokeLive -= dt;
@@ -314,8 +310,11 @@ export class Fx {
     this.lines.visible = f > 0.01;
     this.lineU.uFast.value = f;
     this.lineU.uRun.value = (this.lineU.uRun.value + run / 46) % 1;
-    // (Fixed to the camera: drawn in its own space.)
-    void cam;
+  }
+
+  /** Everything on show for a moment, so its shaders are made before they're needed. */
+  warm(on: boolean): void {
+    for (const o of [this.puffs, this.sparks, this.lines]) o.visible = on;
   }
 
   /** A clean track for the next race. */
@@ -341,7 +340,6 @@ export class Fx {
     }
     this.bits.dispose();
     this.tex.dispose();
-    void this.track;
   }
 }
 

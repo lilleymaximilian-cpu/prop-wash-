@@ -46,6 +46,9 @@ export class NetRival implements Body {
   get heading(): number {
     return this.racer.heading;
   }
+  get s(): number {
+    return this.racer.s;
+  }
   get vx(): number {
     return this.racer.vx;
   }

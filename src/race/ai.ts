@@ -124,7 +124,9 @@ export class RaceDriver {
   private lane = 0;
   private laneFor = 0;
   /** What it saw a moment ago (its reactions lag behind). */
-  private readonly seen: { t: number; gap: number; d: number; v: number }[] = [];
+  private readonly seen = Array.from({ length: 48 }, () => ({ t: 0, gap: 0, d: 0, v: 0 }));
+  private seenAt = 0;
+  private seenN = 0;
   private clock = 0;
   private mood = 0;
   private moodGoal = 0;
@@ -154,7 +156,7 @@ export class RaceDriver {
     this.still = this.backing = this.slip = this.tries = 0;
     this.wantsReset = false;
     this.lane = this.shift = 0;
-    this.seen.length = 0;
+    this.seenN = 0;
   }
 
   private hold = 0;
@@ -220,9 +222,19 @@ export class RaceDriver {
       track.locate(rival.x, rival.z, track.wrap(car.s + Math.max(-60, Math.min(60, lead))), there);
       const tx = track.at(track.tx, there.s);
       const tz = track.at(track.tz, there.s);
-      this.seen.push({ t: this.clock, gap: track.gap(car.s, there.s), d: there.d, v: rival.vx * tx + rival.vz * tz });
-      while (this.seen.length > 2 && this.seen[1]!.t < this.clock - this.skill.react) this.seen.shift();
-      const r = this.seen[0]!;
+      const now = this.seen[this.seenAt]!;
+      now.t = this.clock;
+      now.gap = track.gap(car.s, there.s);
+      now.d = there.d;
+      now.v = rival.vx * tx + rival.vz * tz;
+      this.seenAt = (this.seenAt + 1) % 48;
+      this.seenN = Math.min(48, this.seenN + 1);
+      let r = now;
+      for (let k = 2; k <= this.seenN; k++) {
+        const o = this.seen[(this.seenAt - k + 96) % 48]!;
+        r = o;
+        if (o.t < this.clock - this.skill.react) break;
+      }
       const base = this.line.offsetAt(car.s);
       const room = (side: number, s: number) => (side > 0 ? track.at(track.right, s) - 1.5 - r.d : r.d + track.at(track.left, s) - 1.5);
       this.laneFor -= dt;

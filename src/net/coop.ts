@@ -117,8 +117,6 @@ export class Coop {
   private room: Room | null = null;
   private readonly remotes = new Map<number, RemoteDrone>();
   private readonly walkers = new Map<number, RemoteWalker>();
-  /** Players you're racing: the race draws their cars itself, so these aren't. */
-  racing: readonly number[] = [];
   /** Show or hide the other players' P tags and health bars. */
   showTags(on: boolean): void {
     for (const w of this.walkers.values()) w.showTag(on);
@@ -592,12 +590,19 @@ export class Coop {
   }
 
   /** Send your drone, send the world (host), and move the other drones. */
+  /** Off somewhere else (a race): the others are told you're not about, once, and then nothing more until you're back. */
+  rest(): void {
+    this.room?.send({ t: 'drone', p: [0, -50, 0], q: [0, 0, 0, 1], s: 0 });
+    this.room?.send(walkerMsg(null, 0, null, 0, null, false));
+    this.room?.send({ t: 'car', s: 0 });
+    this.wasWalking = this.wasCar = false;
+  }
+
   update(dt: number, local: LocalDrone, walker: LocalWalker | null, car: LocalCar | null): void {
     const now = performance.now() / 1000;
     for (const r of this.remotes.values()) r.update(now);
     for (const w of this.walkers.values()) w.update(now, dt, this.seatFrame);
     for (const c of this.cars.values()) c.update(now);
-    for (const n of this.racing) this.cars.get(n)?.hide();
     this.meOnFoot = !!walker;
     if (walker) this.mePos.copy(walker.pilot.pos);
     const room = this.room;

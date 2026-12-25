@@ -131,6 +131,8 @@ export interface Settings {
   musicTrack: number;
   /** Race to Live: how good the computer's driver is. */
   raceLevel: RaceDifficulty;
+  /** Race to Live with fewer flashes and less shake. */
+  raceCalm: boolean;
   /** Hangar → Player appearance: 'soldier', 'recon', 'arctic' or 'scientist' (only once unlocked). */
   look: string;
   /** Things earned: the mad scientist look, unlocked by beating Zombies. */
@@ -167,6 +169,7 @@ function defaults(): Settings {
     musicInFlight: config.audio.musicInFlight,
     musicTrack: -1,
     raceLevel: 'medium',
+    raceCalm: false,
     look: 'soldier',
     unlocked: { scientist: false },
   };
@@ -304,7 +307,8 @@ export function saveBestRaceLap(t: number): void {
   }
 }
 
-const RACE_KEY = 'propwash.race.best';
+// (The circuit was rebuilt: laps of the old one don't count.)
+const RACE_KEY = 'propwash.race.best2';
 
 export function saveBestLap(lap: number | null): void {
   try {

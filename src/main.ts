@@ -735,11 +735,7 @@ const laserEnd = new Vector3();
 
 /** Race to Live: a circuit round the town, against the computer or your room (see modes/raceToLive.ts). */
 const race = new RaceToLive({
-  scene,
-  map,
-  collision,
-  strike,
-  car,
+  renderer,
   enter: () => {
     clearFeed();
     if (riding) leaveRide();
@@ -748,26 +744,32 @@ const race = new RaceToLive({
       flying = false;
     }
     returnBorrowed();
-    // Always run in the supercar (your Hangar car comes back after).
     carBack();
-    car.setLook();
     drone.disarm();
     setWalking(false);
     police.forget(coop.me || 1);
     crashedFor = null;
+    // (Nobody's anywhere in the town: the race has a world of its own.)
     driving = true;
     carView = 'chase';
     carCamReady = false;
+    quietWorld();
+    music.stop(0.6);
+    coop.rest();
   },
-  finished: () => respawn(),
+  finished: () => {
+    respawn();
+    if (settings.musicInFlight) music.start();
+  },
+  relight: () => gunLight(),
   colour: () => paint(settings.car.colour),
-  night: () => settings.graphics.night,
-  look: (from, at, fov, roll) => rig.look(from, at, fov, roll),
+  shadows: () => (graphicsPreset().shadows ? graphicsPreset().shadowMapSize : 0),
+  calm: () => settings.raceCalm,
+  inside: () => carView === 'bonnet',
+  volumes: () => ({ sfx: settings.volume, music: settings.musicVolume }),
+  engine: (revs, load, speed) => sound.setEngine(revs, load, speed),
   flash: (text, seconds) => osd.flash(text, seconds),
   say: (text) => voice.say(text),
-  beep: (kind) => sound.beep(kind),
-  impact: (hard) => sound.impact(hard),
-  tall: () => renderer.domElement.height,
   bestLap: loadBestRaceLap,
   saveBestLap: saveBestRaceLap,
   me: () => coop.me || 1,
@@ -1331,7 +1333,6 @@ function bittenByZombie(damage: number, from: Vector3, kind: 'bite' | 'acid' | '
 let model = new Group();
 applyLoadout();
 
-const NOBODY: number[] = [];
 
 /** End whatever round, run or lesson is on, so two modes never run at once. */
 function endModes(): void {
@@ -1604,6 +1605,15 @@ function frame(now: number): void {
     }
   }
 
+  // Racing: none of the town is run or drawn. (Unless this is the host's machine and someone in the
+  // room isn't racing: then it carries on for them, but still isn't drawn.)
+  if (race.active && !(coop.isHost && race.on && !race.on.everyone)) {
+    raceFrame(dt, input);
+    perf.end();
+    requestAnimationFrame(frame);
+    return;
+  }
+
   // Fixed-timestep physics: run as many 2 ms steps as real time has elapsed.
   // Each step: fly, then sweep that motion against the world.
   let hardestBump = 0;
@@ -1647,8 +1657,8 @@ function frame(now: number): void {
   // Motors fall silent while crashed, blown up or paused.
   // The car: driven, or parked with the handbrake on. It stops while paused (solo).
   const carDt = uiOpen() && !coop.active ? 0 : dt;
-  const carHit = race.on ? 0 : car.update(carDt, driving && !uiOpen() ? input.drive : null);
-  if (race.active) race.update(carDt, input, uiOpen());
+  const carHit = race.active ? 0 : car.update(carDt, driving && !uiOpen() ? input.drive : null);
+  if (race.active) race.update(dt, input, uiOpen());
   sniper.update(carDt);
   arenaTick(carDt);
   warehouse.update(carDt);
@@ -1702,7 +1712,7 @@ function frame(now: number): void {
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
   // (Not in a race: nobody's on the track.)
-  if (driving && !race.on) {
+  if (driving && !race.active) {
     horde.ram(car.pos, Math.abs(car.speed));
     if (police.ram((p, m) => car.contains(p, m), Math.abs(car.speed), car.pos)) sound.impact(0.5);
     const hits = strike.runOverHits(car);
@@ -1730,11 +1740,11 @@ function frame(now: number): void {
     rumble(input.pad, hard ? 1 : 0.4, hard ? 1 : 0.5, hard ? 300 : 120);
     sound.impact(Math.min(1, carHit / config.driving.hardHit));
   }
-  if (!race.on) carCrashed(carDt);
+  if (!race.active) carCrashed(carDt);
   updateHelis(carDt, input);
   // Road traffic stops behind the players' cars rather than driving through them.
   strike.playerCars.length = 0;
-  if (car.present && !race.on) {
+  if (car.present && !race.active) {
     ownCarObstacle.x = car.pos.x;
     ownCarObstacle.z = car.pos.z;
     ownCarObstacle.r = car.halfWidth;
@@ -1788,7 +1798,7 @@ function frame(now: number): void {
     // Riding: you hear the car you're in, from its speed.
     const v = Math.abs(ride.forwardSpeed);
     sound.setEngine(uiOpen() ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
-  } else sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank, car.kind === 'bus');
+  } else if (!race.active) sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank, car.kind === 'bus');
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
   showOffroader();
 
@@ -1877,7 +1887,6 @@ function frame(now: number): void {
   if (flying) heliCamera(dt, uiOpen() || !heliArmed ? 0 : input.heli.aim);
   else if (gunner) gunnerCamera(dt, uiOpen() ? 0 : input.foot.lookX, uiOpen() ? 0 : input.foot.lookY);
   else if (tankCam) tankCamera(dt, tankCam);
-  else if (race.on) race.on.camera(dt, carView, input, uiOpen());
   else if (driving && driveGun) rideCamera(car, 0);
   else if (driving) carCamera(dt, uiOpen() ? 0 : input.drive.lookX, uiOpen() ? 0 : input.drive.lookY, !uiOpen() && input.drive.lookBack, car, cabEye());
   else if (ride && riding) rideCamera(ride, riding.seat);
@@ -1956,7 +1965,6 @@ function frame(now: number): void {
     ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed, turret: car.turretYaw }
     : null;
   coop.showTags(!sniper.active && !duel.active);
-  coop.racing = race.on?.racing ?? NOBODY;
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
@@ -1988,7 +1996,8 @@ function frame(now: number): void {
     frozenDrawn = false;
   }
   perf.drawing();
-  if (inHangar) {
+  if (race.on) race.on.render();
+  else if (inHangar) {
     previewVehicle();
     hangar.render(renderer, dt);
   } else if ((!frozen || !frozenDrawn) && !skip.world && !menu.covers) {
@@ -2047,6 +2056,39 @@ function frame(now: number): void {
   tester.update(input);
   perf.end();
   requestAnimationFrame(frame);
+}
+
+/** Everything you might still be hearing from the town, off. */
+function quietWorld(): void {
+  sound.update(SILENT, 0);
+  sound.setEngine(null);
+  sound.setHelicopter(null);
+  sound.setSiren(null);
+  sound.setBell(null);
+  sound.setDrill(null);
+  sound.pubAmbience(0, false);
+}
+
+let raceStill = false;
+/** One frame of a race: its cars, its circuit, its display, and nothing else in the game. */
+function raceFrame(dt: number, input: ControlState): void {
+  const open = uiOpen();
+  const still = open && !coop.active;
+  race.update(still ? 0 : dt, input, open);
+  music.home(false);
+  if (menu.version !== frozenMenu) {
+    frozenMenu = menu.version;
+    raceStill = false;
+  }
+  perf.drawing();
+  // (Paused: drawn once and left.)
+  if (race.on && !(still && raceStill)) race.on.render();
+  perf.drawn();
+  raceStill = still;
+  frozenDrawn = false;
+  osd.setVisible(false);
+  prompt.update(input.pad, !sound.running);
+  tester.update(input);
 }
 
 const blips: Blip[] = [];
@@ -2622,7 +2664,6 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     settings.graphics.night = !settings.graphics.night;
     saveSettings();
     map.setNight(settings.graphics.night);
-    race.on?.setNight(settings.graphics.night);
     gunLight();
     osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
   }
@@ -5041,8 +5082,8 @@ function applyGraphics(): void {
   map.setShadows(g.shadows, g.shadowMapSize);
   setBankQuality(g.pixelRatio < 1.2);
   map.setNight(settings.graphics.night || zombieNight);
-  race.on?.setNight(settings.graphics.night);
   gunLight();
+  race.on?.light();
 }
 
 const DOWN = new Vector3(0, -1, 0);

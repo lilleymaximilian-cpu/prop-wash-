@@ -1,6 +1,5 @@
 import type { ControlState } from '../input/controls';
 import type { Message } from '../net/room';
-import { forceCar } from '../physics/car';
 import type { Race, RaceDeps, RaceSetup } from '../race/race';
 import { settings } from '../settings';
 
@@ -8,12 +7,14 @@ export interface RaceHooks extends Omit<RaceDeps, 'leave' | 'again'> {
   /** Put the player at the wheel, ready to race (and back to normal afterwards). */
   enter(): void;
   finished(): void;
+  /** Put the lighting shared with the race's cars back how the game has it. */
+  relight(): void;
   flash(text: string, seconds?: number): void;
 }
 
 /**
  * Race to Live, as the rest of the game sees it: a switch. Everything the
- * race is made of (track, barriers, cars, display) is in src/race, which
+ * race is made of (its own scene, circuit, cars, sound, display) is in src/race, which
  * isn't even loaded until a race starts, and is all thrown away at the end.
  */
 export class RaceToLive {
@@ -36,14 +37,15 @@ export class RaceToLive {
   }
 
   startSolo(): void {
-    void this.start({ net: false, no: ++this.no, players: [], level: settings.raceLevel });
+    void this.start({ net: false, no: ++this.no, players: [], level: settings.raceLevel, quick: !!this.race });
   }
 
   /** Host: a race for everyone in the room. */
   startRoom(players: number[]): void {
     this.no = Math.floor(Math.random() * 1e6) * 4 + (this.no % 4);
     const setup: RaceSetup = { net: true, no: ++this.no, players: [...players].sort((a, b) => a - b), level: 'medium' };
-    this.hooks.send({ t: 'rl-start', n: setup.no, ps: setup.players });
+    setup.quick = !!this.race;
+    this.hooks.send({ t: 'rl-start', n: setup.no, ps: setup.players, q: setup.quick ? 1 : 0 });
     void this.start(setup);
   }
 
@@ -53,14 +55,16 @@ export class RaceToLive {
       return;
     }
     const turn = ++this.loading;
-    this.hooks.flash('RACE TO LIVE', 1.5);
     try {
       const { Race } = await import('../race/race');
       if (this.loading !== turn) return; // called off meanwhile
-      forceCar('supercar');
       this.hooks.enter();
-      this.race = new Race({ ...this.hooks, leave: () => this.end(), again: () => this.again() }, setup);
-      this.race.setNight(this.hooks.night());
+      const race = await Race.load({ ...this.hooks, leave: () => this.end(), again: () => this.again() }, setup, () => this.loading === turn);
+      if (!race) {
+        this.hooks.relight();
+        return;
+      }
+      this.race = race;
       for (const [msg, from] of this.early.splice(0)) this.race.receive(msg, from);
     } catch (e) {
       console.error(e);
@@ -96,8 +100,7 @@ export class RaceToLive {
   private putBack(): void {
     this.race?.dispose();
     this.race = null;
-    forceCar(null);
-    this.hooks.car.setLook();
+    this.hooks.relight();
   }
 
   fromRoom(msg: Message, from: number): void {
@@ -105,7 +108,7 @@ export class RaceToLive {
       const players = Array.isArray(msg.ps) ? msg.ps.map(Number).filter((n) => Number.isInteger(n)) : [];
       if (this.hooks.isHost() || !players.includes(this.hooks.me()) || typeof msg.n !== 'number') return;
       this.no = msg.n;
-      void this.start({ net: true, no: msg.n, players, level: 'medium' });
+      void this.start({ net: true, no: msg.n, players, level: 'medium', quick: msg.q === 1 });
     } else if (msg.t === 'rl-end') {
       if (this.active && msg.n === this.no) this.stop('THE HOST ENDED THE RACE');
     } else if (this.race) this.race.receive(msg, from);

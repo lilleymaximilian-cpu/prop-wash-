@@ -153,9 +153,11 @@ export const VIEW = {
   follow: 13,
   /** Widens with speed. */
   fov: 60,
-  fovFast: 84,
+  fovFast: 80,
   /** Shake at top speed (m). */
   shake: 0.016,
+  /** Streaks of air start at this share of top speed. */
+  streaks: 0.62,
 } as const;
 
 // ---------------------------------------------------------------------------
@@ -168,8 +170,10 @@ export const RACE = {
   /** The film before the start, and the 3-2-1 (the near silence before GO is part of its last second). */
   introSec: 10.5,
   countdown: 3.6,
-  /** Seconds between the numbers. */
-  beat: 1.05,
+  /** Seconds between the numbers (three beats of the music). */
+  beat: 180 / 172,
+  /** A rematch goes straight to the grid: this long before the countdown. */
+  quickSec: 1.1,
   /** Physics steps a second, whatever the frame rate. */
   hz: 120,
   /** Grid: how far the first car stands behind the line, between cars, and either side of the middle. */
@@ -205,6 +209,8 @@ export const RACE_LEVELS: RaceDifficulty[] = ['easy', 'medium', 'hard', 'expert'
 /** What sets one computer driver apart from another. They all drive the same car as you. */
 export interface DriverSkill {
   label: string;
+  /** What's on its driver card. */
+  name: string;
   /** Share of the tyres' grip it dares use in a corner. */
   corner: number;
   /** Share of the brakes it counts on: lower brakes earlier. */
@@ -224,8 +230,8 @@ export interface DriverSkill {
 }
 
 export const SKILLS: Record<RaceDifficulty, DriverSkill> = {
-  easy: { label: 'Easy', corner: 0.4, brake: 0.4, gas: 0.5, react: 0.42, wander: 0.05, mistakes: 1.4, help: 0.05, defends: false },
-  medium: { label: 'Medium', corner: 0.55, brake: 0.52, gas: 0.68, react: 0.28, wander: 0.035, mistakes: 0.8, help: 0.035, defends: true },
-  hard: { label: 'Hard', corner: 0.71, brake: 0.68, gas: 0.86, react: 0.16, wander: 0.018, mistakes: 0.4, help: 0.02, defends: true },
-  expert: { label: 'Expert', corner: 0.87, brake: 0.84, gas: 1, react: 0.08, wander: 0.007, mistakes: 0.1, help: 0, defends: true },
+  easy: { label: 'Easy', name: 'SICK NOTE', corner: 0.4, brake: 0.4, gas: 0.5, react: 0.42, wander: 0.05, mistakes: 1.4, help: 0.05, defends: false },
+  medium: { label: 'Medium', name: 'BAD NEWS', corner: 0.55, brake: 0.52, gas: 0.68, react: 0.28, wander: 0.035, mistakes: 0.8, help: 0.035, defends: true },
+  hard: { label: 'Hard', name: 'WIDOWMAKER', corner: 0.71, brake: 0.68, gas: 0.86, react: 0.16, wander: 0.018, mistakes: 0.4, help: 0.02, defends: true },
+  expert: { label: 'Expert', name: 'LAST RITES', corner: 0.87, brake: 0.84, gas: 1, react: 0.08, wander: 0.007, mistakes: 0.1, help: 0, defends: true },
 };

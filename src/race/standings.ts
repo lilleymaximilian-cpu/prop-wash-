@@ -1,4 +1,4 @@
-import { RACE } from './config';
+import { HANDLING, RACE } from './config';
 
 /** One racer's race so far. */
 export interface Row {
@@ -24,6 +24,7 @@ export interface Row {
  */
 export class Standings {
   readonly rows: Row[];
+  private readonly placed: Row[];
   /** Goes up with every change (for sending it on, and redrawing). */
   version = 0;
 
@@ -33,6 +34,7 @@ export class Standings {
     private readonly length: number,
   ) {
     this.rows = racers.map((r) => ({ ...r, passed: 0, at: 0, lapStart: 0, last: null, best: null, finish: null, out: false }));
+    this.placed = [...this.rows];
   }
 
   row(id: number): Row | undefined {
@@ -56,7 +58,7 @@ export class Standings {
   pass(id: number, k: number, t: number): 'no' | 'yes' | 'lap' | 'finish' {
     const r = this.row(id);
     if (!r || r.out || r.finish !== null || k !== r.passed || !(t >= 0)) return 'no';
-    const least = k === 0 ? 0 : this.length / RACE.checkpoints / (RACE.car.top * 1.15);
+    const least = k === 0 ? 0 : this.length / RACE.checkpoints / (HANDLING.top * 1.15);
     if (t - r.at < least * 0.98) return 'no';
     r.passed++;
     r.at = t;
@@ -83,9 +85,9 @@ export class Standings {
     return Math.max(1, Math.min(this.laps, Math.floor((r.passed - 1) / RACE.checkpoints) + 1));
   }
 
-  /** Everyone, first place first. `run` says how far round the race a car is (m), to split those between the same checkpoints. */
+  /** Everyone, first place first (the same list each time, put in order again). `run` says how far round the race a car is (m), to split those between the same checkpoints. */
   order(run: (id: number) => number): Row[] {
-    return [...this.rows].sort((a, b) => {
+    return this.placed.sort((a, b) => {
       if (a.finish !== null || b.finish !== null) return (a.finish ?? Infinity) - (b.finish ?? Infinity) || a.id - b.id;
       if (a.out !== b.out) return a.out ? 1 : -1;
       return b.passed - a.passed || run(b.id) - run(a.id) || a.id - b.id;

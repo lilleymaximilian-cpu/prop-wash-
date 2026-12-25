@@ -275,7 +275,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       {
         image: card('race'),
         badges: [['NEW', 'green'], ['SOLO'], ['2–4 PLAYERS']],
-        blurb: 'Supercars, three laps, right through the town. Beat the computer 1v1, or race your friends.',
+        blurb: 'Supercars, three laps, one floodlit circuit. Beat the computer 1v1, or race your friends.',
         best: () => {
           const t = loadBestRaceLap();
           return t === null ? '' : `BEST LAP ${lapTime(t)}`;
@@ -362,8 +362,8 @@ function racePage(hooks: PauseMenuHooks): MenuPage {
           {
             name: 'The circuit',
             note: `${padKey('RT')} gas · ${padKey('LT')} brake · ${padKey('B')} handbrake`,
-            facts: [['Laps', String(RACE.laps)], ['Lap length', '2 km'], ...(best === null ? [] : [['Best lap', lapTime(best)] as [string, string]])],
-            steps: ['Go on the green light', 'Follow the yellow arrows; the lit green posts are your next checkpoint', 'Lean on a wall and you’ll slide along it, but it costs you speed', `In trouble? Slow down and press ${padKey('A')} to go back to the last checkpoint`],
+            facts: [['Laps', String(RACE.laps)], ['Circuit', 'Heartbreak, 2 km'], ...(best === null ? [] : [['Best lap', lapTime(best)] as [string, string]])],
+            steps: ['Hold the revs in the green for a perfect start', `Tap ${padKey('B')} as you turn in to drift; steer out of it for a kick of speed`, 'Tuck in behind the other car to be pulled along, then pull out', 'Stay off the walls: they cost far more than braking does', `In trouble? Slow down and press ${padKey('A')} to go back on the track`],
           },
         ],
       };
@@ -377,6 +377,17 @@ function racePage(hooks: PauseMenuHooks): MenuPage {
         get: () => RACE_LEVELS.indexOf(settings.raceLevel),
         set: (i) => {
           settings.raceLevel = RACE_LEVELS[i] ?? 'medium';
+          saveSettings();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Effects',
+        hint: 'Reduced: fewer flashes, less camera shake, no streaks.',
+        options: ['Full', 'Reduced'],
+        get: () => (settings.raceCalm ? 1 : 0),
+        set: (i) => {
+          settings.raceCalm = i === 1;
           saveSettings();
         },
       },
