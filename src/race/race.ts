@@ -8,7 +8,7 @@ import type { CollisionWorld } from '../physics/collision';
 import type { StrikeWorld } from '../strike/strikeWorld';
 import type { GameMap } from '../world/map';
 import { RaceDriver, RacingLine } from './ai';
-import { CarView, poseQuat } from './carView';
+import { CarShapes, CarView, poseQuat } from './carView';
 import { RoadClear } from './clear';
 import { RACE, type RaceDifficulty, SKILLS } from './config';
 import { clock, RaceHud, type MapDot, type ResultRow } from './hud';
@@ -88,6 +88,7 @@ export class Race {
   private readonly line: RacingLine;
   private readonly scenery: Scenery;
   private readonly smoke: TyreSmoke;
+  private readonly shapes = new CarShapes();
   private readonly hud: RaceHud;
   readonly rivals: Rival[] = [];
   standings: Standings;
@@ -184,12 +185,12 @@ export class Race {
         const racer = new Racer(this.track);
         racer.place(g.run, g.d);
         const colour = AI_COLOURS.find((c) => far(c, this.deps.colour()))!;
-        this.rivals.push({ id, name: 'RIVAL', colour, view: new CarView(this.deps.scene, colour), pose: newPose(), ai: { racer, driver: new RaceDriver(this.line, racer, setup.level) }, net: null });
+        this.rivals.push({ id, name: 'RIVAL', colour, view: new CarView(this.deps.scene, colour, this.shapes), pose: newPose(), ai: { racer, driver: new RaceDriver(this.line, racer, setup.level) }, net: null });
       } else {
         const net = new NetRival(this.track);
         net.racer.place(g.run, g.d);
         const colour = AI_COLOURS[i % AI_COLOURS.length]!;
-        this.rivals.push({ id, name: `P${id}`, colour, view: new CarView(this.deps.scene, colour), pose: newPose(), ai: null, net });
+        this.rivals.push({ id, name: `P${id}`, colour, view: new CarView(this.deps.scene, colour, this.shapes), pose: newPose(), ai: null, net });
       }
     });
     this.standings = new Standings(order.map((id) => ({ id, name: id === me ? 'YOU' : id === AI_ID ? 'RIVAL' : `P${id}` })), RACE.laps, this.track.length);
@@ -696,7 +697,7 @@ export class Race {
         if (c !== r.colour) {
           r.colour = c;
           r.view.dispose();
-          r.view = new CarView(d.scene, c);
+          r.view = new CarView(d.scene, c, this.shapes);
         }
         break;
       }
@@ -735,6 +736,7 @@ export class Race {
     for (const r of this.rivals) r.view.dispose();
     this.rivals.length = 0;
     this.scenery.dispose();
+    this.shapes.dispose();
     this.smoke.dispose();
     this.hud.dispose();
     this.deps.car.group.visible = true;

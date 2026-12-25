@@ -1,4 +1,5 @@
-import { Euler, Group, type Material, type Mesh, type Object3D, Quaternion, type Scene, Vector3 } from 'three';
+import { BufferAttribute, type BufferGeometry, Euler, Group, type Material, Matrix4, Mesh, type Object3D, Quaternion, type Scene, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { dropTownCar } from '../strike/townCar';
 import { vehicleWithWheels } from '../strike/vehicle';
 import type { CarPose } from './racer';
@@ -8,6 +9,78 @@ const euler = new Euler(0, 0, 0, 'YXZ');
 /** Which way up a car in this pose is. */
 export function poseQuat(p: CarPose, out: Quaternion): Quaternion {
   return out.setFromEuler(euler.set(p.pitch, -p.heading, p.roll));
+}
+
+/**
+ * The supercar is some ninety separate pieces, which is a lot to draw for
+ * every car in a race. This joins those of one material into one (the wheels
+ * apart, as they turn), once, for all of the race's cars to share.
+ */
+export class CarShapes {
+  private readonly joined = new Map<string, BufferGeometry | null>();
+
+  /** Swap the pieces under `root` for joined ones. `part` names it. */
+  join(root: Object3D, part: string): void {
+    root.updateMatrixWorld(true);
+    const inv = new Matrix4().copy(root.matrixWorld).invert();
+    const groups = new Map<string, Mesh[]>();
+    const walk = (o: Object3D) => {
+      if (!o.visible) return;
+      const m = o as Mesh;
+      if (m.isMesh && !Array.isArray(m.material)) {
+        const key = [part, m.material.name, m.castShadow, m.renderOrder, Object.keys(m.geometry.attributes).sort()].join('|');
+        const g = groups.get(key);
+        if (g && g[0]!.material === m.material) g.push(m);
+        else groups.set(g ? `${key}|${m.id}` : key, [m]);
+      }
+      for (const c of o.children) walk(c);
+    };
+    walk(root);
+    for (const [key, meshes] of groups) {
+      if (meshes.length < 2) continue;
+      if (!this.joined.has(key)) this.joined.set(key, mergeGeometries(meshes.map((m) => plain(m, inv))));
+      const geo = this.joined.get(key);
+      if (!geo) continue; // (Pieces that won't go together stay as they are.)
+      const one = new Mesh(geo, meshes[0]!.material);
+      one.castShadow = meshes[0]!.castShadow;
+      one.receiveShadow = meshes[0]!.receiveShadow;
+      one.renderOrder = meshes[0]!.renderOrder;
+      for (const m of meshes) {
+        // (A piece may have others hung from it.)
+        if (m.children.length) m.layers.disableAll();
+        else m.removeFromParent();
+      }
+      root.add(one);
+    }
+  }
+
+  dispose(): void {
+    for (const g of this.joined.values()) g?.dispose();
+    this.joined.clear();
+  }
+}
+
+/** A piece's shape where it sits in the car, as ordinary numbers (the model file packs them smaller). */
+function plain(m: Mesh, inv: Matrix4): BufferGeometry {
+  const g = m.geometry.index ? m.geometry.clone() : m.geometry.clone().setIndex([...Array(m.geometry.attributes.position!.count).keys()]);
+  g.morphAttributes = {};
+  for (const [name, a] of Object.entries(g.attributes)) {
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < a.itemSize; k++) out[i * a.itemSize + k] = a.getComponent(i, k);
+    g.setAttribute(name, new BufferAttribute(out, a.itemSize));
+  }
+  const at = new Matrix4().multiplyMatrices(inv, m.matrixWorld);
+  g.applyMatrix4(at);
+  if (at.determinant() < 0) {
+    // A mirrored piece: its faces the right way round again.
+    const x = g.index!;
+    for (let i = 0; i < x.count; i += 3) {
+      const b = x.getX(i + 1);
+      x.setX(i + 1, x.getX(i + 2));
+      x.setX(i + 2, b);
+    }
+  }
+  return g;
 }
 
 /** Another racer's car: just what's seen of it (its driving is worked out elsewhere). */
@@ -21,13 +94,16 @@ export class CarView {
   constructor(
     private readonly scene: Scene,
     colour: number,
+    shapes: CarShapes,
   ) {
     const built = vehicleWithWheels('supercar', colour);
     const front = Math.min(...built.wheels.map((w) => w.z));
     this.wheels = built.wheels.map((w) => ({ ...w, front: w.z === front }));
     this.body = built.body;
     this.group.add(built.body);
-    for (const w of this.wheels) {
+    shapes.join(built.body, 'body');
+    for (const [i, w] of this.wheels.entries()) {
+      shapes.join(w.mesh, `wheel ${i}`);
       w.mesh.position.set(w.x, w.y, w.z);
       built.body.add(w.mesh);
     }
