@@ -119,6 +119,7 @@ export class Race {
   private offset = 0;
   private bestTrip = Infinity;
   private pingWait = 0;
+  private pings = 0;
   private sendWait = 0;
   private sentVersion = 0;
   private claim: { k: number; t: number; sent: number } | null = null;
@@ -619,7 +620,8 @@ export class Race {
     }
     this.t = this.goAt === null ? -(RACE.gridSec + RACE.countdown) : this.hostNow() - this.goAt;
     if (!host && (this.pingWait -= dt) <= 0) {
-      this.pingWait = this.bestTrip === Infinity ? 0.12 : 2;
+      // Often at first (one answer held up while the track loads would put the clock out), then now and then.
+      this.pingWait = this.pings++ < 24 ? 0.2 : 2;
       d.send({ t: 'rl-ping', c: real });
     }
     if ((this.sendWait -= dt) <= 0) {
@@ -667,7 +669,7 @@ export class Race {
       // The quickest round trip gives the best idea of the host's clock.
       if (trip >= 0 && trip < this.bestTrip * 1.05) {
         const want = msg.h + trip / 2 - now;
-        this.offset = this.bestTrip === Infinity || this.t < -1 ? want : this.offset + (want - this.offset) * 0.3;
+        this.offset = this.bestTrip === Infinity || this.t < -0.5 ? want : this.offset + (want - this.offset) * 0.3;
         this.bestTrip = Math.min(this.bestTrip, trip);
       }
       return;
