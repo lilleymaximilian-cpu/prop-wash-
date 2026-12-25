@@ -1,10 +1,10 @@
-import { RACE, SKILLS, type RaceDifficulty } from './config';
-import { type Body, type Pedals, type Racer, turnRate } from './racer';
+import { HANDLING, SKILLS, type RaceDifficulty } from './config';
+import { type Body, gripAt, type Pedals, type Racer, turnRate } from './racer';
 import { type Place, type Track, turn } from './track';
 
 const NODE = 8; // m between the points the line is worked out on
 const DS = 2; // m between the points of the speed plan
-const HOLD = 1 / 40; // s between decisions
+const HOLD = 1 / 60; // s between decisions
 
 /** The quickest way round: how far right of the middle to be at every `DS` metres, and how fast that can be taken. */
 export class RacingLine {
@@ -28,8 +28,8 @@ export class RacingLine {
       z[i] = track.at(track.z, s);
       nx[i] = -track.at(track.tz, s);
       nz[i] = track.at(track.tx, s);
-      lo[i] = -track.at(track.left, s) + 1.75;
-      hi[i] = track.at(track.right, s) - 1.75;
+      lo[i] = -track.at(track.left, s) + 1.6;
+      hi[i] = track.at(track.right, s) - 1.6;
     }
     const px = (i: number) => x[i]! + nx[i]! * e[i]!;
     const pz = (i: number) => z[i]! + nz[i]! * e[i]!;
@@ -81,9 +81,17 @@ export class RacingLine {
   plan(corner: number, brake: number): Float64Array {
     const n = this.bend.length;
     const v = new Float64Array(n);
-    for (let i = 0; i < n; i++) v[i] = Math.min(RACE.car.top, Math.sqrt((RACE.car.grip * corner) / Math.max(1e-4, Math.abs(this.bend[i]!))));
+    const t = this.track;
+    for (let i = 0; i < n; i++) {
+      const k = this.bend[i]!;
+      const bend = Math.max(1e-4, Math.abs(k));
+      const bank = -t.at(t.lean, (i / n) * t.length) * 9.81 * Math.sign(k);
+      let w: number = HANDLING.top;
+      for (let q = 0; q < 6; q++) w = Math.min(HANDLING.top, Math.sqrt(((gripAt(w) * HANDLING.lockFast) / 0.87 * corner + bank * corner) / bend));
+      v[i] = w;
+    }
     for (let round = 0; round < 2; round++) {
-      for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * RACE.car.brake * brake * DS));
+      for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * HANDLING.brake * brake * DS));
     }
     return v;
   }
@@ -105,7 +113,7 @@ const there: Place = { s: 0, d: 0 };
  * backs out of trouble by itself.
  */
 export class RaceDriver {
-  readonly pedals: Pedals = { gas: 0, brake: 0, steer: 0, handbrake: 0 };
+  readonly pedals: Pedals = { gas: 0, brake: 0, steer: 0, handbrake: 0, stick: true };
   /** Asks to be put back on the track (stuck for good). */
   wantsReset = false;
   private readonly skill;
@@ -253,7 +261,7 @@ export class RaceDriver {
     this.shift += Math.max(-3.4 * dt, Math.min(3.4 * dt, this.lane - this.shift));
 
     // Steer for a point on the line ahead.
-    const far = 5.5 + Math.max(0, v) * 0.4;
+    const far = 5 + Math.max(0, v) * 0.32;
     const s = car.s + far;
     let d = this.line.offsetAt(s) + this.shift + (this.slip > 0 ? this.slipWide : 0);
     d = Math.max(-track.at(track.left, s) + 1.5, Math.min(track.at(track.right, s) - 1.5, d));

@@ -1,14 +1,6 @@
 import { Vector3 } from 'three';
-import type { CollisionWorld } from '../physics/collision';
 import { terrainHeight } from '../world/terrain';
-import { ROUTE } from './route';
-
-/** Rows of the height map run across the track every metre along it, sampled this many times (1 m apart). */
-const COLS = 15;
-const MID = 7;
-/** The town fits in ±HALF m; people and traffic are kept KEEP m clear of the barriers. */
-const HALF = 360;
-const KEEP = 1.6;
+import { LAYOUT, SECTIONS, type SectionId } from './layout';
 
 /** Where something is on the track: how far round (m), and how far right of the middle (m). */
 export interface Place {
@@ -16,79 +8,83 @@ export interface Place {
   d: number;
 }
 
-const from = new Vector3();
-const down = new Vector3(0, -1, 0);
+/** From the road's edge to the barrier (m): the kerb and a strip of run-off. */
+const VERGE = 1.5;
+/** The road rides at least this far over the land. */
+const OVER = 0.35;
+/** Clear height under the flyover (m). */
+const BRIDGE = 7.4;
+/** The steepest climb (rise per metre). */
+const STEEP = 0.085;
 
 /**
- * The circuit as numbers: the middle line every metre, how far off each
- * barrier stands, and how high the ground is. Nothing here is in the physics
- * world: the barriers are two smooth curves the cars are kept between, so
+ * The circuit as numbers: the middle line every metre or so, how wide the
+ * road is, where the barriers stand, how high it is and how it leans. The
+ * barriers are two smooth unbroken curves the cars are kept between, so
  * there's no edge, seam or end for a car to catch on, and no way through.
  */
 export class Track {
-  /** Points round the lap, 1 m apart (near enough: `step` m). */
   readonly n: number;
   readonly step: number;
   readonly length: number;
   readonly x: Float64Array;
   readonly z: Float64Array;
+  /** Road height at the middle, and its slope across (rise per metre to the right). */
+  readonly y: Float64Array;
+  readonly lean: Float64Array;
   /** Unit direction of travel. */
   readonly tx: Float64Array;
   readonly tz: Float64Array;
+  /** Half the road's width. */
+  readonly half: Float64Array;
   /** Barrier's distance to the left and right. */
   readonly left: Float64Array;
   readonly right: Float64Array;
   /** Bend (1/m), + = to the right. */
   readonly bend: Float64Array;
-  private readonly heights: Float32Array;
-  /** Which square metres of the town are on the track or just outside its barriers. */
-  private readonly taken = new Uint8Array(HALF * 2 * HALF * 2);
+  /** Where the flyover crosses the start straight: round the lap below, and above. */
+  readonly under: number;
+  readonly above: number;
+  private readonly starts: { id: SectionId; name: string; s: number }[];
 
-  constructor(collision: CollisionWorld) {
-    const m = ROUTE.length;
-    // A smooth closed curve through the route's points, then even 1 m steps along it.
-    const fine = 12;
+  constructor() {
+    const m = LAYOUT.length;
+    const fine = 40;
     const px: number[] = [];
     const pz: number[] = [];
-    const pl: number[] = [];
-    const pr: number[] = [];
-    const run: number[] = [0];
+    const pw: number[] = [];
+    const pb: number[] = [];
     for (let i = 0; i < m; i++) {
-      const a = ROUTE[(i + m - 1) % m]!;
-      const b = ROUTE[i]!;
-      const c = ROUTE[(i + 1) % m]!;
-      const e = ROUTE[(i + 2) % m]!;
+      const a = LAYOUT[(i + m - 1) % m]!;
+      const b = LAYOUT[i]!;
+      const c = LAYOUT[(i + 1) % m]!;
+      const e = LAYOUT[(i + 2) % m]!;
       for (let k = 0; k < fine; k++) {
         const t = k / fine;
+        const u = t * t * (3 - 2 * t);
         px.push(spline(a[0], b[0], c[0], e[0], t));
         pz.push(spline(a[1], b[1], c[1], e[1], t));
-        pl.push(b[2] + (c[2] - b[2]) * t);
-        pr.push(b[3] + (c[3] - b[3]) * t);
+        pw.push(b[2] + (c[2] - b[2]) * u);
+        pb.push(b[3] + (c[3] - b[3]) * u);
       }
     }
-    for (let i = 1; i <= px.length; i++) run.push(run[i - 1]! + Math.hypot(px[i % px.length]! - px[i - 1]!, pz[i % px.length]! - pz[i - 1]!));
-    this.length = run[px.length]!;
-    this.n = Math.round(this.length);
-    this.step = this.length / this.n;
-    const n = this.n;
-    this.x = new Float64Array(n);
-    this.z = new Float64Array(n);
+    // Even steps along it, the bends rounded off so the wheel turns smoothly in and out of them, then even steps again.
+    let q = even(px, pz, [pw, pb]);
+    for (const l of q.lists.concat([q.x, q.z])) blur(l, 11);
+    q = even(q.x, q.z, q.lists);
+    const n = (this.n = q.x.length);
+    this.length = q.length;
+    this.step = q.length / n;
+    this.x = Float64Array.from(q.x);
+    this.z = Float64Array.from(q.z);
+    this.half = Float64Array.from(q.lists[0]!);
+    this.lean = Float64Array.from(q.lists[1]!, (b) => -Math.tan(b));
+    this.left = this.half.map((w) => w + VERGE);
+    this.right = this.half.map((w) => w + VERGE);
     this.tx = new Float64Array(n);
     this.tz = new Float64Array(n);
-    this.left = new Float64Array(n);
-    this.right = new Float64Array(n);
     this.bend = new Float64Array(n);
-    let j = 0;
-    for (let i = 0; i < n; i++) {
-      const at = i * this.step;
-      while (run[j + 1]! < at) j++;
-      const t = (at - run[j]!) / (run[j + 1]! - run[j]!);
-      const k = (j + 1) % px.length;
-      this.x[i] = px[j]! + (px[k]! - px[j]!) * t;
-      this.z[i] = pz[j]! + (pz[k]! - pz[j]!) * t;
-      this.left[i] = pl[j]! + (pl[k]! - pl[j]!) * t;
-      this.right[i] = pr[j]! + (pr[k]! - pr[j]!) * t;
-    }
+    this.y = new Float64Array(n);
     for (let i = 0; i < n; i++) {
       const a = (i + n - 1) % n;
       const b = (i + 1) % n;
@@ -99,44 +95,101 @@ export class Track {
       this.tz[i] = dz / l;
     }
     for (let i = 0; i < n; i++) {
-      const a = (i + n - 2) % n;
-      const b = (i + 2) % n;
-      this.bend[i] = Math.atan2(this.tx[a]! * this.tz[b]! - this.tz[a]! * this.tx[b]!, this.tx[a]! * this.tx[b]! + this.tz[a]! * this.tz[b]!) / (4 * this.step);
+      const a = (i + n - 3) % n;
+      const b = (i + 3) % n;
+      this.bend[i] = Math.atan2(this.tx[a]! * this.tz[b]! - this.tz[a]! * this.tx[b]!, this.tx[a]! * this.tx[b]! + this.tz[a]! * this.tz[b]!) / (6 * this.step);
     }
-    this.heights = this.survey(collision);
-    this.stake();
-  }
-
-  /** The ground's height across the whole track, kerbs eased into short ramps. */
-  private survey(collision: CollisionWorld): Float32Array {
-    const n = this.n;
-    let h = new Float32Array(n * COLS);
-    for (let i = 0; i < n; i++) {
-      for (let c = 0; c < COLS; c++) {
-        // (Past the barrier the ground is as it is at the barrier's foot.)
-        const d = Math.max(-this.left[i]! + 0.15, Math.min(this.right[i]! - 0.15, c - MID));
-        const x = this.x[i]! - this.tz[i]! * d;
-        const z = this.z[i]! + this.tx[i]! * d;
-        const t = terrainHeight(x, z);
-        const hit = collision.rayStatic(from.set(x, t + 2.2, z), down, 4.2);
-        // A hit right at the top is the inside of a post, not the ground.
-        h[i * COLS + c] = hit === null || hit < 1 ? (c > 0 ? h[i * COLS + c - 1]! : t) : t + 2.2 - hit;
-      }
-    }
-    for (let pass = 0; pass < 4; pass++) {
-      const next = new Float32Array(h.length);
-      for (let i = 0; i < n; i++) {
-        const a = ((i + n - 1) % n) * COLS;
-        const b = ((i + 1) % n) * COLS;
-        for (let c = 0; c < COLS; c++) {
-          const o = i * COLS;
-          const side = pass > 0 ? h[o + c]! : (h[o + Math.max(0, c - 1)]! + h[o + Math.min(COLS - 1, c + 1)]!) / 2;
-          next[o + c] = h[o + c]! * 0.4 + (h[a + c]! + h[b + c]!) * 0.2 + side * 0.2;
+    const near = (x: number, z: number, from: number, to: number) => {
+      let best = from;
+      let d = Infinity;
+      for (let i = from; i < to; i++) {
+        const e = (this.x[i % n]! - x) ** 2 + (this.z[i % n]! - z) ** 2;
+        if (e < d) {
+          d = e;
+          best = i;
         }
       }
-      h = next;
+      return best % n;
+    };
+    // Starts of the parts (rows are roughly evenly met, so look near where each should be).
+    let at = 0;
+    this.starts = SECTIONS.map((sec) => {
+      const row = LAYOUT[sec.row]!;
+      at = sec.row === 0 ? near(row[0], row[1], 0, 60) : near(row[0], row[1], at, n);
+      return { id: sec.id, name: sec.name, s: at * this.step };
+    });
+    this.starts[0]!.s = 0;
+    // The crossing: the closest the way back (upper) comes to the start straight.
+    let cross = [0, 0];
+    let least = Infinity;
+    const low = Math.round(this.start('pulse') / this.step);
+    const lowEnd = Math.round(this.start('artery') / this.step);
+    const high = Math.round((this.start('bypass') - 30) / this.step);
+    const highEnd = Math.round((this.start('ward') + 40) / this.step);
+    for (let i = high; i < highEnd; i++) {
+      for (let j = low; j < lowEnd; j++) {
+        const e = (this.x[i]! - this.x[j]!) ** 2 + (this.z[i]! - this.z[j]!) ** 2;
+        if (e < least) {
+          least = e;
+          cross = [j, i];
+        }
+      }
     }
-    return h;
+    this.under = cross[0]! * this.step;
+    this.above = cross[1]! * this.step;
+    this.grade();
+  }
+
+  /** The road's height: over the land everywhere, with long smooth climbs and drops, and over itself at the bridge. */
+  private grade(): void {
+    const n = this.n;
+    const need = new Array<number>(n);
+    for (let i = 0; i < n; i++) {
+      let top = -Infinity;
+      for (let d = -this.left[i]! - 2.5; d <= this.right[i]! + 2.5; d += 2) {
+        top = Math.max(top, terrainHeight(this.x[i]! - this.tz[i]! * d, this.z[i]! + this.tx[i]! * d) + OVER - this.lean[i]! * d);
+      }
+      need[i] = top;
+    }
+    const lay = (from: number[]) => {
+      let y = [...from];
+      // No climb or drop steeper than STEEP.
+      for (let k = 0; k < 2 * n; k++) y[k % n] = Math.max(y[k % n]!, y[(k + n - 1) % n]! - STEEP * this.step);
+      for (let k = 2 * n; k > 0; k--) y[k % n] = Math.max(y[k % n]!, y[(k + 1) % n]! - STEEP * this.step);
+      from = [...y];
+      for (let k = 0; k < 8; k++) {
+        blur(y, 16);
+        y = y.map((v, i) => Math.max(v, from[i]!));
+      }
+      // Whatever a last smoothing takes off is put back under the whole stretch, not just the peak.
+      blur(y, 10);
+      const short = y.map((v, i) => Math.max(0, from[i]! - v));
+      const lift = short.map((_, i) => {
+        let w = 0;
+        for (let k = -14; k <= 14; k++) w = Math.max(w, short[(i + k + n) % n]!);
+        return w;
+      });
+      blur(lift, 7);
+      return y.map((v, i) => v + lift[i]!);
+    };
+    const first = lay(need);
+    const j = Math.round(this.under / this.step) % n;
+    const c = Math.round(this.above / this.step) % n;
+    for (let k = -17; k <= 17; k++) need[(c + k + n) % n] = Math.max(need[(c + k + n) % n]!, first[j]! + BRIDGE);
+    const y = lay(need);
+    for (let i = 0; i < n; i++) this.y[i] = y[i]!;
+  }
+
+  /** Where a part of the lap starts (m). */
+  start(id: SectionId): number {
+    return this.starts.find((x) => x.id === id)!.s;
+  }
+
+  /** The part of the lap `s` is in. */
+  section(s: number): { id: SectionId; name: string; s: number } {
+    const at = this.wrap(s);
+    for (let i = this.starts.length - 1; i >= 0; i--) if (at >= this.starts[i]!.s) return this.starts[i]!;
+    return this.starts[0]!;
   }
 
   wrap(s: number): number {
@@ -154,12 +207,13 @@ export class Track {
   /** `list`'s value at `s`, blended between its points. */
   at(list: Float64Array, s: number): number {
     const f = this.wrap(s) / this.step;
-    const i = Math.floor(f) % this.n;
-    const t = f - Math.floor(f);
+    const w = Math.floor(f);
+    const i = w % this.n;
+    const t = f - w;
     return list[i]! * (1 - t) + list[(i + 1) % this.n]! * t;
   }
 
-  /** The point `d` m right of the middle at `s` (y on the ground). */
+  /** The point `d` m right of the middle at `s`, on the road. */
   point(s: number, d: number, out: Vector3): Vector3 {
     const tx = this.at(this.tx, s);
     const tz = this.at(this.tz, s);
@@ -172,18 +226,9 @@ export class Track {
     return Math.atan2(this.at(this.tx, s), -this.at(this.tz, s));
   }
 
-  /** Ground height at `s`, `d`. */
+  /** Road height at `s`, `d`. */
   height(s: number, d: number): number {
-    const f = this.wrap(s) / this.step;
-    const i = Math.floor(f) % this.n;
-    const t = f - Math.floor(f);
-    const e = Math.max(0, Math.min(COLS - 1.001, d + MID));
-    const c = Math.floor(e);
-    const u = e - c;
-    const a = i * COLS + c;
-    const b = ((i + 1) % this.n) * COLS + c;
-    const h = this.heights;
-    return (h[a]! * (1 - u) + h[a + 1]! * u) * (1 - t) + (h[b]! * (1 - u) + h[b + 1]! * u) * t;
+    return this.at(this.y, s) + this.at(this.lean, s) * d;
   }
 
   /** Where (x, z) is on the track, starting from a nearby `s` it was at a moment ago. */
@@ -191,67 +236,66 @@ export class Track {
     let s = near;
     let d = 0;
     for (let k = 0; k < 5; k++) {
-      const cx = this.at(this.x, s);
-      const cz = this.at(this.z, s);
-      let tx = this.at(this.tx, s);
-      let tz = this.at(this.tz, s);
+      const f = this.wrap(s) / this.step;
+      const w = Math.floor(f);
+      const i = w % this.n;
+      const j = (i + 1) % this.n;
+      const t = f - w;
+      let tx = this.tx[i]! * (1 - t) + this.tx[j]! * t;
+      let tz = this.tz[i]! * (1 - t) + this.tz[j]! * t;
       const l = Math.hypot(tx, tz) || 1;
       tx /= l;
       tz /= l;
-      const ex = x - cx;
-      const ez = z - cz;
+      const ex = x - (this.x[i]! * (1 - t) + this.x[j]! * t);
+      const ez = z - (this.z[i]! * (1 - t) + this.z[j]! * t);
       d = -ex * tz + ez * tx;
       const along = ex * tx + ez * tz;
       // (Inside a bend the middle line goes by quicker than you do.)
-      s += Math.max(-6, Math.min(6, along / Math.max(0.35, 1 - this.at(this.bend, s) * d)));
+      s += Math.max(-6, Math.min(6, along / Math.max(0.35, 1 - this.bend[i]! * d)));
       if (Math.abs(along) < 0.002) break;
     }
     out.s = this.wrap(s);
     out.d = d;
     return out;
   }
-
-  /** The nearest place on the whole track (slow: only for finding something from scratch). */
-  find(x: number, z: number, out: Place): Place {
-    let best = 0;
-    let bestD = Infinity;
-    for (let i = 0; i < this.n; i += 3) {
-      const q = (this.x[i]! - x) ** 2 + (this.z[i]! - z) ** 2;
-      if (q < bestD) {
-        bestD = q;
-        best = i;
-      }
-    }
-    return this.locate(x, z, best * this.step, out);
-  }
-
-  private stake(): void {
-    for (let i = 0; i < this.n; i++) {
-      for (let d = -this.left[i]! - KEEP; d <= this.right[i]! + KEEP; d += 0.5) {
-        const x = Math.floor(this.x[i]! - this.tz[i]! * d) + HALF;
-        const z = Math.floor(this.z[i]! + this.tx[i]! * d) + HALF;
-        if (x >= 0 && z >= 0 && x < HALF * 2 && z < HALF * 2) this.taken[z * HALF * 2 + x] = 1;
-      }
-    }
-  }
-
-  /** Is (x, z) on the track, or hard up against its barriers? */
-  covers(x: number, z: number): boolean {
-    const a = Math.floor(x) + HALF;
-    const b = Math.floor(z) + HALF;
-    return a >= 0 && b >= 0 && a < HALF * 2 && b < HALF * 2 && this.taken[b * HALF * 2 + a] === 1;
-  }
-
-  /** Is (x, z) between the barriers, grown by `margin` m? (Slow: once, at the start.) */
-  inside(x: number, z: number, margin: number): boolean {
-    const p = this.find(x, z, { s: 0, d: 0 });
-    const near = Math.hypot(this.at(this.x, p.s) - x, this.at(this.z, p.s) - z);
-    return near < 9 + margin && p.d > -this.at(this.left, p.s) - margin && p.d < this.at(this.right, p.s) + margin;
-  }
 }
 
 function spline(a: number, b: number, c: number, d: number, t: number): number {
   return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+}
+
+/** A closed line and what goes with it, at even steps of about a metre. */
+function even(x: number[], z: number[], lists: number[][]): { x: number[]; z: number[]; lists: number[][]; length: number } {
+  const m = x.length;
+  const run = [0];
+  for (let i = 1; i <= m; i++) run.push(run[i - 1]! + Math.hypot(x[i % m]! - x[i - 1]!, z[i % m]! - z[i - 1]!));
+  const length = run[m]!;
+  const n = Math.round(length);
+  const all = [x, z, ...lists];
+  const out = all.map(() => new Array<number>(n));
+  let j = 0;
+  for (let i = 0; i < n; i++) {
+    const at = (i * length) / n;
+    while (run[j + 1]! < at) j++;
+    const t = (at - run[j]!) / (run[j + 1]! - run[j]!);
+    all.forEach((l, k) => (out[k]![i] = l[j]! + (l[(j + 1) % m]! - l[j]!) * t));
+  }
+  return { x: out[0]!, z: out[1]!, lists: out.slice(2), length };
+}
+
+/** Smooth a closed list in place, over about `r` either side. */
+function blur(list: number[], r: number): void {
+  const n = list.length;
+  for (let pass = 0; pass < 3; pass++) {
+    const was = [...list];
+    const k = Math.max(1, Math.round(r / 1.7));
+    let sum = 0;
+    for (let i = -k; i <= k; i++) sum += was[(i + n) % n]!;
+    for (let i = 0; i < n; i++) {
+      list[i] = sum / (2 * k + 1);
+      sum += was[(i + k + 1) % n]! - was[(i - k + n) % n]!;
+    }
+  }
 }
 
 /** An angle brought back to between −π and π. */
