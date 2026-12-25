@@ -132,6 +132,11 @@ export class StaticBuilder {
     return b;
   }
 
+  /** Where the frame is, as a matrix (don't change it). */
+  get matrix(): Matrix4 {
+    return this.frame;
+  }
+
   /** World position of a point given in the current frame's local coordinates. */
   toWorld(x: number, y: number, z: number): Vector3 {
     return new Vector3(x, y, z).applyMatrix4(this.frame);

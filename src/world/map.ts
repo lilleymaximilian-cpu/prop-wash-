@@ -44,7 +44,7 @@ import { buildWarehouse } from './structures/warehouse';
 import { makeCreditFrame } from './creditFrame';
 import { buildSafeHouse } from './structures/safeHouse';
 import { ECONOMY, HOUSE_PERKS } from '../zombies/config';
-import { buildSniperArena, sniperStart } from './structures/sniperArena';
+import { buildSniperArena, SNIPER_ARENA, sniperStart } from './structures/sniperArena';
 import { buildRifleArena } from './structures/rifleArena';
 import { buildCountryside } from './countryside';
 import { RIFLE_ARENA } from './structures/rifleArena';
@@ -295,7 +295,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   });
 
   // The sniper platform, out in the south-east corner, with a pad at P1's end.
-  scene.add(...buildSniperArena(b));
+  const sniperExtras = buildSniperArena(b);
+  scene.add(...sniperExtras);
   const arena = sniperStart(0);
   spawns.push({ name: 'Sniper platform', x: arena.x, y: arena.y + MAX_HALF_HEIGHT + 0.05, z: arena.z, headingDeg: arena.headingDeg });
   // (The arena's own walls aren't always there: nothing hides behind them.)
@@ -313,15 +314,18 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   const cityLights = buildCityLights();
   scene.add(cityLights.group);
   scene.add(chunks);
-  // The rifle arena hangs high over the corner of the map: only there once you're near it, not a slab in the sky.
-  const inArena = (o: Object3D) => {
+  // The two arenas hang high over the corners of the map: only there once you're near them, not slabs in the sky.
+  const inArena = (at: { x: number; z: number }, hx: number, hz: number) => (o: Object3D) => {
     const g = (o as Mesh).geometry;
     if (!g) return false;
     if (!g.boundingSphere) g.computeBoundingSphere();
     const c = g.boundingSphere!.center;
-    return Math.abs(c.x - RIFLE_ARENA.x) < 60 && Math.abs(c.z - RIFLE_ARENA.z) < 45;
+    return Math.abs(c.x - at.x) < hx && Math.abs(c.z - at.z) < hz;
   };
-  const arenaMeshes = [...chunks.children.filter(inArena), rifleExtras];
+  const arenas = [
+    { at: RIFLE_ARENA, near: 170, meshes: [...chunks.children.filter(inArena(RIFLE_ARENA, 60, 45)), rifleExtras] },
+    { at: SNIPER_ARENA, near: 260, meshes: [...chunks.children.filter(inArena(SNIPER_ARENA, 100, 50)), ...sniperExtras] },
+  ];
   // Fine trim per square, with the centre and reach of each, for hiding it when far off.
   const lod = (list: Mesh[], range: number) => list.map((mesh) => {
     const s = mesh.geometry.boundingSphere!;
@@ -406,9 +410,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       small.update(cameraPos);
       pubTv.update(dt, cameraPos);
       for (const f of fine) f.mesh.visible = f.c.distanceToSquared(cameraPos) < f.reach2;
-      const nearArena = Math.hypot(cameraPos.x - RIFLE_ARENA.x, cameraPos.z - RIFLE_ARENA.z) < 170;
-      for (const m of arenaMeshes) if (!nearArena) m.visible = false;
-      else if (!fineMeshes.has(m)) m.visible = true;
+      for (const a of arenas) {
+        const near = Math.hypot(cameraPos.x - a.at.x, cameraPos.z - a.at.z) < a.near;
+        for (const m of a.meshes) if (!near) m.visible = false;
+        else if (!fineMeshes.has(m)) m.visible = true;
+      }
     },
   };
 }

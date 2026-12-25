@@ -5,6 +5,7 @@ import { PAVEMENT } from '../roads';
 import { roadCurve } from '../roadCurve';
 import { terrainHeight } from '../terrain';
 import { addBin } from '../bins';
+import { streetTree } from '../trees';
 
 /*
  * The west road past the parade and the Coach and Horses (layout.ts road 13):
@@ -194,12 +195,6 @@ export function buildPubStreet(b: StaticBuilder): void {
   for (let s = -70; s <= 70; s += 13) {
     if (Math.abs(s - cross) < 8 || Math.abs(s + 26) < 4 || (s > 0 && s < 62)) continue; // (none where the bus pulls in and out)
     frame(spot(s, kerbside + 0.1, -1));
-    const h = 3.4 + (k % 3) * 0.5;
-    const g = [0x3f6e2c, 0x4a7a32, 0x376426][k++ % 3]!;
-    b.box(0, 0.02, 0, 1.3, 0.04, 1.3, 0x3a3a38, nc);
-    b.cylinder(0, 0, 0, 0.15, h, 0x5a4532);
-    b.box(0, h + 0.5, 0, 2.6, 1.6, 2.6, g, { collide: false, jitter: 0.2 });
-    b.box(0.2, h + 1.5, -0.1, 1.9, 1.1, 1.9, g, { collide: false, jitter: 0.25 });
-    b.box(-0.1, h + 2.2, 0.1, 1.1, 0.8, 1.1, g, { collide: false, jitter: 0.25 });
+    streetTree(b, 0, 0, 0, k++);
   }
 }

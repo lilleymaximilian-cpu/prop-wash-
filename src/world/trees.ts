@@ -16,6 +16,7 @@ import {
 } from 'three';
 
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { StaticBuilder } from './builder';
 import type { CollisionWorld } from '../physics/collision';
 import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
@@ -167,6 +168,21 @@ function treeModel(kind: Kind, seed: number, low = false): BufferGeometry {
   if (!merged) throw new Error('tree merge failed');
   merged.computeVertexNormals();
   return merged;
+}
+
+const street = new Map<number, BufferGeometry>();
+/** A street tree in its grille, `k` picking which: the same sort as grow in the fields, pruned to fit a pavement. */
+export function streetTree(b: StaticBuilder, x: number, y: number, z: number, k: number): void {
+  const kind = k % 6;
+  let model = street.get(kind);
+  if (!model) street.set(kind, (model = treeModel(kind % 3 === 2 ? 'birch' : 'round', 700 + kind * 13)));
+  const g = model.clone();
+  const s = 0.62 + ((k * 7) % 5) * 0.03;
+  g.scale(s, s * (kind % 3 === 2 ? 1 : 1.12), s).rotateY(k * 1.7).translate(x, y, z);
+  g.applyMatrix4(b.matrix);
+  b.raw(g);
+  b.box(x, y + 0.02, z, 1.4, 0.05, 1.4, 0x3a3a38, { collide: false });
+  b.collider(x, y + 1.5, z, 0.32, 3, 0.32);
 }
 
 /** The tree kinds and how often each appears (pine-heavy in the forest). */

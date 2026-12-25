@@ -322,6 +322,9 @@ function trimmed(): Map<number, number> {
   }
   return trims;
 }
+/** How far out you can go before you're turned back (m from the middle, each way). */
+export const EDGE = SIZE / 2 - 25;
+
 /** Let the ground down at (x, z) if it stands above `top`. */
 function letDown(x: number, z: number, top: number): boolean {
   const over = drawnHeight(x, z) - top;
@@ -583,6 +586,7 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
       group.add(mesh);
     }
   }
+  group.add(...buildBeyond(material));
   group.matrixAutoUpdate = false;
 
   const index = geo.getIndex();
@@ -594,6 +598,49 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   });
   collision.addTrimesh(new Float32Array(pos.array), new Uint32Array(solid));
   return group;
+}
+
+/** How far the hills carry on past the edge, out into the haze (m): square rings, wider and wider apart. */
+const BEYOND = [-3, 0, 12, 35, 80, 160, 300, 520, 800];
+
+/** The land beyond the map: nothing but hills, coarser the further off, one piece a side. You can't get there (see EDGE). */
+function buildBeyond(material: MeshLambertMaterial): Mesh[] {
+  const n = 140;
+  const half = SIZE / 2;
+  const c = new Color();
+  return [0, 1, 2, 3].map((side) => {
+    const pos: number[] = [];
+    const col: number[] = [];
+    const uv: number[] = [];
+    const idx: number[] = [];
+    BEYOND.forEach((out, r) => {
+      const k = (half + out) / half;
+      for (let i = 0; i <= n; i++) {
+        const a = (-half + (i * SIZE) / n) * k;
+        const e = half * k;
+        const [x, z] = side === 0 ? [a, -e] : side === 1 ? [e, a] : side === 2 ? [-a, e] : [-e, -a];
+        // Tucked just under the ground at the join.
+        const y = out < 0 ? drawnHeight(x, z) - 0.6 : out === 0 ? drawnHeight(Math.max(-half + 0.01, Math.min(half - 0.01, x)), Math.max(-half + 0.01, Math.min(half - 0.01, z))) - 0.03 : terrainHeight(x, z);
+        pos.push(x, y, z);
+        groundColour(x, z, y, c).toArray(col, col.length);
+        uv.push(x / SIZE + 0.5, 0.5 - z / SIZE);
+        if (r && i) {
+          const p = r * (n + 1) + i;
+          idx.push(p - n - 2, p - 1, p - n - 1, p - n - 1, p - 1, p);
+        }
+      }
+    });
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
+    geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
+    geo.setIndex(idx.reverse());
+    geo.computeVertexNormals();
+    const mesh = new Mesh(geo, material);
+    mesh.renderOrder = LATE.ground;
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  });
 }
 
 /** Is this cell of the ground dug away, for a cellar? */

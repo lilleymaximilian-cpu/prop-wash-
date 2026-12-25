@@ -78,7 +78,7 @@ import { PUB_AT } from './world/structures/pub';
 import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
 import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
 import { Canopy } from './strike/parachute';
-import { terrainHeight } from './world/terrain';
+import { EDGE, terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
 import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
@@ -1782,6 +1782,7 @@ function frame(now: number): void {
   // feed-loss static, in slow motion at the start of the aftermath. In co-op the
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
+  mapEdge(dt);
   strike.target = flying || gunner ? heli.local(0, 2, 0, carAim) : driving ? car.local(0, 1.2, carAim) : ride ? ride.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
@@ -4284,6 +4285,38 @@ function drawBlade(on: boolean): void {
   viewKatana.motion.draw();
   sound.bladeRing(0.5);
 }
+
+/** Said it's the edge, till you're well back in. */
+let edgeTold = false;
+/** The edge of the map: on foot or driving you can't go past it; flying, you're blown back in. */
+function mapEdge(dt: number): void {
+  const pos = flying ? heli.pos : driving ? car.pos : walking ? walker.pos : drone.armed ? drone.state.pos : null;
+  if (!pos || gunner) return;
+  const out = Math.max(Math.abs(pos.x), Math.abs(pos.z)) - EDGE;
+  if (out < -15) edgeTold = false;
+  if (out < -2) return;
+  if (!edgeTold) {
+    edgeTold = true;
+    osd.flash('EDGE OF THE MAP  TURN BACK', 2.2);
+  }
+  if (out <= 0) return;
+  for (const k of ['x', 'z'] as const) {
+    const side = Math.sign(pos[k]);
+    const over = Math.abs(pos[k]) - EDGE;
+    if (over <= 0) continue;
+    if (flying || !(driving || walking)) {
+      const vel = flying ? heli.vel : drone.state.vel;
+      if (vel[k] * side > 0) vel[k] *= Math.max(0, 1 - 2.5 * dt);
+      vel[k] -= side * Math.min(150, 6 + over * over * 0.4) * dt;
+      continue;
+    }
+    pos[k] = EDGE * side;
+    if (!driving) continue;
+    const v = car.velocity(edgePush)[k];
+    if (v * side > 0) car.shove(edgePush.set(0, 0, 0).setComponent(k === 'x' ? 0 : 2, -v * 1.15), 0);
+  }
+}
+const edgePush = new Vector3();
 
 /** The katana, before your body moves: start and run its cuts, and land them. */
 function bladeInput(dt: number, f: ControlState['foot'], pad: Gamepad | null): void {

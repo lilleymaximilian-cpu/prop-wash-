@@ -2,6 +2,7 @@ import type { StaticBuilder } from '../builder';
 import { BANK, OFFICE_TOWER } from '../layout';
 import { onTarmac } from '../roads';
 import { terrainHeight } from '../terrain';
+import { streetTree } from '../trees';
 import { addBin } from '../bins';
 import { beacon, chance, pane, type Room } from '../cityLights';
 
@@ -292,18 +293,6 @@ type Rect = [number, number, number, number];
 const free = (x: number, z: number, keep: Rect[], pad: number): boolean =>
   keep.every(([x0, x1, z0, z1]) => x < x0 - pad || x > x1 + pad || z < z0 - pad || z > z1 + pad);
 
-/** A street tree: trunk, a tree-pit grille, and a layered canopy (varied by `k`). */
-function tree(b: StaticBuilder, x: number, y: number, z: number, k: number): void {
-  const h = 3.2 + (k % 3) * 0.6;
-  b.box(x, y + 0.03, z, 1.4, 0.06, 1.4, 0x3a3a38, { collide: false }); // grille
-  b.cylinder(x, y, z, 0.16, h, 0x5a4532);
-  const greens = [0x3f6e2c, 0x4a7a32, 0x376426];
-  const g = greens[k % 3]!;
-  b.box(x, y + h + 0.4, z, 2.8, 1.6, 2.8, g, { collide: false, jitter: 0.2 });
-  b.box(x + 0.2, y + h + 1.5, z - 0.1, 2.0, 1.2, 2.0, g, { collide: false, jitter: 0.25 });
-  b.box(x - 0.1, y + h + 2.3, z + 0.1, 1.2, 0.8, 1.2, g, { collide: false, jitter: 0.25 });
-}
-
 /** A lamp post with its head over the path. */
 function lamp(b: StaticBuilder, x: number, y: number, z: number): void {
   b.cylinder(x, y, z, 0.08, 4.6, 0x2f3236);
@@ -333,7 +322,7 @@ function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number,
   let k = seed;
   const edge = (x: number, z: number) => {
     if (!free(x, z, keep, 2.2) || onTarmac(x, z, 0.9)) return;
-    if (k++ % 2) tree(b, x, y, z, k);
+    if (k++ % 2) streetTree(b, x, y, z, k);
     else lamp(b, x, y, z);
   };
   for (let x = x0 + 4; x <= x1 - 4; x += 9) {
@@ -408,8 +397,8 @@ function forecourt(b: StaticBuilder, w: number, d: number, m: number): void {
     b.box(s * (w / 2 + m - 0.15), 0.08, 0, 0.3, 0.16, d + 2 * m - 0.6, 0x6a6862, { collide: false });
   }
   if (m >= 2.5) {
-    tree(b, -w / 2 - m / 2, 0.06, -d / 2 - m / 2, 1);
-    tree(b, w / 2 + m / 2, 0.06, d / 2 + m / 2, 2);
+    streetTree(b, -w / 2 - m / 2, 0.06, -d / 2 - m / 2, 1);
+    streetTree(b, w / 2 + m / 2, 0.06, d / 2 + m / 2, 2);
     addBin(b, w / 2 + m / 2, 0.06, -d / 2 - m / 2, 'litter', 0x2d4a36, 0x23382a);
   }
 }
