@@ -107,8 +107,8 @@ export const WALLS = {
     [30, 0.43],
     [45, 0.54],
     [55, 0.72],
-    [70, 0.8],
-    [90, 0.88],
+    [70, 0.76],
+    [90, 0.81],
   ],
   /** Below this speed hits cost less, in proportion. */
   fullFrom: 12,
