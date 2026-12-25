@@ -476,7 +476,7 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 
 ## Credits
 
-- Race to Live cars: "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets (logo plate blanked, slimmed for the game). A framed credit hangs on the warehouse's east wall.
+- "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets: the race car in earlier versions, no longer in the game. A framed credit still hangs on the warehouse's east wall.
 
 **The rifle warehouse (Warehouse card):** a 92 × 60 m distribution shed with a 12.5 m roof, used by Warehouse Solo and Rifle 1v1 (`src/world/structures/rifleArena.ts`). Three rows of 5.6 m racking with stocked shelves fill the north; a main floor in the middle has a container divider, forklifts, a conveyor and crate walls with narrow gaps in the top row to peek and shoot through; roofed office and dock blocks (desks, records room, break room, a lorry trailer bay, roller doors) sit either side of a hall under the mezzanine, whose shift office has its own roof. Upstairs: a catwalk along the north wall, an east–west gantry over the main floor and the mezzanine, joined by a bridge, with six flights of stairs. Railings stop you walking off but let bullets through. Floor markings sit in separate layers so nothing flickers.
 

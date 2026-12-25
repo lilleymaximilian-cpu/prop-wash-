@@ -3,7 +3,6 @@ import { POLICE, type Crime } from './police/config';
 import { PAD_TOP, RELEASE_SPOT, ROOF_PAD } from './world/structures/policeStation';
 import './style.css';
 import { setBusLight } from './strike/busModel';
-import { loadSupercarModel, setSupercarNight } from './strike/supercarModel';
 import { AdditiveBlending, Color, SpotLight, CylinderGeometry, DoubleSide, Fog, Group, MathUtils, Matrix4, Mesh, MeshBasicMaterial, PMREMGenerator, Quaternion, Vector2, Vector3, Vector4, type Light, type Object3D } from 'three';
 import type { Message } from './net/room';
 import { config } from './config';
@@ -114,11 +113,10 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await Promise.all([lightBank(map.bankSkins), loadSupercarModel(gunEnv), loadTownCar(), loadOperatorModel('operator'), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
+await Promise.all([lightBank(map.bankSkins), loadTownCar(), loadOperatorModel('operator'), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
-  setSupercarNight(settings.graphics.night);
   setBusLight(gunEnv, settings.graphics.night);
   setTownCarLight(gunEnv, settings.graphics.night);
   setOperatorLight(gunEnv, settings.graphics.night ? 0.12 : 1);

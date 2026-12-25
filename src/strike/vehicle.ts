@@ -18,7 +18,6 @@ import {
 import { BUS, busParts, busWhole, charBus, openDoors, type BusParts } from './busModel';
 import { doorsOpen, DWELL } from './busTimes';
 import { BUS_STOPS, busRoute, newPose } from '../world/busRoute';
-import { conceptOn, supercarParts, supercarWhole } from './supercarModel';
 import { LIGHT_BAR, policeCar } from '../world/structures/policeCar';
 import { charTownCar, townCarParts, townCarWhole } from './townCar';
 import { supercarProto } from '../world/structures/supercars';
@@ -1068,7 +1067,7 @@ export interface LooseWheel {
  * its own part, to turn, steer and ride up and down on the suspension.
  */
 export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group; wheels: LooseWheel[] } {
-  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? (conceptOn() ? supercarParts(paint) : townCarParts(paint)) : null;
+  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint) : null;
   if (fancy) {
     for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
     return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };
@@ -1092,7 +1091,7 @@ export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group;
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
 export function vehicleModel(kindId: KindId, paint: number): Group {
   if (kindId === 'bus') return busWhole().body;
-  const fancy = kindId === 'supercar' ? (conceptOn() ? supercarWhole(paint) : townCarWhole(paint)) : null;
+  const fancy = kindId === 'supercar' ? townCarWhole(paint) : null;
   if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];
   const g = new Group();

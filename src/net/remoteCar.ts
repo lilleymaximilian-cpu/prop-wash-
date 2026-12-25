@@ -1,6 +1,5 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { dropTownCar } from '../strike/townCar';
-import { conceptOn } from '../strike/supercarModel';
 import { Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
@@ -200,7 +199,7 @@ export class RemoteCar {
   }
 
   private setLook(car: string, colour: number): void {
-    const key = `${car}|${colour}|${conceptOn()}`;
+    const key = `${car}|${colour}`;
     if (key === this.lookKey) return;
     this.lookKey = key;
     const id: CarId = (CAR_IDS as string[]).includes(car) ? (car as CarId) : CAR_IDS[0]!;

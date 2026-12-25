@@ -3,7 +3,6 @@ import type { Message } from '../net/room';
 import { forceCar } from '../physics/car';
 import type { Race, RaceDeps, RaceSetup } from '../race/race';
 import { settings } from '../settings';
-import { setConceptOn } from '../strike/supercarModel';
 
 export interface RaceHooks extends Omit<RaceDeps, 'leave' | 'again'> {
   /** Put the player at the wheel, ready to race (and back to normal afterwards). */
@@ -58,7 +57,6 @@ export class RaceToLive {
     try {
       const { Race } = await import('../race/race');
       if (this.loading !== turn) return; // called off meanwhile
-      setConceptOn(true);
       forceCar('supercar');
       this.hooks.enter();
       this.race = new Race({ ...this.hooks, leave: () => this.end(), again: () => this.again() }, setup);
@@ -98,7 +96,6 @@ export class RaceToLive {
   private putBack(): void {
     this.race?.dispose();
     this.race = null;
-    setConceptOn(false);
     forceCar(null);
     this.hooks.car.setLook();
   }
