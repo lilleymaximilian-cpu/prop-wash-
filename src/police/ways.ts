@@ -17,6 +17,8 @@ const MOST = 1500;
 const LOOKS = 170;
 /** Going over something chest-high to head-high counts as this much extra walking (m). */
 const CLIMB = 9;
+/** How keenly a search heads straight for where it's going: higher finds a way sooner, if not always quite the shortest. */
+const KEEN = 1.4;
 /** The furthest ahead (m) a way is worked out: for anywhere beyond, it's that far in the right direction. */
 const REACH = 48;
 
@@ -33,6 +35,8 @@ interface Job {
   over: Set<number>;
   done: Set<number>;
   start: number;
+  /** The squares it set off from. */
+  seeds: Set<number>;
   from: Vector3;
   near: number;
   nearGap: number;
@@ -64,10 +68,31 @@ export class Ways {
       x = a.x + ((x - a.x) * REACH) / d;
       z = a.z + ((z - a.z) * REACH) / d;
     }
-    const start = key(Math.round(a.x / CELL), Math.round(a.z / CELL));
+    // From the squares round them they can step straight to: the nearest may be in the wall they're beside.
+    const i0 = Math.round(a.x / CELL);
+    const k0 = Math.round(a.z / CELL);
+    const start = key(i0, k0);
+    const cost = new Map<number, number>();
+    const score = new Map<number, number>();
+    const open: number[] = [];
+    for (let i = i0 - 1; i <= i0 + 1; i++)
+      for (let k = k0 - 1; k <= k0 + 1; k++) {
+        const far = Math.hypot(i * CELL - a.x, k * CELL - a.z);
+        if (far > CELL * 1.3 || !this.see(a.x, a.z, i * CELL, k * CELL, 0.75) || !this.see(i * CELL, k * CELL, a.x, a.z, 0.75)) continue;
+        open.push(key(i, k));
+        cost.set(key(i, k), far);
+        score.set(key(i, k), far + Math.hypot(i * CELL - x, k * CELL - z) * KEEN);
+      }
+    if (!open.length) {
+      open.push(start);
+      cost.set(start, 0);
+      score.set(start, 0);
+    }
+    open.sort((p, q) => score.get(p)! - score.get(q)!);
+    const seeds = new Set(open);
     const goal = key(Math.round(x / CELL), Math.round(z / CELL));
     this.jobs.push({
-      id, gx: x, gz: z, goal, start, open: [start], cost: new Map([[start, 0]]), score: new Map([[start, 0]]), via: new Map(), over: new Set(), done: new Set(),
+      id, gx: x, gz: z, goal, start, seeds, open, cost, score, via: new Map(), over: new Set(), done: new Set(),
       from: a.clone(), near: start, nearGap: d, finish,
     });
   }
@@ -86,9 +111,11 @@ export class Ways {
   }
 
   /** A little more of whoever's first in the queue. */
-  update(): void {
-    this.looks = LOOKS;
-    let squares = 260;
+  update(dt: number): void {
+    // The same number a second whatever the frame rate, or at 30 a second they'd wait twice as long to be told.
+    const much = Math.max(1, Math.min(3, dt * 60));
+    this.looks = LOOKS * much;
+    let squares = 260 * much;
     while (this.jobs.length && this.looks > 0 && squares-- > 0) {
       const j = this.jobs[0]!;
       const found = this.search(j);
@@ -111,6 +138,8 @@ export class Ways {
     const i = ix(n);
     const k = iz(n);
     const gap = Math.hypot(i * CELL - j.gx, k * CELL - j.gz);
+    // (Whoever it's to may be up against a wall, with the square they're in inside it.)
+    if (gap < CELL * 1.3 && this.see(i * CELL, k * CELL, j.gx, j.gz, 0.75)) return this.trace(j, n);
     if (gap < j.nearGap) {
       j.nearGap = gap;
       j.near = n;
@@ -131,7 +160,7 @@ export class Ways {
       j.via.set(m, n);
       if (how === 2) j.over.add(m);
       else j.over.delete(m);
-      this.push(j, m, c + Math.hypot((i + di) * CELL - j.gx, (k + dk) * CELL - j.gz) * 1.15);
+      this.push(j, m, c + Math.hypot((i + di) * CELL - j.gx, (k + dk) * CELL - j.gz) * KEEN);
     }
     return undefined;
   }
@@ -139,7 +168,7 @@ export class Ways {
   /** The corners of the way found, leaving out squares that can be cut straight past. */
   private trace(j: Job, end: number): Leg[] {
     const all: Leg[] = [];
-    for (let n = end; n !== j.start; n = j.via.get(n)!) all.unshift({ x: ix(n) * CELL, z: iz(n) * CELL, climb: j.over.has(n) });
+    for (let n: number | undefined = end; n !== undefined; n = j.seeds.has(n) ? undefined : j.via.get(n)) all.unshift({ x: ix(n) * CELL, z: iz(n) * CELL, climb: j.over.has(n) });
     const out: Leg[] = [];
     let at = { x: j.from.x, z: j.from.z };
     for (let i = 0; i < all.length; ) {
@@ -153,7 +182,7 @@ export class Ways {
   }
 
   /** Room to walk straight from one spot to another, shoulders and all. */
-  private straight(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
+  straight(a: { x: number; z: number }, b: { x: number; z: number }): boolean {
     const dx = b.x - a.x;
     const dz = b.z - a.z;
     const d = Math.hypot(dx, dz) || 1;

@@ -74,6 +74,14 @@ export class Officer {
   covering = false;
   duck = 0;
   detour = 0;
+  /** Where they were when last checked for being wedged, when next to check, and where they're climbing out to. */
+  readonly wedge = new Vector3();
+  wedgeIn = 3;
+  /** Times running they've been found wedged about the same spot. */
+  wedged = 0;
+  out: { x: number; z: number }[] | null = null;
+  /** The last few steps they took (a metre or so apart), to go back by if there's no other way out. */
+  readonly steps: { x: number; z: number }[] = [];
   detourIn = 0;
   lastGap = Infinity;
   gapIn = 2;
@@ -122,6 +130,11 @@ export class Officer {
     this.speed = 0;
     this.target = 0;
     this.duty = 'patrol';
+    this.wedgeIn = 3;
+    this.wedge.set(x, y, z);
+    this.out = null;
+    this.steps.length = 0;
+    this.wedged = 0;
     this.car = null;
     this.act = null;
     this.t = this.shots = this.burst = this.scramble = this.duck = this.deadFor = this.heard = 0;

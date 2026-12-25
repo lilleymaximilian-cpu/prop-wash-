@@ -570,7 +570,7 @@ export class Police {
     }
     this.traffic();
     for (const c of [...this.cars]) this.driveCar(c, dt);
-    this.ways.update();
+    this.ways.update(dt);
     this.routed = 0;
     this.sendStorm(dt);
     for (const o of [...this.officers]) if (o.alive) this.think(o, dt);
@@ -1681,7 +1681,15 @@ export class Police {
     let tx = x;
     let tz = z;
     if (o.way) {
-      while (o.way.length && Math.hypot(o.way[0]!.x - o.pos.x, o.way[0]!.z - o.pos.z) < 0.55) o.way.shift();
+      for (let l = o.way[0]; l; l = o.way[0]) {
+        const near = Math.hypot(l.x - o.pos.x, l.z - o.pos.z);
+        if (near > 0.9) break;
+        // Right up to it if the next bit can't be walked straight to from here (a gap between buildings).
+        const tight = o.way.length > 1 && !this.ways.straight(o.pos, o.way[1]!);
+        if (tight) speed = Math.min(speed, 2.2);
+        if (near > (tight ? 0.2 : 0.55)) break;
+        o.way.shift();
+      }
       const strayed = Math.hypot(o.wayTo.x - x, o.wayTo.z - z);
       if (!o.way.length || (gap < 9 && strayed > 2.5 && this.straight(o, x, z))) o.way = null;
       else {
@@ -1691,7 +1699,47 @@ export class Police {
         if (o.way[0]!.climb) o.scramble = Math.max(o.scramble, 0.3);
       }
     }
+    if (o.out) {
+      // Climbing out of wherever they'd got wedged.
+      const to = o.out[0]!;
+      const ox = to.x - o.pos.x;
+      const oz = to.z - o.pos.z;
+      const d = Math.hypot(ox, oz);
+      const step = Math.min(d, 2.4 * dt);
+      if (d > 1e-3) {
+        o.pos.x += (ox / d) * step;
+        o.pos.z += (oz / d) * step;
+        o.heading = turnTo(o.heading, bearing(ox, oz), 540 * dt);
+      }
+      o.course = o.heading;
+      o.speed = 2.4;
+      if (d < 0.1) o.out.shift();
+      if (!o.out.length) {
+        o.out = null;
+        o.askIn = 0;
+        this.askWay(o, x, z);
+      }
+      this.settle(o, dt);
+      return;
+    }
+    const s = o.steps.at(-1);
+    if (!o.wedged && (!s || Math.hypot(s.x - o.pos.x, s.z - o.pos.z) > 1)) {
+      o.steps.push({ x: o.pos.x, z: o.pos.z });
+      if (o.steps.length > 40) o.steps.shift();
+    }
     const want = bearing(tx - o.pos.x, tz - o.pos.z);
+    // Three seconds and still on the same spot: they're wedged.
+    if ((o.wedgeIn -= dt) <= 0) {
+      o.wedgeIn = 3;
+      const been = Math.hypot(o.pos.x - o.wedge.x, o.pos.z - o.wedge.z);
+      if (gap < 2.5 || been > 6) o.wedged = 0;
+      else if (been < (o.wedged ? 4 : 2.2)) {
+        // A step aside may do it. If they're there again (shut in a back room, say), out the way they came in.
+        o.wedged++;
+        o.out = o.wedged % 2 ? (this.wayOut(o, want) ?? this.wayBack(o)) : (this.wayBack(o) ?? this.wayOut(o, want));
+      }
+      o.wedge.copy(o.pos);
+    }
     // Not getting anywhere: find the way round, or if there isn't one, over the fence.
     if ((o.gapIn -= dt) <= 0) {
       o.gapIn = 1.1;
@@ -1708,15 +1756,22 @@ export class Police {
     }
     if ((o.detourIn -= dt) <= 0) {
       o.detourIn = 0.14 + Math.random() * 0.08;
+      // Cut the corner as soon as there's room to (but line up for anything that has to be climbed).
+      const l = o.way;
+      if (l && l.length > 1 && !l[0]!.climb && !l[1]!.climb && this.ways.straight(o.pos, l[1]!)) l.shift();
       o.detour = this.wayRound(o, want, o.scramble > 0 ? 2.1 : 0.9, Math.min(1.5, Math.hypot(tx - o.pos.x, tz - o.pos.z)));
+      // (The way's been looked over already: through a narrow gap they don't shy off its sides.)
+      if (o.way && Math.abs(o.detour) === 14) o.detour = 0;
       if (!o.way && gap > 3 && Math.abs(o.detour) > 40) this.askWay(o, x, z);
       this.h.openDoor(o.pos);
     }
     if (o.speed < 0.2) o.course = watch ? want : o.heading;
-    o.course = turnTo(o.course, want + o.detour, 420 * dt);
+    o.course = turnTo(o.course, want + o.detour, 540 * dt);
+    // Slowing for a sharp turn, or they'd run rings round the corner they're making for.
+    if (Math.abs(wrap(want + o.detour - o.course)) > 50) speed = Math.min(speed, 1.6);
     if (watch) this.face(o, watch, dt);
     else o.heading = turnTo(o.heading, o.course, 600 * dt);
-    o.speed += (speed - o.speed) * Math.min(1, dt * 6);
+    o.speed += (speed - o.speed) * Math.min(1, dt * (speed < o.speed ? 12 : 6));
     const h = o.course * DEG;
     const step = Math.min(gap, o.speed * dt);
     dir.set(Math.sin(h), 0, -Math.cos(h));
@@ -1738,9 +1793,51 @@ export class Police {
     this.ways.ask(id, o.pos, x, z, (legs) => {
       if (o.id !== id || !o.alive || o.aboard) return;
       o.way = legs?.length ? legs : null;
+      // They've gone on a bit while it was worked out: pick it up from here, not back where they asked.
+      if (o.way) {
+        let far = o.way.findIndex((l) => l.climb);
+        far = Math.min(12, (far < 0 ? o.way.length : far) - 1);
+        for (let i = far; i > 0; i--) {
+          if (!this.ways.straight(o.pos, o.way[i]!)) continue;
+          o.way.splice(0, i);
+          break;
+        }
+      }
       o.wayTo.set(x, 0, z);
       if (!legs && !inStation(o.pos.x, o.pos.z)) o.scramble = 1.8;
     });
+  }
+
+  /** The nearest open ground to somebody wedged in (or up on) something, with nothing taller than a fence between. */
+  private wayOut(o: Officer, want: number): { x: number; z: number }[] | null {
+    const c = this.h.collision;
+    for (const r of [1.2, 1.9, 2.7])
+      for (const off of [0, 45, -45, 90, -90, 135, -135, 180]) {
+        const a = (want + off) * DEG;
+        const x = o.pos.x + Math.sin(a) * r;
+        const z = o.pos.z - Math.cos(a) * r;
+        const y = footHeight(x, z);
+        if (Math.abs(y - o.pos.y) > 2) continue;
+        let open = true;
+        for (let k = 0; k < 6 && open; k++) {
+          dir.set(Math.sin(k * 1.047), 0, Math.cos(k * 1.047));
+          open = c.rayStatic(eye.set(x, y + 0.6, z), dir, 0.5) === null && c.rayStatic(eye.setY(y + 1.5), dir, 0.5) === null;
+        }
+        // (Looked at from out there: a look from inside something sees nothing but it.)
+        const up = Math.max(y, o.pos.y) + 2.2;
+        if (!open || c.rayStatic(eye.set(x, up, z), dir.set(-Math.sin(a), 0, Math.cos(a)), r) !== null) continue;
+        return [{ x, z }];
+      }
+    return null;
+  }
+
+  /** Back the way they came, till they're well clear of wherever they've got themselves. */
+  private wayBack(o: Officer): { x: number; z: number }[] | null {
+    const l = o.steps;
+    let i = l.length - 1;
+    while (i >= 0 && Math.hypot(l[i]!.x - o.pos.x, l[i]!.z - o.pos.z) < 6) i--;
+    if (i < 0) return null;
+    return l.splice(i).reverse();
   }
 
   /** Could they walk straight there? */
