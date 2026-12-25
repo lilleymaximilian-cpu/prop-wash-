@@ -39,11 +39,11 @@ export const POLICE = {
   },
 
   /** Out of sight this long (s) at each star before one drops. */
-  coolSec: [12, 16, 20, 26, 34],
+  coolSec: [7, 8, 9, 11, 14],
   /** ...but not until somebody's got to where they were last seen, or this long (s) has gone by. */
-  waitSec: 40,
+  waitSec: 18,
   /** In the lock-ups behind Banjo's it blows over this many times quicker, once they've turned up: anywhere among them, and inside one. */
-  lieLow: [1, 1.5, 2.2],
+  lieLow: [1, 1.6, 3],
   /** How far (m) an officer can see a wanted player. */
   sight: 65,
 

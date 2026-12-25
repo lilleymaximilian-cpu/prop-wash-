@@ -30,7 +30,7 @@ export const CROSSINGS: { x: number; z: number; half: number }[] = [
 /** Banjo's house: the big house at the heart of the house cluster. Its back garden (smoking area) faces north. */
 export const BANJOS_HOUSE: GateSpot = { x: -130, z: -38, headingDeg: 180 };
 /** The middle of the lock-up garages, in the field between Banjo's, the pub and the town road. */
-export const GARAGES: Spot = { x: -128, z: -121 };
+export const GARAGES: Spot = { x: -128, z: -124 };
 /** The other houses around it: position and the way each front door faces. */
 export const HOUSES: GateSpot[] = [
   { x: -164, z: -53, headingDeg: 90 },
@@ -298,7 +298,7 @@ export const PLOTS: [number, number, number, number][] = [
   [PARK.x - 30, PARK.x + 28, PARK.z - 28, PARK.z + 24],
   [PETROL.x - 18, PETROL.x + 18, PETROL.z - 19, PETROL.z + 19],
   [PITCH.x - 26, PITCH.x + 36, PITCH.z - 20, PITCH.z + 19],
-  [GARAGES.x - 27, GARAGES.x + 26, GARAGES.z - 31, GARAGES.z + 24],
+  [GARAGES.x - 31, GARAGES.x + 30, GARAGES.z - 31, GARAGES.z + 30],
 ];
 
 /** Areas the terrain is flattened for, so buildings and gates sit level. */
@@ -329,7 +329,7 @@ export const FLAT_ZONES: FlatZone[] = [
   { x: -10, z: 156, radius: 6 },
   { x: POLICE_STATION.x, z: POLICE_STATION.z, radius: 27 },
   { x: 20, z: -76, radius: 29 }, // and the road out front, level with it
-  { x: GARAGES.x - 1, z: GARAGES.z - 3.2, radius: 33, box: { hx: 24.5, hz: 25.2, blend: 6 } }, // the lock-ups
+  { x: GARAGES.x - 0.5, z: GARAGES.z - 0.1, radius: 41, box: { hx: 29, hz: 28.3, blend: 6 } }, // the lock-ups
 ];
 
 /**

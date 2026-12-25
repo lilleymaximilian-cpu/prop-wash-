@@ -58,7 +58,7 @@ const YARDS: Yard[] = [
   { x: PITCH.x + 26.5, z: PITCH.z - 2, headingDeg: 0, hx: 5, hz: 9, c: TARMAC },
   { x: PARK.x - 9, z: PARK.z + 14.2, headingDeg: 0, hx: 9.2, hz: 4.3, c: PLAY },
   // The lock-up garages.
-  { x: GARAGES.x - 1, z: GARAGES.z + 2.35, headingDeg: 0, hx: 23.2, hz: 18.5, c: TARMAC },
+  { x: GARAGES.x - 0.5, z: GARAGES.z + 5.5, headingDeg: 0, hx: 27.7, hz: 21.65, c: TARMAC },
   // Inside the base's walls.
   { x: BASE.x, z: BASE.z, headingDeg: 0, hx: 39.5, hz: 31.5, c: GRAVEL },
 ];
@@ -91,8 +91,8 @@ TRACKS.push(
 
 // The lock-ups: the drive in off the town road, and the alley through to the pub.
 TRACKS.push(
-  { pts: [[-68.9, -111], [-78, -111.4], [-92, -112], [-106.5, -111.8]], half: 2.7, soft: 0, c: TARMAC },
-  { pts: [[-191.4, -129.4], [-184, -128.6], [-176, -127.3], [-168.4, -124.7], [-160, -122.9], [-151.8, -122.5]], half: 0.95, soft: 0, c: FLAGS },
+  { pts: [[-68.9, -111], [-78, -111.4], [-92, -112], [-101.2, -111.8]], half: 2.7, soft: 0, c: TARMAC },
+  { pts: [[-191.4, -129.4], [-184, -128.6], [-176, -127.3], [-168.4, -125.6], [-160, -125.4], [-155.8, -125.5]], half: 0.95, soft: 0, c: FLAGS },
 );
 
 const PATCHES: Patch[] = [

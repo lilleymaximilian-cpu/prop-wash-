@@ -9,7 +9,7 @@ import { cone, put, ring, soft, tuft } from './banjoKit';
  * The lock-ups behind Banjo's: three rows of garages with narrow alleys
  * between and behind them, a mechanic's workshop, and a strip of back yards
  * with sheds and washing. Made for being chased through: every row can be cut
- * through or climbed over, two garages are open at both ends, and some have
+ * through or climbed over, three garages are open at both ends, and some have
  * doors you can pull down behind you. +X is east, +Z south.
  */
 
@@ -20,17 +20,22 @@ const SOOT = 0x4d3a34;
 const COPING = 0x9a958a;
 const CONC = 0x8b8880;
 const SHEET = 0x74787a;
+/** Whitewashed blockwork inside, gone grey. */
+const PLASTER = 0xc2bbae;
 const TIMBER = 0x6b5038;
 const RUST = 0x6e4630;
 const STEEL = 0x5a5f64;
 const DOORS = [0x3f5b72, 0x4a5e48, 0x6b2f2c, 0xa7a599, 0x59626b, 0x33524f, 0x8a7a52];
 
-/** Garages: each this wide and deep (m), the roof's top, and the doorway. */
-const BAY = 3;
-const DEEP = 5.5;
-const ROOF = 2.26;
-const OPEN_W = 2.5;
-const OPEN_H = 1.98;
+/** Garages, each big enough to drive a car into and shut the door: this wide and deep (m), the roof's top, and the doorway. */
+const BAY = 4.4;
+const DEEP = 7.2;
+const ROOF = 2.95;
+const OPEN_W = 3.7;
+const OPEN_H = 2.6;
+
+/** Height inside, under the roof slab. */
+const IN = ROOF - 0.14;
 
 /** What a garage is: shut for good, a door you can work, standing open, or open right through to the alley. */
 type Kind = 'shut' | 'door' | 'open' | 'through';
@@ -42,14 +47,14 @@ interface Row {
   face: 1 | -1;
 }
 const ROWS: Row[] = [
-  { front: -8.5, face: 1, runs: [[-22, ['shut', 'door', 'shut', 'open', 'shut']], [-5.2, ['shut', 'shut', 'door', 'shut', 'through']]] },
-  { front: 0, face: -1, runs: [[-20, ['shut', 'through', 'shut', 'shut', 'door', 'shut']], [-0.2, ['door', 'shut', 'shut']]] },
-  { front: 12.7, face: 1, runs: [[-20, ['shut', 'shut', 'open']], [-9.2, ['shut', 'door', 'shut', 'through', 'shut', 'shut']]] },
+  { front: -6.8, face: 1, runs: [[-26, ['shut', 'door', 'open', 'shut']], [-6.5, ['shut', 'door', 'shut', 'through']]] },
+  { front: 2.5, face: -1, runs: [[-24, ['shut', 'through', 'shut', 'door', 'shut']], [-0.2, ['door', 'shut', 'open']]] },
+  { front: 19.1, face: 1, runs: [[-24, ['shut', 'door', 'open']], [-9, ['shut', 'door', 'shut', 'through', 'shut']]] },
 ];
 /** The workshop (x0, x1, z0, z1). Its big door faces south. */
-const SHOP = [12, 22, -14.5, -5] as const;
+const SHOP = [13, 27, -14.8, -3.4] as const;
 /** The whole of the hard standing, and the yards north of it. */
-const YARD = { x0: -24, x1: 22, z0: -16, z1: 20.7 };
+const YARD = { x0: -28, x1: 27, z0: -16, z1: 27 };
 const BACK = -27;
 
 /**
@@ -59,7 +64,7 @@ const BACK = -27;
 export function lyingLow(x: number, z: number, up: number): 0 | 1 | 2 {
   const lx = x - GARAGES.x;
   const lz = z - GARAGES.z;
-  if (lx < YARD.x0 || lx > YARD.x1 || lz < BACK || lz > YARD.z1 || up > 2) return 0;
+  if (lx < YARD.x0 || lx > YARD.x1 || lz < BACK || lz > YARD.z1 || up > 2.6) return 0;
   if (lx > SHOP[0] && lx < SHOP[1] && lz > SHOP[2] && lz < SHOP[3]) return 2;
   for (const r of ROWS) {
     const d = (r.front - lz) * r.face;
@@ -71,9 +76,9 @@ export function lyingLow(x: number, z: number, up: number): 0 | 1 | 2 {
 
 /** Where the lamps on posts stand (world x, z, heading). */
 export const GARAGE_LAMPS: [number, number, number][] = [
-  [GARAGES.x + 21.5, GARAGES.z + 1.5, 270],
-  [GARAGES.x - 23.6, GARAGES.z + 14.5, 90],
-  [GARAGES.x - 23.6, GARAGES.z - 6.4, 90],
+  [GARAGES.x + 26.5, GARAGES.z + 3.5, 270],
+  [GARAGES.x - 27.6, GARAGES.z + 18, 90],
+  [GARAGES.x - 27.6, GARAGES.z - 8, 90],
 ];
 
 export function buildGarages(b: StaticBuilder, glow: StaticBuilder, doors: Doors): Mesh[] {
@@ -96,16 +101,16 @@ function row(b: StaticBuilder, glow: StaticBuilder, doors: Doors, r: Row, west: 
   // Roof: a slab you can run along, ribbed sheets on it and a concrete beam over the doors.
   b.box(cx, ROOF - 0.07, mid, len + 0.16, 0.14, DEEP + 0.2, SHEET);
   for (let x = west + 0.2; x < west + len; x += 0.4) b.box(x, ROOF + 0.012, mid, 0.09, 0.03, DEEP + 0.2, 0x686c6e, nc);
-  b.box(cx, 2.1, front + face * 0.06, len + 0.2, 0.26, 0.2, CONC, nc);
-  b.box(cx, 2.24, front + face * 0.1, len + 0.24, 0.05, 0.3, 0x5d6063, nc);
+  b.box(cx, ROOF - 0.19, front + face * 0.06, len + 0.2, 0.36, 0.2, CONC, nc);
+  b.box(cx, ROOF - 0.02, front + face * 0.1, len + 0.24, 0.05, 0.3, 0x5d6063, nc);
   // Gutter and downpipes along the back.
-  b.box(cx, 2.08, back - face * 0.13, len, 0.09, 0.1, 0x3b3f42, nc);
-  for (const x of [west + 0.3, west + len - 0.3]) b.box(x, 1.03, back - face * 0.09, 0.07, 2.06, 0.07, 0x3b3f42, nc);
+  b.box(cx, ROOF - 0.18, back - face * 0.13, len, 0.09, 0.1, 0x3b3f42, nc);
+  for (const x of [west + 0.3, west + len - 0.3]) b.box(x, (ROOF - 0.2) / 2, back - face * 0.09, 0.07, ROOF - 0.2, 0.07, 0x3b3f42, nc);
   // Back wall: closed but for the ones open right through.
   let from = west;
   const wallTo = (to: number) => {
     if (to - from > 0.05) {
-      b.box((from + to) / 2, 1.06, back + face * 0.1, to - from, 2.12, 0.2, brick);
+      b.box((from + to) / 2, IN / 2, back + face * 0.1, to - from, IN, 0.2, brick);
       b.box((from + to) / 2, 0.16, back - face * 0.012, to - from, 0.32, 0.03, SOOT, nc);
     }
   };
@@ -114,6 +119,7 @@ function row(b: StaticBuilder, glow: StaticBuilder, doors: Doors, r: Row, west: 
     const x = west + (i + 0.5) * BAY;
     wallTo(x - 0.75);
     b.box(x, 2.03, back + face * 0.1, 1.5, 0.18, 0.2, CONC, nc);
+    b.box(x, (2.12 + IN) / 2, back + face * 0.1, 1.5, IN - 2.12, 0.2, brick);
     for (const s of [-1, 1]) b.box(x + s * 0.72, 0.97, back + face * 0.1, 0.07, 1.94, 0.24, TIMBER, nc);
     from = x + 0.75;
   });
@@ -125,9 +131,9 @@ function row(b: StaticBuilder, glow: StaticBuilder, doors: Doors, r: Row, west: 
     const used = kinds[i - 1] !== 'shut' || kinds[i] !== 'shut' || end;
     const w = end ? 0.22 : 0.14;
     const at = end ? x + (i ? -1 : 1) * 0.11 : x;
-    if (used) b.box(at, 1.06, mid, w, 2.12, DEEP - 0.1, end ? brick : 0x7f766d);
-    b.box(at, 1, front - face * 0.08, end ? 0.36 : 0.5, 2, 0.22, brick);
-    b.box(at, 0.14, front + face * 0.035, end ? 0.38 : 0.52, 0.28, 0.03, SOOT, nc);
+    if (used) b.box(at, IN / 2, mid, w, IN, DEEP - 0.1, end ? brick : PLASTER);
+    b.box(at, OPEN_H / 2, front - face * 0.08, end ? 0.48 : BAY - OPEN_W, OPEN_H, 0.22, brick);
+    b.box(at, 0.14, front + face * 0.035, end ? 0.5 : BAY - OPEN_W + 0.02, 0.28, 0.03, SOOT, nc);
   }
   kinds.forEach((k, i) => {
     const x = west + (i + 0.5) * BAY;
@@ -141,15 +147,26 @@ function row(b: StaticBuilder, glow: StaticBuilder, doors: Doors, r: Row, west: 
       doorFace(b, x, z + face * 0.035, face, colour, (seed + i) % 4);
       return;
     }
-    // Inside: a worn floor, bare rafters and somebody's junk.
+    // Inside: a worn floor, whitewashed walls with a painted band, boards overhead, bare rafters and somebody's junk.
+    for (const s of [-1, 1]) {
+      const at = x + s * (BAY / 2 - ((s < 0 ? i === 0 : i === kinds.length - 1) ? 0.23 : 0.08));
+      b.box(at, IN / 2, mid, 0.012, IN - 0.02, DEEP - 0.5, PLASTER, nc);
+      b.box(at - s * 0.008, 0.5, mid, 0.012, 0.98, DEEP - 0.5, shade(colour, 0.9), nc);
+      b.box(at - s * 0.01, 1.0, mid, 0.014, 0.05, DEEP - 0.5, 0x2f3234, nc);
+    }
+    if (k !== 'through') {
+      b.box(x, IN / 2, back + face * 0.212, BAY - 0.3, IN - 0.02, 0.012, PLASTER, nc);
+      b.box(x, 0.5, back + face * 0.22, BAY - 0.3, 0.98, 0.012, shade(colour, 0.9), nc);
+    }
+    b.box(x, IN - 0.012, mid, BAY - 0.2, 0.016, DEEP - 0.3, 0xb9b09e, nc);
     b.box(x, 0.015, mid, BAY - 0.14, 0.04, DEEP - 0.2, 0x6f6c66, nc);
-    for (const z of [-1.7, 0, 1.7]) b.box(x, 2.08, mid + z, BAY - 0.2, 0.09, 0.07, TIMBER, nc);
+    for (const z of [-2.4, -0.8, 0.8, 2.4]) b.box(x, IN - 0.05, mid + z, BAY - 0.2, 0.09, 0.07, TIMBER, nc);
     junk(b, glow, x, mid, face, k, seed + i);
     if (k === 'door') lockUp(b, doors, x, front - face * 0.1, face, colour);
     // Standing open: the door's up under the roof, its edge showing.
     else {
-      b.box(x, 2.0, front - face * 1.2, OPEN_W, 0.05, 1.96, colour, nc);
-      for (const s of [-1, 1]) b.box(x + s * 1.22, 1.96, front - face * 1.2, 0.04, 0.05, 2.1, STEEL, nc);
+      b.box(x, OPEN_H + 0.03, front - face * 1.45, OPEN_W, 0.05, OPEN_H, colour, nc);
+      for (const s of [-1, 1]) b.box(x + s * (OPEN_W / 2 - 0.03), OPEN_H - 0.01, front - face * 1.45, 0.04, 0.05, 2.7, STEEL, nc);
     }
   });
 }
@@ -158,18 +175,18 @@ function row(b: StaticBuilder, glow: StaticBuilder, doors: Doors, r: Row, west: 
 function doorFace(b: StaticBuilder, x: number, z: number, face: number, colour: number, wear: number): void {
   const dark = shade(colour, 0.78);
   const light = shade(colour, 1.14);
-  if (wear % 2) for (let i = 0; i < 9; i++) b.box(x - 1.08 + i * 0.27, 0.99, z, 0.13, 1.8, 0.025, i % 2 ? light : dark, nc);
-  else for (let i = 0; i < 6; i++) b.box(x, 0.22 + i * 0.31, z, OPEN_W - 0.14, 0.2, 0.025, i % 2 ? light : dark, nc);
+  if (wear % 2) for (let i = 0; i < 13; i++) b.box(x - 1.65 + i * 0.275, OPEN_H / 2, z, 0.13, OPEN_H - 0.18, 0.025, i % 2 ? light : dark, nc);
+  else for (let i = 0; i < 8; i++) b.box(x, 0.23 + i * 0.31, z, OPEN_W - 0.14, 0.2, 0.025, i % 2 ? light : dark, nc);
   b.box(x, 0.05, z, OPEN_W, 0.1, 0.03, wear === 1 ? RUST : dark, nc);
-  b.box(x, 0.92, z + face * 0.02, 0.17, 0.09, 0.04, 0xb9bcbd, nc);
-  b.box(x, 0.92, z + face * 0.05, 0.03, 0.03, 0.06, 0x8f9394, nc);
+  b.box(x, 1.05, z + face * 0.02, 0.17, 0.09, 0.04, 0xb9bcbd, nc);
+  b.box(x, 1.05, z + face * 0.05, 0.03, 0.03, 0.06, 0x8f9394, nc);
   if (wear === 3) b.box(x + 0.6, 0.5, z + face * 0.018, 0.5, 0.42, 0.02, 0x9da1a2, nc);
   if (wear === 2) b.box(x - 0.8, 0.14, z + face * 0.018, 0.55, 0.16, 0.02, RUST, nc);
 }
 
 /** A garage door in sections that you can pull up and down. */
 function lockUp(b: StaticBuilder, doors: Doors, x: number, z: number, face: number, colour: number): void {
-  const N = 2;
+  const N = 3;
   const tall = OPEN_H / N;
   const leaves: Leaf[] = [];
   for (let i = 0; i < N; i++) {
@@ -184,10 +201,10 @@ function lockUp(b: StaticBuilder, doors: Doors, x: number, z: number, face: numb
       },
     });
   }
-  doors.add(b, 'LOCK-UP', [x, OPEN_H / 2, z], [OPEN_W, OPEN_H, 0.1], leaves, { seconds: 1, dress: noShadow });
+  doors.add(b, 'LOCK-UP', [x, OPEN_H / 2, z], [OPEN_W, OPEN_H, 0.1], leaves, { seconds: 1.2, forCars: true, dress: noShadow });
   for (const s of [-1, 1]) {
-    b.box(x + s * (OPEN_W / 2 + 0.01), 1, z - face * 0.08, 0.04, 2, 0.07, STEEL, nc);
-    b.box(x + s * (OPEN_W / 2 + 0.01), 2.03, z - face * 1.1, 0.04, 0.05, 2, STEEL, nc);
+    b.box(x + s * (OPEN_W / 2 + 0.01), OPEN_H / 2, z - face * 0.08, 0.04, OPEN_H, 0.07, STEEL, nc);
+    b.box(x + s * (OPEN_W / 2 + 0.01), OPEN_H + 0.05, z - face * 1.4, 0.04, 0.05, 2.6, STEEL, nc);
   }
 }
 
@@ -197,12 +214,12 @@ function junk(b: StaticBuilder, glow: StaticBuilder, x: number, mid: number, fac
   // Shelving down one side: too thin to be in the way.
   const s = seed % 2 ? 1 : -1;
   const wall = x + s * (BAY / 2 - 0.27);
-  for (const y of [0.5, 1.05, 1.6]) b.box(wall, y, in_(0.7), 0.36, 0.03, 2.6, 0x8b7a5c, nc);
-  for (const d of [-0.6, 0.7, 2]) b.box(wall, 0.85, in_(d), 0.36, 1.7, 0.04, STEEL, nc);
-  b.collider(wall, 0.85, in_(0.7), 0.36, 1.7, 2.6);
+  for (const y of [0.5, 1.05, 1.6, 2.15]) b.box(wall, y, in_(0.7), 0.36, 0.03, 2.6, 0x8b7a5c, nc);
+  for (const d of [-0.6, 0.7, 2]) b.box(wall, 1.1, in_(d), 0.36, 2.2, 0.04, STEEL, nc);
+  b.collider(wall, 1.1, in_(0.7), 0.36, 2.2, 2.6);
   const bits = [0x8c6a42, 0x9b2f2a, 0x2f4e6d, 0xc0bba8, 0x3c4a35, 0xb08a34, 0x222428];
   let k = seed;
-  for (const y of [0.515, 1.065, 1.615]) for (let d = -0.42; d < 1.9; d += 0.42) {
+  for (const y of [0.515, 1.065, 1.615, 2.165]) for (let d = -0.42; d < 1.9; d += 0.42) {
     k = (k * 7 + 3) % 97;
     if (k % 5 === 0) continue;
     const c = bits[k % bits.length]!;
@@ -211,28 +228,29 @@ function junk(b: StaticBuilder, glow: StaticBuilder, x: number, mid: number, fac
     else cone(b, wall, y, in_(d), 0.085, 0.085, 0.2, c, 10);
   }
   // A bare tube on the ceiling.
-  glow.box(x, 2.02, in_(0.4), 0.05, 0.03, 1.1, 0xdfe8dc, nc);
+  glow.box(x, IN - 0.11, in_(0.9), 0.06, 0.03, 1.5, 0xdfe8dc, nc);
   if (kind === 'through') {
     b.box(x + s * 0.3, 0.045, mid, 0.9, 0.008, 1.3, 0x3a3835, nc); // oil
     return;
   }
+  const end = (d: number) => in_(d + DEEP / 2 - 2.75);
   // At the back: a bench with a vice, a mattress on its end, or tyres and an old motor.
   const o = x - s * 0.35;
   if (seed % 3 === 0) {
-    b.box(o, 0.84, in_(2.4), 1.7, 0.07, 0.55, 0x7a5d3c);
-    for (const q of [-0.75, 0.75]) b.box(o + q, 0.4, in_(2.4), 0.08, 0.8, 0.45, TIMBER, nc);
-    b.box(o + 0.55, 0.95, in_(2.3), 0.12, 0.16, 0.22, 0x2f4e6d, nc);
-    b.box(o - 0.4, 0.96, in_(2.45), 0.46, 0.18, 0.24, 0xa3352b, nc);
-    b.box(o, 1.5, in_(2.6), 1.6, 0.8, 0.03, 0x9a7f55, nc);
-    for (let i = 0; i < 6; i++) b.box(o - 0.65 + i * 0.26, 1.5, in_(2.57), 0.04, 0.3 + (i % 3) * 0.09, 0.03, i % 2 ? 0xb9bcbd : 0x4a4d50, nc);
+    b.box(o, 0.84, end(2.4), 1.7, 0.07, 0.55, 0x7a5d3c);
+    for (const q of [-0.75, 0.75]) b.box(o + q, 0.4, end(2.4), 0.08, 0.8, 0.45, TIMBER, nc);
+    b.box(o + 0.55, 0.95, end(2.3), 0.12, 0.16, 0.22, 0x2f4e6d, nc);
+    b.box(o - 0.4, 0.96, end(2.45), 0.46, 0.18, 0.24, 0xa3352b, nc);
+    b.box(o, 1.5, end(2.6), 1.6, 0.8, 0.03, 0x9a7f55, nc);
+    for (let i = 0; i < 6; i++) b.box(o - 0.65 + i * 0.26, 1.5, end(2.57), 0.04, 0.3 + (i % 3) * 0.09, 0.03, i % 2 ? 0xb9bcbd : 0x4a4d50, nc);
   } else if (seed % 3 === 1) {
-    soft(b, o, 0.72, in_(2.42), 1.35, 1.4, 0.22, 0xb7ad99, 0.08, { pitch: face * 7 });
-    soft(b, o + 0.1, 0.24, in_(1.75), 1.2, 0.42, 0.5, 0x54463c, 0.09);
-    b.collider(o, 0.7, in_(2.2), 1.4, 1.4, 0.9);
+    soft(b, o, 0.72, end(2.42), 1.35, 1.4, 0.22, 0xb7ad99, 0.08, { pitch: face * 7 });
+    soft(b, o + 0.1, 0.24, end(1.75), 1.2, 0.42, 0.5, 0x54463c, 0.09);
+    b.collider(o, 0.7, end(2.2), 1.4, 1.4, 0.9);
   } else {
-    tyres(b, o - 0.4, in_(2.2), 4);
-    tyres(b, o + 0.42, in_(2.25), 2);
-    b.box(o + 0.42, 0.62, in_(2.25), 0.5, 0.3, 0.4, 0x4f5357, nc);
+    tyres(b, o - 0.4, end(2.2), 4);
+    tyres(b, o + 0.42, end(2.25), 2);
+    b.box(o + 0.42, 0.62, end(2.25), 0.5, 0.3, 0.4, 0x4f5357, nc);
   }
 }
 
@@ -256,29 +274,31 @@ function workshop(b: StaticBuilder, glow: StaticBuilder, doors: Doors): void {
   const [x0, x1, z0, z1] = SHOP;
   const cx = (x0 + x1) / 2;
   const cz = (z0 + z1) / 2;
-  const H = 3.7;
-  const wide = 3.6;
+  const H = 4.4;
+  const wide = 4.6;
+  const high = 3.4; // its doorway
+  const up = (2.1 + H) / 2;
   const door = cx - 1.4;
   const GREEN = 0x2f5546;
   b.box(cx, 0.03, cz, x1 - x0, 0.06, z1 - z0, 0x77756f, nc);
   // Walls: brick to head height, corrugated sheet above. The back door's on the west side, to the alley.
   const wall = (x: number, z: number, sx: number, sz: number) => {
     b.box(x, 1.05, z, sx, 2.1, sz, BRICK2);
-    b.box(x, 2.9, z, sx, 1.6, sz, GREEN);
+    b.box(x, up, z, sx, H - 2.1, sz, GREEN);
   };
   wall(cx, z0 + 0.1, x1 - x0, 0.2);
   wall(x1 - 0.1, cz, 0.2, z1 - z0 - 0.4);
   const back = z0 + 1.7; // the back door's middle
   wall(x0 + 0.1, (z0 + back - 0.5) / 2 + 0.1, 0.2, back - 0.5 - z0 - 0.2);
   wall(x0 + 0.1, (back + 0.5 + z1) / 2 - 0.1, 0.2, z1 - back - 0.5 - 0.2);
-  b.box(x0 + 0.1, 2.9, back, 0.2, 1.6, 1, GREEN);
+  b.box(x0 + 0.1, up, back, 0.2, H - 2.1, 1, GREEN);
   const l = door - wide / 2;
   const r = door + wide / 2;
   wall((x0 + l) / 2, z1 - 0.1, l - x0, 0.2);
   wall((r + x1) / 2, z1 - 0.1, x1 - r, 0.2);
-  b.box(door, 3.25, z1 - 0.1, wide, 0.9, 0.2, GREEN);
-  for (let x = x0 + 0.2; x < x1; x += 0.34) for (const [z, f] of [[z1, 1], [z0, -1]] as const) if (z === z0 || x < l || x > r) b.box(x, 2.9, z + f * 0.02, 0.12, 1.6, 0.05, shade(GREEN, 0.86), nc);
-  for (let z = z0 + 0.3; z < z1; z += 0.34) for (const [x, f] of [[x1, 1], [x0, -1]] as const) b.box(x + f * 0.02, 2.9, z, 0.05, 1.6, 0.12, shade(GREEN, 0.86), nc);
+  b.box(door, (high + H) / 2, z1 - 0.1, wide, H - high, 0.2, GREEN);
+  for (let x = x0 + 0.2; x < x1; x += 0.34) for (const [z, f] of [[z1, 1], [z0, -1]] as const) if (z === z0 || x < l || x > r) b.box(x, up, z + f * 0.02, 0.12, H - 2.1, 0.05, shade(GREEN, 0.86), nc);
+  for (let z = z0 + 0.3; z < z1; z += 0.34) for (const [x, f] of [[x1, 1], [x0, -1]] as const) b.box(x + f * 0.02, up, z, 0.05, H - 2.1, 0.12, shade(GREEN, 0.86), nc);
   // Low pitched roof with clear sheets let in, and a flue.
   b.box(cx, H + 0.06, cz, x1 - x0 + 0.5, 0.14, z1 - z0 + 0.5, 0x5e6468);
   for (let x = x0; x < x1; x += 0.5) b.box(x, H + 0.15, cz, 0.12, 0.05, z1 - z0 + 0.5, 0x545a5e, nc);
@@ -286,15 +306,15 @@ function workshop(b: StaticBuilder, glow: StaticBuilder, doors: Doors): void {
   cone(b, x1 - 1.2, H, z0 + 1.2, 0.13, 0.13, 1.3, 0x7d8285, 12);
   cone(b, x1 - 1.2, H + 1.36, z0 + 1.2, 0.24, 0.02, 0.16, 0x7d8285, 12);
   // Frame of the big door, and the shutter itself (up when you find it).
-  for (const s of [-1, 1]) b.box(door + s * (wide / 2 + 0.05), 1.4, z1 + 0.03, 0.14, 2.8, 0.1, 0xc4a13a, nc);
+  for (const s of [-1, 1]) b.box(door + s * (wide / 2 + 0.05), high / 2, z1 + 0.03, 0.14, high, 0.1, 0xc4a13a, nc);
   const N = 4;
-  const tall = 2.8 / N;
+  const tall = high / N;
   const z = z1 - 0.16;
-  doors.add(b, 'SHUTTER', [door, 1.4, z], [wide, 2.8, 0.1], Array.from({ length: N }, (_, i): Leaf => {
+  doors.add(b, 'SHUTTER', [door, high / 2, z], [wide, high, 0.1], Array.from({ length: N }, (_, i): Leaf => {
     const y = tall * (i + 0.5);
     return {
       at: [door, y, z],
-      motion: { roll: { y, top: 2.9, back: -1 } },
+      motion: { roll: { y, top: high + 0.1, back: -1 } },
       draw: (v) => {
         for (let k = 0; k < 5; k++) v.box(door, y - tall / 2 + tall * (k + 0.5) / 5, z, wide - 0.04, tall / 5 - 0.012, 0.045, k % 2 ? 0x9aa0a4 : 0x8c9296, nc);
       },
@@ -385,8 +405,8 @@ function walls(b: StaticBuilder): void {
   brickWall(b, 'z', x0, 0.4, z1);
   brickWall(b, 'x', z1, x0, -8.8);
   brickWall(b, 'x', z1, -2.5, x1);
-  brickWall(b, 'z', x1, -4.6, 5.2);
-  brickWall(b, 'z', x1, 13.4, z1);
+  brickWall(b, 'z', x1, -3.1, 8.1);
+  brickWall(b, 'z', x1, 16.3, z1);
 }
 
 /** Close-boarded fence. */
@@ -413,22 +433,22 @@ function backYards(b: StaticBuilder): void {
   const gate = (u0: number, u1: number) => {
     fence(b, 'x', z0, u0, u1);
   };
-  gate(-24, -19);
+  gate(-28, -19);
   gate(-17.7, -5.5);
   gate(-4.2, 6.5);
-  gate(7.8, 11.9);
+  gate(7.8, 12.9);
   for (const x of [-19, -5.5, 6.5]) {
     // The gate itself, swung in.
     b.box(x + 0.03, 0.88, z0 - 0.62, 0.05, 1.6, 1.15, 0x5b6f5a, nc);
     for (const y of [0.4, 1.35]) b.box(x + 0.07, y, z0 - 0.62, 0.04, 0.08, 1.1, 0x4a5b49, nc);
   }
-  fence(b, 'x', BACK, -24, -13, 0x6d5a45);
+  fence(b, 'x', BACK, -28, -13, 0x6d5a45);
   fence(b, 'x', BACK, -11, 2.6, 0x7d6143);
-  fence(b, 'x', BACK, 4.6, 12, 0x6d5a45);
-  fence(b, 'z', -24, BACK, z0);
+  fence(b, 'x', BACK, 4.6, 12.9, 0x6d5a45);
+  fence(b, 'z', -28, BACK, z0);
   fence(b, 'z', -12, BACK, z0, 0x6d5a45);
   fence(b, 'z', 1.2, BACK, z0, 0x826748);
-  fence(b, 'z', 12, BACK, z0);
+  fence(b, 'z', 12.9, BACK, z0);
   // First yard: a shed, a washing line and vegetable beds.
   shed(b, -21.9, -24.6, 0x5a6b58, 1);
   washing(b, -14, -18.4, -14, -25.4, 3);
@@ -524,16 +544,16 @@ function pallets(b: StaticBuilder, x: number, z: number, n: number): void {
 function clutter(b: StaticBuilder): void {
   // Bins up against the walls: a leg-up on to the roofs, and they go over when you hit them.
   const bin = (x: number, z: number, yaw: number, lid = 0x1f2f26) => addBin(b, x, 0, z, 'wheelie', 0x26352c, lid, yaw);
-  bin(-7.75, -14.55, 180);
-  bin(-13.4, 5.88, 0, 0x6d2a26);
-  bin(-12.7, 5.88, 4);
-  bin(5.4, 5.88, 0);
-  bin(-23.4, 5.4, 90, 0x2a4f8c);
-  bin(-23.4, 6.2, 90);
-  bin(11.55, -10.5, 270);
+  bin(-9.2, -14.55, 180);
+  bin(-13.4, 10.08, 0, 0x6d2a26);
+  bin(-12.7, 10.08, 4);
+  bin(5.4, 10.08, 0);
+  bin(-27.4, 8.5, 90, 0x2a4f8c);
+  bin(-27.4, 9.3, 90);
+  bin(12.55, -10.5, 270);
   // A skip, half full, by the way in.
-  const sx = 18.4;
-  const sz = 17.6;
+  const sx = 23.4;
+  const sz = 24;
   b.box(sx, 0.62, sz, 3.4, 0.9, 1.6, 0xb58b2a);
   for (const s of [-1, 1]) {
     b.box(sx + s * 1.95, 0.86, sz, 0.75, 0.42, 1.58, 0xb58b2a, { ...nc, rollDeg: s * 38 });
@@ -545,29 +565,29 @@ function clutter(b: StaticBuilder): void {
   b.box(sx + 0.8, 1.24, sz - 0.2, 0.14, 0.12, 1.7, TIMBER, { ...nc, yawDeg: 40, pitchDeg: 10 });
   soft(b, sx + 0.3, 1.24, sz + 0.3, 0.6, 0.35, 0.45, 0x1f2124, 0.12, { yaw: 30 });
   // A burnt-out car up on bricks in the lower court.
-  wreck(b, -16.2, 17.3, 82);
-  pallets(b, 9.9, 2.2, 6);
-  pallets(b, 7.6, 19.6, 4);
-  tyres(b, 10.2, 11.6, 3);
-  tyres(b, 11.45, -9.2, 4);
+  wreck(b, -19.6, 24, 82);
+  pallets(b, 14, 9.3, 6);
+  pallets(b, 10, 25.9, 4);
+  tyres(b, 14.3, 17.8, 3);
+  tyres(b, 12.5, -9.2, 4);
   // Bags and boxes in the alleys, tight in to the walls.
-  for (const [x, z, y] of [[-16.6, -15.6, 0], [-0.7, 6.9, 40], [-17.2, 5.85, 10], [-10.2, 7.7, 70], [2.4, -15.55, 20], [2.95, -15.6, 60]] as const) soft(b, x, 0.2, z, 0.5, 0.4, 0.42, 0x1b1d20, 0.16, { yaw: y });
-  for (const [x, z] of [[8, -15.6], [-14.9, -14.4], [-6.1, 3]] as const) {
+  for (const [x, z, y] of [[-16.6, -15.6, 0], [-0.7, 11.6, 40], [-17.2, 10.05, 10], [-10.2, 12.6, 70], [2.4, -15.55, 20], [2.95, -15.6, 60]] as const) soft(b, x, 0.2, z, 0.5, 0.4, 0.42, 0x1b1d20, 0.16, { yaw: y });
+  for (const [x, z] of [[8, -15.6], [-14.9, -14.4], [-7.3, 5]] as const) {
     b.box(x, 0.18, z, 0.5, 0.36, 0.4, 0x9a774c, { ...nc, yawDeg: 14 });
     b.box(x + 0.05, 0.46, z, 0.36, 0.22, 0.32, 0x8b6a42, { ...nc, yawDeg: -9 });
   }
   // Wires strung over the alleys between the rows, and telegraph pole.
-  cone(b, 11.62, 0, -15.62, 0.13, 0.1, 7.2, 0x4e3f31, 10);
-  b.collider(11.62, 2, -15.62, 0.26, 4, 0.26);
-  for (const y of [6.7, 6.3]) b.box(11.62, y, -15.62, 1.5, 0.09, 0.09, 0x4e3f31, nc);
+  cone(b, 12.55, 0, -15.62, 0.13, 0.1, 7.2, 0x4e3f31, 10);
+  b.collider(12.55, 2, -15.62, 0.26, 4, 0.26);
+  for (const y of [6.7, 6.3]) b.box(12.55, y, -15.62, 1.5, 0.09, 0.09, 0x4e3f31, nc);
   // Drains and weeds along the foot of the walls.
-  for (const [x, z] of [[-3, -4.4], [-12, 16.4], [14, 4], [4, 16.4]] as const) {
+  for (const [x, z] of [[-3, -2.2], [-12, 22.6], [17, 5], [4, 22.6]] as const) {
     b.box(x, 0.045, z, 0.5, 0.02, 0.5, 0x2a2c2e, nc);
     for (let i = 0; i < 4; i++) b.box(x - 0.15 + i * 0.1, 0.06, z, 0.05, 0.015, 0.42, 0x4d5256, nc);
   }
   for (let i = 0; i < 26; i++) {
     const t = (i * 0.618) % 1;
-    const [x, z] = i % 3 === 0 ? [YARD.x0 + 0.3, YARD.z0 + 1 + t * 34] : i % 3 === 1 ? [YARD.x0 + 1 + t * 44, YARD.z1 - 0.3] : [-22 + t * 30, -14.25];
+    const [x, z] = i % 3 === 0 ? [YARD.x0 + 0.3, YARD.z0 + 1 + t * 41] : i % 3 === 1 ? [YARD.x0 + 1 + t * 53, YARD.z1 - 0.3] : [-25 + t * 35, -14.25];
     if ((z > -3.6 && z < 0.6 && i % 3 === 0) || (i % 3 === 1 && x > -9 && x < -2.3)) continue;
     for (let k = 0; k < 3; k++) cone(b, x + (k - 1) * 0.09, 0, z + ((k * 7) % 3) * 0.05, 0.05, 0.01, 0.16 + ((i + k) % 4) * 0.06, i % 2 ? 0x55753a : 0x6b7f3f, 5);
   }
@@ -639,11 +659,11 @@ function mural(): Mesh {
   const tex = new CanvasTexture(cv);
   tex.colorSpace = SRGBColorSpace;
   tex.anisotropy = 4;
-  const mesh = new Mesh(new PlaneGeometry(4.6, 1.8), new MeshLambertMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  const mesh = new Mesh(new PlaneGeometry(6.2, 2.42), new MeshLambertMaterial({ map: tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
   mesh.name = 'mural';
   mesh.receiveShadow = true;
   // East end of the middle row, seen as you drive in.
-  mesh.position.set(8.82, 1.06, 2.75);
+  mesh.position.set(13.02, 1.42, 6.1);
   mesh.rotation.y = Math.PI / 2;
   return mesh;
 }

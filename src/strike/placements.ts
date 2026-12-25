@@ -376,20 +376,20 @@ function placesFolk(): Post[] {
   by(PITCH, 24.5, 1.5, 200, 'smoke');
   // The lock-ups: the mechanic and a mate, somebody in their garage, two lads in the alley, washing going out and people cutting through.
   const yard = ground(GARAGES);
-  by(GARAGES, 18.2, -6.9, 10, undefined, { y: yard + 0.06, wear: 'mechanic' });
-  by(GARAGES, 13.9, -8.4, 270, undefined, { y: yard + 0.06, wear: 'mechanic' });
-  by(GARAGES, -11.5, -10.6, 185, 'call', { y: yard + 0.04 });
-  by(GARAGES, 6.6, -7.2, 200, 'chat');
-  by(GARAGES, 6.2, -5.9, 20, 'chat');
+  by(GARAGES, 21.2, -5.9, 10, undefined, { y: yard + 0.06, wear: 'mechanic' });
+  by(GARAGES, 14.9, -8.4, 270, undefined, { y: yard + 0.06, wear: 'mechanic' });
+  by(GARAGES, -15, -9.6, 185, 'call', { y: yard + 0.04 });
+  by(GARAGES, 6.6, -5, 200, 'chat');
+  by(GARAGES, 6.2, -3.7, 20, 'chat');
   by(GARAGES, -13.6, -20.4, 270);
   by(GARAGES, -4.4, -21.1, 180);
   by(GARAGES, 3.6, -18.0, 192, 'sit');
-  out.push({ kind: 'guard', side: 'charva', ...at(GARAGES, -6.5, 4.4), heading: 280, act: 'smokeDrink' });
-  out.push({ kind: 'guard', side: 'charva', ...at(GARAGES, -1.1, 1.2), heading: 170, act: 'smoke' });
-  out.push({ kind: 'patrol', side: 'charva', a: [GARAGES.x - 21, GARAGES.z + 14.6], b: [GARAGES.x + 8, GARAGES.z + 15.4] });
-  walk(GARAGES, -22.6, -1.6, 9.5, -5.2);
-  walk(GARAGES, 21, 9.4, 11, 13.8);
-  walk(GARAGES, -30, -1.4, -44, -4.2);
+  out.push({ kind: 'guard', side: 'charva', ...at(GARAGES, -8.4, 5.6), heading: 280, act: 'smokeDrink' });
+  out.push({ kind: 'guard', side: 'charva', ...at(GARAGES, -1.1, 4.2), heading: 170, act: 'smoke' });
+  out.push({ kind: 'patrol', side: 'charva', a: [GARAGES.x - 15, GARAGES.z + 21.6], b: [GARAGES.x + 11, GARAGES.z + 22] });
+  walk(GARAGES, -26, -1.6, 11, -2.6);
+  walk(GARAGES, 26, 12.2, 16, 18);
+  walk(GARAGES, -32, -1.4, -44, -2.2);
   return out;
 }
 
