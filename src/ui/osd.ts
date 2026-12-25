@@ -30,8 +30,8 @@ export interface OsdInfo {
   foot: { kmh: number; view: string; dead: boolean; hp: number; ammo: string; magSize?: number; blade?: boolean } | null;
   /** A prompt along the bottom, e.g. how to get in the car. */
   hint: string;
-  /** In a Hot Pursuit round: its lines, in place of the race or strike lines. */
-  pursuit: string | null;
+  /** In a round of some mode: its lines, in place of the race or strike lines. */
+  round: string | null;
   /** In a co-op room: the room line (scores are then the team's). */
   coop: string | null;
   /**
@@ -227,7 +227,7 @@ export class Osd {
       this.fpsAt = now;
       this.set('tr', `${Math.round(i.fps)} FPS${i.resolution < 0.995 ? ` · ${Math.round(i.resolution * 100)}% RES` : ''}`);
     }
-    const top = i.pursuit ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
+    const top = i.round ?? (i.strike ? strikeLine(i.strike) : raceLine(i.race, i.simTime));
     this.chips(i.coop ? `${top}\n${i.coop}` : top);
     this.set('bc', i.soundOff ? 'CLICK FOR SOUND' : i.hint);
     let help = '';

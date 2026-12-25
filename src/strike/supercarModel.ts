@@ -92,7 +92,7 @@ export async function loadSupercarModel(env: Texture): Promise<void> {
 }
 
 let concept = false;
-/** The concept car is only used in Hot Pursuit; everywhere else the supercar is the Prototype. */
+/** The concept car is only used in Race to Live; everywhere else the supercar is the Prototype. */
 export function setConceptOn(on: boolean): void {
   concept = on;
 }

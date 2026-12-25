@@ -1,3 +1,4 @@
+import { RACE, RACE_LEVELS, SKILLS } from '../race/config';
 import { HEIST, type HeistDifficulty } from '../heist/config';
 import { PAD_SYMBOLS, padKey, padKindChanged } from '../input/padStyle';
 import { SKY_MOODS } from '../world/sky';
@@ -12,7 +13,7 @@ import { stickToRate, type AxisRates } from '../physics/rates';
 import {
   GRAPHICS_QUALITIES,
   GORE_LEVELS,
-  loadBestCatch,
+  loadBestRaceLap,
   resetPhysics,
   resetRates,
   saveSettings,
@@ -69,8 +70,8 @@ export interface PauseMenuHooks {
     join: (code: string) => void;
     leave: () => void;
   };
-  /** Hot Pursuit (see modes/pursuit.ts). */
-  pursuit: {
+  /** Race to Live (see modes/raceToLive.ts). */
+  race: {
     active: () => boolean;
     /** One line: what's going on. */
     status: () => string;
@@ -177,7 +178,7 @@ export function pauseMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'Sniper 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
       { kind: 'page', label: 'Warehouse', hint: 'Close-quarters rifle fights: five waves of soldiers solo, or Rifle 1v1 with a friend.', page: () => warehousePage(hooks) },
       { kind: 'page', label: 'Bank heist', hint: 'Rob Vale & Thorne downtown, quietly or not: crack the vault, fill a bag and get away with it.', page: () => heistPage(hooks) },
-      { kind: 'page', label: 'Hot Pursuit', hint: 'Chase down a getaway car with your drone, or drive it and get away. Solo or in a room.', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'Race to Live', hint: 'Three laps of the town in supercars, against the computer or your room.', page: () => racePage(hooks) },
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'section', label: 'ONLINE' },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
@@ -240,7 +241,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'BANK HEIST', page: () => heistPage(hooks) },
       { kind: 'page', label: 'ZOMBIES', page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'SNIPER 1V1', page: () => sniperPage(hooks) },
-      { kind: 'page', label: 'HOT PURSUIT', page: () => pursuitPage(hooks) },
+      { kind: 'page', label: 'RACE TO LIVE', page: () => racePage(hooks) },
       { kind: 'page', label: 'WAREHOUSE', page: () => warehousePage(hooks) },
     ],
     cards: [
@@ -272,10 +273,14 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
         go: 'PLAY',
       },
       {
-        image: card('pursuit'),
-        badges: [['SOLO'], ['2–4 PLAYERS']],
-        blurb: 'Hunt the getaway supercar with your drone, or drive it and lose them.',
-        go: 'START CHASE',
+        image: card('race'),
+        badges: [['NEW', 'green'], ['SOLO'], ['2–4 PLAYERS']],
+        blurb: 'Supercars, three laps, right through the town. Beat the computer 1v1, or race your friends.',
+        best: () => {
+          const t = loadBestRaceLap();
+          return t === null ? '' : `BEST LAP ${lapTime(t)}`;
+        },
+        go: 'RACE',
       },
       {
         image: card('warehouse'),
@@ -334,52 +339,49 @@ function tutorialPage(hooks: PauseMenuHooks): MenuPage {
   };
 }
 
-const ROLES = ['hunter', 'runner'] as const;
 /** Under a mode's name: solo, or the room you're in. */
 const where = (hooks: PauseMenuHooks, solo = 'Solo') => hooks.multiplayer.room() || solo;
-const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+const lapTime = (sec: number) => `${Math.floor(sec / 60)}:${(Math.floor((sec % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`;
 
-/** Hot Pursuit: pick hunter or runner, then start (on your own, or for the whole room if you're hosting). */
-function pursuitPage(hooks: PauseMenuHooks): MenuPage {
-  const hp = hooks.pursuit;
+/** Race to Live: pick how good the computer's driver is, then race it (or everyone in your room, if you're hosting). */
+function racePage(hooks: PauseMenuHooks): MenuPage {
+  const rl = hooks.race;
   const room = () => hooks.multiplayer.room() !== '';
-  const p = config.pursuit;
   return {
-    title: 'HOT<br>PURSUIT',
+    title: 'RACE<br>TO LIVE',
     layout: 'briefing',
     brief: () => {
-      const hunter = settings.pursuitRole === 'hunter';
-      const best = loadBestCatch();
+      const best = loadBestRaceLap();
       return {
-        goal: hunter ? 'Find the getaway car and destroy it before it escapes.' : 'You’re at the wheel. Stay ahead of the drones until the clock runs out.',
-        image: 'menu/brief/pursuit.jpg',
-        at: '60% 50%',
-        room: where(hooks),
-        state: hp.active() ? hp.status() : '',
+        goal: room() ? 'Everyone in the room, three laps, first across the line wins.' : `${RACE.laps} laps against the computer. First across the line wins.`,
+        image: 'menu/brief/race.jpg',
+        at: '55% 60%',
+        room: where(hooks, 'Solo · 1v1'),
+        state: rl.active() ? rl.status() : '',
         ways: [
-          hunter
-            ? { name: 'The hunt', note: 'Crash and you’re put back on the road behind it', facts: [['Time limit', clock(p.roundSec)], ...(best === null ? [] : [['Best catch', clock(best)] as [string, string]])], steps: [`Wait out the car’s ${p.headStartSec}-second head start`, 'Arm the drone and launch', 'Follow the red arrow to the car', 'Fly straight into it. No bomb needed'] }
-            : { name: 'The getaway', note: `${padKey('RT')} gas · ${padKey('LT')} brake · ${padKey('B')} handbrake`, facts: [['Time limit', clock(p.roundSec)]], steps: [`Use your ${p.headStartSec}-second head start`, 'The red arrow shows where the nearest drone is', 'Shake it off in tunnels, tight streets and sharp turns', 'Keep moving. A stopped car is an easy target'] },
+          {
+            name: 'The circuit',
+            note: `${padKey('RT')} gas · ${padKey('LT')} brake · ${padKey('B')} handbrake`,
+            facts: [['Laps', String(RACE.laps)], ['Lap length', '2 km'], ...(best === null ? [] : [['Best lap', lapTime(best)] as [string, string]])],
+            steps: ['Go on the green light', 'Follow the yellow arrows; the lit green posts are your next checkpoint', 'Lean on a wall and you’ll slide along it, but it costs you speed', `In trouble? Slow down and press ${padKey('A')} to go back to the last checkpoint`],
+          },
         ],
       };
     },
     items: [
       {
         kind: 'choice',
-        label: 'Your role',
-        hint: () =>
-          room()
-            ? 'Host’s choice: Runner, you drive and everyone else hunts; Hunter, P2 drives and you hunt.'
-            : 'Hunter: you fly, the computer drives. Runner: you drive, the computer flies.',
-        options: ['Hunter', 'Runner'],
-        get: () => ROLES.indexOf(settings.pursuitRole),
+        label: 'Rival',
+        hint: () => (room() ? 'Only for racing on your own: in a room you race each other.' : 'How good the computer’s driver is. It has the same car as you.'),
+        options: RACE_LEVELS.map((l) => SKILLS[l].label),
+        get: () => RACE_LEVELS.indexOf(settings.raceLevel),
         set: (i) => {
-          settings.pursuitRole = ROLES[i] ?? 'hunter';
+          settings.raceLevel = RACE_LEVELS[i] ?? 'medium';
           saveSettings();
         },
       },
-      { kind: 'action', primary: true, off: () => !hp.canStart(), label: 'Start round', hint: 'In a room, the host starts the round.', run: hp.start },
-      { kind: 'action', label: 'End round', hint: 'Stop the round (for everyone, in a room).', run: hp.end, when: hp.active },
+      { kind: 'action', primary: true, off: () => !rl.canStart(), label: 'Start race', hint: 'In a room, the host starts the race.', run: rl.start },
+      { kind: 'action', label: 'Leave race', hint: 'Stop racing. (If you’re the host, it ends for everyone.)', run: rl.end, when: rl.active },
     ],
   };
 }

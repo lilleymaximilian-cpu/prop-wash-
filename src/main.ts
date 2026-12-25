@@ -11,11 +11,11 @@ import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
-import { graphicsPreset, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
+import { graphicsPreset, loadBestLap, loadBestRaceLap, saveBestLap, saveBestRaceLap, saveSettings, settings } from './settings';
 import { bombId, currentBomb, currentModel, exactPaint, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
-import { Car, CAR_IDS, carId, forceCar, type CarId } from './physics/car';
+import { Car, CAR_IDS, carId, type CarId } from './physics/car';
 import { vehicleModel } from './strike/vehicle';
 import { CollisionWorld, initCollision } from './physics/collision';
 import { resolveCollisions } from './physics/impact';
@@ -32,7 +32,6 @@ import { Osd, type OsdInfo } from './ui/osd';
 import { DamageIndicator } from './ui/damageIndicator';
 import { KillFeed } from './ui/killFeed';
 import { ActionPrompt } from './ui/actionPrompt';
-import { Pointer } from './ui/pointer';
 import { Walker } from './strike/walker';
 import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
@@ -81,7 +80,7 @@ import { EDGE, terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
 import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
-import { Pursuit } from './modes/pursuit';
+import { RaceToLive } from './modes/raceToLive';
 import { SniperBattle } from './modes/sniperBattle';
 import { WarehouseSolo } from './modes/warehouseSolo';
 import { P } from './strike/humanoid';
@@ -144,7 +143,6 @@ const beacon = new Mesh(
 );
 beacon.visible = false;
 beacon.frustumCulled = false;
-const pointer = new Pointer(app);
 // When the soundtrack moves on to a new track, say which (only while it's audible in flight).
 music.onTrack = (name) => {
   if (music.audible) osd.flash(`♪ ${name.toUpperCase()}`);
@@ -201,11 +199,11 @@ const coop = new Coop({
   blimpDown: () => blimpDown(),
   notice: (text) => osd.flash(text, 2.5),
   localCar: (out: Matrix4) => {
-    if (!(driving || walking || riding) || pursuitActive()) return null;
+    if (!(driving || walking || riding) || racing()) return null;
     car.frame(out);
     return { kind: car.kind, body: car.bodyShown };
   },
-  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : msg.t.startsWith('po-') ? police.fromRoom(msg, from) : msg.t.startsWith('bk-') ? heist.fromRoom(msg, from) : pursuit.fromRoom(msg, from)),
+  game: (msg, from) => (msg.t === 'cx-take' ? carTaken(msg, from) : msg.t.startsWith('hx-') ? heliFromRoom(msg, from) : msg.t.startsWith('wl-') ? lampFromRoom(msg) : msg.t.startsWith('sb-') ? sniper.fromRoom(msg, from) : msg.t.startsWith('rv-') ? duel.fromRoom(msg, from) : msg.t.startsWith('zb-') ? horde.fromRoom(msg, from) : msg.t.startsWith('po-') ? police.fromRoom(msg, from) : msg.t.startsWith('bk-') ? heist.fromRoom(msg, from) : msg.t.startsWith('rl-') ? race.fromRoom(msg, from) : undefined),
   world: collision.world,
   collision,
   punched: (result, player, mine, shot) => {
@@ -737,34 +735,48 @@ const portAt = new Vector3();
 const gunRight = new Vector3();
 const laserEnd = new Vector3();
 
-/** Hot Pursuit: a getaway car, and drones hunting it. */
-const pursuit = new Pursuit({
+/** Race to Live: a circuit round the town, against the computer or your room (see modes/raceToLive.ts). */
+const race = new RaceToLive({
   scene,
+  map,
   collision,
   strike,
   car,
-  enterCar: (x, z, headingDeg) => {
+  enter: () => {
     clearFeed();
-    // Hot Pursuit is always run in the supercar (your Hangar car comes back after).
+    if (riding) leaveRide();
+    if (flying || gunner) {
+      leaveGunnerSeat();
+      flying = false;
+    }
+    returnBorrowed();
+    // Always run in the supercar (your Hangar car comes back after).
     carBack();
-    forceCar('supercar');
-    car.setLook(); // rebuilt as the concept car (Hot Pursuit only)
-    car.park(x, z, headingDeg);
+    car.setLook();
     drone.disarm();
     setWalking(false);
+    police.forget(coop.me || 1);
+    crashedFor = null;
     driving = true;
     carView = 'chase';
     carCamReady = false;
   },
-  placeDrone: (x, z, headingDeg) => placeDrone(x, z, headingDeg),
   finished: () => respawn(),
+  colour: () => paint(settings.car.colour),
+  night: () => settings.graphics.night,
+  look: (from, at, fov, roll) => rig.look(from, at, fov, roll),
   flash: (text, seconds) => osd.flash(text, seconds),
   say: (text) => voice.say(text),
   beep: (kind) => sound.beep(kind),
-  boom: (at, size) => sound.explosion(size, 1 / (1 + at.distanceTo(rig.camera.position) / 60)),
-  send: (msg) => coop.sendGame(msg),
+  impact: (hard) => sound.impact(hard),
+  tall: () => renderer.domElement.height,
+  bestLap: loadBestRaceLap,
+  saveBestLap: saveBestRaceLap,
   me: () => coop.me || 1,
-  nearestDrone: (at) => coop.nearestDrone(at),
+  isHost: () => coop.isHost,
+  online: () => coop.active,
+  players: () => coop.players,
+  send: (msg) => coop.sendGame(msg),
 });
 
 /** Sniper Battle 1v1: bolt rifles at either end of the sniper platform. */
@@ -1102,7 +1114,7 @@ const heist = new Heist({
   players: () => (coop.active ? coop.players : [1]),
   where: (n) => coop.whereIs(n),
   muster: (i) => musterAtBank(i),
-  busy: () => inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active,
+  busy: () => inMatch() || horde.active || race.active || sniper.active || tutorial.active,
   up: (saved) => {
     if (!zDowned) return;
     zDowned = false;
@@ -1321,10 +1333,12 @@ function bittenByZombie(damage: number, from: Vector3, kind: 'bite' | 'acid' | '
 let model = new Group();
 applyLoadout();
 
+const NOBODY: number[] = [];
+
 /** End whatever round, run or lesson is on, so two modes never run at once. */
 function endModes(): void {
   if (tutorial.active) tutorial.end();
-  if (pursuit.active) pursuit.endRound();
+  if (race.active) race.end();
   if (sniper.active || sniper.practice) sniper.endRound();
   if (duel.active) duel.leave();
   if (warehouse.active) warehouse.leave();
@@ -1334,7 +1348,7 @@ function endModes(): void {
 
 /** In someone else's room with a round on: a guest can't walk off into a mode of their own. */
 function hostsRound(): boolean {
-  if (!coop.isGuest || !(pursuit.active || sniper.active || duel.active || horde.active)) return false;
+  if (!coop.isGuest || !(race.active || sniper.active || duel.active || horde.active)) return false;
   osd.flash('A ROUND IS ON IN THIS ROOM');
   return true;
 }
@@ -1343,7 +1357,7 @@ const menuHooks: PauseMenuHooks = {
   resume: () => menu.close(),
   play: () => {
     menu.close();
-    if (!pursuit.active && !inMatch()) respawn();
+    if (!race.active && !inMatch()) respawn();
   },
   zombies: {
     active: () => horde.active,
@@ -1413,23 +1427,23 @@ const menuHooks: PauseMenuHooks = {
     if (!driving) parkCar();
   },
   graphicsChanged: () => applyGraphics(),
-  pursuit: {
-    active: () => pursuit.active,
-    status: () => pursuitStatus(),
+  race: {
+    active: () => race.active,
+    status: () => (race.active ? 'Race on.' : coop.isGuest ? 'Waiting for the host to start a race.' : ''),
     canStart: () => !coop.isGuest,
     start: () => {
       if (coop.isGuest) {
-        osd.flash('THE HOST STARTS THE ROUND');
+        osd.flash('THE HOST STARTS THE RACE');
         return;
       }
       menu.close();
       endModes();
-      if (coop.active && coop.players.length > 1) pursuit.startRoom(coop.players);
-      else pursuit.startSolo(settings.pursuitRole);
+      if (coop.active && coop.players.length > 1) race.startRoom(coop.players);
+      else race.startSolo();
     },
     end: () => {
       menu.close();
-      pursuit.endRound();
+      race.end();
     },
   },
   sniper: {
@@ -1605,10 +1619,6 @@ function frame(now: number): void {
     if (drone.armed) flightTime += STEP;
     // Armed with a bomb aboard: touching an enemy, or any crash, sets it off.
     // The bomb is made safe during the flight tutorial.
-    if (drone.armed && pursuit.hunting && pursuit.hits(drone.state.pos, contact.collider)) {
-      pursuitKill(input.pad);
-      break;
-    }
     const live = drone.armed && bombId() !== 'none' && !tutorial.active;
     if (live && contact.collider >= 0 && (strike.isTarget(contact.collider) || contact.impact >= config.crash.speed)) {
       detonate(input.pad);
@@ -1639,13 +1649,13 @@ function frame(now: number): void {
   // Motors fall silent while crashed, blown up or paused.
   // The car: driven, or parked with the handbrake on. It stops while paused (solo).
   const carDt = uiOpen() && !coop.active ? 0 : dt;
-  const carHit = car.update(carDt, driving && !uiOpen() && !pursuit.carHeld ? input.drive : null);
-  pursuit.update(carDt, drone.state.pos);
+  const carHit = race.on ? 0 : car.update(carDt, driving && !uiOpen() ? input.drive : null);
+  if (race.active) race.update(carDt, input, uiOpen());
   sniper.update(carDt);
   arenaTick(carDt);
   warehouse.update(carDt);
   duel.update(carDt);
-  if (heist.job !== 'off' && (inMatch() || horde.active || pursuit.active || sniper.active || tutorial.active)) heist.stop();
+  if (heist.job !== 'off' && (inMatch() || horde.active || race.active || sniper.active || tutorial.active)) heist.stop();
   heist.update(carDt, walking && !uiOpen() && input.held.vehicle);
   strike.charvasMind = heist.job !== 'off';
   bankShow.update(carDt, heist.stage, rig.camera.position);
@@ -1693,7 +1703,8 @@ function frame(now: number): void {
   document.body.classList.toggle('cutscene', horde.victory.active || horde.rising.active);
   // People in the car's way are knocked down: civilians, soldiers, special targets, cyclists. In co-op
   // the host does it for everyone (a guest's hits go to the host), so everyone sees the same bodies.
-  if (driving) {
+  // (Not in a race: nobody's on the track.)
+  if (driving && !race.on) {
     horde.ram(car.pos, Math.abs(car.speed));
     if (police.ram((p, m) => car.contains(p, m), Math.abs(car.speed), car.pos)) sound.impact(0.5);
     const hits = strike.runOverHits(car);
@@ -1721,11 +1732,11 @@ function frame(now: number): void {
     rumble(input.pad, hard ? 1 : 0.4, hard ? 1 : 0.5, hard ? 300 : 120);
     sound.impact(Math.min(1, carHit / config.driving.hardHit));
   }
-  carCrashed(carDt);
+  if (!race.on) carCrashed(carDt);
   updateHelis(carDt, input);
   // Road traffic stops behind the players' cars rather than driving through them.
   strike.playerCars.length = 0;
-  if (car.present) {
+  if (car.present && !race.on) {
     ownCarObstacle.x = car.pos.x;
     ownCarObstacle.z = car.pos.z;
     ownCarObstacle.r = car.halfWidth;
@@ -1788,7 +1799,7 @@ function frame(now: number): void {
   // world is shared, so it never stops or slows for one pilot.
   // Soldiers shoot at the drone while it's flying (they can't hit it).
   mapEdge(dt);
-  strike.target = flying || gunner ? heli.local(0, 2, 0, carAim) : driving ? car.local(0, 1.2, carAim) : ride ? ride.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
+  strike.target = race.active ? null : flying || gunner ? heli.local(0, 2, 0, carAim) : driving ? car.local(0, 1.2, carAim) : ride ? ride.local(0, 1.2, carAim) : walking ? (walkerDeadFor === null && !tumble ? walker.pilot.chest(carAim) : null) : drone.armed && crashedFor === null && aftermath === null ? drone.state.pos : null;
   // On the title menu (or a page opened from it): the world carries on behind a fly-over.
   const onTitle = menu.root?.layout === 'title' && menu.page?.layout !== 'hangar';
   strike.targetOnFoot = !driving && walking && walkerDeadFor === null && !tumble;
@@ -1799,8 +1810,8 @@ function frame(now: number): void {
   // The host started a round while you were in the warehouse on your own.
   // (Zombies are out in the town, so that brings you back there; the others put you where you belong.)
   if (warehouse.active && horde.active) warehouse.leave();
-  else if (warehouse.active && (pursuit.active || sniper.active || duel.active)) warehouse.stop();
-  police.setActive(!(horde.active || warehouse.active || duel.active || sniper.active || sniper.fighting || inArena || pursuit.active || tutorial.active));
+  else if (warehouse.active && (race.active || sniper.active || duel.active)) warehouse.stop();
+  police.setActive(!(horde.active || warehouse.active || duel.active || sniper.active || sniper.fighting || inArena || (race.active && (race.on?.everyone ?? true)) || tutorial.active));
   police.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
   const wantedNow = police.mine;
   osd.setWanted(wantedNow.stars, wantedNow.hidden, wantedNow.army, wantedNow.held, wantedNow.low);
@@ -1868,6 +1879,7 @@ function frame(now: number): void {
   if (flying) heliCamera(dt, uiOpen() || !heliArmed ? 0 : input.heli.aim);
   else if (gunner) gunnerCamera(dt, uiOpen() ? 0 : input.foot.lookX, uiOpen() ? 0 : input.foot.lookY);
   else if (tankCam) tankCamera(dt, tankCam);
+  else if (race.on) race.on.camera(dt, carView, input, uiOpen());
   else if (driving && driveGun) rideCamera(car, 0);
   else if (driving) carCamera(dt, uiOpen() ? 0 : input.drive.lookX, uiOpen() ? 0 : input.drive.lookY, !uiOpen() && input.drive.lookBack, car, cabEye());
   else if (ride && riding) rideCamera(ride, riding.seat);
@@ -1936,16 +1948,17 @@ function frame(now: number): void {
   }
   // In a car (yours at the wheel, or riding), the others see you sat in it.
   if (!(driving || riding || flying || gunner)) vehicleHp = vehicleMax();
-  const seat = pursuit.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
+  const seat = race.active ? null : driving ? { car: coop.me, index: 0 } : riding ? { car: riding.car, index: riding.seat } : null;
   const hpNet = Math.max(0, Math.ceil(walkerHp));
   const onFoot = walking && walkerDeadFor === null ? { pilot: walker.pilot, died: null, by: 0, tumble: tumble ? tumbleVel : null, seat: null, hp: hpNet } : seat ? { pilot: walker.pilot, died: null, by: 0, tumble: null, seat, hp: hpNet } : null;
   const footNet = walkerDied ? { pilot: walker.pilot, died: walkerDied, by: walkerKiller, head: walkerHeadshot, shot: walkerDiedShot, tumble: null, seat: null } : onFoot;
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
-  const carNet = (driving || walking || riding || flying || gunner) && !pursuit.active && !carGone
+  const carNet = (driving || walking || riding || flying || gunner) && !carGone
     ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed, turret: car.turretYaw }
     : null;
   coop.showTags(!sniper.active && !duel.active);
+  coop.racing = race.on?.racing ?? NOBODY;
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
   if (aftermath) aftermathCamera(aftermath);
   if (onTitle) titleCamera(now / 1000);
@@ -1995,8 +2008,6 @@ function frame(now: number): void {
   perf.drawn();
   frozenDrawn = frozen;
   osd.setVisible(!inHangar && aftermath === null && !onTitle);
-  if (inHangar || aftermath || uiOpen()) pointer.hide();
-  else pointer.update(rig.camera, pursuit.pointAt(flying || gunner ? heli.pos : driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
   osd.update({
     job: heist.phase !== 'off',
     drone,
@@ -2011,13 +2022,13 @@ function frame(now: number): void {
     soundOff: !sound.running,
     heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? 'DOOR GUN' : !heli.armed ? (heli.lit ? 'SEARCHLIGHT ON' : 'SEARCHLIGHT OFF') : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
-      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !pursuit.active, ammo: car.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : driveGun ? ammoLine() : undefined, tank: car.isTank, bus: car.kind === 'bus' }
+      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !race.active, ammo: car.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : driveGun ? ammoLine() : undefined, tank: car.isTank, bus: car.kind === 'bus' }
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: ride.isTank, ammo: ride.isTank ? (cannonWait > 0 ? `CANNON  RELOADING ${cannonWait.toFixed(1)}s` : 'CANNON  READY') : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
     foot: walking ? { kmh: walker.speed * 3.6, view: walker.view === 'first' ? 'FIRST PERSON' : 'THIRD PERSON', dead: walkerDeadFor !== null, hp: Math.max(0, Math.ceil(walkerHp)), ammo: ammoLine(), magSize: !bladeOut() && Number.isFinite(gun.magSize) ? gun.magSize : undefined, blade: bladeOut() } : null,
-    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || pursuit.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heist.prompt ? heist.prompt : doorFirst(door) ? doorHint(door) : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint() || doorHint(door)),
-    pursuit: pursuit.osdLine(driving ? car.pos : shown.pos) ?? sniper.osdLine() ?? horde.osdLine() ?? (heist.phase !== 'off' ? `BANK JOB · ${heist.difficulty.toUpperCase()}` : null),
+    hint: useHint(duel.fighting ? '' : warehouse.active ? warehouse.hud : flying || gunner || driving || ride || race.active || sniper.fighting || walkerDeadFor !== null || tumble ? '' : bossNear() && gun.ads < 0.5 ? 'AIM YOUR GUN AT BOSS TO ROB HIM' : heist.prompt ? heist.prompt : doorFirst(door) ? doorHint(door) : heliGap() < HELI_REACH ? (heliSeat() === 'gunner' ? 'D-PAD ↑ / F: DOOR GUN' : 'D-PAD ↑ / F: FLY THE HELICOPTER') : nearCar() ? (car.kind === 'bus' ? 'D-PAD ↑ / F: DRIVE THE BUS' : 'D-PAD ↑ / F: GET IN THE CAR') : offroaderGap() < config.driving.enterDistance ? 'D-PAD ↑ / F: TAKE THE OFF-ROADER' : rideHint() || doorHint(door)),
+    round: sniper.osdLine() ?? horde.osdLine() ?? (heist.phase !== 'off' ? `BANK JOB · ${heist.difficulty.toUpperCase()}` : null),
     // The race line instead of the strike tally while the bomb is off or made safe (tutorial).
     strike:
       bombId() === 'none' || tutorial.active
@@ -2117,9 +2128,9 @@ function updateMinimap(dt: number, hidden: boolean, at: Vector3): void {
   if (drop) blips.push({ x: drop.x, z: drop.z, kind: 'special', label: 'DROP' });
   blips.push({ x: POLICE_STATION.x, z: POLICE_STATION.z, kind: 'place', label: 'POLICE' });
   // Your car, where you left it.
-  if (walking && !pursuit.active) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
+  if (walking) blips.push({ x: car.pos.x, z: car.pos.z, kind: 'car' });
   // The helicopters you can fly, wherever they've been left.
-  if (!flying && !gunner && !pursuit.active && !sniper.fighting) for (const h of helis) if (!h.wrecked) blips.push({ x: h.pos.x, z: h.pos.z, kind: 'car' });
+  if (!flying && !gunner && !sniper.fighting) for (const h of helis) if (!h.wrecked) blips.push({ x: h.pos.x, z: h.pos.z, kind: 'car' });
   rig.camera.getWorldDirection(lookDir);
   minimap.show({ x: at.x, z: at.z, fx: lookDir.x, fz: lookDir.z, range, night: settings.graphics.night, blips }, dt);
 }
@@ -2357,16 +2368,19 @@ function carTaken(msg: { t: string; [k: string]: unknown }, from: number): void 
   osd.flash(`P${from} TOOK YOUR CAR`, 2.5);
 }
 
+/** A tank, bus or police car you'd taken: back to your own. */
+function returnBorrowed(): void {
+  if (!borrowed()) return;
+  settings.car.model = beforeTank;
+  if (beforeTankColour !== null) settings.car.colour = beforeTankColour;
+  saveSettings();
+  car.setLook(beforeTank);
+}
+
 function respawn(): void {
   carBack();
   clearFeed();
   tutorial.respawned();
-  // Hunting in Hot Pursuit: back on the road, a way behind the car.
-  const back = pursuit.respawnPoint();
-  if (back) {
-    placeDrone(...back);
-    return;
-  }
   // Fighting in Sniper Battle: back in your own pod.
   const pod = sniper.respawnPoint();
   if (pod) {
@@ -2375,12 +2389,7 @@ function respawn(): void {
   }
   drone.reset(currentSpawn());
   police.forget(coop.me || 1);
-  if (borrowed()) {
-    settings.car.model = beforeTank;
-    if (beforeTankColour !== null) settings.car.colour = beforeTankColour;
-    saveSettings();
-    car.setLook(beforeTank);
-  }
+  returnBorrowed();
   parkCar();
   leaveGunnerSeat();
   flying = false;
@@ -2397,7 +2406,7 @@ function respawn(): void {
 
 /** Hangar → Vehicle → On foot: step out of the parked car's driver door, ready to go. */
 function startOnFoot(): void {
-  if (!settings.car.startOnFoot || tutorial.active || pursuit.active) return;
+  if (!settings.car.startOnFoot || tutorial.active || race.active) return;
   driving = true;
   getOutOnFoot();
 }
@@ -2499,7 +2508,7 @@ function carCrashed(dt: number): void {
 
 /** Another player's car hit yours: it's shoved (and spun), with the sparks and bang on your side too. */
 function carBumped(by: number, dv: Vector3, spin: number, at: Vector3, speed: number): void {
-  if (!car.present) return;
+  if (!car.present || race.active) return;
   car.shove(dv, spin);
   crashPaint.set(paint(settings.car.colour));
   const normal = crashCentre.copy(dv).normalize();
@@ -2521,45 +2530,6 @@ function clearFeed(): void {
   crashFx.hide();
 }
 
-/** The drone on the ground at (x, z) (on whatever's there), facing `headingDeg`, disarmed. */
-function placeDrone(x: number, z: number, headingDeg: number): void {
-  clearFeed();
-  driving = false;
-  setWalking(false);
-  const top = new Vector3(x, 400, z);
-  const d = collision.rayStatic(top, DOWN, 500);
-  const floor = d === null ? terrainHeight(x, z) : 400 - d;
-  drone.reset({ x, y: floor + config.models[modelId()].half.y + 0.05, z, headingDeg });
-  drone.disarm();
-  flightTime = 0;
-  prev.copy(drone.state);
-  accumulator = 0;
-  rig.snap();
-}
-
-/** Your drone flew into the getaway car: it goes up, and the camera circles the wreck. */
-function pursuitKill(pad: Gamepad | null): void {
-  const at = drone.state.pos.clone();
-  const approach = drone.state.vel.clone().setY(0);
-  if (approach.lengthSq() < 1e-6) approach.set(0, 0, -1);
-  approach.normalize();
-  pursuit.hunterHit();
-  rumble(pad, 1, 1, 700);
-  accumulator = 0;
-  prev.copy(drone.state);
-  drone.disarm();
-  crashedFor = null;
-  aftermath = { at, approach, t: 0 };
-}
-
-/** One line for the Hot Pursuit menu page. */
-function pursuitStatus(): string {
-  if (pursuit.active) return pursuit.role === 'runner' ? 'Round on: you’re driving.' : 'Round on: you’re hunting.';
-  if (coop.isGuest) return 'Waiting for the host to start a round.';
-  if (coop.active && coop.players.length > 1) return `Ready: ${coop.players.length} players in the room.`;
-  return settings.pursuitRole === 'runner' ? 'Solo: you drive, the computer hunts.' : 'Solo: you hunt, the computer drives.';
-}
-
 /** In a warehouse match (against soldiers, or the Rifle 1v1). */
 const inMatch = (): boolean => warehouse.active || duel.active;
 
@@ -2574,12 +2544,15 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     if ((pressed.reset || pressed.onFoot) && walkerDeadFor === null) osd.flash('NOT IN THE WAREHOUSE');
     pressed = { ...pressed, reset: false, onFoot: false };
   }
-  // No putting the car back by the spawn pad mid-chase.
-  if (pressed.reset && pursuit.running) {
-    if (!aftermath) osd.flash('NO RESETS IN A CHASE');
+  // In a race there's only the car: back on the track, change the view, or the menu.
+  if (race.active) {
+    if (pressed.reset) race.on?.reset();
+    if (pressed.camera) carView = carView === 'chase' ? 'bonnet' : 'chase';
+    if (pressed.menu) menu.open(rootMenu);
+    return;
   }
   // A while driving puts the car back by the spawn pad, and you stay in it.
-  else if (pressed.reset && driving && !aftermath) parkCar();
+  if (pressed.reset && driving && !aftermath) parkCar();
   else if (pressed.reset) respawn();
   if (aftermath) {
     if (pressed.arm) respawn(); // B skips the aftermath too
@@ -2592,7 +2565,6 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
   }
   if (riding && (pressed.vehicle || pressed.onFoot)) leaveRide();
   else if ((flying || gunner) && (pressed.vehicle || pressed.onFoot)) exitHeli();
-  else if ((pressed.vehicle || pressed.onFoot) && pursuit.active) osd.flash('NOT IN HOT PURSUIT');
   else if ((pressed.vehicle || pressed.onFoot) && sniper.fighting) osd.flash('NOT IN SNIPER BATTLE');
   else if (pressed.vehicle && zDowned) {
     // Down: nothing to do but wait (or shoot).
@@ -2652,6 +2624,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     settings.graphics.night = !settings.graphics.night;
     saveSettings();
     map.setNight(settings.graphics.night);
+    race.on?.setNight(settings.graphics.night);
     gunLight();
     osd.flash(settings.graphics.night ? 'NIGHT' : 'DAY');
   }
@@ -2676,10 +2649,7 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
     if (pressed.camera) walker.view = walker.view === 'third' ? 'first' : 'third';
     return;
   }
-  if (pressed.arm && !drone.armed && !pursuit.canLaunch) {
-    osd.flash(`LAUNCH IN ${Math.ceil(pursuit.launchIn)}`);
-    sound.beep('error');
-  } else if (pressed.arm) {
+  if (pressed.arm) {
     if (drone.armed) {
       drone.disarm();
       sound.beep('disarm');
@@ -2779,9 +2749,9 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
   rig.look(carCam, carAt);
 }
 
-/** In a Hot Pursuit round (for the co-op hooks, which are made before the pursuit). */
-function pursuitActive(): boolean {
-  return pursuit.active;
+/** In a race (for the co-op hooks, which are made before it). */
+function racing(): boolean {
+  return race.active;
 }
 
 /** The driver's eyes in the bus's cab, for the seat view (null in anything else: the car's own guess is used). */
@@ -2818,7 +2788,7 @@ function gunCar(): GunCar | null {
  * hip if you aren't aiming. The gun goes away a moment after you let go.
  */
 function updateDriveGun(dt: number, d: ControlState['drive']): void {
-  const can = driving && !car.isTank && !uiOpen() && !pursuit.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
+  const can = driving && !car.isTank && !uiOpen() && !race.active && crashedFor === null && aftermath === null && walkerDeadFor === null;
   const held = can && (d.aim || d.fire);
   driveGunIdle = held ? 0 : driveGunIdle + dt;
   const on = can && (held || (driveGun && (driveGunIdle < 0.8 || gun.ads > 0.05)));
@@ -2842,7 +2812,7 @@ function updateDriveGun(dt: number, d: ControlState['drive']): void {
 
 /** On foot (or flying) beside another player's car: who it is, if you're close enough to get in. */
 function rideNear(): number {
-  if (!coop.active || pursuit.active || crashedFor !== null || aftermath !== null || driving || riding) return 0;
+  if (!coop.active || race.active || crashedFor !== null || aftermath !== null || driving || riding) return 0;
   if (walking && (walkerDeadFor !== null || tumble)) return 0;
   const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
   const near = coop.nearestCar(me);
@@ -2867,9 +2837,6 @@ function switchPanel(): OsdInfo['switches'] {
   const G = 'D-PAD → / G';
   const Y = 'Y / C';
   const crouchRow = { keys: 'B / X', label: walker.crouched ? 'STAND UP' : 'CROUCH', ok: true };
-  if (pursuit.active) {
-    return { now: driving ? 'DRIVING' : 'DRONE', rows: [{ keys: Y, label: driving ? (carView === 'bonnet' ? 'CHASE VIEW' : 'BONNET VIEW') : rig.mode === 'fpv' ? 'CHASE CAM' : 'FPV CAM', ok: true }, { keys: '—', label: 'NO SWITCHING IN HOT PURSUIT', ok: false }] };
-  }
   if (sniper.fighting) {
     return { now: 'SNIPER', rows: [{ keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true }, crouchRow, { keys: 'R', label: 'BACK TO YOUR POD', ok: true }, { keys: '—', label: 'NO SWITCHING IN SNIPER BATTLE', ok: false }] };
   }
@@ -2918,8 +2885,8 @@ function switchPanel(): OsdInfo['switches'] {
               { keys: 'LB / R-CLICK', label: 'MACHINE GUN', ok: true },
             ]
           : [
-              { keys: 'LB / R-CLICK', label: 'AIM OUT OF THE WINDOW', ok: !pursuit.active },
-              { keys: 'RB / L-CLICK', label: 'FIRE', ok: !pursuit.active },
+              { keys: 'LB / R-CLICK', label: 'AIM OUT OF THE WINDOW', ok: !race.active },
+              { keys: 'RB / L-CLICK', label: 'FIRE', ok: !race.active },
             ]),
       ],
     };
@@ -3240,7 +3207,7 @@ const TAKE_KINDS = Object.keys(TAKE_AS);
 
 /** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */
 function takeableNear(): ReturnType<StrikeWorld['takeable']> {
-  if (driving || riding || pursuit.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return null;
+  if (driving || riding || race.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return null;
   const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
   return strike.takeable(me, config.driving.enterDistance - 3, TAKE_KINDS);
 }
@@ -3284,7 +3251,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
 
 /** How far you are from the parked off-roader (Infinity when it isn't there). */
 function offroaderGap(): number {
-  if (!offroaderParked || pursuit.active || crashedFor !== null || aftermath !== null) return Infinity;
+  if (!offroaderParked || race.active || crashedFor !== null || aftermath !== null) return Infinity;
   const me = walking ? walker.pilot.chest(footAt) : drone.state.pos;
   return me.distanceTo(offroader.local(0, offroader.height / 2, carAim));
 }
@@ -3316,7 +3283,7 @@ function heliSeat(): 'pilot' | 'gunner' | null {
 
 /** How far you are from the helicopter's cockpit (Infinity when you can't get in now). */
 function heliGap(): number {
-  if (flying || gunner || driving || riding || pursuit.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return Infinity;
+  if (flying || gunner || driving || riding || race.active || sniper.fighting || crashedFor !== null || aftermath !== null || walkerDeadFor !== null || tumble) return Infinity;
   if (!heliSeat()) return Infinity;
   return heli.doorGap(walking ? walker.pilot.chest(footAt) : drone.state.pos);
 }
@@ -3683,7 +3650,7 @@ function wrapAngle(a: number): number {
 
 /** In a tank: at the wheel of your own, or the gunner in someone else's. */
 function inTank(): 'driver' | 'gunner' | null {
-  if (driving && car.isTank && !pursuit.active) return 'driver';
+  if (driving && car.isTank && !race.active) return 'driver';
   const r = rideCar();
   return r && r.isTank && riding ? 'gunner' : null;
 }
@@ -4758,6 +4725,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
 
 /** Another player shot you on foot. */
 function shotByPlayer(by: number, damage: number, from: Vector3, head: boolean, vehicle = false, hit: Shot | null = null): void {
+  if (race.active) return; // racers can't be touched from outside the race
   if (heist.mates(by)) return; // you're on the same side
   // In a Rifle 1v1 only the referee's word counts (see modes/rifleDuel.ts).
   if (duel.fighting) return;
@@ -5075,6 +5043,7 @@ function applyGraphics(): void {
   map.setShadows(g.shadows, g.shadowMapSize);
   setBankQuality(g.pixelRatio < 1.2);
   map.setNight(settings.graphics.night || zombieNight);
+  race.on?.setNight(settings.graphics.night);
   gunLight();
 }
 
@@ -5153,7 +5122,7 @@ async function warmUp(): Promise<void> {
   for (const [i, [night, headlights, arena]] of [...sets, ...sets].entries()) {
     if (i) await nextPaint();
     map.setNight(night);
-    for (const c of [car, pursuit.aiCar]) c.setHeadlights(false, headlights);
+    car.setHeadlights(false, headlights);
     showRifleArenaLights(arena);
     // Everything shows itself except the lights: which of those are lit decides which shaders are made.
     const hidden: Object3D[] = [];

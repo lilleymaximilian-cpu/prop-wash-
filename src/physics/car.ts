@@ -15,7 +15,7 @@ export const CAR_IDS = Object.keys(config.cars) as CarId[];
 export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank' && id !== 'bus' && id !== 'police');
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
-/** A car every player must use for now (Hot Pursuit's supercar), whatever the Hangar says; null for the Hangar's. */
+/** A car every player must use for now (Race to Live's supercar), whatever the Hangar says; null for the Hangar's. */
 let forced: CarId | null = null;
 export function forceCar(id: CarId | null): boolean {
   const changed = forced !== id;
@@ -977,6 +977,30 @@ export class Car {
 
   private boxCentre(out: Vector3): Vector3 {
     return this.local(0, CLEARANCE + this.boxHalf.y, out);
+  }
+
+  /**
+   * Be shown where another driving model says (a race, see src/race): nothing
+   * here is worked out, only drawn and heard. `quat` is which way up it is.
+   */
+  follow(p: { x: number; y: number; z: number; heading: number; speed: number; side: number; steer: number; wheelTurn: number; gas: number; braking: boolean }, quat: Quaternion, dt: number): void {
+    this.pos.set(p.x, p.y, p.z);
+    this.heading = p.heading;
+    this.quat.copy(quat);
+    this.speed = p.speed;
+    this.side = p.side;
+    this.steer = p.steer;
+    // The engine note follows the pedal, without snapping.
+    this.gas += (p.gas - this.gas) * Math.min(1, dt * 10);
+    this.braking = p.braking;
+    this.airborne = false;
+    this.impact = null;
+    for (const w of this.wheels) {
+      w.spin = -p.wheelTurn;
+      w.shown = 0;
+    }
+    this.place();
+    this.showTail();
   }
 
   /** Move the model and the solid body to where the car is. */

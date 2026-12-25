@@ -153,7 +153,7 @@ let fetched = false;
 export function fetchBriefArt(): void {
   if (fetched) return;
   fetched = true;
-  for (const f of ['bank.webp', 'vault.webp', 'pursuit.jpg', 'warehouse.jpg', 'sniper.jpg']) new Image().src = `menu/brief/${f}`;
+  for (const f of ['bank.webp', 'vault.webp', 'race.jpg', 'warehouse.jpg', 'sniper.jpg']) new Image().src = `menu/brief/${f}`;
 }
 
 /** The picture or plan: kept apart from the text, so it isn't redrawn (and doesn't start over) each time the cursor moves. */

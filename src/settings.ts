@@ -1,5 +1,6 @@
 import { config } from './config';
 import type { AxisRates } from './physics/rates';
+import type { RaceDifficulty } from './race/config';
 
 /**
  * Player-adjustable settings: defaults come from config.ts,
@@ -128,8 +129,8 @@ export interface Settings {
   musicInFlight: boolean;
   /** Which soundtrack track plays (index into audio/tracks.ts TRACKS), or -1 for all of them in turn. */
   musicTrack: number;
-  /** Hot Pursuit: hunt the car with your drone, or drive it and get away. */
-  pursuitRole: 'hunter' | 'runner';
+  /** Race to Live: how good the computer's driver is. */
+  raceLevel: RaceDifficulty;
   /** Hangar → Player appearance: 'soldier', 'recon', 'arctic' or 'scientist' (only once unlocked). */
   look: string;
   /** Things earned: the mad scientist look, unlocked by beating Zombies. */
@@ -165,7 +166,7 @@ function defaults(): Settings {
     musicVolume: config.audio.musicVolume,
     musicInFlight: config.audio.musicInFlight,
     musicTrack: -1,
-    pursuitRole: 'hunter',
+    raceLevel: 'medium',
     look: 'soldier',
     unlocked: { scientist: false },
   };
@@ -285,25 +286,25 @@ export function loadBestLap(): number | null {
   }
 }
 
-/** Fastest Hot Pursuit catch (s), or null. */
-export function loadBestCatch(): number | null {
+/** Fastest lap in Race to Live (s), or null. */
+export function loadBestRaceLap(): number | null {
   try {
-    const t = Number(localStorage.getItem(CATCH_KEY));
+    const t = Number(localStorage.getItem(RACE_KEY));
     return t > 0 ? t : null;
   } catch {
     return null;
   }
 }
 
-export function saveBestCatch(t: number): void {
+export function saveBestRaceLap(t: number): void {
   try {
-    localStorage.setItem(CATCH_KEY, String(t));
+    localStorage.setItem(RACE_KEY, String(t));
   } catch {
     // Storage blocked: the record lasts for this session only.
   }
 }
 
-const CATCH_KEY = 'propwash.pursuit.best';
+const RACE_KEY = 'propwash.race.best';
 
 export function saveBestLap(lap: number | null): void {
   try {

@@ -38,7 +38,7 @@ export interface CoopHooks {
   localCar(out: Matrix4): { kind: string; body: boolean } | null;
   /** Something to tell the pilot, e.g. "P2 JOINED". */
   notice(text: string): void;
-  /** A game-mode message ("hp-…" Hot Pursuit, "sb-…" Sniper Battle) from player `from`. */
+  /** A game-mode message ("rl-…" Race to Live, "sb-…" Sniper Battle) from player `from`. */
   game(msg: Message, from: number): void;
   /** Someone on foot punched or shot someone down (`mine`: it was this player's). */
   punched(result: StrikeResult, player: number, mine: boolean, shot: boolean): void;
@@ -117,6 +117,8 @@ export class Coop {
   private room: Room | null = null;
   private readonly remotes = new Map<number, RemoteDrone>();
   private readonly walkers = new Map<number, RemoteWalker>();
+  /** Players you're racing: the race draws their cars itself, so these aren't. */
+  racing: readonly number[] = [];
   /** Show or hide the other players' P tags and health bars. */
   showTags(on: boolean): void {
     for (const w of this.walkers.values()) w.showTag(on);
@@ -187,15 +189,6 @@ export class Coop {
   /** Send a game-mode message to everyone else in the room. */
   sendGame(msg: Message): void {
     if (this.active) this.room?.send(msg);
-  }
-
-  /** The nearest other pilot's drone to `at` that's flying, or null if none. */
-  nearestDrone(at: Vector3): Vector3 | null {
-    let best: Vector3 | null = null;
-    for (const r of this.remotes.values()) {
-      if (r.shown && (!best || r.position.distanceToSquared(at) < best.distanceToSquared(at))) best = r.position;
-    }
-    return best;
   }
 
   /**
@@ -604,6 +597,7 @@ export class Coop {
     for (const r of this.remotes.values()) r.update(now);
     for (const w of this.walkers.values()) w.update(now, dt, this.seatFrame);
     for (const c of this.cars.values()) c.update(now);
+    for (const n of this.racing) this.cars.get(n)?.hide();
     this.meOnFoot = !!walker;
     if (walker) this.mePos.copy(walker.pilot.pos);
     const room = this.room;
@@ -720,11 +714,11 @@ export class Coop {
       if (!a || !b) return;
       this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
       room.send({ ...msg, from }, from);
-    } else if (msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
+    } else if (msg.t === 'rl-s' || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
-    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) {
-      // Zombie mode, Rifle 1v1, the police and the bank job: guests only report hits, which are the host's to judge (not passed on).
+    } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-') || msg.t.startsWith('rl-')) {
+      // Zombie mode, Rifle 1v1, the police, the bank job and races: guests only report hits, which are the host's to judge (not passed on).
       this.hooks.game(msg, from);
     }
   }
@@ -809,7 +803,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('hp-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('rl-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 

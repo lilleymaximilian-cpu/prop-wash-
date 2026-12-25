@@ -191,6 +191,8 @@ export class StrikeWorld {
   readonly vehicles: Vehicle[] = [];
   /** The players' cars, for road traffic to stop behind (filled in each frame by the game). */
   readonly playerCars: Obstacle[] = [];
+  /** Places where people aren't drawn on this machine (the track, in a race). They carry on as ever. */
+  keepOff: ((x: number, z: number) => boolean) | null = null;
   private readonly obstacles: Obstacle[] = [];
   private readonly busObstacles: Obstacle[] = [];
   private readonly obstaclePool: Obstacle[] = [];
@@ -1242,6 +1244,7 @@ export class StrikeWorld {
       return;
     }
     s.rootAt(personSphere.center);
+    if (this.keepOff?.(personSphere.center.x, personSphere.center.z)) return;
     const d = v.pos.distanceTo(personSphere.center);
     // Behind you but close (heard, bumped into, about to turn up): still kept up to date every frame.
     s.inView = d < 45;

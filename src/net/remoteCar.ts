@@ -23,7 +23,7 @@ interface Sample {
 }
 
 /**
- * Another player's car (the runner in Hot Pursuit, or anyone driving or out on foot in co-op), drawn a moment in the past
+ * Another player's car (anyone driving or out on foot in co-op), drawn a moment in the past
  * and blended between updates like a remote drone. It's solid, so a hunter's
  * drone hits it.
  */
@@ -150,6 +150,11 @@ export class RemoteCar {
     this.samples.push({ t: now, pos: new Vector3(x, y, z), quat: new Quaternion(qx, qy, qz, qw).normalize() });
     if (this.samples.length > HISTORY) this.samples.shift();
     this.lastHeard = now;
+  }
+
+  /** Not drawn this frame. */
+  hide(): void {
+    this.group.visible = false;
   }
 
   update(now: number): void {
