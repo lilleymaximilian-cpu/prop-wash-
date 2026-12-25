@@ -144,15 +144,21 @@ class LoadScreen {
     setTimeout(() => olds.forEach((o) => o.remove()), 1600);
     const next = SLIDES[this.slide];
     if (next) new Image().src = `${BASE}${next.img}`;
-    // The words change halfway through the fade, so they never sit over the last mode's picture.
-    const words = () => {
-      this.root.classList.toggle('bl-z', !!s.zombie);
-      this.q('.bl-num').innerHTML = `0${n + 1}<small>/0${SLIDES.length}</small>`;
-      this.q('.bl-op').innerHTML = `<div class="k">${s.key}</div><div class="t">${s.title}</div><div class="d">${s.blurb}</div>
-        <div class="dots">${SLIDES.map((_, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>`;
-    };
-    if (this.first) words();
-    else setTimeout(words, 600);
+    // The words change over with it: the old ones fade out, then the new ones in. All by CSS, as
+    // timers stop while the game is loading and the picture's fade doesn't.
+    this.root.querySelector('.bl-out')?.remove();
+    const rail = this.q('.bl-rail');
+    if (!this.first) {
+      const old = rail.cloneNode(true) as HTMLElement;
+      old.classList.remove('bl-new');
+      old.classList.add('bl-out');
+      rail.after(old);
+      restart(rail, 'bl-new');
+    }
+    this.q('.bl-num').innerHTML = `0${n + 1}<small>/0${SLIDES.length}</small>`;
+    this.q('.bl-op').innerHTML = `<div class="k">${s.key}</div><div class="t">${s.title}</div><div class="d">${s.blurb}</div>
+      <div class="dots">${SLIDES.map((_, i) => `<i class="${i === n ? 'on' : ''}"></i>`).join('')}</div>`;
+    this.root.classList.toggle('bl-z', !!s.zombie);
     this.first = false;
     const ret = this.q<HTMLDivElement>('.bl-ret');
     const lab = this.q<HTMLDivElement>('.bl-lab');

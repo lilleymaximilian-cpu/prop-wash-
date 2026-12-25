@@ -101,3 +101,9 @@
 .bl-hint { font-size: 12px; letter-spacing: 0.34em; color: #aab4ac; text-align: right; line-height: 1.8; font-weight: 700; }
 
 @media (max-width: 900px) { .bl-rail { display: none; } .bl-title h1 { font-size: 10vh; } .bl-steps { display: none; } }
+/* (No delay on the way in, only a slow start: a browser may not begin a delayed fade while the game is loading.) */
+.bl-rail { will-change: opacity; }
+.boot .bl-out { animation: bl-out 1.1s linear both; }
+.boot .bl-new { animation: bl-late 1.1s linear both; }
+@keyframes bl-out { 0% { opacity: 1; } 45%, 100% { opacity: 0; } }
+@keyframes bl-late { 0%, 45% { opacity: 0; } 100% { opacity: 1; } }
