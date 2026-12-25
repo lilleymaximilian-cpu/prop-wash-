@@ -1,3 +1,4 @@
+import { pane } from '../cityLights';
 import { Quaternion, Vector3, type Object3D } from 'three';
 import { mulberry32, type StaticBuilder } from '../builder';
 import { makeSign } from '../sign';
@@ -57,14 +58,19 @@ export function buildHouse(b: StaticBuilder, s: HouseStyle): void {
 
   // Windows on every face: ground floor and, for taller houses, upstairs too.
   const rows = h > 5 ? [1.6, 4.4] : [1.6];
+  const lit = (x: number, y: number, z: number, fx: number, fz: number) => pane(b, x + fx * 0.045, y, z + fz * 0.045, fx, fz, 1.36, 1.16, 'home', 0.4);
   for (const y of rows) {
     for (const x of [-w * 0.3, w * 0.3]) {
       b.box(x, y, -d / 2 - 0.03, 1.4, 1.2, 0.06, GLASS, { collide: false });
       b.box(x, y, d / 2 + 0.03, 1.4, 1.2, 0.06, GLASS, { collide: false });
+      lit(x, y, -d / 2 - 0.03, 0, -1);
+      lit(x, y, d / 2 + 0.03, 0, 1);
     }
     for (const z of [-d * 0.25, d * 0.25]) {
       b.box(-w / 2 - 0.03, y, z, 0.06, 1.2, 1.4, GLASS, { collide: false });
       b.box(w / 2 + 0.03, y, z, 0.06, 1.2, 1.4, GLASS, { collide: false });
+      lit(-w / 2 - 0.03, y, z, -1, 0);
+      lit(w / 2 + 0.03, y, z, 1, 0);
     }
   }
 }

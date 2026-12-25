@@ -23,6 +23,8 @@ import { buildTerrace } from './structures/terraces';
 import { Race } from './race';
 import { Behind } from './behind';
 import { buildRoads, streetLights } from './roads';
+import { buildRoadSigns } from './roadPaint';
+import { buildCityLights } from './cityLights';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
 import { HOUSE_STYLES, buildHouse, buildOffLicence } from './structures/houses';
@@ -153,6 +155,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   scene.add(...pub);
   b.popFrame();
   buildPubStreet(b);
+  buildRoadSigns(b);
   buildBusStops(b);
 
   // Spoons, the art deco picture-house pub downtown.
@@ -307,6 +310,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   // 90 m squares: few enough to draw quickly, small enough that the sun's shadow pass (which only reaches
   // 70 m round you) redraws little beyond what can actually cast a shadow you see.
   const chunks = b.buildChunks(90);
+  const cityLights = buildCityLights();
+  scene.add(cityLights.group);
   scene.add(chunks);
   // The rifle arena hangs high over the corner of the map: only there once you're near it, not a slab in the sky.
   const inArena = (o: Object3D) => {
@@ -369,6 +374,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       lamps.setNight(on);
       setSpoonsNight(on);
       setBanjoNight(on);
+      cityLights.setNight(on);
       for (const o of places) (o.userData.night as ((on: boolean) => void) | undefined)?.(on);
       (placeGlow.material as MeshBasicMaterial).color.setScalar(on ? 1.15 : 0.7);
     },
@@ -394,6 +400,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       shopGlass.update(dt);
       for (const it of interiorSpots) it.mesh.visible = it.c.distanceToSquared(cameraPos) < it.r2;
       race.updateLooks(time);
+      cityLights.update(time);
       banjo.update(time, dt, cameraPos);
       offLicence.update(dt, cameraPos);
       small.update(cameraPos);

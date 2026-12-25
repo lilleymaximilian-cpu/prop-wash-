@@ -1,6 +1,7 @@
 import type { StaticBuilder } from '../builder';
 import type { TerraceStyle } from '../layout';
 import { addBin } from '../bins';
+import { pane } from '../cityLights';
 
 /*
  * A row of attached two-storey council houses: one long brick block under a
@@ -62,6 +63,7 @@ function window(b: StaticBuilder, x: number, y: number, z: number, w: number, h:
   }
   b.box(x, y, zf, w + 0.12, h + 0.12, 0.05, UPVC, nc); // frame
   b.box(x, y, zf + out * 0.02, w - 0.08, h - 0.08, 0.04, GLASS, nc);
+  pane(b, x, y, zf + out * 0.05, 0, out, w - 0.08, h - 0.08, 'home', out < 0 ? 0.4 : 0.3);
   b.box(x, y, zf + out * 0.03, 0.06, h - 0.08, 0.03, UPVC, nc); // mullion
   b.box(x, y + h * 0.18, zf + out * 0.03, w - 0.08, 0.05, 0.03, UPVC, nc); // transom
   b.box(x, y - h * 0.15, zf + out * 0.005, w - 0.2, h * 0.55, 0.02, NETS, nc); // net curtains behind

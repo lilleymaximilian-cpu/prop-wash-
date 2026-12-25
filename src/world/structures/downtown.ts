@@ -1,7 +1,9 @@
 import type { StaticBuilder } from '../builder';
 import { BANK, OFFICE_TOWER } from '../layout';
+import { onTarmac } from '../roads';
 import { terrainHeight } from '../terrain';
 import { addBin } from '../bins';
+import { beacon, chance, pane, type Room } from '../cityLights';
 
 /*
  * Downtown: high-rises inside and around the town ring road (layout.ts
@@ -28,6 +30,9 @@ interface Facade {
   glass: number;
   /** Lobby height (m): the ground floor is taller and glazed. */
   lobby?: number;
+  /** What's behind the glass at night, and how wide its windows are (m). */
+  room: Room;
+  bay: number;
 }
 
 /** A glass-banded block from the ground up, with its body collider. Returns the roof height. */
@@ -41,6 +46,17 @@ function bandedBlock(b: StaticBuilder, f: Facade, y0 = 0): number {
   for (let i = 0; i < f.floors; i++) {
     b.box(0, y + 0.45, 0, w, 0.9, d, f.spandrel, { collide: false, jitter: 0.04 });
     b.box(0, y + 0.9 + (FLOOR - 0.9) / 2, 0, w - 0.3, FLOOR - 0.9, d - 0.3, f.glass, { collide: false, jitter: 0.06 });
+    // Offices light up a stretch of floor at a time; flats, a window here and there.
+    const at = b.toWorld(0, y, 0);
+    const busy = f.room === 'office' ? 0.05 + 0.85 * chance(at.x, y, at.z) ** 2 : 0.38;
+    for (const [span, off, turn] of [[w - 0.3, (d - 0.3) / 2, 0], [d - 0.3, (w - 0.3) / 2, 1]] as const) {
+      const n = Math.max(1, Math.round(span / f.bay));
+      for (let k = 0; k < n; k++) for (const s of [-1, 1]) {
+        const p = ((k + 0.5) / n - 0.5) * span;
+        const out = (off + 0.03) * s;
+        pane(b, turn ? out : p, y + 0.9 + (FLOOR - 0.9) / 2, turn ? p : out, turn ? s : 0, turn ? 0 : s, span / n - 0.4, FLOOR - 1.05, f.room, busy);
+      }
+    }
     y += FLOOR;
   }
   b.box(0, y + 0.3, 0, w, 0.6, d, f.spandrel, { collide: false }); // roof slab edge
@@ -64,7 +80,7 @@ function parapet(b: StaticBuilder, w: number, d: number, top: number, colour: nu
 function officeTower(b: StaticBuilder): void {
   const w = OFFICE_TOWER.width;
   const floors = Math.floor((OFFICE_TOWER.height - 7.2 - 0.6) / FLOOR);
-  const top = bandedBlock(b, { w, d: w, floors, spandrel: 0xb9bcc0, glass: 0x34505e, lobby: 7.2 });
+  const top = bandedBlock(b, { w, d: w, floors, spandrel: 0xb9bcc0, glass: 0x34505e, lobby: 7.2, room: 'office', bay: 3.43 });
   // Top up to the exact roof height with a solid crown band.
   const crown = OFFICE_TOWER.height - top;
   if (crown > 0) b.box(0, top + crown / 2, 0, w, crown, w, 0xb9bcc0, { collide: false });
@@ -84,6 +100,8 @@ function officeTower(b: StaticBuilder): void {
   b.cylinder(7.5, roof + 4, -7.5, 0.25, 18, STEEL);
   for (const y of [8, 12, 16]) b.box(7.5, roof + 4 + y, -7.5, 1.6, 0.1, 0.1, STEEL, { collide: false });
   b.box(7.5, roof + 22.2, -7.5, 0.4, 0.4, 0.4, 0xff3030, { collide: false }); // aircraft warning light
+  beacon(b, 7.5, roof + 22.5, -7.5);
+  for (const [x, z] of [[-1, -1], [-1, 1], [1, 1]] as const) beacon(b, (x * w) / 2, roof + 1.2, (z * w) / 2);
   // Helipad: a dark disc of square slabs with a white H and edge markings.
   b.box(0, roof + 0.06, 0, 13, 0.12, 13, 0x3a3d42, { collide: false });
   b.box(-1.8, roof + 0.13, 0, 0.6, 0.02, 5, 0xf2f2f2, { collide: false });
@@ -99,7 +117,7 @@ function officeTower(b: StaticBuilder): void {
 function apartments(b: StaticBuilder): void {
   const w = 32;
   const d = 16;
-  const top = bandedBlock(b, { w, d, floors: 17, spandrel: 0xcbbfa8, glass: 0x3b4a52 });
+  const top = bandedBlock(b, { w, d, floors: 17, spandrel: 0xcbbfa8, glass: 0x3b4a52, room: 'home', bay: 3.2 });
   for (let i = 0; i < 17; i++) {
     const y = FLOOR + i * FLOOR;
     for (const s of [-1, 1]) {
@@ -121,14 +139,15 @@ function apartments(b: StaticBuilder): void {
 function slimTower(b: StaticBuilder): void {
   const glass = 0x4a4136;
   const spandrel = 0x8c7f6c;
-  const t1 = bandedBlock(b, { w: 16, d: 16, floors: 16, spandrel, glass, lobby: 7.2 });
+  const t1 = bandedBlock(b, { w: 16, d: 16, floors: 16, spandrel, glass, lobby: 7.2, room: 'office', bay: 3.2 });
   parapet(b, 16, 16, t1, spandrel);
-  const t2 = bandedBlock(b, { w: 12, d: 12, floors: 4, spandrel, glass }, t1);
+  const t2 = bandedBlock(b, { w: 12, d: 12, floors: 4, spandrel, glass, room: 'office', bay: 3 }, t1);
   parapet(b, 12, 12, t2, spandrel);
-  const t3 = bandedBlock(b, { w: 8, d: 8, floors: 3, spandrel, glass }, t2);
+  const t3 = bandedBlock(b, { w: 8, d: 8, floors: 3, spandrel, glass, room: 'office', bay: 2.6 }, t2);
   b.box(0, t3 + 0.5, 0, 8.4, 1, 8.4, spandrel);
   b.cylinder(0, t3 + 1, 0, 0.35, 16, 0xb0b4b8);
   b.box(0, t3 + 17.2, 0, 0.4, 0.4, 0.4, 0xff3030, { collide: false });
+  beacon(b, 0, t3 + 17.5, 0);
 }
 
 /**
@@ -203,6 +222,7 @@ function crane(b: StaticBuilder, x: number, z: number, buildingTop: number): voi
   b.box(hx, jibY - 1.6 - cable, z, 0.7, 1, 0.5, 0xd84020);
   b.box(hx, jibY - 3.6 - cable, z, 2.2, 1.6, 1.4, 0x9a968e, { jitter: 0.1 });
   b.box(x + 24, jibY + 0.7, z, 46, 0.12, 0.12, 0xff3030, { collide: false });
+  for (const dx of [1, 24, 47]) beacon(b, x + dx, jibY + 1.1, z);
 }
 
 /** Shops with flats above along the avenues: brick or render, shopfront glass and a coloured awning. */
@@ -212,15 +232,25 @@ function shopRow(b: StaticBuilder, w: number, d: number, storeys: number, wall: 
   b.box(0, h / 2, 0, w, h, d, wall, { jitter: 0.06 });
   // Shopfronts on the front (−z) face and windows above.
   b.box(0, 1.6, -d / 2 - 0.02, w - 1, 2.6, 0.05, 0x2c3a40, { collide: false });
+  for (let n = Math.round((w - 1) / 3.4), k = 0; k < n; k++) pane(b, ((k + 0.5) / n - 0.5) * (w - 1), 1.6, -d / 2 - 0.06, 0, -1, (w - 1) / n - 0.16, 2.5, 'shop', 0.6);
   b.box(0, 3.05, -d / 2 - 0.9, w - 0.6, 0.12, 1.8, awning, { collide: false, pitchDeg: -12 });
   for (let s = 1; s < storeys; s++) {
-    for (let x = -w / 2 + 2; x <= w / 2 - 2; x += 3) b.box(x, s * 3.4 + 1.7, -d / 2 - 0.02, 1.4, 1.6, 0.05, 0x3a4850, { collide: false });
+    for (let x = -w / 2 + 2; x <= w / 2 - 2; x += 3) {
+      b.box(x, s * 3.4 + 1.7, -d / 2 - 0.02, 1.4, 1.6, 0.05, 0x3a4850, { collide: false });
+      pane(b, x, s * 3.4 + 1.7, -d / 2 - 0.06, 0, -1, 1.36, 1.56, 'home', 0.42);
+    }
   }
   // Windows on the back and both ends too, so no side is a blank wall.
   for (let s = 0; s < storeys; s++) {
     const y = s * 3.4 + 1.9;
-    for (let x = -w / 2 + 2; x <= w / 2 - 2; x += 3) b.box(x, y, d / 2 + 0.02, 1.4, 1.5, 0.05, 0x3a4850, { collide: false });
-    for (const e of [-1, 1]) for (let z = -d / 2 + 2; z <= d / 2 - 2; z += 3) b.box(e * (w / 2 + 0.02), y, z, 0.05, 1.5, 1.4, 0x3a4850, { collide: false });
+    for (let x = -w / 2 + 2; x <= w / 2 - 2; x += 3) {
+      b.box(x, y, d / 2 + 0.02, 1.4, 1.5, 0.05, 0x3a4850, { collide: false });
+      pane(b, x, y, d / 2 + 0.06, 0, 1, 1.36, 1.46, 'home', s ? 0.34 : 0.12);
+    }
+    for (const e of [-1, 1]) for (let z = -d / 2 + 2; z <= d / 2 - 2; z += 3) {
+      b.box(e * (w / 2 + 0.02), y, z, 0.05, 1.5, 1.4, 0x3a4850, { collide: false });
+      pane(b, e * (w / 2 + 0.06), y, z, e, 0, 1.36, 1.46, 'home', s ? 0.34 : 0.12);
+    }
   }
   // A back door and a downpipe.
   b.box(w / 3, 1.1, d / 2 + 0.03, 1.1, 2.2, 0.06, 0x4a3a2c, { collide: false });
@@ -302,7 +332,7 @@ function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number,
   // Round the edge: trees every 9 m, a lamp between every other pair, bollards at the corners.
   let k = seed;
   const edge = (x: number, z: number) => {
-    if (!free(x, z, keep, 2.2)) return;
+    if (!free(x, z, keep, 2.2) || onTarmac(x, z, 0.9)) return;
     if (k++ % 2) tree(b, x, y, z, k);
     else lamp(b, x, y, z);
   };
@@ -318,7 +348,7 @@ function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number,
     for (let i = 0; i < 3; i++) {
       const bx = cx + Math.sign((x0 + x1) / 2 - cx) * (0.8 + i * 1.3);
       const bz = cz + Math.sign((z0 + z1) / 2 - cz) * 0.8;
-      if (free(bx, bz, keep, 1)) b.cylinder(bx, y, bz, 0.12, 0.9, 0x2f3236);
+      if (free(bx, bz, keep, 1) && !onTarmac(bx, bz, 0.4)) b.cylinder(bx, y, bz, 0.12, 0.9, 0x2f3236);
     }
   }
   // A fountain in the biggest open spot.
