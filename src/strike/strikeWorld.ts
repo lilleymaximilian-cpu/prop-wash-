@@ -204,7 +204,7 @@ export class StrikeWorld {
   private readonly dogs = new Map<Person, Dog>();
   private readonly parts = new PartRenderer(14000, 14000, 2500, 60);
   /** What the camera can see, for leaving out people who are off screen or too far away to make out (see setView). */
-  private readonly view = { pos: new Vector3(), frustum: new Frustum(), zoom: 1, far: Infinity, set: false };
+  private readonly view = { pos: new Vector3(), frustum: new Frustum(), zoom: 1, far: Infinity, set: false, walls: null as { shows(p: Vector3): boolean } | null };
   readonly fx: Effects;
   private readonly fires = new Map<Vehicle, { stop(): void }>();
   private readonly timers: { t: number; run: () => void }[] = [];
@@ -1098,9 +1098,10 @@ export class StrikeWorld {
       if (s.side === 'charva') s.prey = dt > 0 && !this.charvasMind && this.targetOnFoot && this.target && !inSpoons(this.target) ? this.target : null;
       if (s.alive) {
         // Their speed as they go, for how they fall if they're killed.
-        // Someone you can't see, and a way off, only moves every third frame (as far as they'd have gone).
+        // Someone you can't see, and a way off, only moves every third frame (as far as they'd have gone);
+        // a long way off, every sixth.
         s.owed += dt;
-        if (!s.inView && dt > 0 && (this.turn + s.lot) % 3) continue;
+        if (!s.inView && dt > 0 && (this.turn + s.lot) % (s.distant && !s.armed ? 6 : 3)) continue;
         const step = s.owed;
         s.owed = 0;
         tmp.copy(s.at);
@@ -1210,10 +1211,12 @@ export class StrikeWorld {
    * Where the camera is and what it sees this frame (call before update), so
    * people off screen, or beyond the fog, aren't drawn, and people far away
    * are drawn with less of their kit. `fogFar` is where the fog hides
-   * everything. Until it's called everyone is drawn in full.
+   * everything, and `walls` knows who's shut out of sight by the bank's. Until
+   * it's called everyone is drawn in full.
    */
-  setView(camera: PerspectiveCamera | Camera, fogFar: number): void {
+  setView(camera: PerspectiveCamera | Camera, fogFar: number, walls: { shows(p: Vector3): boolean } | null = null): void {
     const v = this.view;
+    v.walls = walls;
     camera.updateMatrixWorld();
     this.parts.eye.setFromMatrixPosition(camera.matrixWorld);
     v.pos.setFromMatrixPosition(camera.matrixWorld);
@@ -1242,9 +1245,14 @@ export class StrikeWorld {
     const d = v.pos.distanceTo(personSphere.center);
     // Behind you but close (heard, bumped into, about to turn up): still kept up to date every frame.
     s.inView = d < 45;
+    s.distant = d > 90;
     if (d > v.far) return;
     personSphere.center.y += 0.5;
     if (!v.frustum.intersectsSphere(personSphere)) return;
+    if (v.walls && !v.walls.shows(personSphere.center)) {
+      s.inView = d < 15;
+      return;
+    }
     s.inView = true;
     this.parts.far = d > config.graphics.shadowRange + 15;
     // Distance as it looks on screen: through a scope, far people are drawn as if close.

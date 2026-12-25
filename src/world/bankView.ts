@@ -55,6 +55,11 @@ export class BankView {
   private readonly shadowAt = new Vector3(1e6, 0, 0);
   private far = 0;
   private auto = true;
+  private here: BankRoom | null = null;
+  /** From indoors: where on the screen the outside shows, and the four sides (planes) of each of those. */
+  private readonly gaps: Rect[] = [];
+  private readonly sides: number[] = [];
+  private odd = false;
 
   /** Call once the map's built, before anything else goes in the scene. `inside`: what's only seen from indoors (or through the windows); `shell`: its outside; `leave`: things to keep out of. */
   constructor(scene: Scene, private readonly doors: Doors, inside: { o: Object3D; rooms?: BankRoom[] }[], shell: Object3D[], leave: Object3D[], private readonly shut: () => boolean) {
@@ -163,7 +168,11 @@ export class BankView {
   private look(from: BankRoom, r: Rect, came: Way | null, deep: number): void {
     this.seen.add(from);
     // (From one window straight out of another: the town's there already.)
-    if (deep > 7 || (from === 'out' && came)) return;
+    if (from === 'out' && came) {
+      if (!this.gaps.some((g) => g[0] <= r[0] && g[1] <= r[1] && g[2] >= r[2] && g[3] >= r[3])) this.gaps.push(r);
+      return;
+    }
+    if (deep > 7) return;
     for (const w of this.ways) {
       if (w === came || (w.a !== from && w.b !== from) || this.closed(w)) continue;
       const on = this.through(w, r);
@@ -171,24 +180,74 @@ export class BankView {
     }
   }
 
-  /** Just before the picture's drawn: leave out what can't be seen. */
-  begin(renderer: WebGLRenderer, camera: PerspectiveCamera, focus: Vector3): void {
+  /** Which rooms the camera can see, and what it can see of the outside through their doors and windows. */
+  peek(camera: PerspectiveCamera): void {
     camera.updateMatrixWorld();
     eye.setFromMatrixPosition(camera.matrixWorld);
     this.seen.clear();
-    const here = this.room(eye);
-    if (here) {
-      viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-      this.look(here, FULL, null, 0);
+    this.gaps.length = this.sides.length = 0;
+    const here = (this.here = this.room(eye));
+    if (!here) return;
+    viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    this.look(here, FULL, null, 0);
+    const e = viewProj.elements;
+    for (const [x0, y0, x1, y1] of this.gaps) {
+      for (const [row, edge, sign] of [[0, x0, 1], [0, x1, -1], [1, y0, 1], [1, y1, -1]] as const) {
+        const [x, y, z, w] = [0, 4, 8, 12].map((c) => sign * (e[c + row]! - edge * e[c + 3]!)) as [number, number, number, number];
+        const len = Math.hypot(x, y, z) || 1;
+        this.sides.push(x / len, y / len, z / len, w / len);
+      }
     }
+  }
+
+  /** From indoors, the sides (four planes each) of every gap the outside shows through; null when you're not indoors. */
+  get openings(): readonly number[] | null {
+    return this.here && this.here !== 'out' ? this.sides : null;
+  }
+
+  /** Might somebody at `p` be on show, as far as the bank's walls go (from the last picture)? */
+  shows(p: Vector3): boolean {
+    if (!this.here) return true;
+    if (inBank(p.x, p.z, 0.8)) {
+      const o = bankPoint(0, 0);
+      const [x, y, z] = [o.x - p.x, p.y - this.ground, o.z - p.z];
+      let any = false;
+      for (const [name, r] of Object.entries(BANK_ROOMS) as [Exclude<BankRoom, 'out'>, (typeof BANK_ROOMS)['hall']][]) {
+        if (x < r.x[0] - 0.8 || x > r.x[1] + 0.8 || z < r.z[0] - 0.8 || z > r.z[1] + 0.8 || y < r.y[0] - 1.5 || y > r.y[1] + 1.5) continue;
+        if (this.seen.has(name)) return true;
+        any = true;
+      }
+      if (any && inBank(p.x, p.z, -0.8)) return false;
+    }
+    if (this.here === 'out') return true;
+    // Through a door or a window, with room round it for how far the view may have turned since.
+    const s = this.sides;
+    const slack = 1.5 + 0.12 * p.distanceTo(eye);
+    for (let i = 0; i < s.length; i += 16) {
+      let on = true;
+      for (let k = i; k < i + 16 && on; k += 4) on = s[k]! * p.x + s[k + 1]! * p.y + s[k + 2]! * p.z + s[k + 3]! > -slack;
+      if (on) return true;
+    }
+    return false;
+  }
+
+  /** Just before the picture's drawn (after peek): leave out what can't be seen. */
+  begin(renderer: WebGLRenderer, camera: PerspectiveCamera, focus: Vector3): void {
+    const { here } = this;
     const moved = this.shadowAt.distanceToSquared(focus) > SHADOWS_GOOD ** 2;
     this.sealed = !!here && !this.seen.has('out');
     this.far = camera.far;
     this.auto = renderer.shadowMap.autoUpdate;
     if (here) for (const t of this.things) if (t.o.visible && !t.rooms.some((r) => this.seen.has(r))) this.hide(t.o);
     if (!this.sealed || moved) {
+      if (!this.sealed) {
+        // Looking out from indoors, the sun's shadows only want drawing every other picture.
+        this.odd = !this.odd;
+        if (this.openings && !moved && this.odd) renderer.shadowMap.autoUpdate = false;
+        else if (this.auto) this.shadowAt.copy(focus);
+        return;
+      }
       if (this.auto) this.shadowAt.copy(focus);
-      if (!this.sealed) return;
     } else renderer.shadowMap.autoUpdate = false; // (what's there already keeps the sun off everyone indoors)
     if (moved) return; // this once, with the building there to cast its shadow
     for (const o of this.town) if (o.visible) this.hide(o);

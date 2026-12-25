@@ -576,6 +576,8 @@ export class Person {
   private fleeLook = 0;
   /** On screen or close by last frame; time (s) not yet acted on; and whose turn it is (see StrikeWorld). */
   inView = true;
+  /** A long way off, so even less so. */
+  distant = false;
   owed = 0;
   readonly lot = Math.floor(Math.random() * 3);
   /** Boss only: seconds left with his hands up after being robbed. */

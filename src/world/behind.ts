@@ -91,8 +91,15 @@ export class Behind {
     });
   }
 
-  /** Work out what's hidden from `from`. `moving`: things that move, each with the radius (m) of a ball round it. */
-  update(from: Vector3, moving: Iterable<{ group: Object3D; radius: number }>): void {
+  /** From indoors: the sides (four planes) of each gap you can see out through. */
+  private openings: readonly number[] | null = null;
+
+  /**
+   * Work out what's hidden from `from`. `moving`: things that move, each with
+   * the radius (m) of a ball round it. `openings`: see BankView.openings.
+   */
+  update(from: Vector3, moving: Iterable<{ group: Object3D; radius: number }>, openings: readonly number[] | null = null): void {
+    this.openings = openings;
     eye.copy(from);
     this.choose();
     for (const item of this.items) this.set(item, this.covered(item));
@@ -169,6 +176,7 @@ export class Behind {
     const p = this.planes;
     const c = item.corners;
     if (!c) at.copy(item.root.position);
+    if (this.openings && !this.through(item)) return true;
     const px = at.x;
     const py = at.y;
     const pz = at.z;
@@ -187,6 +195,25 @@ export class Behind {
       }
       if (inside) return true;
       i = end;
+    }
+    return false;
+  }
+
+  /** Is any of it on show through a gap? */
+  private through(item: Item): boolean {
+    const s = this.openings!;
+    const c = item.corners;
+    for (let i = 0; i < s.length; i += 16) {
+      let on = true;
+      for (let k = i; k < i + 16 && on; k += 4) {
+        const x = s[k]!;
+        const y = s[k + 1]!;
+        const z = s[k + 2]!;
+        const w = s[k + 3]!;
+        if (!c) on = x * at.x + y * at.y + z * at.z + w > -item.radius;
+        else on = x * c[x > 0 ? 3 : 0]! + y * c[y > 0 ? 4 : 1]! + z * c[z > 0 ? 5 : 2]! + w > 0;
+      }
+      if (on) return true;
     }
     return false;
   }
