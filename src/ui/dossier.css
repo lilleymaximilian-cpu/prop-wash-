@@ -57,17 +57,3 @@
 .ds-where { display: flex; gap: 18px; padding: 10px 20px 0; border-top: 1px dashed #4a5238; margin: 8px 0 0; }
 .ds-map { flex: 0 0 auto; width: 210px; height: 210px; border: 1px solid #6d7656; }
 .ds-loc { flex: 1; }
-
-/* Hot Pursuit briefing (same card as the dossier). */
-.bf-objective { padding: 14px 20px 10px; }
-.bf-goal {
-  font-family: 'DIN Condensed', 'Arial Narrow', Impact, sans-serif; font-size: 26px; line-height: 1.1;
-  letter-spacing: 1px; color: #fff; margin-top: 4px;
-}
-.briefing .ds-where { padding-bottom: 4px; }
-.briefing .ds-row { flex-wrap: wrap; row-gap: 2px; }
-
-/* The bank heist's briefing: the two ways, side by side. */
-.bf-ways { display: flex; gap: 18px; margin-bottom: 8px; }
-.bf-way { flex: 1; }
-.bf-way .ds-line { margin-top: 3px; }

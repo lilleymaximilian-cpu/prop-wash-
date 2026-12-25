@@ -1,13 +1,15 @@
 import { onPadKind, padKey, padText } from '../input/padStyle';
 import type { NavKey } from '../input/menuNav';
+import { briefArt, briefText, fetchBriefArt, type Brief } from './briefing';
 import { MenuScene } from './menuScene';
 
 /** Help text shown under the list while a row is selected; a function for text that changes. */
 type Hint = string | (() => string);
 
-/** One row of a menu page. */
-export type MenuItem =
-  | { kind: 'action'; label: string; hint?: Hint; run: () => void }
+/** One row of a menu page. Rows whose `when` says no aren't there. */
+export type MenuItem = { when?: () => boolean } & (
+  /** `primary`: the big button on a mode's page; `off`: it's greyed, and the hint says why. */
+  | { kind: 'action'; label: string; hint?: Hint; run: () => void; primary?: boolean; off?: () => boolean }
   | { kind: 'page'; label: string; hint?: Hint; page: () => MenuPage }
   | {
       kind: 'slider';
@@ -34,7 +36,8 @@ export type MenuItem =
   /** Read-only line, skipped by the cursor. */
   | { kind: 'info'; label: string; text: () => string }
   /** A heading between groups of rows (pause menu). */
-  | { kind: 'section'; label: string };
+  | { kind: 'section'; label: string }
+);
 
 export interface MenuPage {
   title: string;
@@ -42,10 +45,12 @@ export interface MenuPage {
   /**
    * 'hangar': menu on the left over the drone preview (see ui/hangar.ts).
    * 'dossier': menu on the left, the selected target's file on the right (see ui/dossier.ts).
-   * 'briefing': menu on the left, a mission briefing on the right (see ui/briefing.ts).
+   * 'briefing': a mode's own full-screen page, from `brief` (see ui/briefing.ts).
    * 'title': the main menu after loading, over a fly-over of the map.
    */
   layout?: 'hangar' | 'dossier' | 'briefing' | 'title' | 'pause';
+  /** A mode's page: what it says round its options. */
+  brief?: () => Brief;
   /** Back and close don't shut the menu from this page (the title menu: choose Play). */
   locked?: boolean;
   /** Title menu: the tab names along the top, which one this page is, and how to build another. */
@@ -96,6 +101,9 @@ export class Menu {
   private stack: { page: MenuPage; index: number }[] = [];
   /** What's on screen now (so an unchanged page isn't rebuilt). */
   private html = '';
+  /** A mode's page: its picture or plan on screen now, and which way of playing it is being shown. */
+  private art = '';
+  private way = 0;
   /** Goes up every time the page on screen changes. */
   version = 0;
 
@@ -138,15 +146,16 @@ export class Menu {
     this.render();
   }
 
-  /** The Play tab's own picture fills the screen: the world behind it needn't be drawn. */
+  /** The Play tab's own picture, or a mode's page, fills the screen: the world behind it needn't be drawn. */
   get covers(): boolean {
-    return this.scene.shown;
+    return this.scene.shown || this.page?.brief !== undefined;
   }
 
   close(): void {
     this.stack = [];
     this.scene.show(false);
-    this.html = '';
+    this.html = this.art = '';
+    this.el.classList.remove('brief');
     this.el.hidden = true;
   }
 
@@ -172,6 +181,10 @@ export class Menu {
       return this.render();
     }
 
+    // A mode's page: LB / RB show the other way of playing it.
+    const ways = top.page.brief?.().ways.length ?? 0;
+    if (ways > 1 && (nav.tabPrev || nav.tabNext)) this.way = (this.way + (nav.tabNext ? 1 : -1) + ways) % ways;
+
     const items = top.page.items;
     const cards = top.page.cards !== undefined;
     if (cards) {
@@ -184,14 +197,16 @@ export class Menu {
       if (nav.down) top.index = firstSelectable(top.page, top.index + 1, 1);
     }
 
+    // (On a mode's page, left and right change its first choice even from the start button.)
     const item = items[top.index];
     if (!cards && item?.kind === 'slider' && (nav.left || nav.right)) {
       const v = item.get() + (nav.right ? item.step : -item.step);
       item.set(roundTo(Math.min(item.max, Math.max(item.min, v)), item.step));
     }
-    if (!cards && item?.kind === 'choice' && (nav.left || nav.right)) {
-      const n = item.options.length;
-      item.set((item.get() + (nav.right ? 1 : -1) + n) % n);
+    const pick = item?.kind === 'choice' ? item : top.page.brief ? firstChoice(top.page) : undefined;
+    if (!cards && pick && (nav.left || nav.right)) {
+      const n = pick.options.length;
+      pick.set((pick.get() + (nav.right ? 1 : -1) + n) % n);
     }
     if (nav.confirm && item) this.activate(item);
     if (this.isOpen) this.render();
@@ -201,7 +216,8 @@ export class Menu {
     if (item.kind === 'action') item.run();
     else if (item.kind === 'page') {
       const page = item.page();
-      this.stack.push({ page, index: firstSelectable(page, 0, 1) });
+      this.way = 0;
+      this.stack.push({ page, index: startAt(page) });
     } else if (item.kind === 'choice') {
       item.set((item.get() + 1) % item.options.length);
     }
@@ -218,21 +234,33 @@ export class Menu {
       this.stack[0] = { page, index: firstSelectable(page, 0, 1) };
       return this.render();
     }
+    const way = target?.closest<HTMLElement>('[data-way]');
+    if (way && click) {
+      this.way = Number(way.dataset.way);
+      return this.render();
+    }
     const hit = target?.closest<HTMLElement>('[data-i]');
     if (!hit) return;
     const i = Number(hit.dataset.i);
     const item = top.page.items[i];
     if (!item || item.kind === 'info' || item.kind === 'section') return;
     top.index = i;
-    if (click) this.activate(item);
+    const opt = target?.closest<HTMLElement>('[data-o]');
+    if (click && opt && item.kind === 'choice') item.set(Number(opt.dataset.o));
+    else if (click) this.activate(item);
     if (this.isOpen) this.render();
   }
 
   private render(): void {
     const top = this.stack[this.stack.length - 1];
     if (!top) return;
+    if (!shows(top.page.items[top.index])) top.index = startAt(top.page);
+    if (top.page.cards) fetchBriefArt();
+    this.el.classList.toggle('brief', top.page.brief !== undefined);
+    if (top.page.brief) return this.renderBrief(top.page, top.index, top.page.brief());
     const rows = top.page.items.map((item, i) => {
       const sel = i === top.index ? ' sel' : '';
+      if (!shows(item)) return '';
       switch (item.kind) {
         case 'section':
           return `<div class="pm-sect">${item.label}</div>`;
@@ -253,7 +281,7 @@ export class Menu {
       }
     });
     this.el.classList.toggle('hangar', top.page.layout === 'hangar');
-    this.el.classList.toggle('dossier', top.page.layout === 'dossier' || top.page.layout === 'briefing');
+    this.el.classList.toggle('dossier', top.page.layout === 'dossier');
     this.el.classList.toggle('title', top.page.layout === 'title');
     const current = top.page.items[top.index];
     const h = current && current.kind !== 'info' && current.kind !== 'section' ? current.hint : undefined;
@@ -262,7 +290,7 @@ export class Menu {
       this.show(titleHtml(top.page, top.index, rows, hint));
       return;
     }
-    const own = top.page.layout === 'hangar' || top.page.layout === 'dossier' || top.page.layout === 'briefing';
+    const own = top.page.layout === 'hangar' || top.page.layout === 'dossier';
     this.el.classList.toggle('pause', !own && (top.page.layout === 'pause' || this.stack[0]?.page.layout === 'pause'));
     if (top.page.layout === 'pause' && top.page.tabs) {
       const tabs = top.page.tabs.map((t, i) => `<span class="pm-tab${i === (top.page.tab ?? 0) ? ' on' : ''}" data-tab="${i}">${t}</span>`).join('');
@@ -284,11 +312,39 @@ export class Menu {
     this.show(html);
   }
 
+  /** A mode's page: its picture or plan underneath, and the words and options over it. */
+  private renderBrief(page: MenuPage, index: number, b: Brief): void {
+    for (const c of ['hangar', 'dossier', 'title', 'pause']) this.el.classList.remove(c);
+    const rows = page.items.map((item, i) => {
+      if (!shows(item)) return '';
+      const sel = i === index ? ' sel' : '';
+      if (item.kind === 'choice') return `<div class="br-pick${sel}" data-i="${i}"><em>${item.label}</em><div>${item.options.map((o, k) => `<span class="${k === item.get() ? 'on' : ''}" data-o="${k}">${o}</span>`).join('')}</div></div>`;
+      if (item.kind !== 'action') return '';
+      if (item.primary) return `<div class="br-go${sel}${item.off?.() ? ' off' : ''}" data-i="${i}"><span>${item.label}</span><kbd>${padKey('A')}</kbd></div>`;
+      return `<div class="br-more${sel}" data-i="${i}">${item.label}</div>`;
+    });
+    const at = page.items[index];
+    const h = at?.kind === 'choice' || (at?.kind === 'action' && (!at.primary || at.off?.())) ? at.hint : undefined;
+    const pick = at?.kind === 'choice' ? at : firstChoice(page);
+    const art = briefArt(b, this.way);
+    const text = briefText(page.title, b, this.way, rows.join(''), typeof h === 'function' ? h() : (h ?? ''), pick?.label ?? '');
+    this.scene.show(false);
+    if (art + text === this.html) return;
+    if (art !== this.art || !this.el.querySelector('.br-art')) {
+      this.art = art;
+      this.el.innerHTML = `<div class="br-art">${art}</div><div class="br-text"></div>`;
+    }
+    this.html = art + text;
+    this.el.querySelector('.br-text')!.innerHTML = text;
+    this.version++;
+  }
+
   /** Only touch the page when something changed: rebuilding it every frame makes the browser redo the layout 60 times a second for nothing. */
   private show(html: string): void {
     this.scene.show(this.page?.cards !== undefined);
     if (html !== this.html) {
       this.html = html;
+      this.art = '';
       this.el.innerHTML = padText(html);
       this.version++;
     }
@@ -301,9 +357,20 @@ function firstSelectable(page: MenuPage, from: number, dir: 1 | -1): number {
   for (let k = 0; k < n; k++) {
     const i = (((from + k * dir) % n) + n) % n;
     const kind = page.items[i]?.kind;
-    if (kind !== 'info' && kind !== 'section') return i;
+    if (kind !== 'info' && kind !== 'section' && shows(page.items[i])) return i;
   }
   return 0;
+}
+
+const shows = (item: MenuItem | undefined): boolean => item?.when?.() !== false;
+/** A mode's page opens on its start button; any other on its first row. */
+function startAt(page: MenuPage): number {
+  const i = page.brief ? page.items.findIndex((x) => x.kind === 'action' && x.primary && shows(x)) : -1;
+  return i >= 0 ? i : firstSelectable(page, 0, 1);
+}
+function firstChoice(page: MenuPage): Extract<MenuItem, { kind: 'choice' }> | undefined {
+  for (const x of page.items) if (x.kind === 'choice' && shows(x)) return x;
+  return undefined;
 }
 
 /** Snap to the step grid so repeated ± presses don't accumulate float error. */

@@ -11,7 +11,7 @@ import { Controls, type Action, type ControlState } from './input/controls';
 import { rumble } from './input/rumble';
 import { DroneSound } from './audio/droneSound';
 import { Voice } from './audio/voice';
-import { graphicsPreset, loadBestCatch, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
+import { graphicsPreset, loadBestLap, saveBestLap, saveSettings, settings } from './settings';
 import { bombId, currentBomb, currentModel, exactPaint, modelId, paint, type BombSpec } from './loadout';
 import { Coop } from './net/coop';
 import { Drone, DroneState } from './physics/drone';
@@ -62,8 +62,7 @@ import { type PerfCut, PerfMonitor, type PerfScene } from './dev/perf';
 import { RagdollTest } from './dev/ragdollTest';
 import { carSeats, seatLabel } from './physics/carSeats';
 import type { RemoteCar } from './net/remoteCar';
-import { pauseMenu, titleMenu, heistDifficulty, warehouseDifficulty, type PauseMenuHooks } from './ui/pauseMenu';
-import { Briefing } from './ui/briefing';
+import { pauseMenu, titleMenu, type PauseMenuHooks } from './ui/pauseMenu';
 import { Tutorial } from './ui/tutorial';
 import { CameraRig } from './world/camera';
 import { createDroneModel, type DroneLook } from './world/droneModel';
@@ -146,7 +145,6 @@ const beacon = new Mesh(
 beacon.visible = false;
 beacon.frustumCulled = false;
 const pointer = new Pointer(app);
-const briefing = new Briefing(app);
 // When the soundtrack moves on to a new track, say which (only while it's audible in flight).
 music.onTrack = (name) => {
   if (music.audible) osd.flash(`♪ ${name.toUpperCase()}`);
@@ -1348,6 +1346,7 @@ const menuHooks: PauseMenuHooks = {
     if (!pursuit.active && !inMatch()) respawn();
   },
   zombies: {
+    active: () => horde.active,
     status: () => (horde.active ? horde.osdLine() ?? 'Running' : coop.active ? `Off. ${coop.players.length} in your room.` : 'Off.'),
     canStart: () => !coop.isGuest,
     start: () => {
@@ -1395,6 +1394,7 @@ const menuHooks: PauseMenuHooks = {
   multiplayer: {
     status: () => coop.status,
     inRoom: () => coop.active,
+    room: () => (coop.active && coop.players.length > 1 ? `Room ${coop.code} · ${coop.players.length} players` : ''),
     host: () => coop.host(),
     join: (code) => coop.join(code),
     leave: () => coop.leave(),
@@ -1414,6 +1414,7 @@ const menuHooks: PauseMenuHooks = {
   },
   graphicsChanged: () => applyGraphics(),
   pursuit: {
+    active: () => pursuit.active,
     status: () => pursuitStatus(),
     canStart: () => !coop.isGuest,
     start: () => {
@@ -1432,6 +1433,7 @@ const menuHooks: PauseMenuHooks = {
     },
   },
   sniper: {
+    active: () => sniper.active || sniper.practice,
     status: () => sniperStatus(),
     canStart: () => !coop.isGuest,
     start: () => {
@@ -1450,6 +1452,7 @@ const menuHooks: PauseMenuHooks = {
     },
   },
   warehouse: {
+    active: () => inMatch(),
     status: () => (duel.active ? `Rifle 1v1: ${duel.status}` : warehouse.status),
     duel: () => {
       if (coop.isGuest) {
@@ -1464,7 +1467,7 @@ const menuHooks: PauseMenuHooks = {
       endModes();
       duel.start(coop.players);
     },
-    inRoom: () => coop.active && coop.players.length > 1,
+    canDuel: () => coop.active && !coop.isGuest && coop.players.length > 1,
     start: (d: Difficulty) => {
       menu.close();
       if (hostsRound()) return;
@@ -1478,6 +1481,8 @@ const menuHooks: PauseMenuHooks = {
     },
   },
   heist: {
+    active: () => heist.active || heist.job === 'ready',
+    busy: () => heist.busy,
     status: () => heist.status,
     start: (d) => {
       menu.close();
@@ -1950,24 +1955,6 @@ function frame(now: number): void {
   drawStatic();
   if (menu.page?.layout === 'dossier') dossier.show(menu.selected, strike.specialTargets());
   else dossier.hide();
-  if (menu.page?.layout === 'briefing' && menu.page.title === 'SNIPER BATTLE 1V1') {
-    const inRoom = coop.active && coop.players.length > 1;
-    briefing.showSniper(inRoom ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO PRACTICE', inRoom);
-  } else if (menu.page?.layout === 'briefing' && menu.page.title === 'WAREHOUSE') {
-    briefing.showWarehouse(warehouseDifficulty());
-  } else if (menu.page?.layout === 'briefing' && menu.page.title === 'ZOMBIES') {
-    briefing.showZombies(coop.active && coop.players.length > 1 ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO');
-  } else if (menu.page?.layout === 'briefing' && menu.page.title === 'BANK HEIST') {
-    briefing.showHeist(coop.active && coop.players.length > 1 ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO', heistDifficulty());
-  } else if (menu.page?.layout === 'briefing') {
-    const inRoom = coop.active && coop.players.length > 1;
-    briefing.show({
-      role: settings.pursuitRole,
-      mode: inRoom ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : coop.active ? `ROOM ${coop.code} · WAITING` : 'SOLO VS COMPUTER',
-      runner: inRoom ? (settings.pursuitRole === 'runner' ? 'P1' : 'P2') : null,
-      best: loadBestCatch(),
-    });
-  } else briefing.hide();
   const inHangar = menu.page?.layout === 'hangar';
   // The brightest muzzle flash, explosion or missile motor this frame lights the scene.
   // The victory cutscene takes the camera.

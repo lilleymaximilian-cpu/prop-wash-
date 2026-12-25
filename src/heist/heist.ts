@@ -369,6 +369,11 @@ export class Heist {
   }
 
   /** One line for the menu. */
+  /** It's being robbed, or it's shut after a job. */
+  get busy(): boolean {
+    return this.on || this.cooldown > 0;
+  }
+
   get status(): string {
     if (this.on) return this.mine ? 'On now' : `Being robbed right now by ${this.crew.map((c) => `P${c.n}`).join(' and ')}. Get over there and you’re in on it`;
     if (this.cooldown > 0) return `Cleaned out. Open again in ${clock(this.cooldown)}`;

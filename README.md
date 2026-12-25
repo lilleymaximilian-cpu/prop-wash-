@@ -136,7 +136,7 @@ It flies the way it leans: push forward and the nose dips and it picks up speed 
 
 How it looks: the light in the bank was worked out once, by following rays round the building, and is stored as a picture in `public/bank`, so its 140-odd lamps cost nothing to draw and nothing in there is a real light. The marble, walnut and steel come from one shared stack of patterns, and what they reflect is a picture taken beforehand. While you're in the vault or a closed room the town isn't drawn at all. Looking out through a door or window, only what shows through the opening is drawn, and the shadows are redrawn every other frame. The Very low and Low graphics settings leave the reflections out. If you change the building's shape or colours, the light has to be worked out again: `tools/bank-bake/run.sh` (needs g++ and Python with Pillow and numpy; about ten minutes, or `run.sh 16 0.7` for a rough one). The game says so in the console if the two don't match.
 
-**Bank Heist (on your own, or up to four in a room):** Main menu > Play > Bank Heist, or Pause > Bank heist. Normal or Hard. You start across the road with a car, and there are two ways to do it. The start page lays out both, with a plan of the building.
+**Bank Heist (on your own, or up to four in a room):** Main menu > Play > Bank Heist, or Pause > Bank heist. Normal or Hard. You start across the road with a car, and there are two ways to do it. The start page shows the bank with its roof off and your route through it: LB and RB (or Q and E) switch between the quiet and loud plans.
 
 *Being shown what to do:* the panel at the top shows which of the five steps you're on (get in, open the vault, fill the bag, get out, drop-off), what to do now and a tip. Green tags mark where to go; white ones mark places to try (the other ways in, and anywhere you haven't looked for the keycard yet: look at a place up close to cross it off); red ones are trouble. Once there's one place to go, a line of green arrows on the floor leads there, and the tag goes ahead of you along it. In a quiet job the arrows show the way, not who's watching it. (`src/heist/guide.ts`, `marks()` in `src/heist/heist.ts`.)
 
@@ -244,7 +244,7 @@ In co-op, the other players see your pilot (with your **P** tag), and your car w
 
 ## Hot Pursuit
 
-A car on the run, drones hunting it. Title menu (or pause menu) → **Hot Pursuit**: a mission briefing beside the menu explains the objective and orders for your role. Pick **Your role**, then **Start round**. The getaway car is always the supercar, whatever you've picked in the Hangar (your own car is back after the round). During a round a small red arrow near the edge of the screen points towards the car you're hunting, or the drone hunting you, whenever it's off screen.
+A car on the run, drones hunting it. Title menu (or pause menu) → **Hot Pursuit**: its page explains the objective and what to do in your role. Pick **Your role**, then **Start round**. The getaway car is always the supercar, whatever you've picked in the Hangar (your own car is back after the round). During a round a small red arrow near the edge of the screen points towards the car you're hunting, or the drone hunting you, whenever it's off screen.
 
 - **Hunter (drone)**: the computer drives an orange getaway supercar round the roads (weaving through the checkpoint's barriers), choosing turns that take it away from you. A red arrow marks it and the OSD shows how far it is. Fly into it to blow it up. Crash and you're put back on the road a way behind it.
 - **Runner (car)**: you drive, and the computer flies a hunting drone after you. Survive the clock. The handbrake is your friend.
@@ -471,7 +471,7 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 - **Loadout** holds the Armoury and Hangar (Armoury first). Behind it, close-up studio shots of the guns in All black and Silver slowly zoom, drift and cross-fade, one every 7 seconds. **Intel** holds the Target dossier and Flight tutorial.
 - The Armoury has a **Silver** finish: polished silver metal and handguard with black furniture.
 - The mouse works too: point at a card, tab or row to highlight it, click to choose.
-- The Zombies page now has its own briefing.
+- Every mode has its own full-screen page: a picture (or, for the bank, a plan), the steps, its options and one big start button.
 
 ## Credits
 

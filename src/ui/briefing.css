@@ -1,0 +1,69 @@
+/* A mode's page (Bank Heist, Zombies...): one full screen, sized from the window so it always fits. 1em = 16px at 1440 x 900. */
+.menu.brief:not([hidden]) { display: block; }
+.menu.brief { --a: #3ddc84; --w: #ffb547; background: #070b0c; color: #eef3ee; overflow: hidden; font: 500 max(9px, min(1.1111vw, 1.7778vh))/1.3 'Raj', 'Arial Narrow', sans-serif; }
+.brief .br-pic { position: absolute; inset: 0; background: no-repeat center / cover; animation: br-drift 26s ease-out both, br-in 0.45s both; }
+.brief .br-shade { position: absolute; inset: 0; background: linear-gradient(90deg, #070b0cf0 6%, #070b0cc4 30%, #070b0c00 58%), linear-gradient(#070b0c00 48%, #070b0cf2 78%); }
+.brief .br-room { position: absolute; inset: 0; background: repeating-linear-gradient(30deg, #ffffff06 0 1px, #0000 1px 44px), repeating-linear-gradient(-30deg, #ffffff06 0 1px, #0000 1px 44px), radial-gradient(62em 48em at 68% 44%, #2a413c, #0b1211 72%); }
+.brief .br-room.hot { background: repeating-linear-gradient(30deg, #ffffff06 0 1px, #0000 1px 44px), repeating-linear-gradient(-30deg, #ffffff06 0 1px, #0000 1px 44px), radial-gradient(62em 48em at 68% 44%, #46392a, #120f0b 72%); }
+.brief .br-plan { position: absolute; left: calc(32.5em + (100vw - 90em) * 0.45); top: 2.8em; width: 52.5em; height: 47.5em; overflow: visible; animation: br-in 0.45s both; }
+.bp-label { font: 700 18px 'Raj', sans-serif; fill: #fff; stroke: #07100e; stroke-width: 6px; paint-order: stroke; stroke-linejoin: round; text-anchor: middle; }
+.bp-pin { animation: bp-pop 0.35s cubic-bezier(0.2, 1.5, 0.5, 1) both; transform-box: fill-box; transform-origin: 50% 100%; }
+.bp-pin text { font: 700 25px 'Raj', sans-serif; fill: #06120b; text-anchor: middle; }
+.bp-draw { stroke-dasharray: 1 1; animation: bp-draw 0.9s ease-in-out both; }
+@keyframes bp-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes bp-pop { from { opacity: 0; transform: scale(0.4); } }
+@keyframes br-in { from { opacity: 0; } }
+@keyframes br-drift { from { transform: scale(1.07); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .brief .br-art * { animation: none !important; } }
+
+.brief .br-col { position: absolute; left: 4.5em; top: 4em; width: 30em; }
+.brief .br-col.plan { width: 26.25em; --c: var(--a); }
+.brief .br-col.hot { --c: var(--w); }
+.brief h1 { margin: 0; font: 400 8.6em/0.86 'Bebas', 'Arial Narrow', sans-serif; color: #eef3ee; }
+.brief .plan h1 { font-size: 7em; white-space: nowrap; }
+.brief .br-goal { margin: 0.75em 0 1em; font-size: 1.55em; line-height: 1.25; max-width: 19em; text-wrap: balance; }
+.brief .plan .br-goal { margin: 0.4em 0 0; font-size: 1.35em; white-space: nowrap; }
+.brief .br-ways { display: flex; margin: 1.3em 0 0.9em; }
+.brief .br-ways span { flex: 1; padding: 0.35em 0 0.25em; font: 400 2em/1 'Bebas', sans-serif; letter-spacing: 0.03em; color: #9aa7a0; border-bottom: 0.1em solid #ffffff26; cursor: pointer; }
+.brief .br-ways .on { color: var(--c); border-color: var(--c); }
+.brief ol { list-style: none; margin: 0; padding: 0; counter-reset: n; }
+.brief li { counter-increment: n; }
+.brief .plan li { display: flex; align-items: center; gap: 0.75em; font-size: 1.3em; line-height: 1.2; min-height: 2.75em; }
+.brief .plan li::before { content: counter(n); flex: none; width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--c); color: #06120b; font-weight: 700; line-height: 1.8em; text-align: center; }
+.brief .plan .br-rows { margin-top: 1.1em; width: 100%; }
+
+.brief .br-rows { width: 25em; }
+.brief .br-pick { margin-bottom: 0.75em; padding: 0; cursor: pointer; }
+.brief .br-pick em { display: block; font-style: normal; font-size: 1.05em; color: #b3bfb8; margin-bottom: 0.25em; }
+.brief .br-pick.sel em { color: #fff; }
+.brief .br-pick div { display: flex; background: #ffffff1c; outline: 0.13em solid #0000; }
+.brief .br-pick.sel div { outline-color: #fff; outline-offset: 0.13em; }
+.brief .br-pick span { flex: 1; padding: 0.5em 0.4em 0.45em; text-align: center; font-size: 1.2em; font-weight: 700; color: #cbd5ce; }
+.brief .br-pick .on { background: #eef3ee; color: #0a0f0e; }
+.brief .br-go { display: flex; align-items: center; justify-content: space-between; padding: 0.5em 0.65em 0.4em; font: 400 2.2em/1 'Bebas', sans-serif; letter-spacing: 0.03em; background: #17402a; color: #c9f5da; cursor: pointer; }
+.brief .br-go.sel { background: var(--a); color: #06120b; }
+.brief .br-go.off { background: #ffffff1c; color: #aab5ae; }
+.brief .br-go.off.sel { background: #cfd8d2; color: #0a0f0e; }
+.brief .br-go kbd { font-size: 0.45em; visibility: hidden; margin: 0 0 0.2em; }
+.brief .br-go.sel kbd { visibility: visible; }
+.brief .br-more { margin-top: 0.5em; padding: 0.45em 0.7em 0.4em; font-size: 1.2em; font-weight: 700; color: #cbd5ce; background: #ffffff14; cursor: pointer; }
+.brief .br-more.sel { background: #eef3ee; color: #0a0f0e; }
+.brief .br-state { margin-bottom: 0.7em; font-size: 1.15em; color: var(--w); }
+
+.brief kbd { display: inline-grid; place-items: center; min-width: 1.75em; height: 1.75em; padding: 0 0.45em; margin-right: 0.55em; border-radius: 1em; background: #eef3ee; color: #0a0f0e; font: 700 0.85em/1 'Raj', sans-serif; }
+.brief .br-facts { position: absolute; right: 4.5em; top: 3.4em; text-align: right; }
+.brief .br-facts em { display: block; font-style: normal; font-size: 1.1em; color: #b3bfb8; margin-top: 0.7em; }
+.brief .br-facts b { font-size: 1.6em; line-height: 1.1; color: var(--a); }
+.brief .br-facts b.hot { color: var(--w); }
+.brief .br-where { font-size: 1.1em; font-weight: 700; text-shadow: 0 0 0.6em #000; }
+.brief .br-strip { position: absolute; left: 4.5em; right: 4.5em; bottom: 5.6em; border-top: 0.19em solid var(--a); padding-top: 0.8em; }
+.brief h2 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 0.3em; font: 400 2.1em/1 'Bebas', sans-serif; letter-spacing: 0.03em; color: var(--a); }
+.brief h2 i { font: 500 0.55em 'Raj', sans-serif; letter-spacing: 0; color: #cbd5ce; }
+.brief .br-strip ol { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 1em; }
+.brief .br-strip li { font-size: 1.25em; line-height: 1.22; padding-right: 0.7em; }
+.brief .br-strip li::before { content: counter(n); display: block; font: 400 1.5em/1.05 'Bebas', sans-serif; color: var(--a); }
+.brief .br-foot { position: absolute; bottom: 1.3em; height: 3em; display: flex; align-items: center; gap: 2em; font-size: 1.1em; left: 4.1em; right: 4.1em; color: #b9c4bd; white-space: nowrap; }
+.brief .br-foot p { margin: 0 0 0 auto; max-width: 42em; white-space: normal; text-align: right; line-height: 1.2; text-wrap: balance; }
+/* Over everything the game has on screen; the controller notice stays, out of the way. */
+.menu.brief { z-index: 200; }
+body:has(.menu.brief:not([hidden])) .connect-prompt { z-index: 201; top: auto; bottom: 8px; padding: 4px 12px; font-size: 13px; background: #000; }

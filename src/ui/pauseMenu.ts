@@ -1,5 +1,5 @@
 import { HEIST, type HeistDifficulty } from '../heist/config';
-import { PAD_SYMBOLS, padKindChanged } from '../input/padStyle';
+import { PAD_SYMBOLS, padKey, padKindChanged } from '../input/padStyle';
 import { SKY_MOODS } from '../world/sky';
 import { BINDABLE, bind, boundKey, keyLabel, resetBinds } from '../input/keyBinds';
 import { music } from '../audio/music';
@@ -12,6 +12,7 @@ import { stickToRate, type AxisRates } from '../physics/rates';
 import {
   GRAPHICS_QUALITIES,
   GORE_LEVELS,
+  loadBestCatch,
   resetPhysics,
   resetRates,
   saveSettings,
@@ -25,6 +26,8 @@ import {
 import { CODE_LETTERS } from '../net/room';
 import type { MenuItem, MenuPage } from './menu';
 import { formatLap } from './osd';
+import { heistWays } from './briefing';
+import { DUEL } from '../modes/rifleConfig';
 import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
 import { AMMO, BARRELS, FINISHES, TORCHES, GRIPS, LASERS, MAGS, RETICLES, STOCKS, MUZZLES, OPTICS, WEAPONS, magLabel, magRounds, myLoadout, selectGun, type Loadout, type MagId, type WeaponId } from '../strike/loadout';
 
@@ -60,12 +63,15 @@ export interface PauseMenuHooks {
   multiplayer: {
     status: () => string;
     inRoom: () => boolean;
+    /** e.g. 'Room GDMF · 3 players', or '' on your own. */
+    room: () => string;
     host: () => void;
     join: (code: string) => void;
     leave: () => void;
   };
   /** Hot Pursuit (see modes/pursuit.ts). */
   pursuit: {
+    active: () => boolean;
     /** One line: what's going on. */
     status: () => string;
     /** Can this player start a round? (Not a guest in a room: the host starts.) */
@@ -75,6 +81,7 @@ export interface PauseMenuHooks {
   };
   /** Sniper Battle 1v1 (see modes/sniperBattle.ts). */
   sniper: {
+    active: () => boolean;
     status: () => string;
     canStart: () => boolean;
     start: () => void;
@@ -82,21 +89,26 @@ export interface PauseMenuHooks {
   };
   /** Warehouse rifle fights (see modes/warehouseSolo.ts). */
   warehouse: {
+    active: () => boolean;
     status: () => string;
     start: (difficulty: 'easy' | 'normal' | 'hard') => void;
     /** Host: a Rifle 1v1 against the next player in the room. */
     duel: () => void;
-    inRoom: () => boolean;
+    canDuel: () => boolean;
     end: () => void;
   };
   /** Robbing the bank (see src/heist/). */
   heist: {
+    active: () => boolean;
+    /** Being robbed, or shut after a job: a new one can't start from fresh. */
+    busy: () => boolean;
     status: () => string;
     start: (difficulty: HeistDifficulty) => void;
     end: () => void;
   };
   /** Zombie mode (see src/zombies/). */
   zombies: {
+    active: () => boolean;
     status: () => string;
     canStart: () => boolean;
     start: () => void;
@@ -323,42 +335,51 @@ function tutorialPage(hooks: PauseMenuHooks): MenuPage {
 }
 
 const ROLES = ['hunter', 'runner'] as const;
+/** Under a mode's name: solo, or the room you're in. */
+const where = (hooks: PauseMenuHooks, solo = 'Solo') => hooks.multiplayer.room() || solo;
+const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
 /** Hot Pursuit: pick hunter or runner, then start (on your own, or for the whole room if you're hosting). */
 function pursuitPage(hooks: PauseMenuHooks): MenuPage {
   const hp = hooks.pursuit;
-  const room = hooks.multiplayer.inRoom;
+  const room = () => hooks.multiplayer.room() !== '';
+  const p = config.pursuit;
   return {
-    title: 'HOT PURSUIT',
+    title: 'HOT<br>PURSUIT',
     layout: 'briefing',
+    brief: () => {
+      const hunter = settings.pursuitRole === 'hunter';
+      const best = loadBestCatch();
+      return {
+        goal: hunter ? 'Find the getaway car and destroy it before it escapes.' : 'You’re at the wheel. Stay ahead of the drones until the clock runs out.',
+        image: 'menu/brief/pursuit.jpg',
+        at: '60% 50%',
+        room: where(hooks),
+        state: hp.active() ? hp.status() : '',
+        ways: [
+          hunter
+            ? { name: 'The hunt', note: 'Crash and you’re put back on the road behind it', facts: [['Time limit', clock(p.roundSec)], ...(best === null ? [] : [['Best catch', clock(best)] as [string, string]])], steps: [`Wait out the car’s ${p.headStartSec}-second head start`, 'Arm the drone and launch', 'Follow the red arrow to the car', 'Fly straight into it. No bomb needed'] }
+            : { name: 'The getaway', note: `${padKey('RT')} gas · ${padKey('LT')} brake · ${padKey('B')} handbrake`, facts: [['Time limit', clock(p.roundSec)]], steps: [`Use your ${p.headStartSec}-second head start`, 'The red arrow shows where the nearest drone is', 'Shake it off in tunnels, tight streets and sharp turns', 'Keep moving. A stopped car is an easy target'] },
+        ],
+      };
+    },
     items: [
-      { kind: 'info', label: 'Status', text: hp.status },
       {
         kind: 'choice',
         label: 'Your role',
         hint: () =>
           room()
             ? 'Host’s choice: Runner, you drive and everyone else hunts; Hunter, P2 drives and you hunt.'
-            : 'Hunter: fly into the computer’s getaway car before time runs out. Runner: drive, and survive its drone.',
-        options: ['Hunter (drone)', 'Runner (car)'],
+            : 'Hunter: you fly, the computer drives. Runner: you drive, the computer flies.',
+        options: ['Hunter', 'Runner'],
         get: () => ROLES.indexOf(settings.pursuitRole),
         set: (i) => {
           settings.pursuitRole = ROLES[i] ?? 'hunter';
           saveSettings();
         },
       },
-      {
-        kind: 'action',
-        label: 'Start round',
-        hint: () =>
-          !hp.canStart()
-            ? 'In a room, the host starts the round.'
-            : room()
-              ? 'Starts a round for everyone in your room: one runner, the rest hunt.'
-              : `3, 2, 1, GO. The car gets a ${config.pursuit.headStartSec}-second head start, then ${Math.round(config.pursuit.roundSec / 60)} minutes to catch it.`,
-        run: hp.start,
-      },
-      { kind: 'action', label: 'End round', hint: 'Stop the round (for everyone, in a room).', run: hp.end },
+      { kind: 'action', primary: true, off: () => !hp.canStart(), label: 'Start round', hint: 'In a room, the host starts the round.', run: hp.start },
+      { kind: 'action', label: 'End round', hint: 'Stop the round (for everyone, in a room).', run: hp.end, when: hp.active },
     ],
   };
 }
@@ -368,105 +389,116 @@ const SNIPER_HINT = 'Bolt rifles at either end of the long sky platform. First t
 /** Sniper Battle 1v1: start a round (for you and the next player, if you're hosting a room), or practice alone. */
 function sniperPage(hooks: PauseMenuHooks): MenuPage {
   const sb = hooks.sniper;
-  const room = hooks.multiplayer.inRoom;
+  const room = () => hooks.multiplayer.room() !== '';
+  const aim = () => `Hold ${padKey('LT')} or right-click to look through the 8× scope`;
   return {
-    title: 'SNIPER BATTLE 1V1',
+    title: 'SNIPER<br>1V1',
     layout: 'briefing',
+    brief: () => ({
+      goal: room() ? `246 metres apart. First to ${SNIPER_FIRST_TO} kills wins.` : 'Zero in on the steel, at every range.',
+      image: 'menu/brief/sniper.jpg',
+      at: '60% 40%',
+      room: where(hooks, 'Solo practice'),
+      state: sb.active() ? sb.status() : '',
+      ways: [
+        room()
+          ? { name: 'The duel', note: 'Killed? You’re back in your pod in four seconds', steps: ['The host starts in the west pod, the next player in the east', aim(), 'Fire through your pod’s slit, or use the cover outside', 'One body hit kills'] }
+          : { name: 'The range', note: 'Host a room in Multiplayer to fight a friend', steps: [aim(), 'Seven steel targets stand down the deck', 'They ring and swing when hit. The orange disc is the head', 'Your hits, hit rate and headshots are counted'] },
+      ],
+    }),
     items: [
-      { kind: 'info', label: 'Status', text: sb.status },
-      {
-        kind: 'action',
-        label: 'Start round',
-        hint: () =>
-          !sb.canStart()
-            ? 'In a room, the host starts the round.'
-            : room()
-              ? `You (P1, west pod) against the next player in your room (P2, east pod), bolt rifles only, 260 m apart. Every kill scores, first to ${SNIPER_FIRST_TO} wins; you're back in your pod a few seconds after dying.`
-              : 'On your own it’s practice: steel targets down the deck. Host a room in Multiplayer to fight a friend 1v1.',
-        run: sb.start,
-      },
-      { kind: 'action', label: 'End round', hint: 'Stop the round (for both players, in a room).', run: sb.end },
+      { kind: 'action', primary: true, off: () => !sb.canStart(), label: room() ? 'Start round' : 'Start practice', hint: 'In a room, the host starts the round.', run: sb.start },
+      { kind: 'action', label: 'End round', hint: 'Stop the round (for both players, in a room).', run: sb.end, when: sb.active },
     ],
   };
 }
 
 const DIFFS = ['easy', 'normal', 'hard'] as const;
 let whDiff = 1;
-/** The difficulty picked on the Warehouse page. */
-export function warehouseDifficulty(): string {
-  return ['Easy', 'Normal', 'Hard'][whDiff] ?? 'Normal';
-}
+let whDuel = 0;
 
-/** Warehouse: pick a difficulty and go in. */
+/** Warehouse: on your own at a difficulty, or a Rifle 1v1. */
 function warehousePage(hooks: PauseMenuHooks): MenuPage {
   const wh = hooks.warehouse;
   return {
     title: 'WAREHOUSE',
     layout: 'briefing',
+    brief: () => ({
+      goal: whDuel ? `Same rifle each. First to ${DUEL.firstTo} rounds wins.` : 'Five waves are coming in. Outlast every one of them.',
+      image: 'menu/brief/warehouse.jpg',
+      at: '60% 40%',
+      room: where(hooks),
+      state: wh.active() ? wh.status() : '',
+      ways: [
+        whDuel
+          ? { name: 'Rifle 1v1', note: 'You against the next player in your room', steps: ['Start at opposite ends of the warehouse', `Rounds last ${DUEL.roundSecs} seconds`, 'Four body hits or two headshots kill', 'Swap ends after every round'] }
+          : { name: 'Hold out', note: 'Health doesn’t come back by itself', steps: ['Start at the west end and find cover', 'Khaki riflemen keep their distance, maroon rushers close in', 'Black heavies soak up rounds and pin you down', 'Grab ammo and a med kit between waves'] },
+      ],
+    }),
     items: [
-      { kind: 'info', label: 'Status', text: wh.status },
       {
         kind: 'choice',
         label: 'Difficulty',
-        hint: 'Easy: slower to react and less accurate, one shooter at a time, no flanking. Hard: quick, accurate, three shooters and a flanker.',
+        hint: 'Easy: slower to react and less accurate, one shooter at a time. Hard: quick, accurate, three shooters and a flanker.',
         options: ['Easy', 'Normal', 'Hard'],
         get: () => whDiff,
         set: (i) => {
           whDiff = i;
         },
+        when: () => !whDuel,
+      },
+      {
+        kind: 'choice',
+        label: 'Play',
+        hint: 'Solo: five waves of soldiers. Rifle 1v1: you against the next player in your room.',
+        options: ['Solo', 'Rifle 1v1'],
+        get: () => whDuel,
+        set: (i) => {
+          whDuel = i;
+        },
       },
       {
         kind: 'action',
-        label: 'Start solo',
-        hint: 'Five waves of riflemen, rushers and heavies. Same AR-15 for everyone; ammo and a med kit between waves. No health regeneration.',
-        run: () => wh.start(DIFFS[whDiff] ?? 'normal'),
+        primary: true,
+        off: () => !!whDuel && !wh.canDuel(),
+        label: 'Start the fight',
+        hint: () => (where(hooks, '') ? 'In a room, the host starts the match.' : 'Rifle 1v1 needs two players: host a room in Multiplayer and get a friend to join.'),
+        run: () => (whDuel ? wh.duel() : wh.start(DIFFS[whDiff] ?? 'normal')),
       },
-      {
-        kind: 'action',
-        label: 'Start Rifle 1v1',
-        hint: () =>
-          wh.inRoom()
-            ? 'You against the next player in your room. Same AR-15 each, first to 5 rounds, 90 seconds a round, sides swap every round. No AI. The host referees every hit.'
-            : 'Needs two players: host a room in Multiplayer and get a friend to join, then start it here.',
-        run: wh.duel,
-      },
-      { kind: 'action', label: 'End run / match', hint: 'Leave the warehouse (ends a Rifle 1v1 for both players) and go back to town.', run: wh.end },
+      { kind: 'action', label: 'Leave the warehouse', hint: 'Ends the fight (a Rifle 1v1 for both players) and goes back to town.', run: wh.end, when: wh.active },
     ],
   };
 }
 
 const HEIST_LEVELS = Object.keys(HEIST.difficulty) as HeistDifficulty[];
 let heistLevel = 0;
-/** The one picked on the Bank heist page (for its briefing). */
-export function heistDifficulty(): HeistDifficulty {
-  return HEIST_LEVELS[heistLevel] ?? 'normal';
-}
 
 /** The bank: pick how hard, and go and rob it. */
 function heistPage(hooks: PauseMenuHooks): MenuPage {
   const { hard } = HEIST.difficulty;
+  const level = () => HEIST_LEVELS[heistLevel] ?? 'normal';
   return {
     title: 'BANK HEIST',
     layout: 'briefing',
+    brief: () => ({
+      goal: 'Open the vault, fill a bag, reach the drop-off',
+      room: where(hooks),
+      state: hooks.heist.busy() ? hooks.heist.status() : '',
+      ways: heistWays(level()),
+    }),
     items: [
-      { kind: 'info', label: 'Vale & Thorne', text: hooks.heist.status },
       {
         kind: 'choice',
         label: 'Difficulty',
-        hint: `Hard: guards and cameras notice you quicker, the drill jams more, the police come sooner and in bigger numbers, and it pays ${hard.pay} times as much.`,
+        hint: `Hard: you’re noticed quicker, the drill jams more, more police come sooner, and it pays ${hard.pay} times as much.`,
         options: HEIST_LEVELS.map((k) => HEIST.difficulty[k].label),
         get: () => heistLevel,
         set: (i) => {
           heistLevel = i;
         },
       },
-      {
-        kind: 'action',
-        label: 'Start the job',
-        hint: 'On your own, or with up to four in your room. You start across the road from the bank. Arrows and markers show you where to go.',
-        run: () => hooks.heist.start(heistDifficulty()),
-      },
-      { kind: 'action', label: 'Call it off', hint: 'Drop the job and leave the money.', run: hooks.heist.end },
+      { kind: 'action', primary: true, label: 'Start the job', run: () => hooks.heist.start(level()) },
+      { kind: 'action', label: 'Call it off', hint: 'Drop the job and leave the money.', run: hooks.heist.end, when: hooks.heist.active },
     ],
   };
 }
@@ -479,18 +511,17 @@ function zombiesPage(hooks: PauseMenuHooks): MenuPage {
   return {
     title: 'ZOMBIES',
     layout: 'briefing',
+    brief: () => ({
+      goal: 'Contain the outbreak, find the cure and put down Patient Zero.',
+      image: 'menu/zombies.jpg',
+      at: '60% 20%',
+      room: where(hooks),
+      state: zb.active() ? (zb.status().split('\n')[0] ?? '') : '',
+      ways: [{ name: 'How to win', note: 'You lose if everyone is down', steps: ['Survive rounds that get bigger and faster', 'Board up safe houses, buy ammo and perks', 'Find three clues around town', 'Gather the cure parts and hold the lab', 'Kill Patient Zero to save the town'] }],
+    }),
     items: [
-      { kind: 'info', label: 'Status', text: zb.status },
-      {
-        kind: 'action',
-        label: 'Start run',
-        hint: () =>
-          !zb.canStart()
-            ? 'In a room, the host starts the run.'
-            : 'An outbreak starts somewhere in town. Rounds of zombies come for you, bigger and faster each time, with a short break between. Headshots count for more. Everyone in your room plays.',
-        run: zb.start,
-      },
-      { kind: 'action', label: 'End run', hint: 'Stop the run (for everyone, in a room).', run: zb.end },
+      { kind: 'action', primary: true, off: () => !zb.canStart(), label: 'Start run', hint: 'In a room, the host starts the run.', run: zb.start },
+      { kind: 'action', label: 'End run', hint: 'Stop the run (for everyone, in a room).', run: zb.end, when: zb.active },
     ],
   };
 }
