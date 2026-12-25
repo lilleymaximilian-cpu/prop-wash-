@@ -16,98 +16,24 @@ import {
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
 import { weather } from './concrete';
-import { BASE, CHECKPOINT, CROSSINGS, GATES, pavementWidth, ROADS, TUNNEL, type Road } from './layout';
+import { BASE, CHECKPOINT, GATES, pavementWidth, ROADS, TUNNEL } from './layout';
 import { roadCurve } from './roadCurve';
+import { droppedAt, drops, inPatch, patchesAt, roadLift, roadShape, sections, stretch, type KerbPoint, type Patch, type Section } from './roadShape';
+import { paintJunctions } from './roadPaint';
 import { drawnHeight, terrainHeight } from './terrain';
 
-/** Distance between cross-sections along a road (m). Half the terrain cell, so roads hug the ground. */
-const STEP = 2.5;
 /** Texture repeats every this many metres along the road. */
 const TILE = 10;
-/** Height above the terrain, so the road never flickers into the ground. */
-const LIFT = 0.1;
 /** Pavement kerb height (m); widths come from pavementWidth(). */
 export const PAVEMENT = { kerb: 0.15 };
 /** Width of the collider ramp from a road's edge down to the grass (m). */
 const EDGE_RAMP = 3;
-/** Junction patches sit above every road surface. */
-const JUNCTION_LIFT = LIFT + 0.16;
+/** Tarmac runs on this far under a junction's kerbs, so there's never a gap (m). */
+const TUCK = 0.35;
 /** Street lights along town roads, this far apart (m). */
 const LIGHT_SPACING = 30;
 
 export { roadCurve };
-
-/** Evenly spaced centreline samples with their sideways unit vectors. */
-interface Section {
-  p: Vector3;
-  side: Vector3;
-  along: number;
-}
-
-function sections(road: Road): Section[] {
-  const curve = roadCurve(road);
-  const n = Math.max(2, Math.ceil(curve.getLength() / STEP));
-  const pts = curve.getSpacedPoints(n);
-  let along = 0;
-  return pts.map((p, i) => {
-    const prev = pts[road.loop && i === 0 ? n - 1 : Math.max(0, i - 1)] ?? p;
-    const next = pts[road.loop && i === n ? 1 : Math.min(n, i + 1)] ?? p;
-    const dir = new Vector3().subVectors(next, prev).setY(0).normalize();
-    if (i > 0) along += p.distanceTo(pts[i - 1] ?? p);
-    return { p, side: new Vector3(-dir.z, 0, dir.x), along };
-  });
-}
-
-/** Where roads meet: the end of one road on (or at the end of) another. */
-export interface Junction {
-  x: number;
-  z: number;
-  radius: number;
-}
-
-let junctionCache: Junction[] | null = null;
-
-/** Every junction on the map, found from road ends lying on other roads. */
-export function junctions(): Junction[] {
-  if (junctionCache) return junctionCache;
-  const all = ROADS.map((r) => sections(r));
-  const found: Junction[] = [];
-  ROADS.forEach((road, i) => {
-    if (road.loop || road.apron) return;
-    const secs = all[i]!;
-    for (const end of [secs[0]!, secs[secs.length - 1]!]) {
-      ROADS.forEach((other, j) => {
-        if (j === i || other.dirt) return;
-        const near = all[j]!.reduce((best, s) => Math.min(best, Math.hypot(s.p.x - end.p.x, s.p.z - end.p.z)), Infinity);
-        if (near > other.width / 2 + 1) return;
-        const radius = Math.max(road.width, other.width) * 0.6;
-        if (found.some((f) => Math.hypot(f.x - end.p.x, f.z - end.p.z) < 3)) return;
-        found.push({ x: end.p.x, z: end.p.z, radius });
-      });
-    }
-  });
-  junctionCache = found;
-  return found;
-}
-
-let carriageCache: { pts: Vector3[]; half: number }[] | null = null;
-/** True when (x, z) lies on the carriageway of a road other than `own` (within `margin` m of its edge). Dirt tracks don't count. */
-export function onOtherCarriageway(x: number, z: number, own: number, margin = 0.3): boolean {
-  carriageCache ??= ROADS.map((road) => (road.dirt ? { pts: [], half: 0 } : { pts: sections(road).map((s) => s.p), half: road.width / 2 }));
-  for (let j = 0; j < carriageCache.length; j++) {
-    if (j === own) continue;
-    const { pts, half } = carriageCache[j]!;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i]!;
-      const b = pts[i + 1]!;
-      const dx = b.x - a.x;
-      const dz = b.z - a.z;
-      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-      if (Math.hypot(x - (a.x + t * dx), z - (a.z + t * dz)) < half + margin) return true;
-    }
-  }
-  return false;
-}
 
 /** Collider shapes at a pavement's edges (m): the kerb's slope, and the bank down to the grass behind. */
 const KERB_SLOPE = 0.12;
@@ -144,18 +70,12 @@ function note(a: Vector3, b: Vector3, half: number, outer: number, lift: number,
   }
 }
 
-/** How far the kerb is let down at (x, z) (m): to a lip at a drive, easing back up either side. */
+/** The top of the pavement at (x, z), above the ground: `lift` is the road's, and `back` how near the back of the pavement it is (0 the kerb, 1 the back). */
 const DROP = PAVEMENT.kerb - 0.025;
-function dropped(x: number, z: number): number {
-  for (const c of CROSSINGS) {
-    const d = Math.hypot(x - c.x, z - c.z);
-    if (d < c.half + 1.6) return DROP * Math.min(1, (c.half + 1.6 - d) / 1.6);
-  }
-  return 0;
+function paveTop(x: number, z: number, lift: number, back: number): number {
+  const { down, right } = droppedAt(x, z);
+  return lift + PAVEMENT.kerb - DROP * down * (right ? 1 : 1 - back);
 }
-
-/** The pavement carries on past a drive, even with a side road coming out opposite. */
-const atCrossing = (x: number, z: number) => CROSSINGS.some((c) => Math.hypot(x - c.x, z - c.z) < c.half + 5);
 
 /** Yards laid at their own height (metres above the bare ground at a spot, or 0 off it), such as Banjo's drive. */
 const yards: ((x: number, z: number) => number)[] = [];
@@ -163,6 +83,27 @@ export function addYard(height: (x: number, z: number) => number): void {
   yards.push(height);
 }
 export const onLaidYard = (x: number, z: number) => yards.some((h) => h(x, z) !== 0);
+
+/** Height of a pavement `wide` across, `d` in from its kerb. A heel over the back edge still counts, easing down to the grass. */
+function onPavement(x: number, z: number, lift: number, d: number, wide: number): number {
+  const top = paveTop(x, z, lift, Math.max(0, Math.min(1, d / wide)));
+  return d > wide + 0.1 ? (top * (wide + 0.4 - d)) / 0.3 : top;
+}
+
+/** Whether (x, z) is out on the tarmac, or within `near` of it. For keeping street furniture off the road. */
+export function onTarmac(x: number, z: number, near = 0): boolean {
+  for (const e of paved.get(cellOf(Math.floor(x / CELL), Math.floor(z / CELL))) ?? []) {
+    if (e.side) continue;
+    const along = (x - e.x) * e.ux + (z - e.z) * e.uz;
+    if (along >= -0.2 && along <= e.len + 0.2 && Math.abs((z - e.z) * e.ux - (x - e.x) * e.uz) <= e.inner + near) return true;
+  }
+  for (const p of patchesAt(x, z)) {
+    if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+    const at = inPatch(p, x, z);
+    if (at.past < 0.1 && at.f <= near) return true;
+  }
+  return false;
+}
 
 /** How far the road or pavement at (x, z) stands above the bare ground (m), 0 on the grass: where people's feet go. */
 export function pavedHeight(x: number, z: number): number {
@@ -179,11 +120,14 @@ export function pavedHeight(x: number, z: number): number {
       continue;
     }
     const d = off * e.side;
-    const top = e.lift + PAVEMENT.kerb;
-    // A heel over the back edge still counts, easing down to the grass.
-    if (d >= e.inner - 0.1 && d <= e.outer + 0.4) best = Math.max(best, d > e.outer + 0.1 ? (top * (e.outer + 0.4 - d)) / 0.3 : top - dropped(x, z) * Math.max(0, Math.min(1, (e.outer - d) / (e.outer - e.inner))));
+    if (d >= e.inner - 0.1 && d <= e.outer + 0.4) best = Math.max(best, onPavement(x, z, e.lift, d - e.inner, e.outer - e.inner));
   }
-  if (best < JUNCTION_LIFT) for (const j of junctions()) if (Math.abs(x - j.x) < j.radius && Math.hypot(x - j.x, z - j.z) < j.radius) return JUNCTION_LIFT;
+  for (const p of patchesAt(x, z)) {
+    if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+    const at = inPatch(p, x, z);
+    if (at.past > 0.1 || at.f > at.walk + 0.4) continue;
+    best = Math.max(best, at.f < -0.05 ? at.lift : onPavement(x, z, at.lift, at.f, at.walk));
+  }
   return best;
 }
 
@@ -197,21 +141,31 @@ export function footHeight(x: number, z: number): number {
   return up ? terrainHeight(x, z) + up : drawnHeight(x, z);
 }
 
-const nearJunction = (x: number, z: number, margin: number) =>
-  junctions().some((j) => Math.hypot(x - j.x, z - j.z) < j.radius + margin);
+/** Extra cross-sections wherever the kerb is let down, so it dips neatly. */
+function finer(road: number, from: number, to: number): Section[] {
+  const secs = stretch(ROADS[road]!, from, to);
+  const out: Section[] = [];
+  secs.forEach((a, i) => {
+    out.push(a);
+    const b = secs[i + 1];
+    if (!b || !drops.some((d) => Math.hypot(a.p.x - d.x, a.p.z - d.z) < d.half + d.ease + 12)) return;
+    for (let k = 1; k < 5; k++) out.push({ p: a.p.clone().lerp(b.p, k / 5), side: a.side.clone().lerp(b.side, k / 5).normalize(), along: a.along + ((b.along - a.along) * k) / 5 });
+  });
+  return out;
+}
 
 /**
- * Roads as textured ribbons laid over the terrain; town roads get raised
- * pavements with a kerb, and every junction gets a plain asphalt patch so
- * the lane markings don't cross over each other. The road surfaces get
- * their own fine collider so cars drive on exactly what you see.
+ * Roads as textured ribbons laid over the terrain, with raised pavements and a
+ * kerb. Where they meet, each junction is one piece of tarmac the shape of the
+ * roads joined up (see roadShape.ts), kerbed all the way round, with its lines
+ * painted on (roadPaint.ts). It all gets its own fine collider, so cars drive
+ * on exactly what you see.
  */
 export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld): Group {
   const mats = {
-    rural: roadMaterial(renderer, asphaltCanvas('rural')),
-    town: roadMaterial(renderer, asphaltCanvas('town')),
+    marked: roadMaterial(renderer, asphaltCanvas(true)),
     dirt: roadMaterial(renderer, dirtCanvas()),
-    plain: roadMaterial(renderer, asphaltCanvas('plain')),
+    plain: roadMaterial(renderer, asphaltCanvas(false)),
     pavement: weather(new MeshLambertMaterial({ color: 0xa7a49c, side: DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 'pavement'),
   };
   const group = new Group();
@@ -222,57 +176,71 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
     mesh.receiveShadow = true;
     group.add(mesh);
   };
+  const { patches, runs } = roadShape();
   ROADS.forEach((road, i) => {
-    const secs = sections(road);
-    const lift = LIFT + i * 0.01;
-    const surface = new Mesh(strip(secs, -road.width / 2, road.width / 2, lift, lift, 0, 1), road.dirt ? mats.dirt : road.apron ? mats.plain : road.town ? mats.town : mats.rural);
-    surface.receiveShadow = true;
-    group.add(surface);
-    surfaces.push(surface.geometry);
-    // Collider only: a ramp from each edge down to the grass, so wheels roll on and off the road.
-    if (collision) for (const [edge, out] of [[-road.width / 2, -road.width / 2 - EDGE_RAMP], [road.width / 2, road.width / 2 + EDGE_RAMP]] as const) {
-      surfaces.push(strip(secs, edge < 0 ? out : edge, edge < 0 ? edge : out, edge < 0 ? -0.03 : lift, edge < 0 ? lift : -0.03, 0, 1));
-    }
-    secs.forEach((sec, k) => {
-      if (secs[k + 1]) note(sec.p, secs[k + 1]!.p, road.width / 2, 0, lift, 0);
-    });
+    const lift = roadLift(i);
+    const half = road.width / 2;
     const pw = pavementWidth(road);
-    if (pw > 0) {
-      // Both pavements and their kerbs go down as one piece.
-      const paving: BufferGeometry[] = [];
+    const tarmac: BufferGeometry[] = [];
+    // Both pavements and their kerbs go down as one piece.
+    const paving: BufferGeometry[] = [];
+    for (const [from, to] of runs[i]!) {
+      const secs = pw > 0 ? finer(i, from, to) : stretch(road, from, to);
+      const surface = strip(secs, -half, half, lift, lift, 0, 1);
+      tarmac.push(surface);
+      surfaces.push(surface);
+      // Collider only: a ramp from each edge down to the grass, so wheels roll on and off the road.
+      if (collision) for (const [edge, out] of [[-half, -half - EDGE_RAMP], [half, half + EDGE_RAMP]] as const) {
+        surfaces.push(strip(secs, edge < 0 ? out : edge, edge < 0 ? edge : out, edge < 0 ? -0.03 : lift, edge < 0 ? lift : -0.03, 0, 1));
+      }
+      secs.forEach((sec, k) => {
+        if (secs[k + 1]) note(sec.p, secs[k + 1]!.p, half, 0, lift, 0);
+      });
+      if (pw === 0) continue;
       for (const s of [-1, 1]) {
-        const inner = (road.width / 2) * s;
-        const outer = (road.width / 2 + pw) * s;
-        const top = lift + PAVEMENT.kerb;
-        // Pavement top, then the kerb face down to the road (both skip junctions).
-        // Also left out wherever it would run across another road (shallow junctions, roads that merge).
-        const at = (sec: Section, off: number) => [sec.p.x + sec.side.x * off, sec.p.z + sec.side.z * off] as const;
-        const kept = secs.map(
-          (sec) =>
-            (!nearJunction(...at(sec, inner), 1.5) || atCrossing(...at(sec, inner))) &&
-            ![inner, (inner + outer) / 2, outer].some((off) => onOtherCarriageway(...at(sec, off), i, 0.4)),
-        );
-        // Let down to a lip where a drive comes out.
-        const lip = secs.map((sec) => top - dropped(...at(sec, inner)));
-        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, s < 0 ? top : lip, s < 0 ? lip : top, s < 0 ? pw / TILE : 0, s < 0 ? 0 : pw / TILE, kept);
-        const kerb = strip(secs, inner, inner, s < 0 ? lip : lift, s < 0 ? lift : lip, s < 0 ? 0 : -0.015, s < 0 ? -0.015 : 0, kept);
+        const inner = half * s;
+        const outer = (half + pw) * s;
+        // Let down to a lip where a drive or a track comes out.
+        const lip = secs.map((sec) => paveTop(sec.p.x + sec.side.x * inner, sec.p.z + sec.side.z * inner, lift, 0));
+        const top = secs.map((sec) => paveTop(sec.p.x + sec.side.x * outer, sec.p.z + sec.side.z * outer, lift, 1));
+        const pave = strip(secs, s < 0 ? outer : inner, s < 0 ? inner : outer, s < 0 ? top : lip, s < 0 ? lip : top, s < 0 ? pw / TILE : 0, s < 0 ? 0 : pw / TILE);
+        const kerb = strip(secs, inner, inner, s < 0 ? lip : lift, s < 0 ? lift : lip, s < 0 ? 0 : -0.015, s < 0 ? -0.015 : 0);
         paving.push(pave, kerb);
         // What you stand on is what you see: the kerb (sloped a little so wheels climb it), the paving, and off the back of it to the grass.
         if (collision) {
-          surfaces.push(strip(secs, inner, inner + KERB_SLOPE * s, lift, lip, 0, 1, kept), pave);
-          surfaces.push(strip(secs, outer, outer + PAVE_RAMP * s, top, -0.03, 0, 1, kept));
+          surfaces.push(strip(secs, inner, inner + KERB_SLOPE * s, lift, lip, 0, 1), pave);
+          surfaces.push(strip(secs, outer, outer + PAVE_RAMP * s, top, -0.03, 0, 1));
         }
         secs.forEach((sec, k) => {
-          if (kept[k] && kept[k + 1]) note(sec.p, secs[k + 1]!.p, road.width / 2, road.width / 2 + pw, lift, s);
+          if (secs[k + 1]) note(sec.p, secs[k + 1]!.p, half, half + pw, lift, s);
         });
       }
-      add(paving, mats.pavement);
     }
+    if (tarmac.length) add(tarmac, road.dirt ? mats.dirt : mats.marked);
+    if (paving.length) add(paving, mats.pavement);
   });
-  // Junction patches, joined up by quarter of the map.
-  const quarters: BufferGeometry[][] = [[], [], [], []];
-  for (const j of junctions()) quarters[(j.x < 0 ? 0 : 1) + (j.z < 0 ? 0 : 2)]!.push(disc(j));
-  for (const q of quarters) if (q.length > 0) add(q, mats.plain);
+  // The junctions, joined up by quarter of the map.
+  const quarters: { tarmac: BufferGeometry[]; paving: BufferGeometry[] }[] = [0, 1, 2, 3].map(() => ({ tarmac: [], paving: [] }));
+  for (const p of patches) {
+    const q = quarters[(p.x0 + p.x1 < 0 ? 0 : 1) + (p.z0 + p.z1 < 0 ? 0 : 2)]!;
+    const top = tarmacOf(p);
+    q.tarmac.push(top);
+    surfaces.push(top);
+    for (const kerb of p.kerbs) {
+      const lip = (k: KerbPoint) => paveTop(k.x, k.z, k.lift, 0);
+      const back = (k: KerbPoint) => paveTop(k.x + k.nx * k.walk, k.z + k.nz * k.walk, k.lift, 1);
+      const pave = band(kerb, () => 0, (k) => k.walk, lip, back, 0, null);
+      q.paving.push(pave, band(kerb, () => 0, () => 0, (k) => k.lift, lip, -0.015, 0));
+      if (!collision) continue;
+      surfaces.push(pave, band(kerb, () => 0, () => KERB_SLOPE, (k) => k.lift, lip, 0, 0));
+      surfaces.push(band(kerb, (k) => k.walk, (k) => k.walk + PAVE_RAMP, back, () => -0.03, 0, 0));
+    }
+  }
+  for (const q of quarters) {
+    if (q.tarmac.length) add(q.tarmac, mats.plain);
+    if (q.paving.length) add(q.paving, mats.pavement);
+  }
+  group.add(paintJunctions());
   // None of it moves: placed once, then skipped when everything's position is worked out each frame.
   // Drawn late (see LATE), so road behind a building or a car is skipped, not painted over.
   for (const m of group.children) m.renderOrder = LATE.roads;
@@ -301,9 +269,9 @@ export function buildRoads(renderer: WebGLRenderer, collision?: CollisionWorld):
 /**
  * A strip along the road: one vertex at offset `a` and one at `b` (sideways,
  * m) per cross-section, at `liftA`/`liftB` above the terrain. u runs u0..u1
- * across, v along. Sections where `keep` is false are left out.
+ * across, v along.
  */
-function strip(secs: Section[], a: number, b: number, liftA: number | number[], liftB: number | number[], u0: number, u1: number, keep?: boolean[]): BufferGeometry {
+function strip(secs: Section[], a: number, b: number, liftA: number | number[], liftB: number | number[], u0: number, u1: number): BufferGeometry {
   const pos = new Float32Array(secs.length * 6);
   const uv = new Float32Array(secs.length * 4);
   const idx: number[] = [];
@@ -316,7 +284,7 @@ function strip(secs: Section[], a: number, b: number, liftA: number | number[], 
     }
     const next = i + 1 < secs.length;
     // Counter-clockwise seen from above (or from the road side for a kerb face).
-    if (next && (!keep || (keep[i] && keep[i + 1]))) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    if (next) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
   });
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3));
@@ -326,32 +294,73 @@ function strip(secs: Section[], a: number, b: number, liftA: number | number[], 
   return geo;
 }
 
-/** A round asphalt patch draped over the terrain: rings of vertices round the centre. */
-function disc(j: Junction): BufferGeometry {
-  const rings = 4;
-  const spokes = 24;
+/** A strip round a junction's kerb, from `a` to `b` out from it, at heights `ha` and `hb`. `u1` null: as wide as it is. */
+function band(kerb: KerbPoint[], a: (k: KerbPoint) => number, b: (k: KerbPoint) => number, ha: (k: KerbPoint) => number, hb: (k: KerbPoint) => number, u0: number, u1: number | null): BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
-  pos.push(j.x, terrainHeight(j.x, j.z) + JUNCTION_LIFT, j.z);
-  uv.push(0.5, 0.5);
-  for (let r = 1; r <= rings; r++) {
-    const rad = (j.radius * r) / rings;
-    for (let s = 0; s < spokes; s++) {
-      const a = (s / spokes) * Math.PI * 2;
-      const x = j.x + Math.cos(a) * rad;
-      const z = j.z + Math.sin(a) * rad;
-      pos.push(x, terrainHeight(x, z) + JUNCTION_LIFT, z);
+  // Wound to face up whichever way round the kerb runs.
+  const p = kerb[0]!;
+  const q = kerb[1]!;
+  const flip = (q.x - p.x) * p.nz - (q.z - p.z) * p.nx > 0;
+  kerb.forEach((k, i) => {
+    for (const [off, h, u] of [[a(k), ha(k), u0], [b(k), hb(k), u1 ?? k.walk / TILE]] as const) {
+      const x = k.x + k.nx * off;
+      const z = k.z + k.nz * off;
+      pos.push(x, terrainHeight(x, z) + h, z);
+      uv.push(u, k.along / TILE);
+    }
+    if (i + 1 < kerb.length) for (const t of flip ? [0, 1, 2, 1, 3, 2] : [0, 2, 1, 1, 2, 3]) idx.push(i * 2 + t);
+  });
+  return finish(pos, uv, idx);
+}
+
+/** A junction's tarmac, laid over the ground in metre squares trimmed to its shape. */
+function tarmacOf(p: Patch): BufferGeometry {
+  const nx = Math.ceil(p.x1 - p.x0);
+  const nz = Math.ceil(p.z1 - p.z0);
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  const edge = new Float64Array((nx + 1) * (nz + 1));
+  // Outside its own edge, or past where the plain road takes over (a touch under the end of it).
+  for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+    const at = inPatch(p, p.x0 + i, p.z0 + j);
+    edge[j * (nx + 1) + i] = Math.max(at.f - TUCK, Math.min(at.past, 5) - 0.06) || 1e-9;
+  }
+  const verts = new Map<number, number>();
+  const vert = (id: number, x: number, z: number): number => {
+    let v = verts.get(id);
+    if (v === undefined) {
+      v = pos.length / 3;
+      verts.set(id, v);
+      pos.push(x, terrainHeight(x, z) + inPatch(p, x, z).lift, z);
       uv.push(x / TILE, z / TILE);
     }
-  }
-  const at = (r: number, s: number) => (r === 0 ? 0 : 1 + (r - 1) * spokes + (s % spokes));
-  for (let r = 0; r < rings; r++) {
-    for (let s = 0; s < spokes; s++) {
-      if (r === 0) idx.push(0, at(1, s + 1), at(1, s));
-      else idx.push(at(r, s), at(r, s + 1), at(r + 1, s), at(r, s + 1), at(r + 1, s + 1), at(r + 1, s));
+    return v;
+  };
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const ring: number[] = [];
+    const at = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]] as const;
+    for (let k = 0; k < 4; k++) {
+      const [ai, aj] = at[k]!;
+      const [bi, bj] = at[(k + 1) % 4]!;
+      const na = aj * (nx + 1) + ai;
+      const nb = bj * (nx + 1) + bi;
+      const a = edge[na]!;
+      const b = edge[nb]!;
+      if (a < 0) ring.push(vert(na * 3, p.x0 + ai, p.z0 + aj));
+      if (a < 0 !== b < 0) {
+        const t = a / (a - b);
+        ring.push(vert(Math.min(na, nb) * 3 + (ai === bi ? 1 : 2), p.x0 + ai + (bi - ai) * t, p.z0 + aj + (bj - aj) * t));
+      }
     }
+    for (let k = 1; k + 1 < ring.length; k++) idx.push(ring[0]!, ring[k]!, ring[k + 1]!);
   }
+  return finish(pos, uv, idx);
+}
+
+function finish(pos: number[], uv: number[], idx: number[]): BufferGeometry {
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
   geo.setAttribute('uv', new BufferAttribute(new Float32Array(uv), 2));
@@ -372,27 +381,40 @@ function noLamp(x: number, z: number): boolean {
   return t > -0.03 && t < 1.03 && Math.abs(((x - ax) * dz - (z - az) * dx) / Math.hypot(dx, dz)) < TUNNEL.halfWidth + 3;
 }
 
-/** Street light spots along every road with pavements: on the pavement, facing the road, alternating sides, clear of junctions. */
+/** Street light spots along every road with pavements (on the pavement, facing the road, alternating sides), and one at each junction. */
 export function streetLights(): { x: number; z: number; headingDeg: number }[] {
   const out: { x: number; z: number; headingDeg: number }[] = [];
-  ROADS.forEach((road) => {
+  const { patches, runs } = roadShape();
+  ROADS.forEach((road, i) => {
     const pw = pavementWidth(road);
     if (pw === 0) return;
-    const secs = sections(road);
     let next = LIGHT_SPACING / 2;
     let flip = 1;
-    for (const sec of secs) {
+    for (const sec of sections(road)) {
       if (sec.along < next) continue;
       next += LIGHT_SPACING;
       flip = -flip;
       const off = (road.width / 2 + pw - 0.5) * flip;
       const x = sec.p.x + sec.side.x * off;
       const z = sec.p.z + sec.side.z * off;
-      if (nearJunction(x, z, 3) || noLamp(x, z) || onOtherCarriageway(x, z, ROADS.indexOf(road), 1.5)) continue;
+      if (noLamp(x, z) || !runs[i]!.some(([a, b]) => sec.along > a && sec.along < b)) continue;
       // Face the road: local −Z points back across to the centreline.
       out.push({ x, z, headingDeg: (Math.atan2(-sec.side.x * flip, sec.side.z * flip) * 180) / Math.PI });
     }
   });
+  for (const p of patches) {
+    let best: KerbPoint | null = null;
+    let most = 12;
+    for (const kerb of p.kerbs) for (const k of kerb) {
+      const x = k.x + k.nx * (k.walk - 0.5);
+      const z = k.z + k.nz * (k.walk - 0.5);
+      if (droppedAt(k.x, k.z).down > 0 || noLamp(x, z)) continue;
+      // As far as can be from the others, up to a point: nearest the middle after that.
+      const gap = out.reduce((d, l) => Math.min(d, Math.hypot(l.x - x, l.z - z)), 24) - Math.hypot(x - (p.x0 + p.x1) / 2, z - (p.z0 + p.z1) / 2) * 0.3;
+      if (gap > most) [most, best] = [gap, k];
+    }
+    if (best) out.push({ x: best.x + best.nx * (best.walk - 0.5), z: best.z + best.nz * (best.walk - 0.5), headingDeg: (Math.atan2(-best.nx, best.nz) * 180) / Math.PI });
+  }
   return out;
 }
 
@@ -409,19 +431,17 @@ function roadMaterial(renderer: WebGLRenderer, cv: HTMLCanvasElement): MeshLambe
 
 /**
  * One road tile (128 px across the road, 512 along = 10 m): worn asphalt
- * with cracks, tar repairs and darker wheel tracks.
- *   rural  solid white edge lines and a dashed yellow centre line
- *   town   dashed white centre line (the kerbs mark the edges)
- *   plain  no markings (junction patches)
+ * with cracks, tar repairs and darker wheel tracks; `marked` has a dashed
+ * white line down the middle (2 m on, 3 off, starting at 0: see roadPaint.ts).
  */
-function asphaltCanvas(kind: 'rural' | 'town' | 'plain'): HTMLCanvasElement {
+function asphaltCanvas(marked: boolean): HTMLCanvasElement {
   // Four times as fine across as the drawing's own units, so the grit is round, not stretched into streaks.
   const [cv, g] = canvas(512, 512);
   g.fillStyle = '#424242';
   g.fillRect(0, 0, 512, 512);
   speckle(g, 512, 512, 9000, 50, 84);
   g.scale(4, 1);
-  if (kind !== 'plain') {
+  if (marked) {
     // Wheel tracks: slightly darker, polished bands.
     g.fillStyle = 'rgba(20,20,22,0.18)';
     for (const x of [22, 42, 80, 100]) g.fillRect(x, 0, 10, 512);
@@ -438,15 +458,15 @@ function asphaltCanvas(kind: 'rural' | 'town' | 'plain'): HTMLCanvasElement {
     for (let i = 0; i < 6; i++) g.lineTo(x + (Math.random() - 0.5) * 30, y + i * 9 + Math.random() * 6);
     g.stroke();
   }
-  if (kind === 'rural') {
-    g.fillStyle = 'rgba(230,230,220,0.85)';
-    g.fillRect(5, 0, 4, 512);
-    g.fillRect(119, 0, 4, 512);
-    g.fillStyle = 'rgba(230,195,70,0.85)';
-    g.fillRect(62, 0, 4, 260);
-  } else if (kind === 'town') {
-    g.fillStyle = 'rgba(235,235,230,0.85)';
-    g.fillRect(62, 0, 4, 200);
+  if (marked) {
+    for (const from of [0, 5]) {
+      const y = 512 - ((from + 2) * 512) / 10;
+      g.fillStyle = 'rgba(236,236,230,0.88)';
+      g.fillRect(62.9, y, 2.2, 102.4);
+      // Worn through here and there.
+      g.fillStyle = 'rgba(66,66,66,0.55)';
+      for (let i = 0; i < 40; i++) g.fillRect(62.9 + Math.random() * 2, y + Math.random() * 100, 0.3, 1 + Math.random() * 3);
+    }
   }
   return cv;
 }
@@ -522,6 +542,12 @@ export function distanceToRoad(x: number, z: number): number {
         best = Math.min(best, Math.sqrt(ex * ex + ez * ez) - half);
       }
     }
+  }
+  // The rounded corners of a junction.
+  if (best < 6) for (const p of patchesAt(x, z)) {
+    if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
+    const at = inPatch(p, x, z);
+    if (at.past < 0.5) best = Math.min(best, at.f - at.walk);
   }
   return best;
 }

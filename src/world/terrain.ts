@@ -15,6 +15,7 @@ import {
 import type { CollisionWorld } from '../physics/collision';
 import { FLAT_ZONES, FOREST, HOUSES, BANK_HOLE, PARADE, PARK, PETROL, PITCH, pavementWidth, ROADS, SAFE_HOUSES, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
 import { roadCurve } from './roadCurve';
+import { droppedAt, inPatch, roadShape } from './roadShape';
 
 /** Terrain spans ±SIZE/2 on X and Z. */
 const SIZE = 1400;
@@ -284,7 +285,6 @@ let trims: Map<number, number> | null = null;
 function trimmed(): Map<number, number> {
   if (trims) return trims;
   trims = new Map();
-  const c = SIZE / SEGMENTS;
   const clear = 0.03;
   for (let pass = 0; pass < 6; pass++) {
     let any = false;
@@ -311,23 +311,48 @@ function trimmed(): Map<number, number> {
             const g = k / 6;
             const x = p.x + (q.x - p.x) * f + sx * (from + (to - from) * g);
             const z = p.z + (q.z - p.z) * f + sz * (from + (to - from) * g);
-            const over = drawnHeight(x, z) - ((lp * (1 - f) + lq * f) * (1 - g) + (rp * (1 - f) + rq * f) * g + lift - clear);
-            if (over <= 0) continue;
-            any = true;
-            const ci = Math.floor((x + SIZE / 2) / c);
-            const cj = Math.floor((z + SIZE / 2) / c);
-            const near = (x + SIZE / 2) / c - ci + (z + SIZE / 2) / c - cj <= 1;
-            for (const [a, b] of [near ? [0, 0] : [1, 1], [1, 0], [0, 1]] as const) {
-              const key = (cj + b) * (SEGMENTS + 1) + ci + a;
-              trims!.set(key, (trims!.get(key) ?? 0) + over);
-            }
+            if (letDown(x, z, (lp * (1 - f) + lq * f) * (1 - g) + (rp * (1 - f) + rq * f) * g + lift - clear)) any = true;
           }
         }
       }
     });
+    // And the junctions, corners and all.
+    for (const [x, z, lift] of junctionSpots()) if (letDown(x, z, terrainHeight(x, z) + lift - clear)) any = true;
     if (!any) break;
   }
   return trims;
+}
+/** Let the ground down at (x, z) if it stands above `top`. */
+function letDown(x: number, z: number, top: number): boolean {
+  const over = drawnHeight(x, z) - top;
+  if (over <= 0) return false;
+  const c = SIZE / SEGMENTS;
+  const ci = Math.floor((x + SIZE / 2) / c);
+  const cj = Math.floor((z + SIZE / 2) / c);
+  const near = (x + SIZE / 2) / c - ci + (z + SIZE / 2) / c - cj <= 1;
+  for (const [a, b] of [near ? [0, 0] : [1, 1], [1, 0], [0, 1]] as const) {
+    const key = (cj + b) * (SEGMENTS + 1) + ci + a;
+    trims!.set(key, (trims!.get(key) ?? 0) + over);
+  }
+  return true;
+}
+
+/** Spots all over every junction, and how high its surface is there above the ground. */
+let spots: [number, number, number][] | null = null;
+function junctionSpots(): [number, number, number][] {
+  if (spots) return spots;
+  spots = [];
+  for (const p of roadShape().patches) {
+    for (let x = p.x0; x < p.x1; x += 1.25) for (let z = p.z0; z < p.z1; z += 1.25) {
+      const at = inPatch(p, x, z);
+      if (at.past < 0 && at.f < 0) spots.push([x, z, at.lift]);
+    }
+    for (const kerb of p.kerbs) for (const k of kerb) for (const f of [0, 0.5, 1]) {
+      const { down, right } = droppedAt(k.x, k.z);
+      spots.push([k.x + k.nx * k.walk * f, k.z + k.nz * k.walk * f, k.lift + 0.15 - 0.125 * down * (right ? 1 : 1 - f)]);
+    }
+  }
+  return spots;
 }
 /** Height of the ground's grid corner (i along X, j along Z). */
 function cornerHeight(i: number, j: number): number {

@@ -1,5 +1,6 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
+import { onTarmac } from '../roads';
 
 /**
  * The street round Spoons, after a night-time photo of the real thing: built in
@@ -102,16 +103,32 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
   };
 
   // ---- The pavement, carried right up to the buildings ----
-  const px = (RIGHT.x0 + LEFT.x1) / 2;
-  const pw = LEFT.x1 - RIGHT.x0 + 0.6;
   const pz0 = KERB; // the pavement runs all the way out to the kerb
-  b.box(px, PAVE_TOP / 2, (FRONT + pz0) / 2, pw, PAVE_TOP, FRONT - pz0 + 0.02, PAVE);
-  for (let x = RIGHT.x0 + 0.6; x < LEFT.x1; x += 0.9) b.box(x, PAVE_TOP + 0.002, (FRONT + pz0) / 2, 0.02, 0.004, FRONT - pz0, 0x7e7c76, nc);
-  for (let z = pz0 + 0.6; z < FRONT; z += 0.6) b.box(px, PAVE_TOP + 0.002, z, pw, 0.004, 0.02, 0x7e7c76, nc);
+  // Towards each end the junction's corner cuts across it, and the road's own pavement takes over round the bend.
+  const inRoad = (x: number, z: number) => {
+    const w = b.toWorld(x, 0, z);
+    return onTarmac(w.x, w.z);
+  };
+  let from = RIGHT.x0;
+  let to = LEFT.x1;
+  while (from < 0 && inRoad(from, pz0 + 0.25)) from += 0.1;
+  while (to > 0 && inRoad(to, pz0 + 0.25)) to -= 0.1;
+  b.box((from + to) / 2, PAVE_TOP / 2, (FRONT + pz0) / 2, to - from, PAVE_TOP, FRONT - pz0 + 0.02, PAVE);
+  for (const [a, e] of [[RIGHT.x0, from], [to, LEFT.x1]] as const) {
+    const n = Math.ceil((e - a) / 0.3);
+    for (let i = 0; i < n; i++) {
+      const x = a + ((i + 0.5) * (e - a)) / n;
+      let z = pz0;
+      while (z < FRONT && (inRoad(x - 0.16, z - 0.1) || inRoad(x + 0.16, z - 0.1))) z += 0.1;
+      if (z < FRONT) b.box(x, PAVE_TOP / 2 - 0.01, (FRONT + z) / 2, (e - a) / n, PAVE_TOP - 0.02, FRONT - z, PAVE, nc);
+    }
+  }
+  for (let x = from + 0.6; x < to; x += 0.9) b.box(x, PAVE_TOP + 0.002, (FRONT + pz0) / 2, 0.02, 0.004, FRONT - pz0, 0x7e7c76, nc);
+  for (let z = pz0 + 0.6; z < FRONT; z += 0.6) b.box((from + to) / 2, PAVE_TOP + 0.002, z, to - from, 0.004, 0.02, 0x7e7c76, nc);
   // A granite kerb along the road edge.
-  b.box(px, PAVE_TOP / 2, KERB + 0.1, pw, PAVE_TOP + 0.01, 0.2, 0xb4b2aa, nc);
+  b.box((from + to) / 2, PAVE_TOP / 2, KERB + 0.1, to - from, PAVE_TOP + 0.01, 0.2, 0xb4b2aa, nc);
   // Double yellow lines in the road along the kerb.
-  for (const z of [KERB - 0.2, KERB - 0.42]) b.box((RIGHT.x0 + LEFT.x1) / 2, 0.17, z, LEFT.x1 - RIGHT.x0, 0.07, 0.1, YELLOW, nc);
+  for (const z of [KERB - 0.2, KERB - 0.42]) b.box((from + to) / 2, 0.17, z, to - from, 0.07, 0.1, YELLOW, nc);
 
   // ---- Right of Spoons (−X): the sandstone building ----
   {
@@ -203,7 +220,9 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
     b.box(lx, PAVE_TOP + 6.55, lz - 1.05, 0.32, 0.1, 0.62, 0x5a5e62, nc); // head
     glow.box(lx, PAVE_TOP + 6.495, lz - 1.05, 0.26, 0.02, 0.52, 0xffffff, nc);
   }
-  for (const sx of [-11.9, 11.9]) {
+  for (const at of [-11.9, 11.9]) {
+    let sx = at;
+    while (Math.abs(sx) > 5 && inRoad(sx, KERB - 0.1)) sx -= Math.sign(sx) * 0.2;
     const sz = KERB + 0.3;
     const y = PAVE_TOP + 2.25;
     b.rod(sx, PAVE_TOP + 1.25, sz, 0.035, 2.5, POLE);
