@@ -11,6 +11,7 @@ import type { UnitKind } from '../police/officer';
 import type { Message } from '../net/room';
 import { holdall } from './bagView';
 import { BANK_WAYS_IN, type BankNav } from './bankNav';
+import { Guide, type HeistMark } from './guide';
 import { HEIST, type HeistDifficulty, type LootKind } from './config';
 import type { Stage } from './show';
 import { Crook, split, total, type Take, type You } from './crew';
@@ -193,6 +194,8 @@ export interface HeistBoard {
   /** Under the goal: a hint, or what you've spotted. */
   tip: string;
   hot: boolean;
+  /** How far through the job you are: one of STEPS. */
+  step: number;
   drill: number | null;
   jammed: boolean;
   kg: number;
@@ -200,6 +203,11 @@ export interface HeistBoard {
   /** The rest of the crew. */
   team: { name: string; text: string; bad: boolean }[];
 }
+
+/** The job, start to finish. */
+export const STEPS = ['Get in', 'Open vault', 'Fill bag', 'Get out', 'Drop-off'] as const;
+/** Where the keycard might be, for the list of where you haven't tried. */
+const HIDING = ['his desk', 'the security room', 'the staff room'];
 
 export class Heist {
   /** How the job stands, whoever's on it (see `phase` for whether that's you). */
@@ -279,8 +287,14 @@ export class Heist {
   private readonly goals: (number[] | undefined)[] = [];
   private readonly helps: Sprite[] = [];
   private readonly holdalls: Mesh[] = [];
+  /** Which places you've looked for the keycard in (BANK_CARDS, and the manager himself), in job `lookedIn`; and whether you've seen it on his belt. */
+  private readonly looked = new Set<number>();
+  private lookedIn = 0;
+  private onBelt = false;
+  private readonly guide: Guide;
 
   constructor(private readonly h: HeistHooks) {
+    this.guide = new Guide(h.scene, h.nav);
     this.quiet = new Quiet({
       scene: h.scene, doors: h.doors, nav: h.nav, props: h.props, sight: h.sight, moveDoor: h.moveDoor,
       shout: (p) => {
@@ -385,6 +399,8 @@ export class Heist {
     if (this.on || this.job === 'ready') this.stop();
     if (this.refuse(this.h.me())) return;
     if (this.dirty) this.reopen();
+    // (Nobody still out looking for you from last time.)
+    this.h.police.reset();
     this.difficulty = d;
     this.job = 'ready';
     this.everyone = true;
@@ -898,7 +914,8 @@ export class Heist {
     if (this.cooldown > 0) this.cooldown = Math.max(0, this.cooldown - dt);
     this.deadFor = you.alive ? 0 : this.deadFor + dt;
     const far = Math.hypot(you.at.x - BANK.x, you.at.z - BANK.z);
-    if (far < 90 || this.job !== 'off') this.h.nav.update();
+    // (A job's waiting on it: get on with it.)
+    for (let i = this.job === 'ready' ? 3 : far < 90 || this.job !== 'off' ? 1 : 0; i > 0; i--) this.h.nav.update();
     const press = using && !this.wasUsing;
     this.wasUsing = using;
     glint(this.h.props.card, this.time);
@@ -915,6 +932,8 @@ export class Heist {
       }
     }
     this.show();
+    if (this.phase === 'quiet') this.search(you);
+    this.guide.update(dt, me?.standing && you.walking && this.phase !== 'off' ? you.at : null, this.wayTo());
     if (!this.guest && this.h.inRoom()) this.tell(dt);
   }
 
@@ -1875,8 +1894,8 @@ export class Heist {
     const me = this.mine;
     if (this.job === 'off' || !me) return null;
     const d = this.drill;
-    const b: HeistBoard = { goal: '', clock: '', note: '', tip: '', hot: false, drill: d && !this.opened ? d.t / this.rules.drillSec : null, jammed: !!d?.jammed && !this.opened, kg: me.kg, value: me.value, team: this.team };
-    if (this.job === 'ready') b.goal = 'Get to the bank';
+    const b: HeistBoard = { goal: '', clock: '', note: '', tip: '', hot: false, step: this.step, drill: d && !this.opened ? d.t / this.rules.drillSec : null, jammed: !!d?.jammed && !this.opened, kg: me.kg, value: me.value, team: this.team };
+    if (this.job === 'ready') this.choice(b);
     else if (!this.h.you().alive) {
       b.goal = 'Your bag’s where you fell';
       b.note = this.backSec === null ? '' : 'Back outside the bank in';
@@ -1890,19 +1909,23 @@ export class Heist {
     else if (this.job === 'away') {
       const hot = this.h.police.starsOf(me.n) > 0;
       b.goal = hot ? 'Lose the police' : me.lots ? `Take the bag to ${this.drop!.name.toLowerCase()}` : this.bags.length ? 'Pick up the bag' : 'See the others get their bags there';
-      if (this.foundIn > 0) b.note = 'Before anyone opens the vault';
+      if (this.foundIn > 0) {
+        b.note = 'Before anyone opens the vault';
+        b.clock = clock(this.foundIn);
+      }
+      if (hot) b.tip = 'Get out of their sight, then hide: indoors, or in the lock-ups';
       b.hot = hot;
     } else {
       const down = me.you.at.y < terrainHeight(BANK.x, BANK.z) + BANK_FLOOR - 2.5;
       const out = !inBank(me.you.at.x, me.you.at.z, 3);
-      const fill = me.lots ? 'Fill your bag, or get out while you can' : 'Fill your bag';
       b.goal = out && this.crew.length > 1 && (me.lots || this.crew.some((c) => c !== me && c.lots)) ? 'Wait for the others to get out'
-        : this.cracked ? fill
+        : this.opened ? (this.room(me) ? (me.lots ? 'Fill your bag, or get out while you can' : 'Fill your bag') : 'Your bag’s full: get out')
         : this.hack ? 'Crack the keypad'
-        : !d ? (down ? 'Set up the drill on the vault door' : 'Get down to the vault: staff door, corridor, stairs')
+        : !d ? (down ? 'Set up the drill on the vault door' : 'Get down to the vault')
         : d.jammed ? 'Restart the drill'
-        : !d.done ? 'Hold them off while it drills'
-        : fill;
+        : 'Hold them off while it drills';
+      if (!this.opened) b.tip = this.hack ? 'Press when the needle’s in the green' : !d ? (down ? '' : 'Follow the arrows: staff door, corridor, stairs') : d.jammed ? '' : down ? 'The stairs are their only way down to you' : 'It’ll jam: get back down there';
+      else if (!this.room(me)) b.tip = 'Any door will do';
       if (this.alarmed) {
         b.hot = this.pushing > 0;
         b.clock = this.pushing > 0 ? '' : clock(Math.max(0, this.waveIn));
@@ -1929,24 +1952,158 @@ export class Heist {
     const q = this.quiet;
     const inside = inBank(you.at.x, you.at.z, 0);
     const down = you.at.y < terrainHeight(BANK.x, BANK.z) + BANK_FLOOR - 2.5;
-    b.goal = this.opened ? (me.lots ? (inside ? 'Fill your bag, or slip out while it’s quiet' : 'Wait for the others to slip out') : 'Fill your bag')
+    if (!inside && !this.opened && this.card !== 'yours') {
+      this.choice(b);
+      if (!q.calling) return;
+    }
+    const seen = this.cardSeen && typeof this.card === 'number';
+    b.goal = this.opened ? (!inside && me.lots ? 'Wait for the others to slip out' : !this.room(me) ? 'Your bag’s full: slip out' : me.lots ? 'Fill your bag, or slip out while it’s quiet' : 'Fill your bag')
       : this.hack ? 'Crack the keypad'
-      : this.card === 'yours' ? (down ? 'Use the keycard on the keypad by the vault' : 'Get down to the vault: corridor, stairs')
-      : this.cardSeen && typeof this.card === 'number' ? `Take the keycard ${BANK_CARDS[this.card]!.name}`
-      : inside ? 'Find the manager’s keycard' : 'Get in: the front, the back door or the roof';
+      : this.card === 'yours' ? (down ? 'Use the keycard on the keypad' : 'Get down to the vault')
+      : seen ? `Take the keycard ${BANK_CARDS[this.card as number]!.name}`
+      : this.onBelt ? 'Lift the keycard off the manager’s belt' : 'Find the manager’s keycard';
     const call = q.calling;
     if (call) {
       b.hot = true;
-      b.note = call.staff ? 'Going for the alarm' : 'He’s on the radio: stop him';
+      b.note = call.staff ? 'Stop them reaching the alarm' : 'He’s on the radio: stop him';
       b.clock = clock(Math.max(0, call.left));
       return;
     }
     const c = q.cased;
     b.note = q.tension > 0.35 ? 'Someone’s suspicious' : !inside ? '' : this.conceals(true) ? 'Gun hidden: you’re just a customer' : 'Not seen';
-    if (q.behind(you)) b.tip = 'Behind him: right stick click / Space takes him down';
-    else if (!this.opened && this.card !== 'yours' && !this.cardSeen && inside) b.tip = 'Try his office, his belt, the security room, the staff room';
-    else b.tip = `Spotted: guards ${c.guards}/${c.of}, cameras ${c.cameras}/${c.eyes}${q.camerasOff ? ' (off)' : ''}`;
+    if (q.behind(you) && !this.conceals(true)) b.tip = 'Behind him: right stick click / Space takes him down';
+    else if (this.hack) b.tip = 'Press when the needle’s in the green';
+    else if (this.card === 'yours' && !this.opened) b.tip = 'The arrows show the way, not who’s watching it';
+    else if (seen || this.opened) b.tip = `Spotted: guards ${c.guards}/${c.of}, cameras ${c.cameras}/${c.eyes}${q.camerasOff ? ' (off)' : ''}`;
+    else if (this.onBelt) b.tip = 'Get right behind him and hold the button';
+    else b.tip = `Still to try: ${[...HIDING.filter((_, i) => !this.looked.has(i)), ...(this.looked.has(HIDING.length) ? [] : ['his belt'])].join(', ')}`;
   }
+
+  /** Outside, before anything's happened: how it can be done. */
+  private choice(b: HeistBoard): void {
+    b.note = 'Quiet or loud: your choice';
+    b.goal = 'Get into the bank';
+    b.tip = 'Walk in the front, or sneak in the back or the roof. Aim at someone to go loud';
+  }
+
+  /** Is there anything left you could still carry? */
+  private room(me: Crook): boolean {
+    return this.lots.some((l) => !l.gone && me.kg + l.kg <= HEIST.bag.max && (this.opened || l.kind === 'counted'));
+  }
+
+  private get step(): number {
+    const me = this.mine;
+    if (this.job === 'away') return 4;
+    if (this.opened) return me && !this.room(me) ? 3 : 2;
+    return me && (this.job === 'inside' || inBank(me.you.at.x, me.you.at.z, 0)) ? 1 : 0;
+  }
+
+  // ------------------------------------------------------------ showing the way
+
+  private get manager(): Person | undefined {
+    return this.faces.find((f) => f.p.post.kind === 'guard' && f.p.post.wear === 'manager')?.p;
+  }
+
+  /** Cross off the places you've had a look at for the keycard. */
+  private search(you: You): void {
+    if (this.lookedIn !== this.id) {
+      this.lookedIn = this.id;
+      this.looked.clear();
+      this.onBelt = false;
+    }
+    if (this.card === 'yours' || !you.walking) return;
+    const clear = (p: Vector3, within: number) => {
+      to.copy(p).sub(you.eye);
+      const d = to.length();
+      return d < within && to.dot(you.look) / d > 0.8 && this.h.sight(you.eye, to.divideScalar(d), Math.max(0, d - 0.4)) === null;
+    };
+    BANK_CARDS.forEach((c, i) => {
+      if (!this.looked.has(i) && clear(eye.copy(place(...c.at)).setY(eye.y + 0.12), 6.5)) this.looked.add(i);
+    });
+    const m = this.manager;
+    if (m && !this.looked.has(HIDING.length) && clear(eye.copy(m.at).setY(m.at.y + 1), 4.5)) {
+      this.looked.add(HIDING.length);
+      this.onBelt = this.card === 'manager';
+    }
+  }
+
+  /** Where the arrows on the floor lead: the nearest of these. (None while you're finding your own way in or looking for the keycard.) */
+  private wayTo(): Vector3[] {
+    const { phase } = this;
+    const me = this.mine;
+    if (!me || (phase !== 'quiet' && phase !== 'inside') || this.hack) return NOWHERE;
+    if (this.opened) return this.room(me) ? (inVault(me.you.at) ? NOWHERE : SPOTS.vault) : inBank(me.you.at.x, me.you.at.z, 0) ? SPOTS.out : NOWHERE;
+    if (phase === 'inside') return !this.drill || this.drill.jammed ? SPOTS.drill : NOWHERE;
+    if (this.card === 'yours') return SPOTS.keypad;
+    return this.cardSeen && typeof this.card === 'number' ? SPOTS.cards[this.card]! : NOWHERE;
+  }
+
+  /** Where you are. */
+  get standing(): Vector3 {
+    return this.mine?.you.at ?? MARK;
+  }
+  /** What to pick out on the screen. */
+  marks(): readonly HeistMark[] {
+    const out = this.pickOut();
+    // While the arrows are leading somewhere, the tag goes ahead of you along them, not through the walls.
+    const goal = out.find((m) => m.kind !== 'maybe' && !m.label.startsWith('Help') && m.label !== 'Stop him');
+    if (goal && this.guide.left !== null && this.guide.left > 7) goal.at.copy(this.guide.ahead);
+    if (goal && this.guide.left !== null) goal.far = this.guide.left;
+    return out;
+  }
+
+  private pickOut(): HeistMark[] {
+    const out = this.marked;
+    out.length = 0;
+    const me = this.mine;
+    const { phase } = this;
+    if (!me || !this.h.you().alive || me.down >= 0 || phase === 'off') return out;
+    const add = (at: Vector3, label: string, kind: HeistMark['kind'] = 'goal') => out.push({ at: at.clone(), label, kind });
+    for (const c of this.crew) if (c !== me && c.down >= 0) add(eye.copy(c.you.at).setY(c.you.at.y + 1.2), `Help P${c.n}`, 'alert');
+    const { at } = me.you;
+    if (phase === 'away') {
+      if (me.lots) add(MARK.copy(this.dropAt).setY(this.dropAt.y + 1.5), 'Drop-off', this.h.police.starsOf(me.n) || at.distanceTo(this.dropAt) > 80 ? 'maybe' : 'goal');
+      else for (const b of this.bags) add(b.at, 'Bag');
+      return out;
+    }
+    const q = phase === 'quiet' ? this.quiet.caller : null;
+    if (q) add(MARK.copy(q).setY(q.y + 1.9), 'Stop him', 'alert');
+    const inside = inBank(at.x, at.z, 0);
+    if (phase === 'ready' || (phase === 'quiet' && !inside && !this.opened && this.card !== 'yours')) {
+      add(SPOTS.front, 'Front door');
+      add(SPOTS.back, 'Back door (locked)', 'maybe');
+      add(SPOTS.escape, 'Fire escape to the roof', 'maybe');
+    } else if (this.opened) {
+      if (!this.room(me)) {
+        if (inside) add(near2(at, SPOTS.out), 'Way out');
+      } else if (inVault(at)) {
+        // The nearest thing worth having that'll still go in.
+        let best: Lot | null = null;
+        for (const l of this.lots) if (!l.gone && me.kg + l.kg <= HEIST.bag.max && l.at.y < at.y + 1.5 && (!best || l.at.distanceToSquared(at) < best.at.distanceToSquared(at))) best = l;
+        if (best) add(MARK.copy(best.at).setY(best.at.y + 1.1), money(best.value));
+      } else add(SPOTS.vault[0]!, 'Vault');
+    } else if (phase === 'inside') {
+      const d = this.drill;
+      if (!d) add(DRILL, 'Vault door');
+      else if (d.jammed) add(DRILL, 'Drill jammed', 'alert');
+    } else if (this.card === 'yours') {
+      if (!this.hack) add(PAD, 'Keypad');
+    } else if (this.cardSeen && typeof this.card === 'number') add(CARDS[this.card]!, 'Keycard');
+    else {
+      const m = this.manager;
+      const boss = m?.alive ? MARK.copy(m.at).setY(m.at.y + 2.05) : m ? MARK.copy(m.at).setY(m.at.y + 0.5) : null;
+      if (this.onBelt) {
+        if (boss) add(boss, 'Keycard on his belt');
+      } else {
+        CARDS.forEach((c, i) => {
+          if (!this.looked.has(i)) add(c, `Search ${HIDING[i]!.replace(/^the /, '')}`, 'maybe');
+        });
+        if (boss && !this.looked.has(HIDING.length)) add(boss, 'Search the manager', 'maybe');
+      }
+    }
+    return out;
+  }
+  private readonly marked: HeistMark[] = [];
 
   /** How it all stands, for the lights, the shutters and the money (see show.ts). */
   get stage(): Stage {
@@ -1993,6 +2150,29 @@ export class Heist {
     return this.drill && !this.drill.done && !this.drill.jammed && this.on ? from.distanceTo(place(...BANK_SPOTS.drill)) : null;
   }
 }
+
+const NOWHERE: Vector3[] = [];
+const MARK = new Vector3();
+const PAD = place(BANK_SPOTS.keypad[0], BANK_SPOTS.keypad[1] + 1.4, BANK_SPOTS.keypad[2]);
+const DRILL = place(BANK_SPOTS.drill[0], BANK_SPOTS.drill[1] + 1.5, BANK_SPOTS.drill[2]);
+const CARDS = BANK_CARDS.map((c) => place(c.at[0], c.at[1] + 0.35, c.at[2]));
+/** Where to send you: the ends of the arrows, and what to mark from outside. */
+const SPOTS = {
+  keypad: [place(...BANK_SPOTS.keypad)],
+  drill: [place(...BANK_SPOTS.drill)],
+  vault: [place(-4.6, BANK_SPOTS.drill[1], BANK_SPOTS.drill[2])],
+  cards: BANK_CARDS.map((c) => [place(...c.stand)]),
+  out: [place(0, 0.2, -13.5), place(-1.6, 0.2, 13)],
+  front: place(0, BANK_FLOOR + 2.4, -10.5),
+  back: place(-1.6, BANK_FLOOR + 1.8, 10.6),
+  escape: place(10, 1.8, 12.4),
+};
+/** In the vault itself (past its door), or the counting room by it. */
+function inVault(p: Vector3): boolean {
+  const x = BANK.x - p.x;
+  return x < -3 && p.y < terrainHeight(BANK.x, BANK.z) + BANK_SPOTS.drill[1] + 1.5 && inBank(p.x, p.z, 0);
+}
+const near2 = (p: Vector3, l: readonly Vector3[]): Vector3 => l.reduce((a, b) => (b.distanceToSquared(p) < a.distanceToSquared(p) ? b : a));
 
 const NOBODY = new Crook(0);
 const NO_BAG = { kg: 0, value: 0, lots: 0 };

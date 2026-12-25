@@ -1,6 +1,8 @@
 import { padText } from '../input/padStyle';
 import { config } from '../config';
 import type { PursuitRole } from '../modes/pursuit';
+import { HEIST, type HeistDifficulty } from '../heist/config';
+import { BANK_ROOMS, type BankRoom } from '../world/structures/bank';
 import { drawBaseMap, MAP_PX } from './dossier';
 import { SNIPER_FIRST_TO } from '../modes/sniperBattle';
 import { ARCHES, COVER, POD_FRONT, SNIPER_ARENA } from '../world/structures/sniperArena';
@@ -249,10 +251,91 @@ export class Briefing {
     }
   }
 
+  /** The Bank Heist briefing: the two ways to do it, side by side, and a plan of the place. */
+  showHeist(mode: string, difficulty: HeistDifficulty): void {
+    this.el.hidden = false;
+    const key = `heist ${mode} ${difficulty}`;
+    if (key === this.shownKey) return;
+    this.shownKey = key;
+    const r = HEIST.difficulty[difficulty];
+    const list = (title: string, orders: string[]) => `<div class="bf-way"><div class="ds-val">${title}</div>${orders.map((o, i) => `<div class="ds-line">${i + 1}. ${o}</div>`).join('')}</div>`;
+    this.el.innerHTML = padText(`
+      <div class="ds-card">
+        <div class="ds-band">CLASSIFIED // VALE &amp; THORNE // EYES ONLY</div>
+        <div class="ds-head">
+          <div class="ds-wanted">BRIEFING</div>
+          <div class="ds-ref">BANK HEIST · ${r.label.toUpperCase()}<br>${mode}</div>
+        </div>
+        <div class="bf-objective">
+          <div class="ds-label">OBJECTIVE</div>
+          <div class="bf-goal">OPEN THE VAULT. FILL A BAG. GET IT TO THE DROP-OFF.</div>
+        </div>
+        <div class="ds-where">
+          <canvas class="ds-map" width="${MAP_PX}" height="${MAP_PX}"></canvas>
+          <div class="ds-loc">
+            <div class="bf-ways">
+              ${list('QUIET', ['Walk in like a customer, or sneak in the back or the roof.', 'Find the manager’s keycard.', 'Use it on the keypad by the vault.', 'Fill your bag and slip out.'])}
+              ${list('LOUD', ['Aim at anyone inside. Alarm!', 'Get down to the vault and set up the drill.', `Hold off the police for ${r.drillSec} seconds.`, 'Fill your bag, fight your way out, lose them.'])}
+            </div>
+            <div class="ds-row">
+              <div><div class="ds-label">NEVER SEEN</div><div class="ds-val ds-reward">+${Math.round(HEIST.pay.unseen * 100)}%</div></div>
+              <div><div class="ds-label">NOBODY HURT</div><div class="ds-val ds-reward">+${Math.round(HEIST.pay.unharmed * 100)}%</div></div>
+              <div><div class="ds-label">POLICE IN</div><div class="ds-val ds-alive">${r.policeSec} S</div></div>
+              ${r.pay > 1 ? `<div><div class="ds-label">PAYS</div><div class="ds-val ds-reward">×${r.pay}</div></div>` : ''}
+            </div>
+          </div>
+        </div>
+      </div>`);
+    const g = this.el.querySelector<HTMLCanvasElement>('.ds-map')?.getContext('2d');
+    if (g) drawBank(g);
+  }
+
   hide(): void {
     this.el.hidden = true;
     this.shownKey = '';
   }
+}
+
+/** A plan of the bank: the ground floor with the street at the bottom, and the vault below it. */
+function drawBank(g: CanvasRenderingContext2D): void {
+  const S = 8;
+  g.fillStyle = '#1e2419';
+  g.fillRect(0, 0, MAP_PX, MAP_PX);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const plan = (rooms: [Exclude<BankRoom, 'out'>, string][], street: number, bright: string) => {
+    const X = (x: number) => MAP_PX / 2 - x * S;
+    const Y = (z: number) => street - (z + 10.5) * S;
+    for (const [name, label] of rooms) {
+      const r = BANK_ROOMS[name];
+      const [x, y, w, h] = [X(r.x[1]), Y(r.z[1]), (r.x[1] - r.x[0]) * S, (r.z[1] - r.z[0]) * S];
+      g.fillStyle = name === bright ? 'rgba(61, 220, 132, 0.28)' : 'rgba(220, 225, 210, 0.1)';
+      g.fillRect(x, y, w, h);
+      g.strokeStyle = 'rgba(220, 225, 210, 0.75)';
+      g.lineWidth = 1.5;
+      g.strokeRect(x, y, w, h);
+      g.fillStyle = name === bright ? '#7dffb4' : '#e6eadf';
+      g.font = 'bold 9px monospace';
+      label.split('\n').forEach((t, i, all) => g.fillText(t, x + w / 2, y + h / 2 + (i - (all.length - 1) / 2) * 10));
+    }
+    return { X, Y };
+  };
+  const { X, Y } = plan([['hall', 'HALL'], ['office', 'MANAGER'], ['security', 'SECURITY\nCAMERAS'], ['corridor', 'STAFF CORRIDOR'], ['staff', 'STAFF ROOM'], ['bay', 'LOADING'], ['stairs', 'STAIRS\nDOWN + UP']], 236, '');
+  // The ways in.
+  g.fillStyle = '#7dffb4';
+  g.font = 'bold 9px monospace';
+  const way = (x: number, y: number, up: number, text: string) => {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x - 5, y + up * 8);
+    g.lineTo(x + 5, y + up * 8);
+    g.fill();
+    g.fillText(text, x, y + up * 15);
+  };
+  way(X(0), Y(-10.5) + 1, 1, 'FRONT DOOR');
+  way(X(-1.6), Y(10.5) - 1, -1, 'BACK DOOR');
+  way(X(11.8), Y(10.5) - 1, -1, 'ROOF');
+  g.fillText('VAULT: BELOW, DOWN THE STAIRS', MAP_PX / 2, 26);
 }
 
 /**

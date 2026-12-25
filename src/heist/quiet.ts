@@ -170,10 +170,10 @@ export class Quiet {
   private copy = false;
 
   constructor(private readonly h: QuietHooks) {
-    this.eyes = h.props.cameras.map((cam) => {
+    this.eyes = h.props.cameras.map((cam, i) => {
       const a = place(...cam.at);
       const b = place(cam.to[0], cam.at[1], cam.to[1]);
-      return { cam, at: a, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG, t: rand(0, cfg.camera.cycleSec), turn: 0, sure: 0, who: 0, broken: false, missed: 0, mark: this.mark(0.012), patch: this.patch(a), lay: 0 };
+      return { cam, at: a, heading: Math.atan2(b.x - a.x, -(b.z - a.z)) / DEG, t: rand(0, cfg.camera.cycleSec), turn: 0, sure: 0, who: 0, broken: false, missed: 0, mark: this.mark(0.012), patch: this.patch(a), lay: i };
     });
     for (let i = 0; i < h.doors.count; i++) {
       const c = h.doors.centre(i);
@@ -311,6 +311,13 @@ export class Quiet {
     let best: Watch | null = null;
     for (const w of this.watch) if (w.alive && w.mode === 'radio' && (!best || w.radio < best.radio)) best = w;
     return best ? { left: best.radio, staff: best.role === 'staff' } : null;
+  }
+
+  /** Where whoever's calling it in is. */
+  get caller(): Vector3 | null {
+    let best: Watch | null = null;
+    for (const w of this.watch) if (w.alive && w.mode === 'radio' && (!best || w.radio < best.radio)) best = w;
+    return best?.p.at ?? null;
   }
 
   /** The most anyone suspects (0–1). */

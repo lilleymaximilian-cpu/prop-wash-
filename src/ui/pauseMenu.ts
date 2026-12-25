@@ -437,6 +437,10 @@ function warehousePage(hooks: PauseMenuHooks): MenuPage {
 
 const HEIST_LEVELS = Object.keys(HEIST.difficulty) as HeistDifficulty[];
 let heistLevel = 0;
+/** The one picked on the Bank heist page (for its briefing). */
+export function heistDifficulty(): HeistDifficulty {
+  return HEIST_LEVELS[heistLevel] ?? 'normal';
+}
 
 /** The bank: pick how hard, and go and rob it. */
 function heistPage(hooks: PauseMenuHooks): MenuPage {
@@ -459,8 +463,8 @@ function heistPage(hooks: PauseMenuHooks): MenuPage {
       {
         kind: 'action',
         label: 'Start the job',
-        hint: 'On your own or with up to four in your room. QUIET: get in by the front, the back door or the fire escape. Find the manager’s keycard, dodge guards and cameras, and crack the keypad by the vault. LOUD: point a gun at someone, then drill it. Fill a bag and get it to the drop-off.',
-        run: () => hooks.heist.start(HEIST_LEVELS[heistLevel] ?? 'normal'),
+        hint: 'On your own, or with up to four in your room. You start across the road from the bank. Arrows and markers show you where to go.',
+        run: () => hooks.heist.start(heistDifficulty()),
       },
       { kind: 'action', label: 'Call it off', hint: 'Drop the job and leave the money.', run: hooks.heist.end },
     ],

@@ -9,6 +9,8 @@ export interface OsdInfo {
   fps: number;
   /** Fraction of full resolution being drawn (auto resolution), 1 when full. */
   resolution: number;
+  /** On a job, which has plenty of its own to say: the controls only while Tab's held. */
+  job?: boolean;
   race: Race;
   /** Current simulation time (s), for the running lap clock. */
   simTime: number;
@@ -261,7 +263,7 @@ export class Osd {
       this.setHealth(null);
     }
     // The control list: for a few seconds after you change what you're doing, and while Tab is held.
-    const showHelp = this.tabHeld || now - this.modeAt < HELP_SEC;
+    const showHelp = this.tabHeld || (!i.job && now - this.modeAt < HELP_SEC);
     this.text(this.help, 'help', showHelp ? help : '');
     this.help.hidden = !showHelp || !help;
     this.helpTip.hidden = showHelp || !help;

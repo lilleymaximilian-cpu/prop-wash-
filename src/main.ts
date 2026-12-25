@@ -62,7 +62,7 @@ import { type PerfCut, PerfMonitor, type PerfScene } from './dev/perf';
 import { RagdollTest } from './dev/ragdollTest';
 import { carSeats, seatLabel } from './physics/carSeats';
 import type { RemoteCar } from './net/remoteCar';
-import { pauseMenu, titleMenu, warehouseDifficulty, type PauseMenuHooks } from './ui/pauseMenu';
+import { pauseMenu, titleMenu, heistDifficulty, warehouseDifficulty, type PauseMenuHooks } from './ui/pauseMenu';
 import { Briefing } from './ui/briefing';
 import { Tutorial } from './ui/tutorial';
 import { CameraRig } from './world/camera';
@@ -1188,7 +1188,7 @@ function musterAtBank(i: number): void {
   putOnFoot(at.x, terrainHeight(at.x, at.z), at.z, 0);
   const by = bankPoint(-9 - i * 6.5, -17);
   if (!carGone) car.parkNear(by.x, by.z, 90);
-  osd.flash(`${coop.active ? 'THE WHOLE ROOM’S IN ON IT\n' : 'VALE & THORNE\n'}SNEAK IN, OR WALK IN AND POINT A GUN AT SOMEONE`, 5);
+  osd.flash(`${coop.active ? 'THE WHOLE ROOM’S IN ON IT\n' : 'VALE & THORNE\n'}GET IN QUIETLY, OR AIM AT SOMEONE INSIDE TO GO LOUD`, 5);
 }
 
 const horde = new Horde({
@@ -1818,7 +1818,7 @@ function frame(now: number): void {
       rig.camera.updateProjectionMatrix();
     }
   }
-  strike.setView(rig.camera, map.bankView.sealed ? 40 : scene.fog instanceof Fog ? scene.fog.far : Infinity);
+  strike.setView(rig.camera, map.bankView.sealed ? 40 : scene.fog instanceof Fog ? scene.fog.far : Infinity, map.bankView);
   strike.update((coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale()) * (ragdollTest?.timeScale ?? 1), now / 1000);
   strike.playFootball(uiOpen() && !coop.active ? 0 : dt, rig.camera.position, walking && walkerDeadFor === null ? walker.pos : null);
   updatePumpFires(dt);
@@ -1957,6 +1957,8 @@ function frame(now: number): void {
     briefing.showWarehouse(warehouseDifficulty());
   } else if (menu.page?.layout === 'briefing' && menu.page.title === 'ZOMBIES') {
     briefing.showZombies(coop.active && coop.players.length > 1 ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO');
+  } else if (menu.page?.layout === 'briefing' && menu.page.title === 'BANK HEIST') {
+    briefing.showHeist(coop.active && coop.players.length > 1 ? `ROOM ${coop.code} · ${coop.players.length} PLAYERS` : 'SOLO', heistDifficulty());
   } else if (menu.page?.layout === 'briefing') {
     const inRoom = coop.active && coop.players.length > 1;
     briefing.show({
@@ -1995,7 +1997,8 @@ function frame(now: number): void {
     viewPass.lightLevel = settings.graphics.night || zombieNight ? 0.3 : 1;
     viewPass.sync(rig.camera, viewFov);
     rig.camera.updateMatrixWorld();
-    map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles);
+    map.bankView.peek(rig.camera);
+    map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles, map.bankView.openings);
     map.bankView.begin(renderer, rig.camera, walking ? walker.pos : camAt);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
       if (!horde.victory.active && !horde.rising.active && !skip.gun) viewPass.render(renderer);
@@ -2008,6 +2011,7 @@ function frame(now: number): void {
   if (inHangar || aftermath || uiOpen()) pointer.hide();
   else pointer.update(rig.camera, pursuit.pointAt(flying || gunner ? heli.pos : driving ? car.pos : walking ? walker.pos : shown.pos), pursuit.role === 'runner' ? 'DRONE' : 'TARGET');
   osd.update({
+    job: heist.phase !== 'off',
     drone,
     throttle: input.throttle,
     camera: rig.mode,
@@ -2035,7 +2039,7 @@ function frame(now: number): void {
     coop: coop.osdLine,
     switches: switchPanel(),
   });
-  heistHud.update(heist, uiOpen() || inHangar);
+  heistHud.update(heist, uiOpen() || inHangar, rig.camera);
   bagViews[0]!.update(heist.bag.lots && heist.active && walking && walkerDeadFor === null && !tumble && walker.view !== 'first' ? walker.pilot.frames[P.torso]! : null, heist.bag.kg / HEIST.bag.max);
   for (let n = 1; n < bagViews.length; n++) {
     const c = coop.active && n !== coop.me ? heist.crew.find((x) => x.n === n) : undefined;

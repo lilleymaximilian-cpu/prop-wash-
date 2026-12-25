@@ -342,8 +342,24 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 }
 
 /* The bank heist (src/ui/heistHud.ts) */
-.hs-hud { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 20; min-width: 270px; text-align: center; font-family: 'Raj', system-ui, sans-serif; color: #eef2ee; text-shadow: 0 1px 3px rgba(0,0,0,0.85); pointer-events: none; }
+.hs-hud { position: fixed; top: 74px; left: 50%; transform: translateX(-50%); z-index: 20; min-width: 330px; max-width: 46vw; padding: 9px 20px 11px; background: rgba(8,14,12,0.62); border-bottom: 2px solid var(--accent); text-align: center; font-family: 'Raj', system-ui, sans-serif; color: #eef2ee; text-shadow: 0 1px 3px rgba(0,0,0,0.85); pointer-events: none; }
 .hs-hud[hidden], .hs-ring[hidden] { display: none; }
+.hs-steps { display: flex; justify-content: center; gap: 5px; margin-bottom: 7px; font-size: 12px; font-weight: 600; white-space: nowrap; color: rgba(238,242,238,0.5); }
+.hs-steps span { flex: 1; padding: 0 5px 3px; border-bottom: 2px solid rgba(255,255,255,0.2); }
+.hs-steps .done { color: rgba(238,242,238,0.75); border-color: color-mix(in srgb, var(--accent) 55%, transparent); }
+.hs-steps .now { color: #fff; border-color: var(--accent); }
+.hs-mark { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 18; pointer-events: none; will-change: transform; font-family: 'Raj', system-ui, sans-serif; color: #fff; text-align: center; white-space: nowrap; }
+.hs-mark[hidden] { display: none; }
+.hs-mark i { position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; }
+.hs-mark i::before { content: ''; position: absolute; inset: 0; transform: rotate(45deg); background: var(--accent); border: 2px solid rgba(8,14,12,0.8); }
+.hs-mark.off i { left: -11px; top: -11px; width: 22px; height: 22px; }
+.hs-mark.off i::before { transform: none; clip-path: polygon(100% 0, 100% 70%, 30% 0); border: 0; }
+.hs-mark b { position: absolute; bottom: 13px; left: 0; transform: translateX(-50%); padding: 1px 8px 2px; font-size: 15px; font-weight: 700; background: rgba(8,14,12,0.7); }
+.hs-mark span { position: absolute; top: 12px; left: 0; transform: translateX(-50%); padding: 0 6px 1px; font-size: 13px; font-weight: 600; background: rgba(8,14,12,0.7); }
+.hs-mark.maybe i::before { background: rgba(8,14,12,0.75); border-color: #fff; }
+.hs-mark.maybe b { font-size: 13px; font-weight: 600; }
+.hs-mark.alert i::before { background: #ff4a38; }
+.hs-mark.alert b { background: #c22a1c; }
 .hs-note { font-size: 15px; font-weight: 600; letter-spacing: 0.06em; color: #cfd6cf; }
 .hs-note b { margin-left: 10px; font-family: 'Bebas', 'Raj', sans-serif; font-weight: 400; font-size: 32px; letter-spacing: 0.05em; vertical-align: -4px; color: #fff; }
 .hs-note.hot { color: #ff6a5a; }
@@ -360,7 +376,8 @@ body.cutscene .osd, body.cutscene .minimap, body.cutscene .osd-centre, body.cuts
 .hs-team .bad, .hs-team .bad b { color: #ff6a5a; }
 .hs-tip { margin-top: 1px; font-size: 14px; font-weight: 500; color: #cfd6cf; }
 .hs-eyes { position: fixed; left: 50%; top: 50%; width: min(62vh, 560px); height: min(62vh, 560px); transform: translate(-50%, -50%); z-index: 19; pointer-events: none; overflow: visible; }
-.hs-eyes path { fill: none; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(0,0,0,0.7)); }
+.hs-eyes path { fill: none; stroke-linecap: round; }
+.hs-eyes .under { stroke: rgba(0,0,0,0.5); }
 .hs-pad { position: fixed; left: 50%; bottom: 190px; width: 196px; height: 196px; margin-left: -98px; z-index: 22; border-radius: 50%; background: radial-gradient(circle, rgba(8,14,12,0.9) 62%, rgba(8,14,12,0.55)); pointer-events: none; font-family: 'Bebas', 'Raj', sans-serif; text-align: center; }
 .hs-pad[hidden] { display: none; }
 .hs-pad svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }

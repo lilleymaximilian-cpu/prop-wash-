@@ -66,3 +66,8 @@
 }
 .briefing .ds-where { padding-bottom: 4px; }
 .briefing .ds-row { flex-wrap: wrap; row-gap: 2px; }
+
+/* The bank heist's briefing: the two ways, side by side. */
+.bf-ways { display: flex; gap: 18px; margin-bottom: 8px; }
+.bf-way { flex: 1; }
+.bf-way .ds-line { margin-top: 3px; }
