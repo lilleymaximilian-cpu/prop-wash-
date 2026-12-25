@@ -39,7 +39,7 @@ const KERB = -14.7; // the avenue's kerb (the road here is 11 m wide)
 const PAVE_TOP = 0.29; // the pavement's surface
 
 // The two neighbours' footprints (x0..x1, z from FRONT back to BACK).
-const RIGHT = { x0: -22.4, x1: -11.45, h: 10.6 };
+const RIGHT = { x0: -19.9, x1: -11.45, h: 10.6 }; // (no wider: the side road's pavement comes round it)
 const LEFT = { x0: 11.45, x1: 21.6, h: 7.2 };
 const BACK = 6;
 
@@ -105,14 +105,15 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
   // ---- The pavement, carried right up to the buildings ----
   const pz0 = KERB; // the pavement runs all the way out to the kerb
   // Towards each end the junction's corner cuts across it, and the road's own pavement takes over round the bend.
-  const inRoad = (x: number, z: number) => {
+  const onRoad = (x: number, z: number, near = 0) => {
     const w = b.toWorld(x, 0, z);
-    return onTarmac(w.x, w.z);
+    return onTarmac(w.x, w.z, near);
   };
+  const inRoad = (x: number, z: number) => onRoad(x, z);
   let from = RIGHT.x0;
   let to = LEFT.x1;
-  while (from < 0 && inRoad(from, pz0 + 0.25)) from += 0.1;
-  while (to > 0 && inRoad(to, pz0 + 0.25)) to -= 0.1;
+  while (from < 0 && inRoad(from, pz0 + 0.06)) from += 0.1;
+  while (to > 0 && inRoad(to, pz0 + 0.06)) to -= 0.1;
   b.box((from + to) / 2, PAVE_TOP / 2, (FRONT + pz0) / 2, to - from, PAVE_TOP, FRONT - pz0 + 0.02, PAVE);
   for (const [a, e] of [[RIGHT.x0, from], [to, LEFT.x1]] as const) {
     const n = Math.ceil((e - a) / 0.3);
@@ -122,6 +123,12 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
       while (z < FRONT && (inRoad(x - 0.16, z - 0.1) || inRoad(x + 0.16, z - 0.1))) z += 0.1;
       if (z < FRONT) b.box(x, PAVE_TOP / 2 - 0.01, (FRONT + z) / 2, (e - a) / n, PAVE_TOP - 0.02, FRONT - z, PAVE, nc);
     }
+  }
+  // And down the side of the end building, out to the back of the side road's pavement.
+  for (let z = FRONT - 1.5; z < BACK; z += 0.5) {
+    let x = RIGHT.x0;
+    while (x > RIGHT.x0 - 5 && !onRoad(x, z + 0.25, 1.2)) x -= 0.1;
+    if (x < RIGHT.x0) b.box((x + RIGHT.x0) / 2, PAVE_TOP / 2 - 0.015, z + 0.25, RIGHT.x0 - x, PAVE_TOP - 0.03, 0.5, PAVE, nc);
   }
   for (let x = from + 0.6; x < to; x += 0.9) b.box(x, PAVE_TOP + 0.002, (FRONT + pz0) / 2, 0.02, 0.004, FRONT - pz0, 0x7e7c76, nc);
   for (let z = pz0 + 0.6; z < FRONT; z += 0.6) b.box((from + to) / 2, PAVE_TOP + 0.002, z, to - from, 0.004, 0.02, 0x7e7c76, nc);
@@ -143,15 +150,15 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
     b.box(cx, 3.35, FRONT - 0.05, w, 0.18, 0.12, SILL, nc);
     // Upper floors: three tall sash windows each, a couple lit.
     for (const [y, lit] of [[4.9, [false, true, false]], [8.1, [false, false, true]]] as const)
-      [-13.6, -16.9, -20.2].forEach((x, i) => sash(x, y, FRONT, 1.15, 1.8, lit[i]!));
+      [-13.35, -15.85, -18.35].forEach((x, i) => sash(x, y, FRONT, 1.15, 1.8, lit[i]!));
     // Street level: a dark panelled door by Spoons, a window, and a glass-fronted notice case.
     b.box(-12.75, 1.25, FRONT - 0.05, 1.3, 2.5, 0.1, SILL, nc);
     b.box(-12.75, 1.15, FRONT - 0.1, 1.05, 2.3, 0.04, DOOR, nc);
     for (const y of [0.6, 1.6]) b.box(-12.75, y, FRONT - 0.13, 0.8, 0.7, 0.02, 0x3a2a20, nc);
     b.box(-12.4, 1.15, FRONT - 0.15, 0.05, 0.05, 0.05, 0xc8a040, nc); // handle
-    sash(-16.6, 1.75, FRONT, 1.8, 1.6, true);
-    b.box(-20.3, 1.6, FRONT - 0.06, 1.2, 1.5, 0.12, IRON, nc); // notice case
-    glow.box(-20.3, 1.6, FRONT - 0.13, 1.04, 1.34, 0.01, 0xd8d4c4, nc);
+    sash(-15.55, 1.75, FRONT, 1.8, 1.6, true);
+    b.box(-18.35, 1.6, FRONT - 0.06, 1.2, 1.5, 0.12, IRON, nc); // notice case
+    glow.box(-18.35, 1.6, FRONT - 0.13, 1.04, 1.34, 0.01, 0xd8d4c4, nc);
     // A black cast-iron downpipe down the corner by Spoons.
     b.rod(-11.65, h / 2, FRONT - 0.12, 0.05, h, IRON, nc);
     // The bright LED lamp on a wall bracket high on the corner, lighting the pavement.

@@ -352,6 +352,7 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 ## Police and wanted level
 
 - **The station** is by the town road, marked POLICE on the map: reception, office, briefing room, cells with doors that open, lockers and an armoury, with patrol cars in a fenced car park. Officers work there, and patrol the town on foot and by car.
+- **Running them over:** a car at about 15 km/h or more kills any officer, riot shield or not. Slower than that only hurts them.
 - **Crimes need a witness.** A passer-by takes a couple of seconds to ring it in; an officer who sees it reports it at once. Suppressed shots aren't heard, drone strikes can't be traced to you, and Charvas and enemy soldiers don't count.
 - **Nobody rings the police over a Charva:** shots at one (or at one coming for you) go unreported. Hit anyone else and it still counts.
 - **Sirens come in bursts:** as a chase starts, then a short one now and then while cars are moving. The blue lights stay on.

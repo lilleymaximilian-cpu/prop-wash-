@@ -407,8 +407,8 @@ function forecourt(b: StaticBuilder, w: number, d: number, m: number): void {
 export function buildDowntown(b: StaticBuilder): void {
   // Paved plazas filling the two blocks inside the ring (inside the pavements), dressed round the buildings in them.
   const fp = (x: number, z: number, w: number, d: number): Rect => [x - w / 2, x + w / 2, z - d / 2, z + d / 2];
-  plaza(b, -103.4, -51.8, -258.4, -201.8, 7, [fp(OFFICE_TOWER.x, OFFICE_TOWER.z, OFFICE_TOWER.width + 1, OFFICE_TOWER.width + 1), fp(-62, -212, 16, 12)]);
-  plaza(b, -38.4, 13.4, -258.4, -201.8, 13, [fp(-20, -246, 22, 22), [BANK.x - 16.5, BANK.x + 16.5, BANK.z - 19, BANK.z + 15.5]]);
+  plaza(b, -103.4, -50.2, -258.4, -201.8, 7, [fp(OFFICE_TOWER.x, OFFICE_TOWER.z, OFFICE_TOWER.width + 1, OFFICE_TOWER.width + 1), fp(-62, -212, 16, 12)]);
+  plaza(b, -40, 13.4, -258.4, -201.8, 13, [fp(-20, -246, 22, 22), [BANK.x - 16.5, BANK.x + 16.5, BANK.z - 19, BANK.z + 15.5]]);
   const put = (x: number, z: number, heading: number, fn: (b: StaticBuilder) => void, apron = 0, w = 0, d = 0) => {
     b.setFrame(x, terrainHeight(x, z), z, heading);
     if (apron > 0) forecourt(b, w, d, apron);

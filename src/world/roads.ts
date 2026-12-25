@@ -30,6 +30,8 @@ export const PAVEMENT = { kerb: 0.15 };
 const EDGE_RAMP = 3;
 /** Tarmac runs on this far under a junction's kerbs, so there's never a gap (m). */
 const TUCK = 0.35;
+/** And this far under the end of the plain road it hands over to, dipping out of sight. */
+const LAP = 0.7;
 /** Street lights along town roads, this far apart (m). */
 const LIGHT_SPACING = 30;
 
@@ -323,10 +325,10 @@ function tarmacOf(p: Patch): BufferGeometry {
   const uv: number[] = [];
   const idx: number[] = [];
   const edge = new Float64Array((nx + 1) * (nz + 1));
-  // Outside its own edge, or past where the plain road takes over (a touch under the end of it).
+  // Outside its own edge, or past where the plain road takes over (on under the end of it, or on a bend there's a wedge between them).
   for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
     const at = inPatch(p, p.x0 + i, p.z0 + j);
-    edge[j * (nx + 1) + i] = Math.max(at.f - TUCK, Math.min(at.past, 5) - 0.06) || 1e-9;
+    edge[j * (nx + 1) + i] = Math.max(at.f - TUCK, Math.min(at.past, 5) - LAP) || 1e-9;
   }
   const verts = new Map<number, number>();
   const vert = (id: number, x: number, z: number): number => {
@@ -334,7 +336,8 @@ function tarmacOf(p: Patch): BufferGeometry {
     if (v === undefined) {
       v = pos.length / 3;
       verts.set(id, v);
-      pos.push(x, terrainHeight(x, z) + inPatch(p, x, z).lift, z);
+      const at = inPatch(p, x, z);
+      pos.push(x, terrainHeight(x, z) + at.lift - Math.max(0, Math.min(LAP, at.past)) * 0.05, z);
       uv.push(x / TILE, z / TILE);
     }
     return v;

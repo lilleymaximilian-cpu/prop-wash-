@@ -89,6 +89,8 @@ export const POLICE = {
   },
   /** What a round to the head does, whatever the gun (not to a riot officer, whose helmet takes one). */
   headshot: 400,
+  /** A car going this fast (m/s) kills anybody it hits, shield or not. */
+  runOver: 4,
   /** How much of a shot from the front a riot shield lets through. */
   shieldLeak: 0.1,
   /** `sight`: how far (m) a crew can see a car they're after; `keepSec`: how long they still know which way it went. */

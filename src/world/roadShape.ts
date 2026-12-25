@@ -625,6 +625,16 @@ function kerbs(patch: Patch): KerbPoint[][] {
           even[k]!.z = was[k]![1] * 0.5 + (was[k - 1]![1] + was[k + 1]![1]) * 0.25;
         }
       }
+      // That pulls a corner's kerb in off the tarmac, and grass comes up in the gap: back to within a whisker of its edge.
+      for (let pass = 0; pass < 2; pass++) for (let k = 1; k < even.length - 1; k++) {
+        const e = even[k]!;
+        const d = inPatch(patch, e.x, e.z).f;
+        const off = d - Math.max(-0.08, Math.min(0.12, d));
+        if (!off) continue;
+        const [gx, gz] = slope(e.x, e.z);
+        e.x -= gx * off;
+        e.z -= gz * off;
+      }
       // Which side of the line the pavement is on, by what most of it says.
       let vote = 0;
       for (let k = 1; k < even.length - 1; k++) {

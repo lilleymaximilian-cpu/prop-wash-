@@ -185,8 +185,8 @@ export class Police {
   }
 
   /** This player's round (or blade, fist or car) hit an officer. Returns whether that looked like the end of them. */
-  hit(o: Officer, damage: number, head: boolean, from: Vector3, shot: Shot | null = null): 'blocked' | 'hit' | 'down' {
-    const blocked = this.shielded(o, from) && !head;
+  hit(o: Officer, damage: number, head: boolean, from: Vector3, shot: Shot | null = null, car = false): 'blocked' | 'hit' | 'down' {
+    const blocked = !car && this.shielded(o, from) && !head;
     // A round to the head finishes anybody but a riot officer, whose helmet takes one.
     const d = blocked ? damage * POLICE.shieldLeak : head && o.kind !== 'riot' ? Math.max(damage, POLICE.headshot) : damage;
     if (blocked) this.h.strike.fx.sparks(o.chest(tmp), o.pos.y, 6);
@@ -215,7 +215,8 @@ export class Police {
       o.chest(tmp).y -= 0.5;
       if (!inside(tmp, 0.35)) continue;
       this.rammed.set(o.id, this.now);
-      this.hit(o, speed * 14, false, from.clone(), null);
+      // A shield's no use against a car, nor's the armour behind it.
+      this.hit(o, speed >= POLICE.runOver ? 1000 : speed * 14, false, from.clone(), null, true);
       any = true;
     }
     return any;
@@ -898,6 +899,8 @@ export class Police {
       this.cars.splice(this.cars.indexOf(c), 1);
       return;
     }
+    // Whoever it was after isn't wanted any more: that's that, whether anyone's in it or not.
+    if (c.target && (!this.wanted.get(c.target)?.stars || !this.suspect(c.target))) this.sendHome(c);
     const aboard = c.crew.filter((o) => o.aboard).length;
     v.locked = aboard > 0;
     if (!aboard) {
@@ -908,11 +911,15 @@ export class Police {
       return;
     }
     c.idle = 0;
+    // One in, and another on their way back to it: it waits for them.
+    const late = c.crew.some((o) => !o.aboard && o.alive && (o.duty === 'in' || (o.duty === 'return' && Math.hypot(o.pos.x - c.x, o.pos.z - c.z) < 16)));
+    if (late && (c.held += dt) < 7) {
+      c.update(dt, this.carWorld, tmp.set(c.x, 0, c.z), 5);
+      return;
+    }
+    if (!late) c.held = 0;
     const w = c.target ? this.wanted.get(c.target) : undefined;
     const s = c.target ? this.suspect(c.target) : undefined;
-    if (c.target && (!w?.stars || !s)) {
-      this.sendHome(c);
-    }
     if (c.task === 'leave' || c.task === 'patrol') {
       c.update(dt, this.carWorld, null, 0);
       if (!c.there) return;
@@ -936,7 +943,7 @@ export class Police {
     const driving = s.mode === 'car' && s.vel.length() > 3;
     if ((c.lookIn -= dt) <= 0) {
       c.lookIn = 0.15;
-      c.sees = d < (driving ? POLICE.car.sight : 34) && this.open(eye.set(c.x, terrainHeight(c.x, c.z) + 1.3, c.z), chest.copy(s.at).setY(s.at.y + 1));
+      c.sees = s.mode !== 'away' && d < (driving ? POLICE.car.sight : 34) && this.open(eye.set(c.x, terrainHeight(c.x, c.z) + 1.3, c.z), chest.copy(s.at).setY(s.at.y + 1));
     }
     const spotted = c.sees;
     const near = spotted && d < 34;
@@ -972,20 +979,41 @@ export class Police {
     const close = near ? d < gap + 5 && !moving : c.there && c.arrived > 0.4;
     // Boxed in behind the others: on foot from here.
     c.jam = d < 48 && !moving && Math.abs(c.speed) < 4.5 ? c.jam + dt : 0;
-    if ((close && c.speed < 3) || c.jam > 1.8) this.pileOut(c);
+    // (Somebody in a car might only have slowed down: not till they've really stopped, or it's in and out all the way up the road.)
+    c.still = s.mode === 'car' && s.vel.length() > 1.5 ? 0 : c.still + dt;
+    if (((close && c.speed < 3) || c.jam > 1.8) && (s.mode !== 'car' || c.still > 1.5)) this.pileOut(c);
   }
 
   private pileOut(c: Car): void {
+    const h = c.heading * DEG;
+    const out: { x: number; z: number }[] = [];
     c.crew.forEach((o, i) => {
       if (!o.aboard) return;
-      const side = i % 2 ? 1 : -1;
-      const h = c.heading * DEG;
-      const along = i < 2 ? 0.4 : -0.6;
-      const x = c.x + Math.cos(h) * side * 1.6 + Math.sin(h) * along;
-      const z = c.z + Math.sin(h) * side * 1.6 - Math.cos(h) * along;
-      o.pos.set(x, footHeight(x, z), z);
+      const own = i % 2 ? 1 : -1;
+      let to: { x: number; z: number; side: number } | null = null;
+      // Their own door, or the other side if that one's against a wall; the third and fourth out of the back.
+      for (const [side, along] of [[own, i < 2 ? 0.4 : -0.9], [own, i < 2 ? -0.9 : 0.4], [-own, 0.4], [-own, -0.9], [own, -2.2], [-own, -2.2], [own * 0.4, -3]] as const) {
+        const wide = side * (c.v.kind.half[0] + 0.62);
+        const x = c.x + Math.cos(h) * wide + Math.sin(h) * along;
+        const z = c.z + Math.sin(h) * wide - Math.cos(h) * along;
+        if (out.some((p) => Math.hypot(p.x - x, p.z - z) < 0.7)) continue;
+        eye.set(c.x, terrainHeight(c.x, c.z) + 1.1, c.z);
+        dir.set(x, footHeight(x, z) + 1.1, z).sub(eye);
+        const far = dir.length();
+        if (this.h.collision.rayStatic(eye, dir.divideScalar(far), far + 0.35) !== null) continue;
+        to = { x, z, side: Math.sign(side) };
+        break;
+      }
+      // Hemmed in on every side: they stay put (and try again once it's moved).
+      if (!to) return;
+      out.push(to);
+      o.pos.set(to.x, footHeight(to.x, to.z), to.z);
+      o.was.copy(o.pos);
+      o.way = null;
+      o.scramble = 0;
       o.floor = o.pos.y;
-      o.heading = c.heading + side * 90;
+      o.heading = c.heading + to.side * 90;
+      o.target = c.target;
       o.duty = 'out';
       o.t = 0;
       o.hitbox.setEnabled(true);
@@ -1109,6 +1137,12 @@ export class Police {
         w = this.of(next.player);
         s = next;
       }
+    }
+    if (o.target && w?.stars && s?.mode === 'away' && !this.gang) {
+      // Gone (up with the drone, say) but still wanted: they look round where they last had them.
+      o.sees = false;
+      this.lookFor(o, w, dt, false);
+      return;
     }
     if (o.target && ((!w?.stars && !(o.kind === 'security' && this.robbing)) || !s || s.mode === 'away')) {
       this.assign(o, 0, 'return');
@@ -1274,8 +1308,10 @@ export class Police {
       }
     }
     // They've driven off: back to the car and after them.
+    // (If anyone's seen them go: not because they're driving about on the far side of town.)
     const c = o.car;
-    if (c && s.mode === 'car' && s.vel.length() > 5 && d > 26 && !c.v.destroyed && !c.v.taken && Math.hypot(c.x - o.pos.x, c.z - o.pos.z) < 40) {
+    const known = w.unseen < 5 || Math.hypot(w.last.x - o.pos.x, w.last.z - o.pos.z) > 60;
+    if (c && known && s.mode === 'car' && s.vel.length() > 5 && d > 26 && !c.v.destroyed && !c.v.taken && Math.hypot(c.x - o.pos.x, c.z - o.pos.z) < 40) {
       c.task = 'respond';
       if (o.duty !== 'return') {
         o.duty = 'return';

@@ -458,7 +458,7 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number; pain
   { kind: 'sam', ...at(BASE, 6, -20), heading: 90 },
   { kind: 'tanker', ...at(BASE, -32, -12), heading: 0 },
   { kind: 'mrap', ...at(BASE, 27, -8), heading: 0 },
-  { kind: 'tank', x: -57, z: -258, heading: 0 },
+  { kind: 'tank', x: -61.5, z: -253, heading: 90 }, // on the paving, clear of the road
   { kind: 'sam', ...at(HILLTOP, 22, 9), heading: 40 },
 ];
 

@@ -121,6 +121,7 @@ export class Officer {
     this.alive = true;
     this.speed = 0;
     this.target = 0;
+    this.duty = 'patrol';
     this.car = null;
     this.act = null;
     this.t = this.shots = this.burst = this.scramble = this.duck = this.deadFor = this.heard = 0;

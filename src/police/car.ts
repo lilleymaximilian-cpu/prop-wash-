@@ -52,6 +52,9 @@ export class Car {
   idle = 0;
   /** Seconds it's been held up close to whoever it's after. */
   jam = 0;
+  /** Seconds whoever's in the car it's after has been stopped, and how long it's been waiting for its own crew to get back in. */
+  still = 0;
+  held = 0;
   /** Heading it should end up at when blocking the road. */
   private blockTurn = 0;
   readonly born = { edge: false };
@@ -67,7 +70,7 @@ export class Car {
     this.speed = 0;
     this.path = [];
     this.hunting = this.sees = false;
-    this.arrived = this.jam = this.idle = this.stuck = this.backing = 0;
+    this.arrived = this.jam = this.still = this.held = this.idle = this.stuck = this.backing = 0;
     this.planIn = 0;
   }
 
