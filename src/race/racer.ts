@@ -249,7 +249,9 @@ export class Racer implements Body {
     const fr = h(1.4, 0.85);
     const bl = h(-1.4, -0.85);
     const br = h(-1.4, 0.85);
-    this.y += ((fl + fr + bl + br) / 4 - this.y) * k;
+    // (Where the ground twists under it, a touch higher, so no wheel sinks in.)
+    const twist = Math.abs(fl - fr - bl + br) / 4;
+    this.y += ((fl + fr + bl + br) / 4 + 0.7 * twist + 0.015 - this.y) * k;
     this.pitch += (Math.atan2(fl + fr - bl - br, 5.6) + this.leanP - this.pitch) * k;
     this.roll += (Math.atan2(fr + br - fl - bl, 3.4) + this.leanR - this.roll) * k;
   }
