@@ -4,7 +4,7 @@ import {
 import { mulberry32, type StaticBuilder } from './builder';
 import { weather } from './concrete';
 import { LATE } from './drawOrder';
-import { BANDO, BASE, CHECKPOINT, LAKE, PARK, PETROL, PITCH, PLOTS, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE } from './layout';
+import { BANDO, BASE, CHECKPOINT, LAKE, PARK, PETROL, PITCH, PLOTS, FLAT_ZONES, GATES, HILLTOP, POLICE_STATION, SAFE_HOUSES, WAREHOUSE, GARAGES } from './layout';
 import { distanceToRoad } from './roads';
 import { drawnHeight, FIELDS, groundColour, spokeAngle, terrainHeight, tunnelFrame } from './terrain';
 
@@ -57,6 +57,8 @@ const YARDS: Yard[] = [
   { x: PETROL.x, z: PETROL.z, headingDeg: 0, hx: 14.4, hz: 15.5, c: TARMAC },
   { x: PITCH.x + 26.5, z: PITCH.z - 2, headingDeg: 0, hx: 5, hz: 9, c: TARMAC },
   { x: PARK.x - 9, z: PARK.z + 14.2, headingDeg: 0, hx: 9.2, hz: 4.3, c: PLAY },
+  // The lock-up garages.
+  { x: GARAGES.x - 1, z: GARAGES.z + 2.35, headingDeg: 0, hx: 23.2, hz: 18.5, c: TARMAC },
   // Inside the base's walls.
   { x: BASE.x, z: BASE.z, headingDeg: 0, hx: 39.5, hz: 31.5, c: GRAVEL },
 ];
@@ -85,6 +87,12 @@ const TRACKS: Track[] = [
 // The path out to the road from the cage pitch.
 TRACKS.push(
   { pts: [[PITCH.x + 26.5, PITCH.z + 6.5], [PITCH.x + 27.5, PITCH.z + 15]], half: 2.2, soft: 0, c: TARMAC },
+);
+
+// The lock-ups: the drive in off the town road, and the alley through to the pub.
+TRACKS.push(
+  { pts: [[-68.9, -111], [-78, -111.4], [-92, -112], [-106.5, -111.8]], half: 2.7, soft: 0, c: TARMAC },
+  { pts: [[-191.4, -129.4], [-184, -128.6], [-176, -127.3], [-168.4, -124.7], [-160, -122.9], [-151.8, -122.5]], half: 0.95, soft: 0, c: FLAGS },
 );
 
 const PATCHES: Patch[] = [

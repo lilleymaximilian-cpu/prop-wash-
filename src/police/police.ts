@@ -10,6 +10,7 @@ import { footHeight } from '../world/roads';
 import { BANK } from '../world/layout';
 import { inBank } from '../world/structures/bank';
 import { BANK_WAYS_IN, type BankNav } from '../heist/bankNav';
+import { lyingLow } from '../world/structures/garages';
 import { terrainHeight } from '../world/terrain';
 import { CORRIDOR_BEAT, inArmoury, inStation, POLICE_BAYS, STATION_EXIT, STATION_FLOOR, STATION_STAFF, stationPoint } from '../world/structures/policeStation';
 import { POLICE_STATION } from '../world/layout';
@@ -158,9 +159,9 @@ export class Police {
   }
 
   /** This player's stars, whether they're out of sight, seconds till the army comes (−1 not coming, 0 here), and how far an arrest has got. */
-  get mine(): { stars: number; hidden: boolean; army: number; held: number } {
+  get mine(): { stars: number; hidden: boolean; /** Lying low in the lock-ups: 1 among them, 2 inside one. */ low: number; army: number; held: number } {
     const t = this.told.get(this.h.me());
-    return t && this.active ? { stars: t[0], hidden: t[1] > 0, army: t[2], held: t[3] } : { stars: 0, hidden: false, army: -1, held: 0 };
+    return t && this.active ? { stars: t[0], hidden: t[1] > 0, low: Math.max(0, t[1] - 1), army: t[2], held: t[3] } : { stars: 0, hidden: false, low: 0, army: -1, held: 0 };
   }
 
   starsOf(player: number): number {
@@ -559,7 +560,8 @@ export class Police {
       }
       const was = w.stars;
       const there = this.officers.some((o) => o.alive && o.target === n && Math.hypot(o.pos.x - w.last.x, o.pos.z - w.last.z) < 32) || this.cars.some((c) => c.target === n && c.hunting && Math.hypot(c.x - w.last.x, c.z - w.last.z) < 32);
-      if (w.update(dt, seen.has(n), there)) this.sendIn = 0;
+      w.low = seen.has(n) ? 0 : lyingLow(s.at.x, s.at.z, s.at.y - terrainHeight(s.at.x, s.at.z));
+      if (w.update(dt, seen.has(n), there, POLICE.lieLow[w.low])) this.sendIn = 0;
       if (was === 5 && w.stars < 5) this.recallArmy(n);
       if (w.stars >= 5 && !w.armyHere && w.army >= POLICE.military.delaySec) this.bringArmy(w);
       if (w.held > 0) w.held = Math.max(0, w.held - dt * 0.6);
@@ -1814,7 +1816,7 @@ export class Police {
   private tell(): void {
     this.told.clear();
     for (const [n, w] of this.wanted) {
-      if (w.stars || w.held) this.told.set(n, [w.stars, w.unseen > 1.2 ? 1 : 0, w.stars < 5 ? -1 : w.armyHere ? 0 : Math.max(1, Math.ceil(POLICE.military.delaySec - w.army)), Math.min(1, w.held / POLICE.arrest.seconds)]);
+      if (w.stars || w.held) this.told.set(n, [w.stars, w.unseen > 1.2 ? 1 + w.low : 0, w.stars < 5 ? -1 : w.armyHere ? 0 : Math.max(1, Math.ceil(POLICE.military.delaySec - w.army)), Math.min(1, w.held / POLICE.arrest.seconds)]);
     }
     if (!this.h.inRoom()) return;
     const o = this.officers.flatMap((x) => {

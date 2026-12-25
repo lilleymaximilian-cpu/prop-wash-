@@ -4,7 +4,8 @@ import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
-import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE } from './layout';
+import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE, GARAGES } from './layout';
+import { GARAGE_LAMPS, buildGarages } from './structures/garages';
 import { PARK_LAMPS, buildPark, waterTime } from './structures/park';
 import { LivePumps } from './pumps';
 import { PETROL_LIGHTS, PUMP_SPOTS, buildPetrolStation, pumpModels } from './structures/petrolStation';
@@ -198,6 +199,10 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   places.push(...buildPetrolStation(b, lit, (x, y, z, sx, sy, sz) => shopGlass.add(b.toWorld(x, y, z), new Vector3(sx, sy, sz), b.rotation)));
   b.setFrame(PITCH.x, ground(PITCH.x, PITCH.z), PITCH.z);
   places.push(...buildCagePitch(b, lit));
+  b.setFrame(GARAGES.x, ground(GARAGES.x, GARAGES.z), GARAGES.z);
+  const lockUps = buildGarages(b, lit, doors);
+  for (const m of lockUps) m.position.add(b.toWorld(0, 0, 0));
+  places.push(...lockUps);
   b.levelPlot = false;
   const placeGlow = lit.build();
   placeGlow.material = new MeshBasicMaterial({ vertexColors: true, toneMapped: false });
@@ -218,7 +223,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   buildDowntown(b);
   const glass = b.sibling(41);
   // The street lamps stand on their own (a car can knock them down, see lampPosts.ts), not in the merged scenery.
-  const spots = [...streetLights(), ...PARK_LAMPS.map(([x, z, headingDeg]) => ({ x, z, headingDeg }))].map((l) => ({ ...l, y: ground(l.x, l.z) }));
+  const spots = [...streetLights(), ...[...PARK_LAMPS, ...GARAGE_LAMPS].map(([x, z, headingDeg]) => ({ x, z, headingDeg }))].map((l) => ({ ...l, y: ground(l.x, l.z) }));
   const heads: Vector3[] = spots.map((l) => {
     b.setFrame(l.x, l.y, l.z, l.headingDeg);
     return b.toWorld(...LAMP_HEAD);

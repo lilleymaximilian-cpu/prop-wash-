@@ -158,8 +158,8 @@ export class Osd {
 
   private stars: { el: HTMLDivElement; row: HTMLElement[]; note: HTMLDivElement; bar: HTMLDivElement; shown: string } | null = null;
   /** How wanted you are: `hidden` while nobody can see you (the stars blink), `army` s till the army (−1 not coming, 0 here), `held` 0–1 of an arrest. */
-  setWanted(stars: number, hidden: boolean, army: number, held: number): void {
-    const key = `${stars}${hidden ? 1 : 0}${army}${Math.round(held * 20)}`;
+  setWanted(stars: number, hidden: boolean, army: number, held: number, low = 0): void {
+    const key = `${stars}${hidden ? 1 : 0}${low}${army}${Math.round(held * 20)}`;
     if (this.stars?.shown === key || (!this.stars && !stars)) return;
     if (!this.stars) {
       const el = document.createElement('div');
@@ -183,7 +183,7 @@ export class Osd {
     w.el.hidden = !stars;
     w.el.classList.toggle('lost', hidden);
     w.row.forEach((s, i) => s.classList.toggle('on', i < stars));
-    const note = army > 0 ? `ARMY IN ${army} S` : army === 0 ? 'ARMY ON SCENE' : hidden ? 'STAY HIDDEN' : '';
+    const note = army > 0 ? `ARMY IN ${army} S` : army === 0 ? 'ARMY ON SCENE' : hidden ? (low ? 'LYING LOW: STARS DROP FASTER' : 'STAY HIDDEN') : '';
     w.note.textContent = note;
     w.note.classList.toggle('army', army >= 0);
     w.bar.hidden = held <= 0.02;

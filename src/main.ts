@@ -1798,7 +1798,7 @@ function frame(now: number): void {
   police.setActive(!(horde.active || warehouse.active || duel.active || sniper.active || sniper.fighting || inArena || pursuit.active || tutorial.active));
   police.update(uiOpen() && !coop.active ? 0 : dt, rig.camera.position);
   const wantedNow = police.mine;
-  osd.setWanted(wantedNow.stars, wantedNow.hidden, wantedNow.army, wantedNow.held);
+  osd.setWanted(wantedNow.stars, wantedNow.hidden, wantedNow.army, wantedNow.held, wantedNow.low);
   sound.setSiren(uiOpen() && !coop.active || !Number.isFinite(police.sirenAt) ? null : police.sirenAt);
   // The army only takes on players it's been called in for, or who are on its ground.
   strike.targetFair = police.armyMay(coop.me || 1, herePos());

@@ -42,6 +42,8 @@ export const POLICE = {
   coolSec: [12, 16, 20, 26, 34],
   /** ...but not until somebody's got to where they were last seen, or this long (s) has gone by. */
   waitSec: 40,
+  /** In the lock-ups behind Banjo's it blows over this many times quicker, once they've turned up: anywhere among them, and inside one. */
+  lieLow: [1, 1.5, 2.2],
   /** How far (m) an officer can see a wanted player. */
   sight: 65,
 

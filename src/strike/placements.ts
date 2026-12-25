@@ -4,7 +4,7 @@ import { GLUTTON_SEAT, SPOONS_FOLK, SPOONS_UP } from '../world/structures/spoons
 import { PARK_BENCHES } from '../world/structures/park';
 import { CHIPPY, SHOP_X } from '../world/structures/parade';
 import { BANK_BASEMENT, BANK_FLOOR, BANK_TELLERS, bankPoint } from '../world/structures/bank';
-import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot } from '../world/layout';
+import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, DOWNTOWN, HILLTOP, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, ROADS, SPOONS, TERRACES, WAREHOUSE, type GateSpot, type Spot, GARAGES } from '../world/layout';
 import { TERRACE_HOUSE_WIDTH } from '../world/structures/terraces';
 import { BOSS_SPOT } from '../world/structures/parade';
 import { BALCONY, HOUSE_STYLES, OFF_LICENCE_SPOT } from '../world/structures/houses';
@@ -374,6 +374,22 @@ function placesFolk(): Post[] {
   for (const [x, row, act] of [[-4.2, 1, 'sit'], [-3.4, 1, 'sit'], [0.6, 2, 'sit'], [3.3, 1, 'sit'], [4.6, 2, 'sit']] as const)
     by(PITCH, x, -PITCH.hz - 1.6 - 2.0 + 0.9 - row * 0.72, 180, act, { y: seat + 0.045 + row * 0.38 });
   by(PITCH, 24.5, 1.5, 200, 'smoke');
+  // The lock-ups: the mechanic and a mate, somebody in their garage, two lads in the alley, washing going out and people cutting through.
+  const yard = ground(GARAGES);
+  by(GARAGES, 18.2, -6.9, 10, undefined, { y: yard + 0.06, wear: 'mechanic' });
+  by(GARAGES, 13.9, -8.4, 270, undefined, { y: yard + 0.06, wear: 'mechanic' });
+  by(GARAGES, -11.5, -10.6, 185, 'call', { y: yard + 0.04 });
+  by(GARAGES, 6.6, -7.2, 200, 'chat');
+  by(GARAGES, 6.2, -5.9, 20, 'chat');
+  by(GARAGES, -13.6, -20.4, 270);
+  by(GARAGES, -4.4, -21.1, 180);
+  by(GARAGES, 3.6, -18.0, 192, 'sit');
+  out.push({ kind: 'guard', side: 'charva', ...at(GARAGES, -6.5, 4.4), heading: 280, act: 'smokeDrink' });
+  out.push({ kind: 'guard', side: 'charva', ...at(GARAGES, -1.1, 1.2), heading: 170, act: 'smoke' });
+  out.push({ kind: 'patrol', side: 'charva', a: [GARAGES.x - 21, GARAGES.z + 14.6], b: [GARAGES.x + 8, GARAGES.z + 15.4] });
+  walk(GARAGES, -22.6, -1.6, 9.5, -5.2);
+  walk(GARAGES, 21, 9.4, 11, 13.8);
+  walk(GARAGES, -30, -1.4, -44, -4.2);
   return out;
 }
 

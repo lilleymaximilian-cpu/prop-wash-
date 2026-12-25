@@ -43,8 +43,8 @@ export type Post =
   | { kind: 'patrol'; side: Side; a: [number, number]; b: [number, number]; y?: number; lethal?: boolean; jog?: boolean; wear?: Wear }
   | { kind: 'crew'; side: Side };
 
-/** Clothes for a job (civilians only): the two sides on the cage pitch, their keepers and referee, the garage's cashier, the bank's staff. */
-export type Wear = 'red' | 'green' | 'keeperA' | 'keeperB' | 'ref' | 'cashier' | 'teller' | 'manager' | 'security';
+/** Clothes for a job (civilians only): the two sides on the cage pitch, their keepers and referee, the garage's cashier, the bank's staff, the workshop's mechanics. */
+export type Wear = 'red' | 'green' | 'keeperA' | 'keeperB' | 'ref' | 'cashier' | 'teller' | 'manager' | 'security' | 'mechanic';
 
 /** Half-size townspeople: how often, and how big. */
 const SMALL_CHANCE = 0.14;
@@ -259,6 +259,7 @@ function workLook(skin: number, wear: Wear): Look {
     teller: () => suit([0x1f3a32, 0x1f3a32, 0x1f3a32, 0xeceae4, 0xeceae4], 0xeceae4, 0x23262a),
     manager: () => suit([0x2a2f3c], 0x2a2f3c, 0x2a2f3c),
     security: () => suit([0x1d2a3a, 0x1d2a3a, 0xdfe5ea, 0xdfe5ea], 0xdfe5ea, 0x1a2230),
+    mechanic: () => suit([0x2b3b57, 0x2b3b57, 0x2b3b57, 0x2b3b57, 0x2b3b57], 0x2b3b57, 0x27344c),
     cashier: () => suit([0xc4252b, 0xc4252b, 0xc4252b, 0xc4252b, 0xeceae4], 0xc4252b, 0x23262a),
   }[wear]();
   const bands = PARTS.map((_, i) => {
@@ -274,7 +275,7 @@ function workLook(skin: number, wear: Wear): Look {
     }
   });
   const face = { ...randomFace('civilian', skin, hair), lips: undefined };
-  const office = wear === 'cashier' || wear === 'teller' || wear === 'manager' || wear === 'security';
+  const office = wear === 'cashier' || wear === 'teller' || wear === 'manager' || wear === 'security' || wear === 'mechanic';
   if (!office) face.glasses = false;
   const outfit: Outfit = {
     ...look.outfit!, hat: wear === 'security' ? 'cap' : 'none', hatColour: 0x1a2230, bag: 'none', scarf: null, hiVis: false,

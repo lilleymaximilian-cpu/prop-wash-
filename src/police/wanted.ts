@@ -12,6 +12,8 @@ export class Wanted {
   readonly going = new Vector3();
   /** Seconds since any officer saw them. */
   unseen = 0;
+  /** Hiding in the lock-ups: 1 among them, 2 inside one. */
+  low: 0 | 1 | 2 = 0;
   /** Seconds since they last used a weapon. */
   calm = Infinity;
   /** How long an officer has had hold of them (s). */
@@ -59,8 +61,8 @@ export class Wanted {
   /** Seconds the first units have been on their way without anyone getting there. */
   private coming = 0;
 
-  /** `seen`: an officer has them in sight; `there`: somebody's got to where they were last seen. Returns true when a star has just gone. */
-  update(dt: number, seen: boolean, there: boolean): boolean {
+  /** `seen`: an officer has them in sight; `there`: somebody's got to where they were last seen; `low`: how much quicker it blows over where they're hiding. Returns true when a star has just gone. */
+  update(dt: number, seen: boolean, there: boolean, low = 1): boolean {
     this.calm += dt;
     this.dispatchIn -= dt;
     if (!this.stars) return false;
@@ -72,7 +74,7 @@ export class Wanted {
     // It doesn't start to blow over until they've turned up and not found you.
     this.coming = there || seen ? 0 : this.coming + dt;
     if (seen) this.unseen = 0;
-    else if (there || this.unseen < 2 || this.coming > POLICE.waitSec) this.unseen += dt;
+    else if (there || this.unseen < 2 || this.coming > POLICE.waitSec) this.unseen += dt * low;
     if (this.unseen < POLICE.coolSec[this.stars - 1]!) return false;
     this.stars--;
     this.unseen = 0;

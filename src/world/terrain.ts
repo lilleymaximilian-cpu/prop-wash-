@@ -57,9 +57,15 @@ function heightWithZones(x: number, z: number, levels: Map<FlatZone, number>): n
   // (The levels were put in in the zones' own order, so the first `size` of them are the ones worked out.)
   for (let i = 0, n = levels.size; i < n; i++) {
     const zone = FLAT_ZONES[i]!;
-    const far = zone.radius + ZONE_BLEND;
     const dx = x - zone.x;
     const dz = z - zone.z;
+    if (zone.box) {
+      const { hx, hz, blend } = zone.box;
+      const out = Math.hypot(Math.max(0, Math.abs(dx) - hx), Math.max(0, Math.abs(dz) - hz));
+      if (out < blend) h += (levels.get(zone)! - h) * (1 - smoothstep(0, blend, out));
+      continue;
+    }
+    const far = zone.radius + ZONE_BLEND;
     const d2 = dx * dx + dz * dz;
     if (d2 >= far * far) continue;
     const level = levels.get(zone)!;
