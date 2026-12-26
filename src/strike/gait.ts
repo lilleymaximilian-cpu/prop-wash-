@@ -78,14 +78,14 @@ const HIP_UP = 0.91;
 
 /** At each speed (m/s): how long a stride takes (s), how much of it a foot is down for, and how far ahead of the hip it lands (share of its ground travel). */
 const PACE: readonly (readonly [number, number, number, number])[] = [
-  [0, 1.5, 0.64, 0.5],
-  [0.7, 1.28, 0.6, 0.47],
-  [1.4, 1.06, 0.55, 0.45],
-  [2.4, 0.78, 0.45, 0.43],
-  [3.6, 0.72, 0.32, 0.39],
-  [5, 0.65, 0.26, 0.38],
-  [6.8, 0.57, 0.215, 0.38],
-  [9, 0.49, 0.185, 0.38],
+  [0, 1.4, 0.64, 0.5],
+  [0.7, 1.16, 0.6, 0.47],
+  [1.4, 0.9, 0.56, 0.46],
+  [2.4, 0.61, 0.44, 0.44],
+  [3.6, 0.56, 0.33, 0.38],
+  [5, 0.51, 0.265, 0.35],
+  [6.8, 0.46, 0.22, 0.34],
+  [9, 0.42, 0.19, 0.3],
 ];
 
 function pace(v: number, k: 1 | 2 | 3): number {
@@ -96,8 +96,10 @@ function pace(v: number, k: 1 | 2 | 3): number {
   return a[k] + (b[k] - a[k]) * clamp((v - a[0]) / (b[0] - a[0]), 0, 1);
 }
 
-/** Strides a second at `v` m/s. */
-export const cadence = (v: number): number => 1 / pace(v, 1);
+/** Going sideways the steps are shorter and quicker: this share of the time, at a full sidestep. */
+const beat = (way: number): number => 1 - 0.3 * Math.sin(way) ** 2;
+/** Strides a second at `v` m/s, going `way` (rad) from where he's facing. */
+export const cadence = (v: number, way = 0): number => 1 / (pace(v, 1) * beat(way));
 
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const smooth = (a: number, b: number, v: number) => {
@@ -206,28 +208,31 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
     const w = run < 1 ? loop(WALK[k], t) : 0;
     return run > 0 ? w + (loop(RUN[k], t) - w) * run : w;
   };
+  const cw = Math.cos(way);
+  const sw = Math.sin(way);
   // Slow, everything's smaller.
   const big = m * (0.45 + 0.55 * smooth(0, 1.3, v));
 
   // Hips turn part of the way towards a sidestep.
   const side = clamp(way, -0.9, 0.9) * 0.5 * m;
-  const bob = (mix('hip', u) - (0.957 + 0.013 * run)) * LEG * (1 + 0.15 * sprint);
-  const sit = m * (0.03 + 0.012 * run) + g.low;
+  const bob = (mix('hip', u) - (0.957 + 0.013 * run)) * LEG * (1 - 0.25 * run - 0.15 * sprint);
+  const sit = m * (0.018 + 0.022 * run) + g.low;
   const hy = HIP_UP + bob * big - sit;
   const py = mix('hipYaw', u) * big - side;
   const pr = -mix('hipRoll', u) * big * 0.8 - g.bank * 0.5;
-  a[P.pelvis * 3] = 0;
+  // Running, he leans into it from the hips down, not just with his chest.
+  const px = -(0.03 + 0.07 * run + 0.07 * sprint) * m * (back ? -0.4 : cw) - clamp(g.push * 0.008, -0.07, 0.07);
+  a[P.pelvis * 3] = px;
   a[P.pelvis * 3 + 1] = py;
   a[P.pelvis * 3 + 2] = pr;
-  qp.setFromEuler(e.set(0, py, pr, 'XYZ'));
+  qp.setFromEuler(e.set(px, py, pr, 'XYZ'));
   out.drop = HIP_UP - hy;
 
-  const T = pace(v, 1);
+  const T = pace(v, 1) * beat(way);
   const duty = pace(v, 2);
   const travel = (v * T * duty) / g.size;
-  const lead = travel * pace(v, 3);
-  const cw = Math.cos(way);
-  const sw = Math.sin(way);
+  const ahead = pace(v, 3);
+  const lead = travel * (ahead + (0.5 - ahead) * sw * sw);
   for (let i = 0; i < 2; i++) {
     const t = u + i * 0.5;
     const p = t - Math.floor(t);
@@ -235,25 +240,29 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
     let up: number;
     let tip: number;
     if (p < duty) {
+      // The heel stays down until he's over it, then he pushes off.
       const k = p / duty;
+      const h = k ** (1 + 0.45 * run);
       fore = lead - travel * k;
       const w = along(WALK.stance.up, k);
-      up = w + (along(RUN.stance.up, k) - w) * run;
+      up = w + (along(RUN.stance.up, h) - w) * run;
       const wt = along(WALK.stance.pitch, k);
-      tip = wt + (along(RUN.stance.pitch, k) - wt) * run;
+      tip = wt + (along(RUN.stance.pitch, h) + 0.1 * Math.max(0, 1 - k * 4) - wt) * run;
     } else {
       const k = (p - duty) / (1 - duty);
       const w = along(WALK.swing.fore, k);
-      const f = w + (along(RUN.swing.fore, k) - w) * run;
+      // (The heel comes up under him rather than trailing out behind.)
+      const r = along(RUN.swing.fore, k);
+      const f = w + ((r < 0 ? r * 0.45 : r) - w) * run;
       fore = lead - travel * (1 - f);
       const wu = along(WALK.swing.up, k);
-      up = wu + (along(RUN.swing.up, k) * (1 + 0.16 * sprint) - wu) * run;
+      up = wu + (along(RUN.swing.up, k) * (0.86 + 0.14 * sprint) - wu) * run;
       const wt = along(WALK.swing.pitch, k);
       tip = wt + (along(RUN.swing.pitch, k) - wt) * run;
       // At a sprint the knee drives up in front as the leg comes through.
       const drive = Math.sin(Math.PI * smooth(0.42, 1, k)) * sprint;
-      fore += 0.12 * drive;
-      up += 0.1 * drive;
+      fore += 0.05 * drive;
+      up += 0.06 * drive;
     }
     // Low down there's less room to lift them.
     up *= big * LEG * (1 - 0.45 * smooth(0.1, 0.35, g.low));
@@ -280,10 +289,10 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
   const lean = -(mix('lean', u) - 0.07 * (1 - run)) * m * (1 + 0.45 * sprint) * (back ? -0.3 : cw) - clamp(g.push * 0.018, -0.16, 0.16);
   const ty = mix('chestYaw', u) * big * (1 + 0.35 * sprint) - side * 0.15;
   const tr = -mix('chestRoll', u) * big - g.bank;
-  a[P.torso * 3] = lean;
+  a[P.torso * 3] = lean - px * 0.35;
   a[P.torso * 3 + 1] = ty - py;
   a[P.torso * 3 + 2] = tr - pr;
-  a[P.head * 3] = -lean * 0.85;
+  a[P.head * 3] = -(lean + px * 0.65) * 0.85;
   a[P.head * 3 + 1] = -ty * 0.9;
   a[P.head * 3 + 2] = -tr * 0.8;
 

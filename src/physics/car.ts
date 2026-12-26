@@ -75,6 +75,9 @@ const TYRE_RATE = 1.3;
  * stops the car far quicker than that, but the crumple takes it; it doesn't stand the car on its nose.
  */
 const MAX_DIVE = 14;
+/** Share of the weight thrown forwards and outwards that reaches the springs. */
+const DIVE = 0.7;
+const LEAN = 0.62;
 const ahead = new Vector3();
 const GEARS = 5;
 /**
@@ -90,6 +93,7 @@ const BITE_OFF = 14;
 const KEY_TURN = 7;
 const KEY_BACK = 10;
 const STICK_TURN = 26;
+const STICK_CURVE = 1.3;
 /** The light bar's face, off and lit. */
 const BAR_OFF = 0x5a6068;
 const BAR_ON = 0xffffff;
@@ -689,8 +693,10 @@ export class Car {
 
     // The pedals and the wheel: quick, but they have some travel.
     this.bite += MathUtils.clamp((input ? brake : 1) - this.bite, -BITE_OFF * dt, BITE_ON * dt);
-    const want = MathUtils.clamp(input?.steer ?? 0, -1, 1);
-    const key = Math.abs(want) > 0.98 || want === 0;
+    const push = MathUtils.clamp(input?.steer ?? 0, -1, 1);
+    const key = Math.abs(push) > 0.98 || push === 0;
+    // (Gentler near the middle, for small corrections.)
+    const want = Math.sign(push) * Math.abs(push) ** STICK_CURVE;
     const rate = (!key ? STICK_TURN : Math.abs(want) > Math.abs(this.steer) || want * this.steer < 0 ? KEY_TURN : KEY_BACK) * dt;
     this.steer += MathUtils.clamp(want - this.steer, -rate, rate);
 
@@ -843,8 +849,9 @@ export class Car {
     }
     if (contacts > 0) {
       // Weight shifts back as it pulls away and forwards under braking; outwards in a corner.
-      pitchT += along * this.cgHeight * Math.min(1, contacts / 2);
-      rollT += across * this.cgHeight * Math.min(1, contacts / 2);
+      // (The suspension's arms and the anti-roll bars take the rest.)
+      pitchT += along * this.cgHeight * DIVE * Math.min(1, contacts / 2);
+      rollT += across * this.cgHeight * LEAN * Math.min(1, contacts / 2);
     }
     this.vy += lift * dt;
     this.pitchRate += (pitchT / this.pitchR2) * dt;

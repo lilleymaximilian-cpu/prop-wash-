@@ -2767,6 +2767,9 @@ function handleActions(pressed: Record<Action, boolean>, throttle: number, jump:
 }
 
 
+/** How far the chase camera is turned towards the way a slide is going (rad). */
+let slideYaw = 0;
+
 /**
  * Camera while driving. Chase: behind and above the car, following smoothly
  * (it swings round wide in a fast turn, like a car game's camera). Bonnet: low
@@ -2813,7 +2816,11 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
     const top = Math.max(0, Math.min(1, -lookPitch / 0.45));
     v.local(0, v.height * 0.7, carCentre);
     v.local(-(bus ? 15 : d.chaseBack) * (1 - 0.75 * top), d.chaseUp + v.height * (bus ? 0.85 : 0.5) + top * (bus ? 22 : 16), carFrom);
-    carFrom.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
+    // In a slide it looks part of the way towards where you're really going, not just where the nose points.
+    const going = v === car && car.speed > 4 && !lookBack ? Math.max(-0.5, Math.min(0.5, Math.atan2(car.side, car.speed) * 0.55)) : 0;
+    slideYaw += (going - slideYaw) * Math.min(1, dt * 5);
+    const round = -lookYaw - slideYaw;
+    carFrom.sub(carCentre).applyAxisAngle(UP, round).add(carCentre);
     carFrom.y = Math.max(carFrom.y, terrainHeight(carFrom.x, carFrom.z) + 1);
     // Never behind a wall: pulled in towards the car if something's between them.
     const back = camRay.copy(carFrom).sub(carCentre);
@@ -2823,7 +2830,8 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
       if (wall !== null) carFrom.copy(carCentre).addScaledVector(back, Math.max(0.8, wall - 0.4));
     }
     if (!carCamReady || glance) carCam.copy(carFrom);
-    else carCam.lerp(carFrom, Math.min(1, dt * d.chaseFollow));
+    // (Quicker the faster you go, so the car doesn't run away from it.)
+    else carCam.lerp(carFrom, 1 - Math.exp(-dt * (d.chaseFollow + (v === car ? Math.abs(car.speed) * 0.16 : 0))));
     // The camera trails behind where it should be: keep that out of walls too.
     const trail = camRay.copy(carCam).sub(carCentre);
     const far = trail.length();
@@ -2832,7 +2840,7 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
       if (wall !== null) carCam.copy(carCentre).addScaledVector(trail, Math.max(0.8, wall - 0.4));
     }
     v.local(4 * (1 - top) + 1.5 * top, v.height * 0.7, carAt);
-    carAt.sub(carCentre).applyAxisAngle(UP, -lookYaw).add(carCentre);
+    carAt.sub(carCentre).applyAxisAngle(UP, round).add(carCentre);
     carAt.y += Math.max(0, lookPitch) * 8;
   }
   carCamReady = true;

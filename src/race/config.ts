@@ -153,6 +153,11 @@ export const CHASSIS = {
   brakeRear: 0.82,
   /** Grip the brakes hand back at full steering. */
   brakeTurn: 0.86,
+  /** Braking in a slide: from this angle, fully by this one (rad), the brakes work against the way it's really going, with this share of the grip, and the nose comes round to it this firmly (1/s²). */
+  skidFrom: 0.13,
+  skidFull: 0.38,
+  skidGrip: 0.94,
+  skidAlign: 26,
 
   // Driver aids
   traction: 0.95,

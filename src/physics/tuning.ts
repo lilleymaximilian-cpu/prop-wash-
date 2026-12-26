@@ -23,6 +23,13 @@ const BASE: TyreSpec = {
   lockSlow: 1,
   lockFast: 0.85,
   topSpeed: 60,
+  /** How fast the front wheels turn, how firmly they correct the car, and how far past their best they go. */
+  rack: 6,
+  steerHelp: 0.1,
+  scrub: 1.2,
+  /** Holds it to the turn you asked for, and pulls it out of a slide you didn't. */
+  stability: 4,
+  hold: 9,
 
   // Tyres
   /** Where they grip best: about 6 degrees. */
@@ -38,8 +45,9 @@ const BASE: TyreSpec = {
   along: 1.2,
   /** Grip kept back for turning when you steer on the brakes. */
   brakeSteer: 0.84,
-  /** Holds the back end in line on the brakes. */
-  stability: 9,
+  /** Braking in a slide: how much of the grip slows it, and how firmly the nose comes back into line. */
+  skidGrip: 0.98,
+  skidAlign: 18,
 
   // Engine
   driveFront: 0,
@@ -53,14 +61,13 @@ const BASE: TyreSpec = {
   handGrip: 0.3,
   handDrag: 0.34,
   /** Seconds for the back to let go, and to come back. */
-  handOn: 0.14,
-  handOff: 0.45,
+  handOn: 0.09,
+  handOff: 0.4,
+  handKick: 5,
 
   // Drifting
   /** How much the throttle keeps the back loose. */
   slideGas: 0.34,
-  /** Share of the counter-steering done for you. */
-  counterSteer: 1.06,
   /** Higher: swings more slowly, easier to catch. */
   calm: 2.6,
   /** Angle past which you get help back (0.7 is 40 degrees). */
@@ -82,8 +89,8 @@ export const TYRES: Record<string, TyreSpec> = {
   offroader: kind({ driveFront: 0.4, topSpeed: 44, turnInertia: 1.15, peakFront: 0.12, peakRear: 0.13 }),
   technical: kind({ topSpeed: 38, turnInertia: 1.2, peakFront: 0.12, peakRear: 0.13 }),
   mrap: kind({ driveFront: 0.5, topSpeed: 30, turnInertia: 1.3, rearBias: 1.15, handGrip: 0.55, peakFront: 0.13, peakRear: 0.14 }),
-  bus: kind({ topSpeed: 21, turnInertia: 1.4, rearBias: 1.3, handGrip: 0.8, lock: 0.7 }),
-  tank: kind({ driveFront: 0.5, topSpeed: 19, turnInertia: 1, rearBias: 1.2, handGrip: 0.6, lock: 0.77 }),
+  bus: kind({ topSpeed: 21, turnInertia: 1.4, rearBias: 1.3, handGrip: 0.8, handKick: 0, lock: 0.7 }),
+  tank: kind({ driveFront: 0.5, topSpeed: 19, turnInertia: 1, rearBias: 1.2, handGrip: 0.6, handKick: 1, lock: 0.77 }),
 };
 
 /** Skid marks: how hard a wheel has to be sliding (0…1) before it leaves any, and how dark they get. */

@@ -212,6 +212,8 @@ const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
 const OP_PITCH = -0.16;
 const OP_YAW = 0.85;
 const OP_CARRY = new Matrix4().makeTranslation(new Vector3(0.02, -0.06, -0.01).applyQuaternion(new Quaternion().setFromEuler(new Euler(OP_PITCH, OP_YAW, 0)).invert()));
+/** Sprinting: tucked in high against the vest. */
+const OP_SPRINT = new Vector3(0.03, 0.01, 0.0).applyQuaternion(new Quaternion().setFromEuler(new Euler(0.55, 0.95, 0.35)).invert());
 /** Aiming: turned side-on by this much (rad), the butt against the front of his shoulder. */
 const OP_BLADED = -0.55;
 const OP_AIM = new Matrix4().makeTranslation(-0.05, 0.16, -0.1);
@@ -461,7 +463,7 @@ export class Pilot {
     this.give *= Math.exp(-dt * 7.5);
     this.aloft += ((this.air ? 1 : 0) - this.aloft) * k(this.air ? 11 : 16);
     // The stride keeps time with the ground: see gait.ts. Turning on the spot he picks his feet up and puts them down.
-    const stride = this.prone > 0.5 ? this.pace * 0.95 : this.pace > 0.15 ? cadence(this.pace) : this.shuffle * 1.5;
+    const stride = this.prone > 0.5 ? this.pace * 0.95 : this.pace > 0.15 ? cadence(this.pace, this.way) : this.shuffle * 1.5;
     this.phase += dt * stride * Math.PI * 2;
     this.crouch += ((this.crouched || this.proned ? 1 : 0) - this.crouch) * k(10);
     this.kneel += ((this.gait === 0 ? 1 : 0) - this.kneel) * k(8);
@@ -491,9 +493,9 @@ export class Pilot {
     if (this.seated) return this.aiming ? RIFLE_AIM : RIFLE_CARRY;
     if (this.aiming) return OP_AIM;
     const c = OP_CARRY.elements;
-    const r = RIFLE_CARRY.elements;
     const k = this.hard;
-    return carried.makeTranslation(c[12]! + (r[12]! - c[12]!) * k, c[13]! + (r[13]! - c[13]!) * k, c[14]! + (r[14]! - c[14]!) * k);
+    const r = OP_SPRINT;
+    return carried.makeTranslation(c[12]! + (r.x - c[12]!) * k, c[13]! + (r.y - c[13]!) * k, c[14]! + (r.z - c[14]!) * k);
   }
 
   /**

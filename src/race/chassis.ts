@@ -21,6 +21,10 @@ const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? 
 
 /** Sideways grip for a slip of `x` peaks: 1 at the peak, then easing off slowly enough to catch. */
 const curve = (x: number): number => Math.sin(1.4 * Math.atan(2.08 * x));
+const smooth = (a: number, b: number, x: number): number => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 /** The slip (in peaks) that gives a share `f` of the most: the curve, backwards. */
 const slipFor = (f: number): number => Math.tan(Math.asin(clamp(f, -0.995, 0.995)) / 1.4) / 2.08;
 
@@ -174,29 +178,45 @@ export class Chassis {
     const vr = this.v - C.back * this.r;
     const vm = Math.max(1, Math.hypot(this.u, vr));
     const stop = p.brake > 0 ? useF * capF * cos + useR * capR : 0;
-    const along = (p.brake > 0 ? 0 : push) - stop - (drag * this.u) / vm - sideF * sin;
-    const acrossF = sideF * cos - (p.brake > 0 ? useF * capF * sin : 0);
-    const acrossR = sideR - (drag * vr * 0.35) / vm;
+    let along = (p.brake > 0 ? 0 : push) - stop - (drag * this.u) / vm - sideF * sin;
+    let acrossF = sideF * cos - (p.brake > 0 ? useF * capF * sin : 0);
+    let acrossR = sideR - (drag * vr * 0.35) / vm;
+    // Braking while it's sliding: every tyre scrubs against the way it's really
+    // moving, so the whole slide slows down, sideways as much as forwards.
+    const off = speed > 2 ? Math.atan2(Math.abs(this.v), Math.abs(this.u)) : 0;
+    const skid = p.brake > 0 ? smooth(C.skidFrom, C.skidFull, off) * Math.min(1, p.brake / (grip * 0.6)) : 0;
+    if (skid > 0) {
+      const vf = this.v + C.front * this.r;
+      const f = (capF * C.skidGrip) / Math.max(1, Math.hypot(this.u, vf));
+      const r = (capR * C.skidGrip) / vm;
+      along += (-(f + r) * this.u - along) * skid;
+      acrossF += (-f * vf - acrossF) * skid;
+      acrossR += (-r * vr - acrossR) * skid;
+    }
     const across = acrossF + acrossR;
 
-    let twist = (C.front * acrossF - C.back * acrossR) / C.turnInertia;
+    // (Mid-skid the pull's shared evenly; which end is heavier doesn't swing it.)
+    let twist = ((C.front * acrossF - C.back * acrossR) / C.turnInertia) * (1 - 0.8 * skid);
+    const aids = 1 - skid;
     const path = across / Math.max(6, speed);
     if (this.sideways) {
       // Your slide: calmed enough to hold, and helped back from too big an angle.
-      twist -= (this.r - path) * C.slideCalm;
+      twist -= (this.r - path) * C.slideCalm * aids;
       const enough = C.slideMost * (0.3 + 0.7 * into) * (0.55 + 0.45 * Math.max(p.gas, this.held));
       const past = angled - enough;
-      if (past > 0) twist -= Math.sign(this.slide) * Math.min(1, past * 3) * C.slideHelp * (1 - 0.75 * this.held);
+      if (past > 0) twist -= Math.sign(this.slide) * Math.min(1, past * 3) * C.slideHelp * (1 - 0.75 * this.held) * aids;
     } else {
       // Stability control: brakes a wheel to pull it back into line if it turns more than you asked.
       const extra = this.r - clamp(this.r, Math.min(0, goal) - 0.06, Math.max(0, goal) + 0.06);
       // (Not when that turn is what's straightening it out.)
       const mending = angled > 0.05 && this.r * this.slide < 0;
-      if (!mending) twist -= extra * C.stability;
+      if (!mending) twist -= extra * C.stability * aids;
       const out = angled - C.stabilityFrom;
-      if (out > 0) twist -= Math.sign(this.slide) * Math.min(1, out * 8) * C.stabilityPull;
-      if (!mending) twist -= (this.r - path) * C.calm;
+      if (out > 0) twist -= Math.sign(this.slide) * Math.min(1, out * 8) * C.stabilityPull * aids;
+      if (!mending) twist -= (this.r - path) * C.calm * aids;
     }
+    // On the brakes the nose comes round to the way it's going, steadily: it never swings past.
+    if (skid > 0) twist -= (this.slide * C.skidAlign * (1 - 0.25 * into) + (this.r - path) * 2.2 * Math.sqrt(C.skidAlign)) * skid;
 
     const u = this.u + (along + p.more + this.r * this.v) * dt;
     this.v += (across + p.bank - this.r * this.u) * dt;
@@ -205,8 +225,8 @@ export class Chassis {
 
     const moving = clamp((speed - 3) / 6, 0, 1);
     this.bite = moving * Math.abs(slipF / C.peakFront);
-    this.slideFront = moving * clamp((Math.abs(slipF) - C.peakFront * 1.7) / 0.3, 0, 1);
-    this.slideRear = Math.max(moving * clamp((Math.abs(slipR) - C.peakRear * 1.6) / 0.3, 0, 1), moving * this.held * 0.85, this.sideways ? over * p.gas : 0);
+    this.slideFront = moving * Math.max(clamp((Math.abs(slipF) - C.peakFront * 1.7) / 0.3, 0, 1), skid * 0.8);
+    this.slideRear = Math.max(moving * clamp((Math.abs(slipR) - C.peakRear * 1.6) / 0.3, 0, 1), moving * this.held * 0.85, moving * skid * 0.8, this.sideways ? over * p.gas : 0);
     this.ride(dt, along, across);
   }
 

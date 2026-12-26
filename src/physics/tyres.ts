@@ -6,6 +6,8 @@
  * together (the friction circle). Braking moves weight onto the front, pulling
  * away moves it back. A tyre grips best a few degrees off the way it's rolling,
  * or turning 10-15% slower than the road; past that, or locked, it grips less.
+ * Braked while it's already sliding, a tyre scrubs against the way it's really
+ * going, whichever way the car points, so the brakes always end a slide.
  * Everything else (trail braking, power slides, handbrake turns, spins) comes
  * out of that rather than being switched on.
  *
@@ -50,15 +52,24 @@ export interface TyreSpec {
   handDrag: number;
   handOn: number;
   handOff: number;
-  /** In a slide: how much the throttle loosens the back, how much of the counter-steer is done for you, and how the swing is calmed (1/s). */
+  /** The flick a pull of it gives the back, the way you're steering (1/s²). */
+  handKick: number;
+  /** How fast the front wheels turn (rad/s), how firmly they correct a car that isn't turning as asked, and the most they're turned past their best. */
+  rack: number;
+  steerHelp: number;
+  scrub: number;
+  /** In a slide: how much the throttle loosens the back, and how the swing is calmed (1/s). */
   slideGas: number;
-  counterSteer: number;
   calm: number;
   /** Past this angle (rad) it's helped back, this hard (1/s²). Push on regardless and it still spins. */
   softLimit: number;
   softHelp: number;
-  /** With your foot on the brake and no handbrake, how firmly a loose back end is held (1/s²). */
+  /** Held in line when you haven't asked for a slide: for turning more than the wheel asks (1/s), and for sliding (1/s²). */
   stability: number;
+  hold: number;
+  /** Braking in a slide: the share of the grip that slows it, and how firmly the nose comes round to the way it's going (1/s²). */
+  skidGrip: number;
+  skidAlign: number;
 }
 
 export interface TyreInput {
@@ -96,8 +107,15 @@ export class TyreState {
   slideRear = 0;
   /** The car's angle to the way it's going (rad, + = nose to the right of it). */
   slide = 0;
+  /** You're sliding it on purpose: the handbrake, or your foot hard down in a tight turn. */
+  sideways = false;
 
   still(): void {
+    this.sideways = false;
+    this.zero();
+  }
+
+  private zero(): void {
     this.u = this.v = this.r = this.angle = this.held = this.slipFront = this.slipRear = 0;
     this.lockFront = this.lockRear = this.spinRear = this.slideFront = this.slideRear = this.slide = 0;
   }
@@ -111,12 +129,12 @@ const curve = (x: number): number => Math.sin(1.4 * Math.atan(2.08 * x));
 /** Slip along the road for a share `f` of peak grip used: a tenth or so at the peak. */
 const alongSlip = (f: number): number => 0.12 * (1 - Math.sqrt(Math.max(0, 1 - f * f)));
 
-/** The biggest angle worth turning the front wheels to at speed `u`: any more only scrubs. */
-export function lockAt(c: TyreSpec, u: number, grip: number): number {
-  const a = Math.abs(u);
-  const share = c.lockSlow + (c.lockFast - c.lockSlow) * Math.min(1, a / c.topSpeed);
-  return Math.min(c.lock, Math.atan((c.wheelbase * grip * share) / Math.max(4, a * a)) + c.peakFront * 0.4 * share);
-}
+/** The slip (in peaks) that gives a share `f` of the most: the curve, backwards. */
+const slipFor = (f: number): number => Math.tan(Math.asin(f) / 1.4) / 2.08;
+const smooth = (a: number, b: number, x: number): number => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 /** One fixed step. `more` (m/s²) is everything else along the car: air, rolling, hills. */
 export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, more = 0): void {
@@ -125,14 +143,30 @@ export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, mo
   const way = Math.max(3, Math.abs(s.u));
 
   // The handbrake takes the back wheels' grip away, and gives it back, over a moment.
-  const goal = clamp(p.handbrake, 0, 1);
-  s.held += clamp(goal - s.held, -dt / c.handOff, dt / c.handOn);
+  const pulled = clamp(p.handbrake, 0, 1);
+  s.held += clamp(pulled - s.held, -dt / c.handOff, dt / c.handOn);
 
-  // Where the front wheels point: what you ask for, plus a hand with the counter-steer in a slide.
+  // Where the front wheels point. The wheel asks for a share of the grip, so it
+  // means the same at any speed; they're turned to what that needs, corrected by
+  // how the car's really turning, and never past where they'd only scrub (which,
+  // in a slide, is opposite lock).
   s.slide = speed > 2 && s.u > 0 ? -Math.atan2(s.v, s.u) : 0;
-  const loose = clamp((Math.abs(s.slide) - 0.09) / 0.12, 0, 1);
-  const wanted = p.steer * lockAt(c, s.u, p.grip) - s.slide * c.counterSteer * loose;
-  s.angle = clamp(wanted, -c.lock, c.lock);
+  const angled = Math.abs(s.slide);
+  const share = c.lockSlow + (c.lockFast - c.lockSlow) * Math.min(1, Math.abs(s.u) / c.topSpeed);
+  const tight = Math.tan(c.lock) / c.wheelbase;
+  const sharp = clamp((p.steer * share * p.grip) / Math.max(9, s.u * s.u), -tight, tight);
+  const goal = sharp * s.u;
+  let wanted = Math.atan(c.wheelbase * sharp);
+  if (s.u > 5) {
+    const flow = Math.atan2(s.v + half * s.r, way);
+    wanted += slipFor(clamp((sharp * s.u * s.u) / p.grip, -0.985, 0.985)) * (c.peakFront - c.peakRear) + (goal - s.r) * c.steerHelp;
+    wanted = clamp(wanted, flow - c.peakFront * c.scrub, flow + c.peakFront * c.scrub);
+  }
+  s.angle += clamp(clamp(wanted, -c.lock, c.lock) - s.angle, -c.rack * dt, c.rack * dt);
+  const into = s.slide === 0 ? Math.abs(p.steer) : clamp(p.steer * Math.sign(s.slide), 0, 1);
+  if (speed > 6 && (s.held > 0.2 || (angled > 0.2 && p.gas > 0.6 && into > 0.5))) s.sideways = true;
+  else if (s.held < 0.05 && ((angled < 0.07 && Math.abs(s.r - goal) < 0.25) || speed < 5)) s.sideways = false;
+  const loose = s.sideways ? clamp((angled - 0.09) / 0.12, 0, 1) : 0;
 
   if (s.u < 0 ? Math.abs(s.v) < 3 : s.u < 5 && Math.abs(s.v) < 1.6) {
     crawl(c, s, p, dt, more);
@@ -158,11 +192,10 @@ export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, mo
   // The engine, at the wheels it turns.
   const pushF = p.drive * c.driveFront;
   const pushR = p.drive * (1 - c.driveFront) * (1 - 0.8 * s.held);
-  // (Traction control lets go as you turn in, so you can power slide; steer straight and it gathers the car up.)
-  const into = s.slide === 0 ? Math.abs(p.steer) : clamp(p.steer * Math.sign(s.slide), 0, 1);
+  // (Traction control lets go only when you're hard into the turn, so a power slide is something you ask for.)
   const grown = c.traction + (c.tractionFast - c.traction) * clamp((speed - 16) / 15, 0, 1);
   const calmed = Math.min(grown, 0.68);
-  const spare = calmed + (grown + (1 - grown) * loose - calmed) * Math.min(1, into * 1.6);
+  const spare = s.sideways ? grown + (1 - grown) * loose * into : calmed + (grown - calmed) * smooth(0.6, 0.95, into) * p.gas;
   const front1 = front * c.launch;
   const back1 = back * c.launch;
   const gotF = Math.min(pushF, front1 * 0.85);
@@ -189,23 +222,45 @@ export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, mo
   const drag = s.held * c.handDrag * back;
   const vr = s.v - half * s.r;
   const vm = Math.max(1, Math.hypot(s.u, vr));
-  const along = gotF * cos + gotR - (useF * front * cos + useR * back) * c.along - (drag * s.u) / vm - sideF * lean * sin + more;
-  const across = (sideF * cos + sideR) * lean + (gotF - useF * front) * sin - (drag * vr * 0.35) / vm;
+  let along = gotF * cos + gotR - (useF * front * cos + useR * back) * c.along - (drag * s.u) / vm - sideF * lean * sin;
+  let acrossF = sideF * lean * cos + (gotF - useF * front) * sin;
+  let acrossR = sideR * lean - (drag * vr * 0.35) / vm;
+
+  // Braking while it's sliding: every tyre scrubs against the way it's really
+  // moving, so the whole slide slows down, sideways as much as forwards.
+  const off = speed > 2 ? Math.atan2(Math.abs(s.v), Math.abs(s.u)) : 0;
+  const skid = slow > 0 ? smooth(0.1, 0.36, off) * Math.min(1, slow / (p.grip * 0.6)) : 0;
+  if (skid > 0) {
+    const vf = s.v + half * s.r;
+    const f = (p.grip * 0.5 * c.skidGrip) / Math.max(1, Math.hypot(s.u, vf));
+    const r = (p.grip * 0.5 * c.skidGrip) / vm;
+    along += (-(f + r) * s.u - along) * skid;
+    acrossF += (-f * vf - acrossF) * skid;
+    acrossR += (-r * vr - acrossR) * skid;
+  }
+  along += more;
+  const across = acrossF + acrossR;
 
   // Turning: the front pulls the nose round, the back pulls it straight.
   const inertia = half * half * c.turnInertia;
-  let twist = (half * (sideF * lean * cos + (gotF - useF * front) * sin) - half * (sideR * lean - (drag * vr * 0.35) / vm)) / inertia;
+  let twist = (half * (acrossF - acrossR)) / inertia;
   const path = across / Math.max(6, speed);
-  twist -= (s.r - path) * c.calm * (0.25 + 0.75 * loose);
-  // Helped back, a little, from too big an angle: as big as the wheel and the throttle ask for.
-  const enough = c.softLimit * (0.3 + 0.7 * into) * (0.55 + 0.45 * Math.max(p.gas, s.held));
-  const over = Math.abs(s.slide) - enough;
-  if (over > 0) twist -= Math.sign(s.slide) * Math.min(1, over * 3) * c.softHelp * (1 - 0.75 * s.held);
-  // On the brakes, the back is held in line.
-  if (slow > 0 && s.held < 0.1) {
-    const out = Math.abs(s.slide) - 0.1;
-    if (out > 0) twist -= Math.sign(s.slide) * Math.min(1, out * 6) * c.stability;
+  if (s.sideways) {
+    twist += p.steer * s.held * c.handKick * clamp((speed - 5) / 6, 0, 1) * clamp((0.4 - s.slide * Math.sign(p.steer)) / 0.3, 0, 1);
+    twist -= (s.r - path) * c.calm * (0.25 + 0.75 * loose) * (1 - skid);
+    // Helped back, a little, from too big an angle: as big as the wheel and the throttle ask for.
+    const enough = c.softLimit * (0.3 + 0.7 * into) * (0.55 + 0.45 * Math.max(p.gas, s.held));
+    const over = angled - enough;
+    if (over > 0) twist -= Math.sign(s.slide) * Math.min(1, over * 3) * c.softHelp * (1 - 0.75 * s.held) * (1 - skid);
+  } else {
+    // Not asked for: held to the turn the wheel asks for, and pulled back into line.
+    const extra = s.r - clamp(s.r, Math.min(0, goal) - 0.06, Math.max(0, goal) + 0.06);
+    if (angled < 0.05 || s.r * s.slide > 0) twist -= (extra * c.stability + (s.r - path) * c.calm * 0.4) * (1 - skid);
+    const out = angled - 0.09;
+    if (out > 0) twist -= Math.sign(s.slide) * Math.min(1, out * 8) * c.hold * (1 - skid);
   }
+  // On the brakes the nose comes round to the way it's going, steadily: it never swings past.
+  if (skid > 0) twist -= (s.slide * c.skidAlign * (1 - 0.25 * into) + (s.r - path) * 2.2 * Math.sqrt(c.skidAlign)) * skid;
 
   // The same motion seen from a car that has turned a little.
   const u = s.u + (along + s.r * s.v) * dt;
@@ -214,11 +269,11 @@ export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, mo
   s.v = v;
   s.r = clamp(s.r + twist * dt, -4.2, 4.2);
 
-  s.lockFront = alongSlip(fF);
-  s.lockRear = Math.max(alongSlip(fR), s.held);
+  s.lockFront = Math.max(alongSlip(fF), skid);
+  s.lockRear = Math.max(alongSlip(fR), s.held, skid);
   const moving = clamp((speed - 3) / 6, 0, 1);
-  s.slideFront = moving * clamp((Math.abs(s.slipFront) - c.peakFront * 1.9) / 0.3, 0, 1);
-  s.slideRear = Math.max(moving * clamp((Math.abs(s.slipRear) - c.peakRear * 1.7) / 0.32, 0, 1), moving * s.held * 0.85, s.spinRear * p.gas);
+  s.slideFront = moving * Math.max(clamp((Math.abs(s.slipFront) - c.peakFront * 1.9) / 0.3, 0, 1), skid * 0.8);
+  s.slideRear = Math.max(moving * clamp((Math.abs(s.slipRear) - c.peakRear * 1.7) / 0.32, 0, 1), moving * s.held * 0.85, moving * skid * 0.8, s.spinRear * p.gas);
 }
 
 /** At walking pace, and backwards: it goes where the front wheels point. */
