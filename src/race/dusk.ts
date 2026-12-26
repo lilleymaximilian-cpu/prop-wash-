@@ -16,6 +16,7 @@ import {
   type Texture,
   Vector3,
   type WebGLRenderer,
+  Vector4,
 } from 'three';
 import { SHADOW_LAYER } from '../world/sky';
 
@@ -49,6 +50,8 @@ export const live = {
   uCheer: { value: 0 },
   /** How far you can see (m) before the haze has it. */
   uFar: { value: 620 },
+  /** Headlights: where each car is (x, z) and which way they point, as long as they're bright. */
+  uBeams: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
 };
 
 const HAZE = /* glsl */ `

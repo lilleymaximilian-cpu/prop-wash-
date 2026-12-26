@@ -157,7 +157,17 @@ export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, g
         diffuseColor.rgb = mix(tar, base, smoothstep(-px, px, past + 0.0));
       `,
       lit: /* glsl */ `
-        gl_FragColor.rgb += diffuseColor.rgb * vLamp;
+        // Headlights: worked out on the road itself, so they lie on every dip and crest.
+        vec3 beams = vec3(0.0);
+        for (int i = 0; i < 4; i++) {
+          vec2 ray2 = vWorldAt.xz - uBeams[i].xy;
+          float on = length(uBeams[i].zw);
+          vec2 dir2 = uBeams[i].zw / max(on, 0.001);
+          float ahead = dot(ray2, dir2);
+          float aside = (ray2.x * dir2.y - ray2.y * dir2.x) / (1.3 + max(ahead, 0.0) * 0.17);
+          beams += on * exp(-aside * aside) * smoothstep(1.6, 7.0, ahead) * exp(-max(ahead - 5.0, 0.0) * 0.085) * vec3(0.72, 0.82, 1.0);
+        }
+        gl_FragColor.rgb += diffuseColor.rgb * (vLamp + beams * 1.15);
         // The low sun, and the lamps, along the polished bits.
         vec3 look = normalize(vWorldAt - cameraPosition);
         vec3 rf = reflect(look, normalize(mix(vec3(0.0, 1.0, 0.0), vec3((g1.r - 0.5) * 0.45, 1.0, (g2.g - 0.5) * 0.3), 0.35)));
@@ -174,7 +184,7 @@ export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, g
       .replace('attribute vec4 paint;', 'attribute vec4 paint; attribute vec3 lamp; attribute vec3 kerbA; attribute vec3 kerbB; attribute vec3 vergeC; varying vec3 vLamp; varying vec3 vKerbA; varying vec3 vKerbB; varying vec3 vVerge;')
       .replace('vPaint = paint;', 'vPaint = paint; vLamp = lamp; vKerbA = kerbA; vKerbB = kerbB; vVerge = vergeC;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('varying vec4 vPaint;', 'varying vec4 vPaint; varying vec3 vLamp; varying vec3 vKerbA; varying vec3 vKerbB; varying vec3 vVerge;')
+      .replace('varying vec4 vPaint;', 'uniform vec4 uBeams[4]; varying vec4 vPaint; varying vec3 vLamp; varying vec3 vKerbA; varying vec3 vKerbB; varying vec3 vVerge;')
       .replaceAll('VERGE_COLOUR', 'vVerge')
       .replaceAll('KERB_A', 'vKerbA')
       .replaceAll('KERB_B', 'vKerbB')

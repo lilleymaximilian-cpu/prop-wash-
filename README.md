@@ -244,15 +244,17 @@ In co-op, the other players see your pilot (with your **P** tag), and your car w
 
 ## Race to Live
 
-Supercars, three laps, right through the town. Title menu (or pause menu) → **Race to Live** → **Start race**. Everyone drives the same car, in their own Hangar paint; your own car is back afterwards.
+Supercars, three laps, on a floodlit circuit of its own. Title menu (or pause menu) → **Race to Live** → **Start race**. Everyone drives the same car, in their own Hangar paint; your own car is back afterwards.
 
-- **The circuit** is 2 km on the town's own roads: past the Coach and Horses, round the south of downtown and the bank, through the tunnel, round the warehouse, past the petrol station and back by the south road. Continuous barriers keep you on it, yellow arrows show the bends, and the lit green posts are your next checkpoint. A lap takes about 70 to 90 seconds.
-- **On your own** you race the computer 1v1. **Rival** sets how good it is (Easy, Medium, Hard, Expert) and is remembered. It has the same car and the same physics as you; what changes is how late it brakes, how fast it takes bends, how quickly it reacts and how often it gets one wrong.
-- **In a room** the host starts a race for everyone in it (2 to 4 players, no computer driver). Everyone starts on the same clock, and the host's machine keeps the record of checkpoints, laps and places. Anyone who joins during a race is in the next one. If the host leaves, the race ends for everyone.
-- **Controls:** right trigger / W gas, left trigger / S brake and reverse, B / Space handbrake, right stick look, right stick click look back, Y / C bonnet view, A / R back on the track at the last checkpoint (when you've slowed down or you're facing the wrong way).
-- Your best lap is kept.
+- **The circuit** is 2.2 km, each part with its own look and name: the start straight past the pits and stands, the big banked bend round the beating heart (Heartbreak), fast sweepers, a chicane and a technical stretch. A quick lap takes about 45 seconds.
+- **The start:** a film of the circuit and the cars (A / Enter skips it), then 3-2-1. Hold the revs in the green on GO for a boost; too many and the wheels spin.
+- **Walls hurt:** a brush costs about a tenth of your speed and keeps dragging while you're on it; the harder and squarer the hit, the more you lose. Riding the wall is always slower than taking the bend.
+- **On your own** you race the computer 1v1. **Rival** sets how good it is (Easy, Medium, Hard, Expert) and is remembered. It has the same car, physics and wall penalties as you.
+- **In a room** the host starts a race for everyone in it (2 to 4 players, no computer driver). The film and countdown run on one shared clock; skipping the film only skips it for you. Anyone who joins during a race is in the next one. If the host leaves, the race ends for everyone.
+- **Controls:** right trigger / W gas, left trigger / S brake and reverse, B / Space drift, right stick click look back, Y / C bonnet view, A / R back on the track.
+- **Effects** (race page): Reduced turns down the shake, flashes and speed effects.
 
-How it's built: `src/modes/raceToLive.ts` is all the rest of the game knows about. Everything else is in `src/race/`, a separate file that's only downloaded when a race starts, and is thrown away afterwards. The track is a layer over the map: nothing in the map is changed. The street lamps and bins that stand between the barriers aren't drawn during a race (on the racers' machines only) and are put back after it, and people and traffic on the circuit aren't drawn either. Laps, speeds, grip, the computer's skills and the network timings are in `src/race/config.ts`; the circuit's line and widths are in `src/race/route.ts`.
+How it's built: `src/modes/raceToLive.ts` is all the rest of the game knows about. Everything else is in `src/race/`, only downloaded when a race starts and thrown away afterwards. The race has a scene of its own, so the town isn't changed, drawn or run at all while you race (if you host and someone in the room isn't racing, the town keeps running for them, but still isn't drawn for you). Every handling, wall, rival and timing number is in `src/race/config.ts`; the circuit's shape is in `src/race/layout.ts`. Physics runs 120 times a second whatever the framerate.
 
 ## Sniper Battle 1v1
 

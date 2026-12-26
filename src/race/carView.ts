@@ -1,5 +1,6 @@
-import { AdditiveBlending, type BufferGeometry, CircleGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { AdditiveBlending, type BufferGeometry, CircleGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
 import { SHADOW_LAYER } from '../world/sky';
+import { live } from './dusk';
 import { Sculpt } from './sculpt';
 import { dropTownCar } from '../strike/townCar';
 import { vehicleWithWheels } from '../strike/vehicle';
@@ -21,7 +22,6 @@ class Shared {
   readonly bore = new CircleGeometry(0.06, 16);
   readonly soot = new MeshBasicMaterial({ color: 0x0b0a0c });
   readonly flame = new SphereGeometry(0.5, 8, 6).translate(0, 0, 0.5);
-  readonly pool = new PlaneGeometry(7.5, 17).rotateX(-Math.PI / 2);
   readonly shade = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -35,7 +35,7 @@ class Shared {
   readonly shadow = outline();
   users = 0;
   dispose(): void {
-    for (const g of [this.under, this.spot, this.bore, this.flame, this.pool, this.shadow]) g.dispose();
+    for (const g of [this.under, this.spot, this.bore, this.flame, this.shadow]) g.dispose();
     this.tex.dispose();
     this.shade.dispose();
     this.soot.dispose();
@@ -55,6 +55,10 @@ function outline(): BufferGeometry {
 const char = new Color(0x55504c);
 const white = new Color(0xffffff);
 
+/** The road's headlight slots, and which are in use. */
+const beams = live.uBeams.value;
+const taken = new Set<Vector4>();
+
 /** A racer's car: just what's seen of it (its driving is worked out elsewhere). */
 export class CarView {
   readonly group = new Group();
@@ -65,7 +69,8 @@ export class CarView {
   private readonly lights = new Group();
   private readonly tail: Mesh[] = [];
   private readonly flames: Mesh[] = [];
-  private readonly pool: Mesh;
+  /** This car's headlights on the road (the road works them out). */
+  private readonly beam = beams.find((b) => !taken.has(b)) ?? new Vector4();
   private readonly own: MeshBasicMaterial[] = [];
   private readonly brake: MeshBasicMaterial;
   private readonly fire: MeshBasicMaterial;
@@ -101,7 +106,7 @@ export class CarView {
     built.body.add(cast);
     this.floor = new Mesh(s.under, s.shade);
     this.floor.renderOrder = 2;
-    // Headlamps: a flare on each, and the light they throw down on the road.
+    // Headlamps: a flare on each.
     const lamp = glow(0xdfeaff);
     for (const x of [-0.68, 0.68]) {
       const f = new Mesh(s.spot, lamp);
@@ -109,9 +114,7 @@ export class CarView {
       f.position.set(x, 0.63, -2.14);
       this.lights.add(f);
     }
-    this.pool = new Mesh(s.pool, glow(0x6c7a98));
-    this.pool.position.set(0, 0.03, -10.4);
-    this.lights.add(this.pool);
+    taken.add(this.beam);
     this.brake = glow(0xff1420);
     for (const x of [-0.62, 0.62]) {
       const f = new Mesh(s.spot, this.brake);
@@ -149,7 +152,8 @@ export class CarView {
     for (const w of this.wheels) w.mesh.rotation.set(-p.wheelTurn, w.front ? -p.steer * 0.42 : 0, 0);
     this.brake.opacity = braking ? 1 : 0.34;
     this.lights.visible = this.lamps > 0.02;
-    if (this.lights.visible) for (const i of [0, 1]) this.own[i]!.opacity = this.lamps;
+    if (this.lights.visible) this.own[0]!.opacity = this.lamps;
+    this.beam.set(p.x, p.z, Math.sin(p.heading) * this.lamps, -Math.cos(p.heading) * this.lamps);
     this.flare = Math.max(boost ? 0.75 : 0, this.flare - dt * 7);
     const f = this.flare;
     for (const m of this.flames) {
@@ -166,6 +170,8 @@ export class CarView {
   }
 
   dispose(): void {
+    this.beam.set(0, 0, 0, 0);
+    taken.delete(this.beam);
     this.scene.remove(this.group);
     // (The shapes are shared with every other supercar.)
     dropTownCar(this.body);
