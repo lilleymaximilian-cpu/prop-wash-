@@ -1,4 +1,6 @@
-import { AdditiveBlending, CircleGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { AdditiveBlending, type BufferGeometry, CircleGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { SHADOW_LAYER } from '../world/sky';
+import { Sculpt } from './sculpt';
 import { dropTownCar } from '../strike/townCar';
 import { vehicleWithWheels } from '../strike/vehicle';
 import type { CarPose } from './racer';
@@ -16,7 +18,7 @@ class Shared {
   readonly tex = glowTexture();
   readonly under = new PlaneGeometry(2.9, 5.5).rotateX(-Math.PI / 2);
   readonly spot = new PlaneGeometry(1, 1);
-  readonly bore = new CircleGeometry(0.105, 18);
+  readonly bore = new CircleGeometry(0.06, 16);
   readonly soot = new MeshBasicMaterial({ color: 0x0b0a0c });
   readonly flame = new SphereGeometry(0.5, 8, 6).translate(0, 0, 0.5);
   readonly pool = new PlaneGeometry(7.5, 17).rotateX(-Math.PI / 2);
@@ -29,15 +31,26 @@ class Shared {
     vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vU; void main() { vec2 q = abs(vU); float a = smoothstep(1.0, 0.52, q.x) * smoothstep(1.0, 0.72, q.y); gl_FragColor = vec4(0.0, 0.0, 0.01, a * 0.78); }',
   });
+  /** What casts the car's shadow: its outline (the body itself has forty thousand corners). */
+  readonly shadow = outline();
   users = 0;
   dispose(): void {
-    for (const g of [this.under, this.spot, this.bore, this.flame, this.pool]) g.dispose();
+    for (const g of [this.under, this.spot, this.bore, this.flame, this.pool, this.shadow]) g.dispose();
     this.tex.dispose();
     this.shade.dispose();
     this.soot.dispose();
   }
 }
 let shared: Shared | null = null;
+
+function outline(): BufferGeometry {
+  const k = new Sculpt();
+  k.plate([[-2.12, 0.2], [2.12, 0.2], [2.14, 0.84], [1.2, 0.92], [-0.9, 0.8], [-2.14, 0.5]], 0, 1.76, 0xffffff);
+  k.plate([[-0.8, 0.8], [1.6, 0.88], [0.75, 1.13], [0.1, 1.13]], 0, 1.14, 0xffffff);
+  k.plate([[1.86, 1.2], [2.22, 1.24], [2.22, 1.28], [1.86, 1.25]], 0, 1.72, 0xffffff);
+  for (const x of [-0.5, 0.5]) k.plate([[1.8, 0.8], [1.95, 0.8], [2.08, 1.2], [1.96, 1.2]], x, 0.05, 0xffffff);
+  return k.build().rotateY(-Math.PI / 2);
+}
 
 const char = new Color(0x55504c);
 const white = new Color(0xffffff);
@@ -81,6 +94,11 @@ export class CarView {
       this.own.push(m);
       return m;
     };
+    built.body.traverse((o) => (o.castShadow = false));
+    const cast = new Mesh(s.shadow, s.soot);
+    cast.castShadow = true;
+    cast.layers.set(SHADOW_LAYER);
+    built.body.add(cast);
     this.floor = new Mesh(s.under, s.shade);
     this.floor.renderOrder = 2;
     // Headlamps: a flare on each, and the light they throw down on the road.
@@ -105,11 +123,11 @@ export class CarView {
     this.fire = glow(0xffa860, false);
     for (const x of [-0.13, 0.13]) {
       const f = new Mesh(s.flame, this.fire);
-      f.position.set(x, 0.575, 2.2);
+      f.position.set(x, 0.55, 2.3);
       f.visible = false;
       this.flames.push(f);
       const hole = new Mesh(s.bore, s.soot);
-      hole.position.set(x, 0.575, 2.31);
+      hole.position.set(x, 0.55, 2.376);
       this.group.add(hole);
       this.group.add(f);
     }

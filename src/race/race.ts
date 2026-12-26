@@ -612,7 +612,11 @@ export class Race {
     this.hud.help(null);
     // The computer brings your car round while you read the results.
     this.auto = new RaceDriver(this.world.line, this.you, 'easy', () => 0.99);
-    const won = this.standings.order(this.runOf)[0] === this.myRow && this.myRow.finish !== null;
+    const place = this.standings.order(this.runOf).indexOf(this.myRow) + 1;
+    const home = this.myRow.finish !== null;
+    const won = place === 1 && home;
+    this.hud.call(!home ? 'OUT OF TIME' : ['FIRST', 'SECOND', 'THIRD', 'FOURTH'][place - 1]!, home ? clock(this.myRow.finish) : '', won ? 'good' : 'bad', RACE.slowSec + 0.2);
+    this.hud.done();
     if (!this.setup.net) this.sound.slow(true);
     this.sound.end(won);
     this.cheer = 1;

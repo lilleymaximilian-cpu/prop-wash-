@@ -213,13 +213,15 @@ export class View {
       return;
     }
     const a = p.heading + Math.PI + 0.55 + Math.sin(this.clock * 0.13) * 0.5;
-    this.track.locate(p.x - Math.sin(a) * 6.4, p.z + Math.cos(a) * 6.4, s, spot);
+    this.track.locate(p.x - Math.sin(a) * 7.4, p.z + Math.cos(a) * 7.4, s, spot);
     const t = this.track;
     const d = clamp(spot.d, -t.at(t.left, spot.s) + 0.6, t.at(t.right, spot.s) - 0.6);
-    this.place(spot.s, d, 1.35, eye2);
-    if (u - dt < RACE.slowSec) eye.copy(eye2);
-    else eye.copy(this.cam.position).lerp(eye2, 1 - Math.exp(-dt * 9));
-    aim.set(p.x, p.y + 0.75, p.z);
-    this.set(46);
+    // (It rides with the car: any lag at this speed and the car drives through it.)
+    this.place(spot.s, d, 1.4, eye);
+    // The car sits to the right, clear of the results.
+    const [x, z] = [p.x - eye.x, p.z - eye.z];
+    const l = Math.max(1, Math.hypot(x, z));
+    aim.set(p.x + (z / l) * 2.3, p.y + 0.55, p.z - (x / l) * 2.3);
+    this.set(50);
   }
 }

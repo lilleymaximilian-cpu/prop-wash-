@@ -107,6 +107,7 @@ export class RaceWorld {
   draw(x: number, y: number, z: number): void {
     this.fit();
     this.dusk.follow(x, y, z);
+    this.kit.near(this.camera.position.x, this.camera.position.z);
     this.renderer.render(this.dusk.scene, this.camera);
   }
 

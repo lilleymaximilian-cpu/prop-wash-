@@ -18,6 +18,7 @@ import {
   SRGBColorSpace,
   Vector3,
   type Material,
+  type Object3D,
   type Texture,
 } from 'three';
 import { TERRACES } from '../world/layout';
@@ -53,6 +54,8 @@ export interface Kit {
   textures: Texture[];
   /** `n` red lamps lit (0–3), or green. */
   lights(n: number, green: boolean): void;
+  /** The camera is at (x, z): plainer versions of things out of the way of it. */
+  near(x: number, z: number): void;
   dispose(): void;
 }
 
@@ -139,6 +142,8 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     b.g.tag = STEADY;
     return b;
   };
+  /** Things with a plainer version for when they're far off. */
+  const swaps: { near: Object3D; far: Object3D; x: number; z: number; r: number }[] = [];
   const halos: { x: number; y: number; z: number; size: number; hex: number; beat: number }[] = [];
   const halo = (k: Sculpt, x: number, y: number, z: number, size: number, hex: number, beat = 0) => {
     k.spot(x, y, z, p4);
@@ -1134,10 +1139,19 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       }
     }
     const g = k.build();
+    // Seen from a way off, a stack is a ribbed column.
+    const plain = new Sculpt();
+    plain.foot = 1;
+    const post = (y: number, rad: number, i: number): [number, number, number] => [Math.cos((i / 6) * Math.PI * 2) * rad, y, Math.sin((i / 6) * Math.PI * 2) * rad];
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 4; j++) plain.quad(post(j * 0.27, 0.35, i + 1), post(j * 0.27, 0.35, i), post(j * 0.27 + 0.27, 0.35, i), post(j * 0.27 + 0.27, 0.35, i + 1), 0xffffff, 0.75, 0.62);
+      plain.tri(post(1.08, 0.35, i + 1), post(1.08, 0.35, i), [0, 0.98, 0], 0xffffff, 0.8, 0.8, 0.15);
+    }
+    const gf = plain.build();
     // Painted rubber: every third stack is bare.
     const m = keep(matt('tyre', { vertexColors: true }));
-    for (let a = 0; a < tyres.length; a += 60) {
-      const some = tyres.slice(a, a + 60);
+    for (let a = 0; a < tyres.length; a += 36) {
+      const some = tyres.slice(a, a + 36);
       const o = new InstancedMesh(g, m, some.length);
       some.forEach((p, i) => {
         o.setMatrixAt(i, m4.compose(p4.set(p.x, p.y - 0.02, p.z), q4.setFromAxisAngle(UP, r() * 6), s4.set(1, 0.97 + r() * 0.05, 1)));
@@ -1145,7 +1159,13 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       });
       o.receiveShadow = true;
       o.computeBoundingSphere();
-      group.add(o);
+      const far = new InstancedMesh(gf, m, some.length);
+      far.instanceMatrix = o.instanceMatrix;
+      far.instanceColor = o.instanceColor;
+      far.receiveShadow = true;
+      far.boundingSphere = o.boundingSphere;
+      group.add(o, far);
+      swaps.push({ near: o, far, x: o.boundingSphere!.center.x, z: o.boundingSphere!.center.z, r: o.boundingSphere!.radius + 26 });
     }
   }
 
@@ -1248,6 +1268,12 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
   function woods(): void {
     const pine = new Sculpt();
     pine.bar([0, -0.6, 0], [0, 1.8, 0], 0.17, 0x2e211b, 5, 0.12);
+    const hill = new Sculpt();
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 6; i++) {
+      const [a, b] = [(i / 6) * Math.PI * 2 + j, ((i + 1) / 6) * Math.PI * 2 + j];
+      const [y, w] = [0.7 + j * 2.5, 2.4 - j * 0.65];
+      hill.tri([Math.cos(a) * w, y, Math.sin(a) * w], [0, y + 3.8, 0], [Math.cos(b) * w, y, Math.sin(b) * w], 0x16281f, 0.62, 1.25, 0.62);
+    }
     const jag = dice(5);
     for (let j = 0; j < 5; j++) {
       const y = 1.1 + j * 1.5;
@@ -1277,7 +1303,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     blob(1.5, 4.3, 0.7, 1.8);
     blob(-1.4, 4.4, -0.6, 1.9);
     blob(0.2, 4.2, -1.6, 1.7);
-    const spots: { x: number; z: number; s: number; pine: boolean }[] = [];
+    const spots: { x: number; z: number; s: number; pine: boolean; far?: boolean }[] = [];
     const clear = (x: number, z: number, room: number) => {
       for (let i = 0; i < t.n; i += 5) if ((t.x[i]! - x) ** 2 + (t.z[i]! - z) ** 2 < room * room) return false;
       for (const [a, b, d] of taken) if ((a - x) ** 2 + (b - z) ** 2 < d * d) return false;
@@ -1301,19 +1327,19 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       const d = 470 + r() * 210;
       const x = -40 + Math.cos(a) * d;
       const z = 60 + Math.sin(a) * d;
-      spots.push({ x, z, s: 1.5 + r() * 1.3, pine: true });
+      spots.push({ x, z, s: 1.5 + r() * 1.3, pine: true, far: true });
     }
-    const [pg, bg] = [pine.build(), broad.build()];
+    const [pg, bg, hg] = [pine.build(), broad.build(), hill.build()];
     const m = keep(matt('tree', { vertexColors: true, side: DoubleSide }));
     const lots = new Map<string, typeof spots>();
     for (const o of spots) {
-      const key = `${o.pine ? 1 : 0}|${Math.floor(o.x / 260)}|${Math.floor(o.z / 260)}`;
+      const key = `${o.far ? 2 : o.pine ? 1 : 0}|${Math.floor(o.x / (o.far ? 700 : 260))}|${Math.floor(o.z / (o.far ? 700 : 260))}`;
       const l = lots.get(key);
       if (l) l.push(o);
       else lots.set(key, [o]);
     }
     for (const [key, l] of lots) {
-      const o = new InstancedMesh(key[0] === '1' ? pg : bg, m, l.length);
+      const o = new InstancedMesh(key[0] === '2' ? hg : key[0] === '1' ? pg : bg, m, l.length);
       l.forEach((e, i) => {
         const h = e.s * (0.9 + r() * 0.35);
         o.setMatrixAt(i, m4.compose(p4.set(e.x, terrainHeight(e.x, e.z) - 0.2, e.z), q4.setFromAxisAngle(UP, r() * 6.3), s4.set(e.s, h, e.s)));
@@ -1382,6 +1408,13 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     lights(n, go) {
       lampRed.forEach((l, i) => (l.material = !go && i < n ? red : off));
       lampGreen.forEach((l) => (l.material = go ? green : dead));
+    },
+    near(x, z) {
+      for (const w of swaps) {
+        const on = (w.x - x) ** 2 + (w.z - z) ** 2 < w.r * w.r;
+        w.near.visible = on;
+        w.far.visible = !on;
+      }
     },
     dispose() {
       group.traverse((o) => {

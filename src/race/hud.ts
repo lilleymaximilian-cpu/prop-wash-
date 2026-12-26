@@ -279,6 +279,11 @@ export class RaceHud {
     e.classList.toggle('overdone', now === 'over');
   }
 
+  /** Over the line: the dials go. */
+  done(): void {
+    this.el.classList.add('over');
+  }
+
   /** The finish: everyone's place and times (called again as more come home). */
   result(title: string, sub: string, won: boolean, rows: ResultRow[], foot: string, key: (e: KeyboardEvent) => void, pick: (again: boolean) => void): void {
     this.onPick = pick;

@@ -17,6 +17,7 @@ import {
   Vector3,
   type WebGLRenderer,
 } from 'three';
+import { SHADOW_LAYER } from '../world/sky';
 
 /** The sun, low in the west-north-west: you race down the start straight at it. */
 export const SUN = new Vector3(-0.93, 0.2, -0.2).normalize();
@@ -138,6 +139,7 @@ export class Dusk {
   /** What shiny things reflect. */
   readonly reflections: Texture;
   private readonly sun = new DirectionalLight(0xffa468, 2.5);
+  private readonly sky: Mesh;
   private readonly pmrem: { dispose(): void };
 
   constructor(renderer: WebGLRenderer, clouds: Texture, shadows: number) {
@@ -148,12 +150,14 @@ export class Dusk {
     const c = this.sun.shadow.camera;
     c.left = c.bottom = -34;
     c.right = c.top = 34;
+    c.layers.enable(SHADOW_LAYER);
     c.near = 1;
     c.far = 170;
     this.sun.shadow.bias = -0.0006;
     this.sun.shadow.normalBias = 0.05;
     this.scene.fog = new Fog(0x4a2f48, 200, 1500);
-    this.scene.add(dome(clouds), hemi, this.sun, this.sun.target);
+    this.sky = dome(clouds);
+    this.scene.add(this.sky, hemi, this.sun, this.sun.target);
     // Reflections: the same sky over dark ground, with a row of floodlights.
     const around = new Scene();
     const sky = dome(clouds);
@@ -195,6 +199,8 @@ export class Dusk {
   }
 
   dispose(): void {
+    this.sky.geometry.dispose();
+    (this.sky.material as Material).dispose();
     this.sun.shadow.dispose();
     this.sun.dispose();
     this.pmrem.dispose();
