@@ -3,8 +3,8 @@
  *
  * How it works is in tyres.ts. Distances in m, speeds m/s, times s, angles in
  * radians (0.1 is about 6 degrees). `BASE` is a good road car; each kind of
- * vehicle changes only what makes it itself, and the race car is laid on top
- * of the supercar at the bottom. Top speed, engine push and paint names are
+ * vehicle changes only what makes it itself, and the race car has
+ * its own (race/config.ts). Top speed, engine push and paint names are
  * in config.ts (`cars`), the race's engine and gearbox in race/config.ts.
  */
 import type { TyreSpec } from './tyres';
@@ -84,27 +84,6 @@ export const TYRES: Record<string, TyreSpec> = {
   mrap: kind({ driveFront: 0.5, topSpeed: 30, turnInertia: 1.3, rearBias: 1.15, handGrip: 0.55, peakFront: 0.13, peakRear: 0.14 }),
   bus: kind({ topSpeed: 21, turnInertia: 1.4, rearBias: 1.3, handGrip: 0.8, lock: 0.7 }),
   tank: kind({ driveFront: 0.5, topSpeed: 19, turnInertia: 1, rearBias: 1.2, handGrip: 0.6, lock: 0.77 }),
-};
-
-/** The race car: the supercar, sharper, on slicks. */
-export const RACE_TYRES: TyreSpec = {
-  ...TYRES.supercar!,
-  wheelbase: 2.8,
-  topSpeed: 74,
-  turnInertia: 0.8,
-  lock: 0.72,
-  lockSlow: 1.04,
-  lockFast: 0.86,
-  peakFront: 0.085,
-  peakRear: 0.1,
-  abs: 0.98,
-  along: 1.03,
-  launch: 1.45,
-  traction: 0.96,
-  tractionFast: 0.66,
-  handGrip: 0.26,
-  handDrag: 0.26,
-  slideGas: 0.38,
 };
 
 /** Skid marks: how hard a wheel has to be sliding (0…1) before it leaves any, and how dark they get. */

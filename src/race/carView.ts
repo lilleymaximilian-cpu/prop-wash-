@@ -187,8 +187,9 @@ export class CarView {
     this.body = built.body;
     this.group.add(built.body);
     for (const w of this.wheels) {
+      // (On the road, not on the body: it moves on its springs between them.)
       w.mesh.position.set(w.x, w.y, w.z);
-      built.body.add(w.mesh);
+      this.group.add(w.mesh);
     }
     const glow = (hex: number, map = true) => {
       const m = new MeshBasicMaterial({ color: hex, map: map ? s.tex : null, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false });
@@ -242,7 +243,9 @@ export class CarView {
     this.pos.set(p.x, p.y, p.z);
     this.group.position.set(p.x, p.y + 0.03, p.z);
     poseQuat(p, this.group.quaternion);
-    for (const w of this.wheels) w.mesh.rotation.set(-p.wheelTurn, w.front ? -p.steer * 0.42 : 0, 0);
+    for (const w of this.wheels) w.mesh.rotation.set(-p.wheelTurn, w.front ? -p.steer : 0, 0);
+    this.body.position.y = p.heave;
+    this.body.rotation.set(p.leanP, 0, p.leanR);
     this.lit = braking ? Math.min(1, this.lit + dt * 28) : Math.max(0, this.lit - dt * 9);
     this.rearLamps.uniforms.uOn!.value = this.lit;
     const thrown = 0.1 + 0.9 * this.lit;

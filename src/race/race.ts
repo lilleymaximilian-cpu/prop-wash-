@@ -703,6 +703,7 @@ export class Race {
     this.hitWait -= dt;
     this.buzzWait -= dt;
     const hard = Math.max(y.hit, bump * 0.7);
+    const edge = this.t >= 0 && y.speed > 10 ? clamp((y.tyres.bite - 0.72) / 0.5) : 0;
     if (hard > 1.6 && this.hitWait <= 0) {
       this.hitWait = 0.18;
       const k = clamp(hard / 20);
@@ -726,11 +727,16 @@ export class Race {
     } else if (y.kerb && y.speed > 12 && this.buzzWait <= 0) {
       this.buzzWait = 0.09;
       rumble(pad, 0.08, 0.28, 90);
+    } else if (edge > 0.05 && this.buzzWait <= 0) {
+      // The front tyres at their limit, felt in your hands before it runs wide.
+      this.buzzWait = 0.07;
+      rumble(pad, 0, 0.05 + 0.2 * edge, 80);
     }
     this.sparkWait -= dt;
     const spark = this.sparkWait <= 0;
     if (spark) this.sparkWait = 0.025;
-    this.slide = this.trailOf(y, this.trail, dt, spark);
+    // (And heard: they sing as they near it.)
+    this.slide = Math.max(this.trailOf(y, this.trail, dt, spark), edge * 0.4);
     for (const r of this.rivals) this.trailOf(r.ai?.racer ?? r.net!.racer, r.trail, dt, spark);
     const run = this.finished ? 0 : y.run - this.ran;
     this.ran = y.run;

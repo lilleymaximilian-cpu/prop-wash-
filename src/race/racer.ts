@@ -1,7 +1,6 @@
-import { CONTACT, GEARS, HANDLING as H, RACE, WALLS } from './config';
+import { CHASSIS, CONTACT, GEARS, HANDLING as H, RACE, WALLS } from './config';
 import { type Place, type Track, turn } from './track';
-import { RACE_TYRES } from '../physics/tuning';
-import { type TyreInput, TyreState, tyreStep } from '../physics/tyres';
+import { Chassis, type ChassisInput } from './chassis';
 
 /** What a driver does with the pedals and the wheel: gas/brake/handbrake 0…1, steer −1 (left) … 1. */
 export interface Pedals {
@@ -27,19 +26,18 @@ export interface Body {
 
 const loc: Place = { s: 0, d: 0 };
 const WHEEL_AT = 1.4;
-const HALF_TRACK = 0.85;
+const HALF_TRACK = CHASSIS.halfTrack;
+const ground = new Float64Array(4);
 
 /** Cornering grip at speed `v` (m/s²). */
 export function gripAt(v: number): number {
-  return H.grip + H.downforce * v;
+  return H.grip + H.downforce * v * v;
 }
 
 /** The turn full lock settles to at speed `v` (rad/s). */
 export function turnRate(v: number): number {
   const a = Math.max(3, Math.abs(v));
-  const c = RACE_TYRES;
-  const share = c.lockSlow + (c.lockFast - c.lockSlow) * Math.min(1, a / c.topSpeed);
-  return Math.min((a * Math.tan(c.lock)) / c.wheelbase, (gripAt(a) * share) / a, 2.6);
+  return Math.min(a * CHASSIS.tightest, (gripAt(a) * CHASSIS.useAll) / a);
 }
 
 /**
@@ -73,9 +71,9 @@ export class Racer {
   revs = 0.12;
   gear = 0;
   cut = 0;
-  /** What each end's tyres are doing (physics/tyres.ts). */
-  readonly tyres = new TyreState();
-  private readonly ask: TyreInput = { steer: 0, brake: 0, drive: 0, gas: 0, handbrake: 0, grip: 0, bank: 0 };
+  /** The tyres and springs under it. */
+  readonly tyres = new Chassis();
+  private readonly ask: ChassisInput = { steer: 0, brake: 0, drive: 0, gas: 0, handbrake: 0, bank: 0, more: 0 };
   /** Sideways and loving it: which way (−1, 0, 1), and for how long. */
   drift = 0;
   driftFor = 0;
@@ -98,15 +96,10 @@ export class Racer {
   private sore = 0;
   private steady = 0;
   private steadyTo = 0;
-  // The body on its springs.
+  private wallSide = 0;
+  /** The road it stands on: nose up, and leaning left (rad). */
   pitch = 0;
   roll = 0;
-  private leanP = 0;
-  private leanR = 0;
-  private leanPv = 0;
-  private leanRv = 0;
-  private groundP = 0;
-  private groundR = 0;
   wheelTurn = 0;
   // The step before, to draw between.
   private px = 0;
@@ -115,6 +108,8 @@ export class Racer {
   private ph = 0;
   private pp = 0;
   private pr = 0;
+  /** The body against the road (heave, pitch, roll), the step before. */
+  private readonly was = new Float64Array(3);
 
   constructor(readonly track: Track) {}
 
@@ -133,7 +128,6 @@ export class Racer {
     this.vz = -Math.cos(this.heading) * speed;
     this.forward = speed;
     this.side = this.yawRate = this.steer = this.gas = this.bite = this.brakeAt = this.shifted = 0;
-    this.leanP = this.leanR = this.leanPv = this.leanRv = 0;
     this.hit = this.hitLoss = this.scraping = this.cut = this.drift = this.driftFor = this.boost = this.spin = this.tow = this.sore = this.steady = 0;
     this.off = 9;
     this.tyres.still();
@@ -155,8 +149,9 @@ export class Racer {
     this.revs += Math.max(-H.revsDown * dt, Math.min(H.revsUp * dt, to - this.revs));
     this.gas = gas;
     this.braking = true;
-    this.springs(dt, gas * 0.35 * Math.sin(this.revs * 40), 0);
     this.settle(Math.min(1, 22 * dt));
+    // The engine rocks it on its springs.
+    for (let k = 0; k < CHASSIS.sub; k++) this.tyres.ride(dt / CHASSIS.sub, 0, gas * 1.6 * Math.sin(this.revs * 40));
   }
 
   /** The lights are green. How the start went. */
@@ -184,9 +179,11 @@ export class Racer {
     this.sore = Math.max(0, this.sore - dt / WALLS.forget);
     this.off += dt;
 
-    // The wheel: a stick is where it is; a key swings it over in under a tenth of a second.
+    // The wheel follows your hands quickly, and less so the faster you go: nobody can yank it over at 200.
     const want = Math.max(-1, Math.min(1, p.steer));
-    const rate = (p.stick ? H.stickRate : Math.abs(want) > Math.abs(this.steer) || want * this.steer < 0 ? H.keyTurnIn : H.keyReturn) * dt;
+    const fast = Math.min(1, Math.abs(this.forward) / H.top);
+    const out = Math.abs(want) > Math.abs(this.steer) || want * this.steer < 0;
+    const rate = (p.stick ? H.stickRate + (H.stickRateFast - H.stickRate) * fast : out ? H.keyTurnIn + (H.keyTurnInFast - H.keyTurnIn) * fast : H.keyReturn) * dt;
     this.steer += Math.max(-rate, Math.min(rate, want - this.steer));
 
     let sin = Math.sin(this.heading);
@@ -230,20 +227,23 @@ export class Racer {
     q.drive = drive;
     q.gas = this.cut > 0 ? 0 : this.gas;
     q.handbrake = p.handbrake;
-    q.grip = gripAt(Math.hypot(u, v));
     // Leaning into the bend, gravity helps (and leaning out, it doesn't).
     q.bank = -lean * 9.81 * along;
     t.u = u;
     t.v = v;
     t.r = this.yawRate;
-    tyreStep(RACE_TYRES, t, q, dt, more);
+    q.more = more;
+    this.feel(dt);
+    t.step(q, dt);
     if (p.gas < 0.05 && u * t.u < 0) t.u = 0;
     if (p.gas < 0.05 && p.brake < 0.05 && Math.abs(t.u) < 0.02) t.u = 0;
     this.yawRate = t.r;
     // After a knock the car helps you get it pointing the right way.
+    // (Only until it is, or you're steering away from the wall yourself: then it's all yours.)
     if (this.steady > 0) {
       this.steady -= dt;
       const err = turn(this.steadyTo - this.heading);
+      if (this.steer * this.wallSide < -0.2 && err * this.wallSide > -0.12) this.steady = 0;
       const most = t.u > 5 ? 9 * dt : 12 * dt;
       this.yawRate += Math.max(-most, Math.min(most, Math.max(-1.7, Math.min(1.7, err * 3)) - this.yawRate));
     }
@@ -277,7 +277,8 @@ export class Racer {
     this.engine(dt);
     const half = this.track.at(this.track.half, this.s);
     this.kerb = Math.abs(this.d) + HALF_TRACK > half - 0.1 ? Math.sign(this.d) : 0;
-    this.springs(dt, Math.max(-34, Math.min(20, (this.forward - wasU) / dt)), this.yawRate * this.forward);
+    // (A wall takes speed off in one go: the body feels that too.)
+    if (this.hit > 0.7 && this.off === 0) t.jolt(this.forward - wasU, 0);
     this.settle(Math.min(1, 26 * dt));
   }
 
@@ -372,6 +373,7 @@ export class Racer {
           const off = turn(way - this.heading);
           const nose = Math.sign(off || 1);
           this.yawRate = nose * Math.min(2.4, Math.abs(off) * 2.2 + 0.25);
+          this.wallSide = side;
           this.steady = deg > 45 ? 1.3 : deg > 15 ? 0.8 : 0.3;
           this.steadyTo = deg > 45 ? Math.atan2(t.at(t.tx, loc.s), -t.at(t.tz, loc.s)) : way - side * dir * 0.05;
         } else {
@@ -417,8 +419,12 @@ export class Racer {
     this.tyres.slideRear = Math.max(0, Math.min(1, (Math.abs(Math.atan2(this.side - 1.4 * yawRate, Math.max(4, this.forward))) - 0.17) / 0.32)) * Math.min(1, Math.abs(this.forward) / 8);
     this.wheelTurn += (this.forward / 0.34) * dt;
     this.engine(dt);
-    const h = Math.min(dt, 1 / 60);
-    this.springs(h, dt > 0 ? Math.max(-30, Math.min(20, (this.forward - was) / dt)) : 0, yawRate * this.forward);
+    const h = Math.min(dt, 1 / 30);
+    this.feel(h);
+    const push = dt > 0 ? Math.max(-22, Math.min(12, (this.forward - was) / dt)) : 0;
+    this.pull += (push - this.pull) * Math.min(1, 10 * h);
+    this.tyres.u = this.forward;
+    for (let k = 0; k < 8; k++) this.tyres.ride(h / 8, this.pull, Math.max(-22, Math.min(22, yawRate * this.forward)));
     this.settle(Math.min(1, 14 * dt));
     this.keep();
   }
@@ -432,32 +438,54 @@ export class Racer {
     this.run += t.gap(was, loc.s);
   }
 
-  /** The body's own movement on its springs: squat, dive and roll. */
-  private springs(dt: number, accel: number, across: number): void {
-    const p = accel > 0 ? accel * H.squat : accel * H.dive;
-    const r = -across * H.roll;
-    this.leanPv += ((p - this.leanP) * H.spring - this.leanPv * H.damp) * dt;
-    this.leanP += this.leanPv * dt;
-    this.leanRv += ((r - this.leanR) * H.spring - this.leanRv * H.damp) * dt;
-    this.leanR += this.leanRv * dt;
-    if (this.kerb && Math.abs(this.forward) > 6) this.leanRv += Math.sin(this.wheelTurn * 1.3) * H.kerbShake * 60 * dt;
+  /** Someone else's car: its speeding up and slowing, smoothed from where it's said to be. */
+  private pull = 0;
+
+  /** The road under each wheel against the road under the car: kerbs, twists, crests and dips. */
+  private feel(dt: number): void {
+    const t = this.track;
+    this.wheels();
+    const mid = (ground[0]! + ground[1]! + ground[2]! + ground[3]!) / 4;
+    const p = (ground[0]! + ground[1]! - ground[2]! - ground[3]!) / 4;
+    const r = (ground[1]! + ground[3]! - ground[0]! - ground[2]!) / 4;
+    const road = this.tyres.road;
+    const v = Math.abs(this.forward);
+    for (let i = 0; i < 4; i++) {
+      road[i] = ground[i]! - mid - (i < 2 ? p : -p) - (i & 1 ? r : -r);
+      // On a kerb: its ridges, under just the wheels that are on it.
+      const side = i & 1 ? 1 : -1;
+      if (this.kerb === side && v > 3) road[i] = road[i]! + H.kerbHeight * (0.6 + 0.4 * Math.sin(this.wheelTurn * 1.1 + i));
+    }
+    // Over a crest it goes light; through a dip it's pressed down.
+    const n = t.n;
+    const i = Math.floor(t.wrap(this.s) / t.step) % n;
+    const k = Math.max(1, Math.round(9 / t.step));
+    const gap = k * t.step;
+    const bend = (t.y[(i + k) % n]! + t.y[(i + n - k) % n]! - 2 * t.y[i]!) / (gap * gap);
+    const to = Math.max(-6, Math.min(8, bend * v * v * CHASSIS.crest));
+    this.tyres.crest += (to - this.tyres.crest) * Math.min(1, 14 * dt);
   }
 
-  /** The car rides on its four wheels' ground. */
-  private settle(k: number): void {
+  /** The height of the road under each wheel. */
+  private wheels(): void {
     const t = this.track;
     const a = turn(this.heading - t.heading(this.s));
     const c = Math.cos(a);
     const n = Math.sin(a);
-    const fl = t.height(this.s + WHEEL_AT * c + HALF_TRACK * n, this.d + WHEEL_AT * n - HALF_TRACK * c);
-    const fr = t.height(this.s + WHEEL_AT * c - HALF_TRACK * n, this.d + WHEEL_AT * n + HALF_TRACK * c);
-    const bl = t.height(this.s - WHEEL_AT * c + HALF_TRACK * n, this.d - WHEEL_AT * n - HALF_TRACK * c);
-    const br = t.height(this.s - WHEEL_AT * c - HALF_TRACK * n, this.d - WHEEL_AT * n + HALF_TRACK * c);
+    for (let i = 0; i < 4; i++) {
+      const f = i < 2 ? WHEEL_AT : -WHEEL_AT;
+      const w = i & 1 ? HALF_TRACK : -HALF_TRACK;
+      ground[i] = t.height(this.s + f * c - w * n, this.d + f * n + w * c);
+    }
+  }
+
+  /** The car rides on its four wheels' ground. */
+  private settle(k: number): void {
+    this.wheels();
+    const [fl, fr, bl, br] = [ground[0]!, ground[1]!, ground[2]!, ground[3]!];
     this.y += ((fl + fr + bl + br) / 4 + 0.015 - this.y) * k;
-    this.groundP += (Math.atan2(fl + fr - bl - br, 4 * WHEEL_AT) - this.groundP) * k;
-    this.groundR += (Math.atan2(fr + br - fl - bl, 4 * HALF_TRACK) - this.groundR) * k;
-    this.pitch = this.groundP + this.leanP;
-    this.roll = this.groundR - this.leanR;
+    this.pitch += (Math.atan2(fl + fr - bl - br, 4 * WHEEL_AT) - this.pitch) * k;
+    this.roll += (Math.atan2(fr + br - fl - bl, 4 * HALF_TRACK) - this.roll) * k;
   }
 
   /** Remember this step, to draw between it and the next. */
@@ -468,6 +496,9 @@ export class Racer {
     this.py = this.y;
     this.pp = this.pitch;
     this.pr = this.roll;
+    this.was[0] = this.tyres.heave;
+    this.was[1] = this.tyres.pitch;
+    this.was[2] = this.tyres.roll;
   }
 
   /** How it's drawn `k` (0–1) of the way from the last step to this one. */
@@ -478,9 +509,13 @@ export class Racer {
     out.heading = this.ph + turn(this.heading - this.ph) * k;
     out.pitch = this.pp + (this.pitch - this.pp) * k;
     out.roll = this.pr + (this.roll - this.pr) * k;
+    const t = this.tyres;
+    out.heave = this.was[0]! + (t.heave - this.was[0]!) * k;
+    out.leanP = this.was[1]! + (t.pitch - this.was[1]!) * k;
+    out.leanR = this.was[2]! + (t.roll - this.was[2]!) * k;
     out.speed = this.forward;
     out.side = this.side;
-    out.steer = this.steer * Math.max(0.14, 0.52 - Math.abs(this.forward) * 0.008) - (this.drift ? Math.max(-0.4, Math.min(0.4, Math.atan2(-this.side, Math.max(4, this.forward)) * 0.7)) : 0);
+    out.steer = t.angle;
     out.wheelTurn = this.wheelTurn;
     out.gas = this.gas;
     out.braking = this.braking;
@@ -512,9 +547,13 @@ export interface CarPose {
   y: number;
   z: number;
   heading: number;
-  /** Nose up (rad), and leaning to the left (rad). */
+  /** The road under it: nose up (rad), and leaning to the left (rad). */
   pitch: number;
   roll: number;
+  /** The body on its springs, against that: up (m), nose up and leaning left (rad). */
+  heave: number;
+  leanP: number;
+  leanR: number;
   /** Along the way it's facing and sideways (m/s). */
   speed: number;
   side: number;
@@ -527,7 +566,7 @@ export interface CarPose {
 }
 
 export function newPose(): CarPose {
-  return { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, speed: 0, side: 0, steer: 0, wheelTurn: 0, gas: 0, braking: false, scuffs: 0 };
+  return { x: 0, y: 0, z: 0, heading: 0, pitch: 0, roll: 0, heave: 0, leanP: 0, leanR: 0, speed: 0, side: 0, steer: 0, wheelTurn: 0, gas: 0, braking: false, scuffs: 0 };
 }
 
 const AT = [1.45, 0, -1.45];

@@ -102,7 +102,7 @@ export class View {
     this.fast += (v - this.fast) * Math.min(1, dt * 7);
     // It falls back a touch as you surge, and closes up under braking.
     const push = dt > 0 ? (this.fast - was) / dt : 0;
-    this.lift += (clamp(-push * 1.5, -0.55, 0.8) - this.lift) * Math.min(1, dt * 7);
+    this.lift += (clamp(-push * 1.1, -0.4, 0.55) - this.lift) * Math.min(1, dt * 7);
     this.look += (lookX * 2.4 - this.look) * Math.min(1, dt * 10);
     this.shake *= Math.exp(-dt * 7);
     this.kick *= Math.exp(-dt * 3.4);
@@ -114,9 +114,9 @@ export class View {
     if (inside) {
       const h = p.heading + this.look + (back ? Math.PI : 0);
       eye.set(p.x + Math.sin(p.heading) * 0.55, p.y + 1.16 + jy, p.z - Math.cos(p.heading) * 0.55);
-      aim.set(eye.x + Math.sin(h) * 20 + jx, eye.y + Math.sin(p.pitch) * (back ? -20 : 20) - 0.6, eye.z - Math.cos(h) * 20);
+      aim.set(eye.x + Math.sin(h) * 20 + jx, eye.y + Math.sin(p.pitch + p.leanP * 0.5) * (back ? -20 : 20) - 0.6, eye.z - Math.cos(h) * 20);
       this.yaw = p.heading;
-      this.set(fov + 5, p.roll * 0.6);
+      this.set(fov + 5, p.roll * 0.6 + p.leanR * 0.5);
       return;
     }
     // Round after the car: towards where it's going when it slides, so you see the drift and the way out.

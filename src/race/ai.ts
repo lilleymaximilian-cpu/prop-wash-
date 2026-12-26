@@ -1,6 +1,5 @@
 import { HANDLING, SKILLS, type RaceDifficulty } from './config';
 import { type Body, gripAt, type Pedals, type Racer, turnRate } from './racer';
-import { RACE_TYRES } from '../physics/tuning';
 import { type Place, type Track, turn } from './track';
 
 const NODE = 8; // m between the points the line is worked out on
@@ -88,7 +87,7 @@ export class RacingLine {
       const bend = Math.max(1e-4, Math.abs(k));
       const bank = -t.at(t.lean, (i / n) * t.length) * 9.81 * Math.sign(k);
       let w: number = HANDLING.top;
-      for (let q = 0; q < 6; q++) w = Math.min(HANDLING.top, Math.sqrt(((gripAt(w) * RACE_TYRES.lockFast) / 0.87 * corner + bank * corner) / bend));
+      for (let q = 0; q < 6; q++) w = Math.min(HANDLING.top, Math.sqrt((gripAt(w) * corner + bank * corner) / bend));
       v[i] = w;
     }
     // Braking for each point, with only the grip the bend leaves over.
