@@ -22,7 +22,8 @@ import { mulberry32 } from './builder';
 import { distanceToRoad } from './roads';
 import { FLAT_ZONES, FOREST, GATES, PLANTED, PLOTS, POLICE_STATION, POWER_LINE, TUNNEL, type Spot, SAFE_HOUSES } from './layout';
 import { onYard } from './countryside';
-import { CUT_TOP, FIELDS, surfaceHeight, spokeAngle, tunnelFrame } from './terrain';
+import { grassAt } from './meadow';
+import { CUT_TOP, FIELDS, PADS, surfaceHeight, spokeAngle, tunnelFrame } from './terrain';
 import { SHADOW_LAYER } from './sky';
 
 const FOREST_TREES = 520;
@@ -195,6 +196,68 @@ const KINDS: { kind: Kind; pine: boolean; weight: number }[] = [
 ];
 const VARIANTS = 2;
 
+/** A low bush about a metre high: gorse (in flower), bramble or hawthorn. Nothing to bump into, so it never blocks a way through or a shot. */
+function bushModel(kind: number, seed: number, simple = false): BufferGeometry {
+  const rand = mulberry32(seed);
+  const top = new Color([0x5f7a34, 0x47632e, 0x6d8044][kind]!);
+  const low = new Color([0x26361a, 0x1f2f18, 0x2c3a1c][kind]!);
+  const parts: BufferGeometry[] = [];
+  const n = simple ? 3 : 4 + Math.floor(rand() * 2);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand();
+    const d = i ? 0.35 + rand() * 0.45 : 0;
+    const r0 = i ? 0.3 + rand() * 0.22 : 0.55;
+    const g = lumpy(new IcosahedronGeometry(r0 * (simple ? 1.15 : 1), simple ? 0 : 1), r0 * (simple ? 0.2 : 0.42), rand).scale(1.15, kind === 1 ? 0.72 : 0.95, 1.15).translate(Math.cos(a) * d, r0 * 0.62, Math.sin(a) * d);
+    parts.push(tint(g, top, low, 0, 0.95, rand, 0.16));
+  }
+  if (kind === 0 && !simple) {
+    // Gorse: flecks of yellow all over it.
+    for (let i = 0; i < 26; i++) {
+      const a = rand() * Math.PI * 2;
+      const d = rand() * 0.62;
+      const f = new ConeGeometry(0.035, 0.07, 3).translate(Math.cos(a) * d, 1.02 - d * d * 0.95 + (rand() - 0.5) * 0.12, Math.sin(a) * d);
+      parts.push(tint(f, new Color(0xd9b62c), new Color(0xb08d1e), 0, 1, rand, 0.1));
+    }
+  }
+  const merged = mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
+  if (!merged) throw new Error('bush merge failed');
+  merged.computeVertexNormals();
+  return merged;
+}
+
+/** Scrub in the big empty fields: clumps of bushes where the grass is long, well clear of roads, buildings and the drone race. */
+function placeBushes(): { x: number; z: number; s: number; kind: number }[] {
+  const rand = mulberry32(5150);
+  const out: { x: number; z: number; s: number; kind: number }[] = [];
+  const free = (x: number, z: number) => {
+    if (!isClear(x, z) || distanceToRoad(x, z) < 7 || Math.hypot(x - FOREST.x, z - FOREST.z) < FOREST.radius * 0.8) return false;
+    for (const p of PADS) {
+      const lx = (x - p.x) * p.ax + (z - p.z) * p.az;
+      const lz = (x - p.x) * p.bx + (z - p.z) * p.bz;
+      if (lx > p.x0 - 5 && lx < p.x1 + 5 && lz > p.z0 - 8 && lz < p.z1 + 5) return false;
+    }
+    return true;
+  };
+  for (let i = 0; i < 900 && out.length < 230; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.sqrt(rand()) * 330;
+    const x = Math.cos(a) * r;
+    const z = Math.sin(a) * r;
+    const g = grassAt(x, z);
+    if (g.long < 0.72 || g.soil > 0.2) continue;
+    const kind = Math.floor(rand() * 3);
+    const n = 2 + Math.floor(rand() * 6);
+    for (let k = 0; k < n; k++) {
+      const b = rand() * Math.PI * 2;
+      const d = Math.sqrt(rand()) * (1.2 + n * 0.75);
+      const bx = x + Math.cos(b) * d;
+      const bz = z + Math.sin(b) * d;
+      if (free(bx, bz) && grassAt(bx, bz).soil < 0.2) out.push({ x: bx, z: bz, s: 0.75 + rand() * 0.65, kind: rand() < 0.8 ? kind : (kind + 1) % 3 });
+    }
+  }
+  return out;
+}
+
 export function buildTrees(collision: CollisionWorld): Group {
   const trees = placeTrees();
   const rand = mulberry32(99);
@@ -256,7 +319,18 @@ export function buildTrees(collision: CollisionWorld): Group {
       cell.at.push(t);
     });
   }
-  for (const { near, far, at } of cells.values()) {
+  const bushes = [0, 1, 2].flatMap((kind) => [bushModel(kind, 31 + kind), bushModel(kind, 67 + kind)]);
+  const simple = [0, 1, 2].flatMap((kind) => [bushModel(kind, 31 + kind, true), bushModel(kind, 67 + kind, true)]);
+  const scrub = new Map<string, { far: BufferGeometry; geo: BufferGeometry; m: Matrix4; shade: number }[]>();
+  placeBushes().forEach((b, i) => {
+    const k = `${Math.floor(b.x / SHADOW_CELL)},${Math.floor(b.z / SHADOW_CELL)}`;
+    if (!cells.has(k)) return; // only where trees are drawn already, so it adds next to nothing to draw
+    const list = scrub.get(k) ?? [];
+    q.setFromAxisAngle(up, rand() * Math.PI * 2);
+    list.push({ far: simple[b.kind * 2 + (i % 2)]!, geo: bushes[b.kind * 2 + (i % 2)]!, m: new Matrix4().compose(new Vector3(b.x, surfaceHeight(b.x, b.z) - 0.08, b.z), q, new Vector3(b.s, b.s * (0.85 + rand() * 0.3), b.s)), shade: 0.85 + rand() * 0.3 });
+    scrub.set(k, list);
+  });
+  for (const [key, { near, far, at }] of cells) {
     const centre = at.reduce((v, t) => v.add(new Vector3(t.x, t.y, t.z)), new Vector3()).divideScalar(at.length);
     const local = new Matrix4().makeTranslation(-centre.x, -centre.y, -centre.z);
     const lod = new LOD();
@@ -270,6 +344,12 @@ export function buildTrees(collision: CollisionWorld): Group {
       });
       mesh.computeBoundingSphere();
       close.add(mesh);
+    }
+    const low = scrub.get(key);
+    if (low) {
+      const bushy = new Mesh(joinTrees(low, local, c), material);
+      close.add(bushy);
+      far.push(...low.map((b) => ({ ...b, geo: b.far })));
     }
     // Far off (and for shadows), every tree in the square is one mesh: one draw instead of up to ten.
     const joined = joinTrees(far, local, c);

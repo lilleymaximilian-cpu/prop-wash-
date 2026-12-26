@@ -1,5 +1,7 @@
 import { LATE } from './drawOrder';
 import {
+  CatmullRomCurve3,
+  Vector3,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
@@ -14,6 +16,7 @@ import {
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
 import { FLAT_ZONES, FOREST, HOUSES, BANK_HOLE, PARADE, PARK, PETROL, PITCH, pavementWidth, ROADS, SAFE_HOUSES, SPOONS, TERRACES, TUNNEL, type FlatZone } from './layout';
+import { dressGround, drawPlan, type Worn } from './meadow';
 import { roadCurve } from './roadCurve';
 import { droppedAt, inPatch, roadShape } from './roadShape';
 
@@ -189,7 +192,7 @@ ROADS.forEach((road, ri) => {
  * back into the land around it over `blend` metres. Front gardens and forecourts are left out,
  * so they slope gently down or up to the pavement.
  */
-interface Pad {
+export interface Pad {
   x: number;
   z: number;
   /** Unit vectors of the pad's local X and Z axes. */
@@ -211,7 +214,7 @@ function pad(x: number, z: number, headingDeg: number, x0: number, x1: number, z
   return { x, z, ax: Math.cos(a), az: -Math.sin(a), bx: Math.sin(a), bz: Math.cos(a), x0, x1, z0, z1, blend, level: roadedHeight(x, z) };
 }
 
-const PADS: Pad[] = [
+export const PADS: Pad[] = [
   // Terraces: the houses (8 m deep, front at local −4) and their back gardens.
   ...TERRACES.map((t) => pad(t.x, t.z, t.headingDeg, -t.houses * 2.6 - 0.4, t.houses * 2.6 + 0.4, -4.4, 10.5, 3)),
   ...HOUSES.map((h) => pad(h.x, h.z, h.headingDeg, -5.5, 5.5, -5.5, 5.5, 3)),
@@ -552,6 +555,50 @@ export function groundColour(x: number, z: number, y: number, out: Color): Color
 /** The ground's own grass material, for the hill over the tunnel (made by buildTerrain). */
 export let groundMaterial: MeshLambertMaterial;
 
+/** Short cuts people have trodden across the grass, corner to corner. */
+const SHORT_CUTS: [number, number][][] = [
+  // Over the field behind the south street, between the two rows on the base road; and a branch to the bando's lane.
+  [[92, 77], [97, 92], [99, 104], [110, 114], [113, 124], [113.5, 138]],
+  [[99, 104], [111, 99], [126, 96], [139, 97]],
+  // From the start area through to the south street, and across to the forest track.
+  [[6, 58], [18, 68], [32, 78], [44, 79.5], [55, 79.5]],
+  [[-4, 74], [-18, 66], [-36, 58], [-60, 48]],
+  // Round the front of the police station, from the town road to the warehouse road.
+  [[-56, -46], [-38, -50], [-14, -51], [6, -53], [20, -56]],
+  [[-54, -34], [-36, -22], [-14, -14], [6, -8], [19, -2]],
+  // Between the houses on the cross street, down past the petrol station, and out over the big field.
+  [[96.5, -43], [95.5, -27], [84, -22], [72, -4], [62, 16], [48, 38]],
+  [[95.5, -27], [108, -18], [128, -14], [152, 0], [172, 28], [184, 66]],
+  // Round the west side of the houses to the ring road.
+  [[-206, 20], [-190, 30], [-168, 34], [-140, 34], [-112, 14]],
+];
+
+/** Where the grass is trodden, and where it's kept short: read by meadow.ts. */
+function wornPlaces(): Worn[] {
+  const out: Worn[] = [];
+  for (const road of ROADS) {
+    const curve = roadCurve(road);
+    const pts = curve.getSpacedPoints(Math.max(2, Math.ceil(curve.getLength() / 3))).map((p) => [p.x, p.z] as const);
+    const walk = pavementWidth(road);
+    // A scuffed strip along a pavement's back edge; a wider, rougher one beside a track.
+    out.push({ pts, half: road.width / 2 + walk, soft: road.dirt ? 2.6 : 1.5, wear: road.dirt ? 0.8 : 0.62, kept: road.dirt ? 0 : 1 });
+  }
+  for (const p of PADS) {
+    const at = (lx: number, lz: number) => [p.x + lx * p.ax + lz * p.bx, p.z + lx * p.az + lz * p.bz] as const;
+    // Bare along the foot of the walls, and lawn round about.
+    out.push({ pts: [at(p.x0, p.z0), at(p.x1, p.z0), at(p.x1, p.z1), at(p.x0, p.z1)], half: 0.3, soft: 1.5, wear: 0.6, kept: 1, loop: true });
+    const mid = (p.z0 + p.z1) / 2;
+    out.push({ pts: [at(p.x0 + 4, mid), at(p.x1 - 4, mid)], half: (p.z1 - p.z0) / 2, soft: 1, wear: 0, kept: 1 });
+  }
+  for (const line of SHORT_CUTS) {
+    // They wander a little.
+    const c = new CatmullRomCurve3(line.map(([x, z]) => new Vector3(x, 0, z)));
+    const pts = c.getSpacedPoints(Math.ceil(c.getLength() / 2)).map((v, i) => [v.x + Math.sin(i * 0.9) * 0.35, v.z + Math.cos(i * 1.1) * 0.35] as const);
+    out.push({ pts, half: 0.35, soft: 1.15, wear: 0.95, kept: 0.5 });
+  }
+  return out;
+}
+
 /** Ground tiles per side: each is drawn (or skipped when off screen) on its own. */
 const TILES = 7;
 
@@ -581,6 +628,8 @@ export function buildTerrain(renderer: WebGLRenderer, collision: CollisionWorld)
   tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
 
   const material = new MeshLambertMaterial({ map: tex, vertexColors: true });
+  drawPlan(wornPlaces());
+  dressGround(material);
   groundMaterial = material;
   const group = new Group();
   for (let ty = 0; ty < TILES; ty++) {

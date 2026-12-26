@@ -4,71 +4,110 @@ import {
   Color,
   DoubleSide,
   Group,
-  InstancedMesh,
-  Matrix4,
+  InstancedBufferAttribute,
+  InstancedBufferGeometry,
+  Mesh,
   MeshLambertMaterial,
-  Quaternion,
+  Sphere,
   Vector3,
   type Scene,
 } from 'three';
 import type { CollisionWorld } from '../physics/collision';
 import { graphicsPreset } from '../settings';
+import { mulberry32 } from './builder';
 import { distanceToRoad, onLaidYard } from './roads';
 import { onYard } from './countryside';
-import { groundColour, surfaceHeight, terrainHeight } from './terrain';
+import { grassAt, MEADOW_BIG, MEADOW_GLSL, MEADOW_PLAN, meadowPictures } from './meadow';
+import { drawnHeight, groundColour, lidHeight } from './terrain';
 
 /*
- * Grass you can see blades of, close round the camera: tufts of a few bent
- * blades each, dark at the root and lighter at the tip, coloured to match
- * the ground under them, swaying in a gusting breeze (in the vertex shader).
- * They're laid out in TILE-metre tiles, each worked out once (none on roads
- * and pavements, or where a floor, a slab or a building stands over the
- * ground) and kept as its own small instanced mesh, so tiles off screen
- * aren't drawn. Tiles come and go as the camera moves (a couple of new ones
- * worked out per frame, nearest first, so moving fast doesn't stall a
- * frame). Tufts thin out and shrink towards the edge of the quality preset's
- * `grass` radius, worked out on the graphics card, so there's no hard line.
+ * Grass you can see blades of, close round the camera. Thick by your feet and
+ * thinner further off, where the blades left get wider to make up for it, so
+ * the ground's own picture takes over without a line where it does. The
+ * blades take their colour, length and gaps from meadow.ts, the same as the
+ * ground under them: short on the verges, long and pale out in the fields,
+ * none on a worn path. They sway in a gusting breeze.
+ *
+ * It's laid in TILE-metre squares, each worked out once and kept (a bit per
+ * frame, nearest first, so moving fast doesn't stall a frame). A square's
+ * tufts are in no order, so drawing only the first so many of them is what
+ * thins it out: far squares cost next to nothing. Beyond FEW metres a simpler
+ * tuft is used. Wild flowers, broad weeds and stones come in bigger squares
+ * of their own, close by only.
  * Off on Low quality, and up high where it can't be seen.
  */
 
 const TILE = 12;
-/** Tufts per tile (at full density). */
-const PER_TILE = 400;
+/** Tufts per tile where it's thickest. */
+const PER_TILE = 1050;
+/** Far tiles are only worked out as far as this many: all they'll show. The rest comes when you're near. */
+const SPARSE = Math.ceil(PER_TILE * 0.31);
+/** Tiles further off than this (m) use the simple tuft. */
+const FEW = 16;
+/** Full thickness out to this share of the radius. */
+const THICK = 0.13;
+/** Squares of flowers, weeds and stones, and how far off (m) they're drawn. */
+const WILD = 20;
+const WILD_REACH = 30;
 /** Above this height over the ground, the camera can't make out blades. */
 const SHOW_BELOW = 45;
 /** Time (ms) a frame may spend working out new tiles (a tile can be spread over several frames). */
 const NEW_BUDGET_MS = 1.5;
 
 interface Tile {
-  /** x, y, z, yaw, scale, r, g, b per tuft. */
-  data: Float32Array;
+  /** Its middle. */
+  x: number;
+  y: number;
+  z: number;
   n: number;
-  /** Its tufts, ready to draw (null when it has none). */
-  mesh: InstancedMesh | null;
+  /** Has it all its tufts, or only what shows from far off? */
+  full: boolean;
+  mesh: Mesh<InstancedBufferGeometry> | null;
+  near: InstancedBufferGeometry | null;
+  far: InstancedBufferGeometry | null;
 }
 
-const m = new Matrix4();
-const q = new Quaternion();
-const pos = new Vector3();
-const scl = new Vector3();
-const UP = new Vector3(0, 1, 0);
+interface Work {
+  ix: number;
+  iz: number;
+  full: boolean;
+  k: number;
+  n: number;
+  rand: () => number;
+  /** Well clear of any road? */
+  clear: boolean;
+  /** Metre-and-a-half cells: 1 = something may be built here, so look before planting. */
+  look: Uint8Array | null;
+  base: Float32Array;
+  at: Float32Array;
+  tint: Uint8Array;
+}
+
 const col = new Color();
 const probe = new Vector3();
 const DOWN = new Vector3(0, -1, 0);
+const CELLS = 8;
+
+/** The share of a tile's tufts drawn at `e` of the way out to the edge. */
+const share = (e: number): number => (e <= THICK ? 1 : Math.pow(THICK / e, 1.45));
 
 export class Grass {
   readonly group = new Group();
-  private readonly geometry = tuftGeometry();
+  private readonly tuft = tuftGeometry(5, true);
+  private readonly simple = tuftGeometry(3, false);
   private readonly material: MeshLambertMaterial;
+  private readonly wildMaterial = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
   private readonly tiles = new Map<string, Tile>();
-  /** Tiles in the group now. */
   private readonly shown = new Set<Tile>();
+  private readonly wild = new Map<string, Mesh | null>();
+  private readonly wildShown = new Set<Mesh>();
+  private readonly want: { ix: number; iz: number; d: number }[] = [];
   private centre = '';
   private radius = -1;
   /** Still to be worked out round the current centre. */
   private pending = false;
   /** The tile being worked out, and how far it's got. */
-  private work: { ix: number; iz: number; k: number; n: number; seed: number; clear: boolean; data: Float32Array } | null = null;
+  private work: Work | null = null;
   private readonly time = { value: 0 };
   private readonly reach = { value: 1 };
 
@@ -78,27 +117,59 @@ export class Grass {
   ) {
     const mat = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
     mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, meadowPictures());
       shader.uniforms.uTime = this.time;
       shader.uniforms.uRadius = this.reach;
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uRadius;')
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute vec4 tuft;
+          attribute vec4 tint;
+          uniform float uTime;
+          uniform float uRadius;
+          ${MEADOW_GLSL}`,
+        )
+        .replace(
+          '#include <color_vertex>',
+          `vec2 spot = tuft.xz + modelMatrix[3].xz;
+          vec4 big = textureLod(mNoise, spot / ${MEADOW_BIG.toFixed(1)}, 0.0);
+          vec4 small = textureLod(mNoise, mTurn(spot), 0.0);
+          vec2 plan = textureLod(mPlan, spot / ${MEADOW_PLAN.toFixed(1)} + 0.5, 0.0).rg;
+          float soil, tall;
+          vec3 under = meadow(tint.rgb, big, small, plan, 0.76, soil, tall);
+          float turn = floor(tuft.w);
+          float rank = fract(tuft.w);
+          float bright = position.y * position.y;
+          /* The root's the colour of the ground, so it grows out of it; the tips catch the light, and the odd one's gone to straw. */
+          vColor = under * mix(0.58, 1.5 + tint.a * 0.5, position.y);
+          vColor = mix(vColor, vec3(0.42, 0.36, 0.17), bright * (0.1 + 0.5 * step(0.82, tint.a) + 0.22 * tall));`,
+        )
         .replace(
           '#include <begin_vertex>',
-          `#include <begin_vertex>
-          vec3 root = vec3(instanceMatrix[3][0], instanceMatrix[3][1], instanceMatrix[3][2]);
-          // Thin out towards the edge of the radius (each tuft has its own cut-off) and shrink a little.
-          float edge = length(root.xz - cameraPosition.xz) / uRadius;
-          float cut = fract(sin(dot(root.xz, vec2(12.9898, 78.233))) * 43758.5453);
-          if (edge > 1.0 || (edge > 0.6 && cut < (edge - 0.6) * 2.5)) transformed = vec3(0.0);
-          transformed *= 1.0 - 0.4 * max(0.0, edge - 0.5);
-          // Sway: more at the tip (local y), in gusts rolling across the field (added in world space below).
-          float gust = 0.6 + 0.4 * sin(uTime * 0.7 + root.x * 0.05 + root.z * 0.03);
-          float swayPhase = uTime * 2.1 + root.x * 0.37 + root.z * 0.23;
-          vec3 sway = vec3(sin(swayPhase) * 0.9 + 0.6, 0.0, cos(swayPhase * 0.8) * 0.5 + 0.3) * transformed.y * transformed.y * gust * 0.35;`,
+          `float e = length(spot - cameraPosition.xz) / uRadius;
+          float thin = e <= ${THICK} ? 1.0 : pow(${THICK} / e, 1.45);
+          thin *= 1.0 - smoothstep(0.86, 1.0, e);
+          /* The last few to go shrink away rather than vanish. */
+          float here = smoothstep(0.0, 0.22 * thin + 0.001, thin - rank) * (1.0 - smoothstep(0.25, 0.6, soil));
+          float high = (0.055 + 0.36 * tall * tall + 0.17 * tall) * (0.65 + 0.7 * fract(turn * 0.137)) * (1.0 + 0.25 * e);
+          float ca = cos(turn * 0.0982), sa = sin(turn * 0.0982);
+          vec2 out2 = position.xz * (0.55 + 0.9 * high * 2.0) + normal.xz * (0.0068 + 0.0045 * tall) * (1.0 + 4.6 * smoothstep(${(THICK * 0.6).toFixed(3)}, 0.8, e));
+          vec3 transformed = vec3(out2.x * ca + out2.y * sa, position.y * high, out2.y * ca - out2.x * sa) * here;
+          /* Gusts roll across the field. */
+          float gust = 0.55 + 0.45 * sin(uTime * 0.7 + spot.x * 0.05 + spot.y * 0.03);
+          float phase = uTime * 2.1 + spot.x * 0.37 + spot.y * 0.23;
+          transformed.xz += vec2(sin(phase) * 0.9 + 0.6, cos(phase * 0.8) * 0.5 + 0.3) * bright * high * high * gust * 0.8;
+          transformed += tuft.xyz;`,
         )
-        .replace('mvPosition = instanceMatrix * mvPosition;', 'mvPosition = instanceMatrix * mvPosition;\n\tmvPosition.xyz += sway;');
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
+      // Both sides of a blade are lit as if it faced the sky, like the ground it stands on.
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\n  vec3 nonPerturbedNormal = normal;');
     };
     this.material = mat;
+    this.wildMaterial.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\n  vec3 nonPerturbedNormal = normal;');
+    };
     this.group.matrixAutoUpdate = false;
     scene.add(this.group);
   }
@@ -106,17 +177,28 @@ export class Grass {
   update(time: number, camera: Vector3): void {
     this.time.value = time;
     const radius = graphicsPreset().grass;
-    const high = camera.y - terrainHeight(camera.x, camera.z) > SHOW_BELOW;
+    const high = camera.y - drawnHeight(camera.x, camera.z) > SHOW_BELOW;
     this.group.visible = radius > 0 && !high;
     if (!this.group.visible) return;
     this.reach.value = radius;
-    const cx = Math.floor(camera.x / TILE);
-    const cz = Math.floor(camera.z / TILE);
-    const key = `${cx},${cz}`;
-    if (key === this.centre && radius === this.radius && !this.pending) return;
-    this.centre = key;
-    this.radius = radius;
-    this.refresh(camera, radius);
+    const key = `${Math.floor(camera.x / 4)},${Math.floor(camera.z / 4)}`;
+    if (key !== this.centre || radius !== this.radius || this.pending) {
+      this.centre = key;
+      this.radius = radius;
+      this.refresh(camera, radius);
+    }
+    // How much of each to draw.
+    for (const t of this.shown) {
+      const mesh = t.mesh!;
+      const dx = Math.max(0, Math.abs(camera.x - t.x) - TILE / 2);
+      const dz = Math.max(0, Math.abs(camera.z - t.z) - TILE / 2);
+      const d = Math.hypot(dx, dz, Math.max(0, camera.y - t.y - 3));
+      const e = Math.hypot(dx, dz) / radius;
+      const geo = d < FEW ? t.near! : t.far!;
+      geo.instanceCount = e >= 1 ? 0 : Math.min(t.n, Math.ceil(PER_TILE * share(e)));
+      mesh.geometry = geo;
+      mesh.visible = geo.instanceCount > 0;
+    }
   }
 
   /** Show the tiles within reach of the camera (working out a few new ones), hide the rest. */
@@ -124,10 +206,10 @@ export class Grass {
     const reach = Math.ceil(radius / TILE);
     const cx = Math.floor(camera.x / TILE);
     const cz = Math.floor(camera.z / TILE);
-    const want: { ix: number; iz: number; d: number }[] = [];
+    const want = this.want;
+    want.length = 0;
     for (let ix = cx - reach; ix <= cx + reach; ix++) {
       for (let iz = cz - reach; iz <= cz + reach; iz++) {
-        // Tile centre within the radius (plus most of a tile).
         const d = Math.hypot((ix + 0.5) * TILE - camera.x, (iz + 0.5) * TILE - camera.z);
         if (d <= radius + TILE * 0.7) want.push({ ix, iz, d });
       }
@@ -138,13 +220,17 @@ export class Grass {
     this.pending = false;
     for (const w of want) {
       let tile = this.tiles.get(`${w.ix},${w.iz}`);
-      if (!tile) {
+      // (Its nearest edge within reach of the full tuft.)
+      const full = w.d < FEW + TILE * 0.75;
+      if (!tile || (full && !tile.full)) {
         // Out of time this frame: the rest (or the rest of this tile) next frame.
-        tile = this.pending ? undefined : (this.tile(w.ix, w.iz, start + NEW_BUDGET_MS) ?? undefined);
-        if (!tile) {
-          this.pending = true;
-          continue;
+        const made = this.pending ? null : this.tile(w.ix, w.iz, full, start + NEW_BUDGET_MS);
+        if (!made) this.pending = true;
+        else {
+          if (tile) this.drop(tile);
+          tile = made;
         }
+        if (!tile) continue;
       }
       keep.add(tile);
       if (tile.mesh && !this.shown.has(tile)) {
@@ -158,83 +244,313 @@ export class Grass {
       this.shown.delete(tile);
     }
     // Forget tiles well out of reach.
-    if (this.tiles.size > 900) {
+    if (this.tiles.size > 420) {
       for (const [k, tile] of this.tiles) {
         const [x, z] = k.split(',').map(Number) as [number, number];
-        if (Math.abs(x - cx) <= reach + 4 && Math.abs(z - cz) <= reach + 4) continue;
-        tile.mesh?.dispose();
+        if (Math.abs(x - cx) <= reach + 3 && Math.abs(z - cz) <= reach + 3) continue;
+        this.drop(tile);
         this.tiles.delete(k);
       }
     }
+    this.refreshWild(camera, start);
   }
 
-  /** A tile's tufts as an instanced mesh of its own, so it's skipped when off screen. */
-  private meshFor(data: Float32Array, n: number): InstancedMesh | null {
-    if (n === 0) return null;
-    const mesh = new InstancedMesh(this.geometry, this.material, n);
-    for (let k = 0; k < n; k++) {
-      const o = k * 8;
-      const s = data[o + 4]!;
-      pos.set(data[o]!, data[o + 1]!, data[o + 2]!);
-      q.setFromAxisAngle(UP, data[o + 3]!);
-      m.compose(pos, q, scl.set(s, s * (0.8 + ((k * 0.37) % 0.4)), s));
-      mesh.setMatrixAt(k, m);
-      mesh.setColorAt(k, col.setRGB(data[o + 5]!, data[o + 6]!, data[o + 7]!));
+  private drop(tile: Tile): void {
+    if (tile.mesh) this.group.remove(tile.mesh);
+    this.shown.delete(tile);
+    tile.near?.dispose();
+    tile.far?.dispose();
+  }
+
+  private refreshWild(camera: Vector3, start: number): void {
+    const keep = new Set<Mesh>();
+    const r = Math.ceil(WILD_REACH / WILD);
+    const cx = Math.floor(camera.x / WILD);
+    const cz = Math.floor(camera.z / WILD);
+    for (let ix = cx - r; ix <= cx + r; ix++) {
+      for (let iz = cz - r; iz <= cz + r; iz++) {
+        const dx = Math.max(0, Math.abs((ix + 0.5) * WILD - camera.x) - WILD / 2);
+        const dz = Math.max(0, Math.abs((iz + 0.5) * WILD - camera.z) - WILD / 2);
+        if (Math.hypot(dx, dz) > WILD_REACH - 8) continue;
+        const key = `${ix},${iz}`;
+        let mesh = this.wild.get(key);
+        if (mesh === undefined) {
+          if (performance.now() > start + NEW_BUDGET_MS * 0.6) {
+            this.pending = true;
+            continue;
+          }
+          this.wild.set(key, (mesh = this.wildPatch(ix, iz)));
+        }
+        if (!mesh) continue;
+        keep.add(mesh);
+        if (!this.wildShown.has(mesh)) {
+          this.group.add(mesh);
+          this.wildShown.add(mesh);
+        }
+      }
     }
-    mesh.computeBoundingSphere();
-    mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
-    return mesh;
+    for (const mesh of this.wildShown) {
+      if (keep.has(mesh)) continue;
+      this.group.remove(mesh);
+      this.wildShown.delete(mesh);
+    }
+    if (this.wild.size > 160) {
+      for (const [k, mesh] of this.wild) {
+        if (mesh && keep.has(mesh)) continue;
+        mesh?.geometry.dispose();
+        this.wild.delete(k);
+      }
+    }
+  }
+
+  /** Is anything built over the ground at (x, z)? */
+  private built(x: number, y: number, z: number): boolean {
+    probe.set(x, y + 3, z);
+    const hit = this.collision.rayStatic(probe, DOWN, 3.5);
+    return hit !== null && probe.y - hit > y + 0.06;
+  }
+
+  /** Can anything grow at (x, z)? */
+  private grows(x: number, z: number, clear: boolean): boolean {
+    if (!clear && distanceToRoad(x, z) < 0.15) return false;
+    return !(onYard(x, z) || onLaidYard(x, z) || onPlaza(x, z));
   }
 
   /** The tufts in tile (ix, iz), worked out the first time it's needed. Null when time ran out: it carries on where it stopped next time. */
-  private tile(ix: number, iz: number, until: number): Tile | null {
-    const key = `${ix},${iz}`;
-    const have = this.tiles.get(key);
-    if (have) return have;
+  private tile(ix: number, iz: number, full: boolean, until: number): Tile | null {
+    const x0 = ix * TILE;
+    const z0 = iz * TILE;
     let w = this.work;
-    if (!w || w.ix !== ix || w.iz !== iz) {
-      // A cheap check first: the whole tile well clear of any road?
-      const cx = (ix + 0.5) * TILE;
-      const cz = (iz + 0.5) * TILE;
-      const clear = distanceToRoad(cx, cz) > TILE;
-      w = this.work = { ix, iz, k: 0, n: 0, seed: (ix * 73856093) ^ (iz * 19349663), clear, data: new Float32Array(PER_TILE * 8) };
+    if (!w || w.ix !== ix || w.iz !== iz || w.full !== full) {
+      w = this.work = {
+        ix, iz, full, k: 0, n: 0, rand: mulberry32((ix * 73856093) ^ (iz * 19349663)), clear: distanceToRoad(x0 + TILE / 2, z0 + TILE / 2) > TILE,
+        look: null, base: new Float32Array(5 * 5 * 3), at: new Float32Array(PER_TILE * 4), tint: new Uint8Array(PER_TILE * 4),
+      };
+      // The ground's plain colour, every three metres.
+      for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
+        const x = x0 + i * 3;
+        const z = z0 + j * 3;
+        groundColour(x, z, drawnHeight(x, z), col).toArray(w.base, (j * 5 + i) * 3);
+      }
+      return null;
     }
-    const { clear, data } = w;
-    let { n, seed } = w;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) | 0;
-      return ((seed >>> 0) % 100000) / 100000;
-    };
-    for (let k = w.k; k < PER_TILE; k++) {
-      if (k % 40 === 39 && k > w.k + 40 && performance.now() > until) {
-        Object.assign(w, { k, n, seed });
+    if (!w.look) {
+      // One look down in each cell: only near something built is every tuft checked.
+      const hits = new Uint8Array(CELLS * CELLS);
+      const cell = TILE / CELLS;
+      for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
+        const x = x0 + (i + 0.5) * cell;
+        const z = z0 + (j + 0.5) * cell;
+        if (this.built(x, heightAt(x, z), z)) hits[j * CELLS + i] = 1;
+      }
+      w.look = new Uint8Array(CELLS * CELLS);
+      for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) {
+        for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+          if (hits[Math.min(CELLS - 1, Math.max(0, j + b)) * CELLS + Math.min(CELLS - 1, Math.max(0, i + a))]) w.look[j * CELLS + i] = 1;
+        }
+      }
+      return null;
+    }
+    const { rand, look, base, at, tint, clear } = w;
+    let n = w.n;
+    const mx = x0 + TILE / 2;
+    const mz = z0 + TILE / 2;
+    const my = heightAt(mx, mz);
+    const last = full ? PER_TILE : SPARSE;
+    for (let k = w.k; k < last; k++) {
+      if (k % 32 === 31 && k > w.k + 32 && performance.now() > until) {
+        w.k = k;
+        w.n = n;
         return null;
       }
-      const x = ix * TILE + rand() * TILE;
-      const z = iz * TILE + rand() * TILE;
-      const yaw = rand() * Math.PI * 2;
-      const size = 0.55 + rand() * 0.45;
-      const tint = rand();
-      if (!clear && distanceToRoad(x, z) < 0.4) continue;
-      if (onYard(x, z) || onLaidYard(x, z) || onPlaza(x, z)) continue;
-      const y = surfaceHeight(x, z);
-      // Something built over the ground here (a floor, a slab, a wall)? No grass.
-      probe.set(x, y + 3, z);
-      const hit = this.collision.rayStatic(probe, DOWN, 3.5);
-      if (hit !== null && probe.y - hit > y + 0.06) continue;
-      groundColour(x, z, y, col);
-      // A little lighter than the ground, some yellower, some greener.
-      col.multiplyScalar(1.12 + tint * 0.3);
-      if (tint < 0.15) col.lerp(new Color(0xa89a58), 0.35);
-      const o = n * 8;
-      data.set([x, y - 0.02, z, yaw, size, col.r, col.g, col.b], o);
+      const u = rand();
+      const v = rand();
+      const x = x0 + u * TILE;
+      const z = z0 + v * TILE;
+      const turn = Math.floor(rand() * 64);
+      const fleck = rand();
+      if (!this.grows(x, z, clear)) continue;
+      const y = heightAt(x, z);
+      if (look[Math.floor(v * CELLS) * CELLS + Math.floor(u * CELLS)] && this.built(x, y, z)) continue;
+      const b = (Math.min(3, Math.floor(v * 4 + rand() * 0.6)) * 5 + Math.min(3, Math.floor(u * 4 + rand() * 0.6))) * 3;
+      at[n * 4] = x - mx;
+      at[n * 4 + 1] = y - 0.012 - my;
+      at[n * 4 + 2] = z - mz;
+      at[n * 4 + 3] = turn + ((k + 0.5) / PER_TILE) * 0.998; // which way it's turned, and its place in the queue for thinning out
+      tint[n * 4] = Math.min(255, base[b]! * 255);
+      tint[n * 4 + 1] = Math.min(255, base[b + 1]! * 255);
+      tint[n * 4 + 2] = Math.min(255, base[b + 2]! * 255);
+      tint[n * 4 + 3] = fleck * 255;
       n++;
     }
-    const tile = { data, n, mesh: this.meshFor(data, n) };
-    this.tiles.set(key, tile);
     this.work = null;
+    const tile: Tile = { x: mx, y: my, z: mz, n, full, mesh: null, near: null, far: null };
+    if (n) {
+      const a = new InstancedBufferAttribute(at.slice(0, n * 4), 4);
+      const b = new InstancedBufferAttribute(tint.slice(0, n * 4), 4, true);
+      let tallest = 0;
+      for (let i = 0; i < n; i++) tallest = Math.max(tallest, Math.abs(at[i * 4 + 1]!));
+      const sphere = new Sphere(new Vector3(), Math.hypot(TILE * 0.72, tallest + 0.8));
+      const make = (from: BufferGeometry) => {
+        const g = new InstancedBufferGeometry();
+        g.index = from.index;
+        g.setAttribute('position', from.getAttribute('position'));
+        g.setAttribute('normal', from.getAttribute('normal'));
+        g.setAttribute('color', from.getAttribute('color'));
+        g.setAttribute('tuft', a);
+        g.setAttribute('tint', b);
+        g.boundingSphere = sphere;
+        return g;
+      };
+      tile.near = make(this.tuft);
+      tile.far = make(this.simple);
+      const mesh = new Mesh<InstancedBufferGeometry>(tile.near, this.material);
+      mesh.position.set(mx, my, mz);
+      mesh.updateMatrix();
+      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = true;
+      tile.mesh = mesh;
+    }
+    this.tiles.set(`${ix},${iz}`, tile);
     return tile;
+  }
+
+  /** Wild flowers in drifts, broad-leaved weeds and stones, as one mesh. */
+  private wildPatch(ix: number, iz: number): Mesh | null {
+    const rand = mulberry32((ix * 83492791) ^ (iz * 29423173));
+    const pos: number[] = [];
+    const rgb: number[] = [];
+    const mx = (ix + 0.5) * WILD;
+    const mz = (iz + 0.5) * WILD;
+    const my = heightAt(mx, mz);
+    const clear = distanceToRoad(mx, mz) > WILD;
+    const plant = (x: number, z: number, what: (y: number) => void) => {
+      if (!this.grows(x, z, clear)) return;
+      const y = heightAt(x, z);
+      if (this.built(x, y, z)) return;
+      what(y - my);
+    };
+    // Flowers keep to patches: a few drifts, each of one or two kinds.
+    for (let d = 0; d < 5; d++) {
+      const cx = ix * WILD + rand() * WILD;
+      const cz = iz * WILD + rand() * WILD;
+      const g = grassAt(cx, cz);
+      if (g.soil > 0.4) continue;
+      const lawn = g.long < 0.2;
+      const kind = lawn ? (rand() < 0.6 ? 0 : 1) : Math.floor(rand() * FLOWERS.length);
+      const many = lawn ? 9 : 5 + Math.floor(rand() * 12);
+      const spread = 0.8 + rand() * 2.4;
+      for (let i = 0; i < many; i++) {
+        const a = rand() * Math.PI * 2;
+        const r = Math.sqrt(rand()) * spread;
+        const x = cx + Math.cos(a) * r;
+        const z = cz + Math.sin(a) * r;
+        const long = grassAt(x, z).long;
+        plant(x, z, (y) => flower(pos, rgb, x - mx, y, z - mz, FLOWERS[kind]!, 0.09 + long * (0.24 + rand() * 0.2), rand));
+      }
+    }
+    for (let i = 0; i < 16; i++) {
+      const x = ix * WILD + rand() * WILD;
+      const z = iz * WILD + rand() * WILD;
+      const g = grassAt(x, z);
+      const stony = g.soil > 0.25;
+      const roll = rand();
+      if (stony ? roll < 0.75 : roll < 0.12) plant(x, z, (y) => stone(pos, rgb, x - mx, y, z - mz, 0.03 + rand() * rand() * 0.13, rand));
+      else if (roll < 0.62) plant(x, z, (y) => weed(pos, rgb, x - mx, y, z - mz, 0.1 + rand() * 0.14, rand));
+    }
+    if (!pos.length) return null;
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    geo.setAttribute('color', new BufferAttribute(new Float32Array(rgb), 3));
+    const up = new Float32Array(pos.length);
+    for (let i = 1; i < up.length; i += 3) up[i] = 1;
+    geo.setAttribute('normal', new BufferAttribute(up, 3));
+    geo.computeBoundingSphere();
+    const mesh = new Mesh(geo, this.wildMaterial);
+    mesh.position.set(mx, my, mz);
+    mesh.updateMatrix();
+    mesh.matrixAutoUpdate = false;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+}
+
+/** The ground as it's drawn, counting the hill over the tunnel. */
+const heightAt = (x: number, z: number): number => lidHeight(x, z) ?? drawnHeight(x, z);
+
+/** Petals and middle: daisy, buttercup, poppy, cornflower, cow parsley, clover. */
+const FLOWERS: { petal: Color; eye: Color; size: number; petals: number }[] = [
+  { petal: new Color(0xf1efe6), eye: new Color(0xd9a92a), size: 0.022, petals: 6 },
+  { petal: new Color(0xe8c22c), eye: new Color(0xb98a18), size: 0.018, petals: 5 },
+  { petal: new Color(0xc23a22), eye: new Color(0x1f1712), size: 0.034, petals: 4 },
+  { petal: new Color(0x5a6fc4), eye: new Color(0x3b3d86), size: 0.024, petals: 6 },
+  { petal: new Color(0xe6e4d4), eye: new Color(0xcfd0b4), size: 0.05, petals: 6 },
+  { petal: new Color(0xb487a8), eye: new Color(0xc9a6bd), size: 0.02, petals: 5 },
+];
+const STEM = new Color(0x55702c);
+const LEAF = new Color(0x4f7030);
+const LEAF_LIGHT = new Color(0x7c9447);
+
+type V = [number, number, number];
+function tri(pos: number[], rgb: number[], a: V, b: V, c: V, ca: Color, cb: Color, cc: Color): void {
+  pos.push(...a, ...b, ...c);
+  rgb.push(ca.r, ca.g, ca.b, cb.r, cb.g, cb.b, cc.r, cc.g, cc.b);
+}
+
+function flower(pos: number[], rgb: number[], x: number, y: number, z: number, f: (typeof FLOWERS)[number], h: number, rand: () => number): void {
+  const lx = (rand() - 0.5) * h * 0.4;
+  const lz = (rand() - 0.5) * h * 0.4;
+  const top: V = [x + lx, y + h, z + lz];
+  tri(pos, rgb, [x - 0.003, y, z], [x + 0.003, y, z], top, STEM, STEM, STEM);
+  const tilt = 0.25 + rand() * 0.4;
+  const face = rand() * Math.PI * 2;
+  const s = f.size * (0.8 + rand() * 0.5);
+  for (let i = 0; i < f.petals; i++) {
+    const a = face + (i / f.petals) * Math.PI * 2;
+    const w = (Math.PI / f.petals) * 0.92;
+    const rim = (b: number): V => [top[0] + Math.cos(b) * s, top[1] + 0.004 + Math.cos(b - face) * s * tilt, top[2] + Math.sin(b) * s];
+    tri(pos, rgb, top, rim(a - w), rim(a + w), f.eye, f.petal, f.petal);
+  }
+}
+
+/** A rosette of broad leaves: dock, plantain. */
+function weed(pos: number[], rgb: number[], x: number, y: number, z: number, s: number, rand: () => number): void {
+  const n = 5 + Math.floor(rand() * 3);
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand() * 0.5;
+    const l = s * (0.7 + rand() * 0.6);
+    const up = l * (0.3 + rand() * 0.5);
+    const dx = Math.cos(a);
+    const dz = Math.sin(a);
+    const w = l * 0.2;
+    const mid = (k: number): V => [x + dx * l * 0.55 - dz * w * k, y + up * 0.85, z + dz * l * 0.55 + dx * w * k];
+    const root: V = [x, y, z];
+    const tip: V = [x + dx * l, y + up * 0.7, z + dz * l];
+    tri(pos, rgb, root, mid(-1), mid(1), LEAF, LEAF, LEAF_LIGHT);
+    tri(pos, rgb, mid(-1), tip, mid(1), LEAF, LEAF_LIGHT, LEAF_LIGHT);
+  }
+}
+
+/** A stone half sunk in the ground. */
+function stone(pos: number[], rgb: number[], x: number, y: number, z: number, s: number, rand: () => number): void {
+  const g = 0.2 + rand() * 0.16;
+  const n = 6;
+  const ring = (r: number, h: number): V[] => Array.from({ length: n }, (_, i): V => {
+    const a = (i / n) * Math.PI * 2 + r;
+    const k = s * r * (0.8 + rand() * 0.4);
+    return [x + Math.cos(a) * k, y + h * s, z + Math.sin(a) * k * 0.8];
+  });
+  const low = ring(1, -0.1);
+  const high = ring(0.62, 0.45 + rand() * 0.2);
+  const top: V = [x, y + s * 0.62, z];
+  const shade = (k: number) => new Color(g * k, g * 0.96 * k, g * 0.86 * k);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const side = shade(0.5 + 0.35 * Math.abs(Math.cos(i)));
+    tri(pos, rgb, low[i]!, low[j]!, high[i]!, side, side, side);
+    tri(pos, rgb, high[i]!, low[j]!, high[j]!, side, side, side);
+    const lit = shade(1 + (i % 2) * 0.12);
+    tri(pos, rgb, high[i]!, high[j]!, top, lit, lit, lit);
   }
 }
 
@@ -244,53 +560,42 @@ function onPlaza(x: number, z: number): boolean {
 }
 
 /**
- * One tuft (about 0.3 m tall at scale 1): five narrow blades fanning out
- * from the root, each bending over a little, coloured dark at the root to
- * light at the tip (multiplied by each tuft's colour).
+ * One tuft, a metre tall (the shader sets its real height): narrow blades
+ * fanning out from the root, each bending over. `normal` isn't a normal: it's
+ * which way across the blade is at each point, so the shader can set how wide
+ * it is. With `bent`, a blade has a joint in it; without, it's one triangle.
  */
-function tuftGeometry(): BufferGeometry {
-  const positions: number[] = [];
-  const colours: number[] = [];
-  const blades = 5;
+function tuftGeometry(blades: number, bent: boolean): BufferGeometry {
+  const pos: number[] = [];
+  const side: number[] = [];
+  const idx: number[] = [];
   for (let b = 0; b < blades; b++) {
-    const a = (b / blades) * Math.PI * 2 + b * 0.7;
-    const lean = 0.25 + (b % 3) * 0.12;
-    const h = 0.22 + ((b * 7) % 5) * 0.03;
-    const w = 0.022;
+    const a = (b / blades) * Math.PI * 2 + ((b * 5) % 7) * 0.31;
     const dx = Math.cos(a);
     const dz = Math.sin(a);
-    // Across the blade (perpendicular to its lean).
-    const px = -dz * w;
-    const pz = dx * w;
-    const ox = dx * 0.03;
-    const oz = dz * 0.03;
-    const mid = [ox + dx * lean * h * 0.35, h * 0.55, oz + dz * lean * h * 0.35];
-    const tip = [ox + dx * lean * h, h, oz + dz * lean * h];
-    const root = [ox, 0, oz];
-    // Two quads up to the middle, a point to the tip.
-    const quad = (a0: number[], a1: number[], wa: number, wb: number, ca: number, cb: number) => {
-      const v = [
-        [a0[0]! - px * wa, a0[1]!, a0[2]! - pz * wa, ca],
-        [a0[0]! + px * wa, a0[1]!, a0[2]! + pz * wa, ca],
-        [a1[0]! + px * wb, a1[1]!, a1[2]! + pz * wb, cb],
-        [a1[0]! - px * wb, a1[1]!, a1[2]! - pz * wb, cb],
-      ];
-      for (const i of [0, 1, 2, 0, 2, 3]) {
-        const p = v[i]!;
-        positions.push(p[0]!, p[1]!, p[2]!);
-        colours.push(p[3]! * 0.92, p[3]!, p[3]! * 0.8);
-      }
+    const h = 0.62 + ((b * 7) % 5) * 0.095;
+    const lean = 0.16 + ((b * 3) % 4) * 0.085;
+    // Where it comes out of the ground: tufts spread, so they run together.
+    const r = 0.035 + ((b * 4) % 5) * 0.016;
+    const at = (f: number, w: number) => {
+      const out = r + lean * f * f;
+      pos.push(dx * out, h * f, dz * out, dx * out, h * f, dz * out);
+      side.push(-dz * w, 0, dx * w, dz * w, 0, -dx * w);
     };
-    quad(root, mid, 1, 0.75, 0.7, 0.92);
-    positions.push(mid[0]! - px * 0.75, mid[1]!, mid[2]! - pz * 0.75, mid[0]! + px * 0.75, mid[1]!, mid[2]! + pz * 0.75, tip[0]!, tip[1]!, tip[2]!);
-    colours.push(0.85, 0.92, 0.74, 0.85, 0.92, 0.74, 1.12, 1.18, 0.92);
+    const i = pos.length / 3;
+    at(0, 1);
+    if (bent) {
+      at(0.55, 0.8);
+      idx.push(i, i + 1, i + 2, i + 1, i + 3, i + 2, i + 2, i + 3, i + 4);
+    } else idx.push(i, i + 1, i + 2);
+    const out = r + lean;
+    pos.push(dx * out, h, dz * out);
+    side.push(0, 0, 0);
   }
   const g = new BufferGeometry();
-  g.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(colours), 3));
-  g.computeVertexNormals();
-  // Blades lit as if facing up, so both sides look the same in the sun.
-  const nrm = g.getAttribute('normal') as BufferAttribute;
-  for (let i = 0; i < nrm.count; i++) nrm.setXYZ(i, 0, 1, 0);
+  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute('normal', new BufferAttribute(new Float32Array(side), 3));
+  g.setAttribute('color', new BufferAttribute(new Float32Array(pos.length).fill(1), 3));
+  g.setIndex(idx);
   return g;
 }
