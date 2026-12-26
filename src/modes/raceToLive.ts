@@ -1,3 +1,4 @@
+import { loadTownCar } from '../strike/townCar';
 import type { ControlState } from '../input/controls';
 import type { Message } from '../net/room';
 import { LoadingCard } from '../race/card';
@@ -59,7 +60,7 @@ export class RaceToLive {
     // Up on the very next frame: there's never a black screen between the menu and the race.
     const card = new LoadingCard();
     try {
-      const { Race } = await import('../race/race');
+      const [{ Race }] = await Promise.all([import('../race/race'), loadTownCar('race')]);
       if (this.loading !== turn) return; // called off meanwhile
       this.hooks.enter();
       const race = await Race.load({ ...this.hooks, leave: () => this.end(), again: () => this.again() }, setup, () => this.loading === turn, card);

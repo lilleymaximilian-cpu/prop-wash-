@@ -1066,8 +1066,8 @@ export interface LooseWheel {
  * The player's car: the body (and turret) without wheels, and each wheel as
  * its own part, to turn, steer and ride up and down on the suspension.
  */
-export function vehicleWithWheels(kindId: KindId, paint: number): { body: Group; wheels: LooseWheel[] } {
-  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint) : null;
+export function vehicleWithWheels(kindId: KindId, paint: number, racing = false): { body: Group; wheels: LooseWheel[] } {
+  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint, racing ? 'race' : 'town') : null;
   if (fancy) {
     for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
     return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };

@@ -9,6 +9,9 @@ import { Vector4, BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, Mesh
  * The file holds four meshes: body and wheel, detailed then light. Every
  * vertex has a position (1/12000 m) and what it's made of, a normal, and how
  * much sky it sees; colours are filled in here for each paint.
+ *
+ * The race car (public/models/racecar.bin: wide arches, side exhausts, a tall
+ * wing) is made the same way, and fetched only when a race is loading.
  */
 
 /** What each part of the car is made of: colour, roughness, metalness, glow. Number 0 is the paint. */
@@ -29,7 +32,10 @@ const MADE_OF: readonly (readonly [number, number, number, number])[] = [
   [0x6d7074, 0.38, 0.9, 0], // brake discs
   [0x14181d, 0.08, 0.5, 0], // headlamp glass
   [0xe8e8e0, 0.6, 0, 0], // plates
+  [0x4a0608, 0.25, 0, 0.35], // brake-only lamps, unlit
 ];
+const TAIL = 6;
+const BRAKE_ONLY = 16;
 /** Where the wheels go: across, hub height, and along for the front and back axles. */
 const ACROSS = 0.855;
 const HUB = 0.36;
@@ -44,7 +50,8 @@ interface Shape {
   index: BufferAttribute;
   made: Uint8Array;
 }
-let shapes: Shape[] | null = null;
+type Which = 'town' | 'race';
+const models: Record<Which, Shape[] | null> = { town: null, race: null };
 let env: Texture | null = null;
 let level = 1;
 const materials = new Set<MeshStandardMaterial>();
@@ -63,10 +70,11 @@ export function setTownCarLight(tex: Texture, night: boolean, gloss = 0.7, day =
   materials.forEach(light);
 }
 
-/** Load it once at boot. If it fails, the game keeps the simple supercar. */
-export async function loadTownCar(): Promise<void> {
+/** Load one, once: the town's at boot, the race's with the race. If the town's fails, the game keeps the simple supercar; if the race's does, it uses the town's. */
+export async function loadTownCar(car: Which = 'town'): Promise<void> {
+  if (models[car]) return;
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}models/towncar.bin`);
+    const res = await fetch(`${import.meta.env.BASE_URL}models/${car}car.bin`);
     if (!res.ok) throw new Error(`${res.status}`);
     const buf = await res.arrayBuffer();
     let at = 0;
@@ -94,27 +102,30 @@ export async function loadTownCar(): Promise<void> {
       }
       out.push({ position: new BufferAttribute(position, 3), normal: new BufferAttribute(normal, 3), shade: new BufferAttribute(shade, 1), index: new BufferAttribute(index, 1), made });
     }
-    shapes = out;
+    models[car] = out;
   } catch (e) {
-    console.warn('town supercar failed to load; using the simple one', e);
+    console.warn(`${car} supercar failed to load; using another`, e);
   }
 }
 
-export const townCarReady = (): boolean => shapes !== null;
+export const townCarReady = (): boolean => models.town !== null;
 
 /** Each shape in each paint, made once and shared by every car that colour. */
 const painted = new Map<string, BufferGeometry>();
 const tmp = new Color();
-function geometry(which: number, paint: number): BufferGeometry {
-  const key = `${which}|${paint}`;
+function geometry(car: Which, which: number, paint: number): BufferGeometry {
+  const key = `${car}|${which}|${paint}`;
   let g = painted.get(key);
   if (g) return g;
-  const s = shapes![which]!;
+  const s = models[car]![which]!;
   const n = s.made.length;
   const color = new Float32Array(n * 3);
   const finish = new Float32Array(n * 4);
   for (let v = 0; v < n; v++) {
-    const m = MADE_OF[s.made[v]!]!;
+    // The lamps in the diffuser and on the wing are for braking only.
+    const y = s.position.getY(v);
+    const brakeOnly = car === 'race' && s.made[v] === TAIL && Math.abs(s.position.getX(v)) < 0.2 && (y < 0.5 || y > 1.3);
+    const m = MADE_OF[brakeOnly ? BRAKE_ONLY : s.made[v]!]!;
     tmp.setHex(s.made[v] === 0 ? paint : m[0], SRGBColorSpace).toArray(color, v * 3);
     finish.set([m[1], m[2], m[3], s.shade.array[v]!], v * 4);
   }
@@ -204,10 +215,10 @@ function makeMaterial(): MeshStandardMaterial {
   return m;
 }
 
-function piece(which: number, paint: number, m: MeshStandardMaterial): LOD {
+function piece(car: Which, which: number, paint: number, m: MeshStandardMaterial): LOD {
   const lod = new LOD();
   for (const [i, from] of [[which, 0], [which + 2, FAR]] as const) {
-    const mesh = new Mesh(geometry(i, paint), m);
+    const mesh = new Mesh(geometry(car, i, paint), m);
     mesh.castShadow = true;
     lod.addLevel(mesh, from, 0.06);
   }
@@ -215,15 +226,16 @@ function piece(which: number, paint: number, m: MeshStandardMaterial): LOD {
 }
 
 /** Body without wheels, and the wheels as hub-centred parts (they spin about X). */
-export function townCarParts(paint: number): { body: Group; wheels: { obj: Object3D; x: number; y: number; z: number }[] } | null {
-  if (!shapes) return null;
+export function townCarParts(paint: number, car: Which = 'town'): { body: Group; wheels: { obj: Object3D; x: number; y: number; z: number }[] } | null {
+  if (!models[car]) car = 'town';
+  if (!models[car]) return null;
   const m = makeMaterial();
   const body = new Group();
-  body.add(piece(0, paint, m));
+  body.add(piece(car, 0, paint, m));
   body.userData.townCar = m;
   const wheels = AXLES.flatMap((z) =>
     [-1, 1].map((s) => {
-      const w = piece(1, 0, m);
+      const w = piece(car, 1, 0, m);
       if (s < 0) w.rotation.y = Math.PI; // outer face outwards
       const obj = new Group();
       obj.add(w);
