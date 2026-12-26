@@ -38,6 +38,7 @@ import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
+import { hatchbackTail, loadHatchback } from './strike/hatchback';
 import { isPoliceCar, loadPoliceCars, policeCarTail, setPoliceCarLight } from './strike/policeCars';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
 import { loadCops } from './police/bodies';
@@ -117,6 +118,11 @@ const carLamps = new CarLamps(scene);
 /** Traffic slowing down shows its brakes: how fast each was going, and how brightly its brakes are lit. */
 const lampWas = new WeakMap<object, { v: number; lit: number }>();
 const lampVel = new Vector3();
+/** The kinds whose tail lamps' own lenses light up. */
+function lightTail(kind: string, group: Object3D, level: number): void {
+  if (isPoliceCar(kind)) policeCarTail(group, level);
+  else if (kind === 'car') hatchbackTail(group, level);
+}
 function showCarLamps(dt: number): void {
   const night = settings.graphics.night || zombieNight;
   carLamps.begin(camAt);
@@ -130,16 +136,16 @@ function showCarLamps(dt: number): void {
     was.lit = slowing ? Math.min(1, was.lit + dt * 14) : Math.max(0, was.lit - dt * 5);
     was.v = speed;
     carLamps.car(v.kindId, v.group.position, v.group.quaternion, night && manned, was.lit, false);
-    if (isPoliceCar(v.kindId)) policeCarTail(v.group, Math.max(night && manned ? 0.35 : 0, was.lit));
+    lightTail(v.kindId, v.group, Math.max(night && manned ? 0.35 : 0, was.lit));
   }
   if (!race.active) {
     const l = car.lampState;
     if (car.present) carLamps.car(car.kind, car.pos, car.group.quaternion, l.lights, l.brake, driving && l.reverse);
-    if (car.present && isPoliceCar(car.kind)) policeCarTail(car.group, Math.max(l.lights ? 0.35 : 0, l.brake));
+    if (car.present) lightTail(car.kind, car.group, Math.max(l.lights ? 0.35 : 0, l.brake));
     coop.eachCar((c) => {
       if (!c.present) return;
       carLamps.car(c.kind, c.pos, c.quat, (c.lamps & 4) > 0, c.lamps & 1, (c.lamps & 2) > 0);
-      if (isPoliceCar(c.kind)) policeCarTail(c.group, Math.max((c.lamps & 4) > 0 ? 0.35 : 0, c.lamps & 1));
+      lightTail(c.kind, c.group, Math.max((c.lamps & 4) > 0 ? 0.35 : 0, c.lamps & 1));
     });
   }
   carLamps.end();
@@ -152,7 +158,7 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await Promise.all([lightBank(map.bankSkins), loadTownCar(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
+await Promise.all([lightBank(map.bankSkins), loadTownCar(), loadHatchback(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);

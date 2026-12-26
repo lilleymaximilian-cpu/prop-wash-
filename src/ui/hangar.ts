@@ -1,3 +1,4 @@
+import { dropHatchback } from '../strike/hatchback';
 import { dropTownCar } from '../strike/townCar';
 import {
   AdditiveBlending,
@@ -207,6 +208,7 @@ export class Hangar {
   setModel(model: Group, parked = false, rifle = false): void {
     if (this.model) this.scene.remove(this.model);
     dropTownCar(this.model);
+    dropHatchback(this.model);
     if (rifle) {
       // Turn about the rifle's middle, not its trigger.
       const wrap = new GroupClass();

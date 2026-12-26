@@ -19,7 +19,7 @@ const TAIL = 0;
 const BRAKE = 1;
 const REVERSE = 2;
 const HEAD = 3;
-/** A tail lamp whose lens lights up itself (policeCarTail): only the haze round it. */
+/** A tail lamp whose lens lights up itself (police cars, hatchbacks): only the haze round it. */
 const GLOW = 4;
 
 /** One lamp: middle (car coordinates, −Z forwards), size, and which. */
@@ -32,7 +32,7 @@ const front = (x: number, y: number, z: number, w = 0.24, h = 0.16): Lamp[] => p
 
 /** By kind of vehicle (strike/vehicle.ts KINDS). */
 const LAMPS: Record<string, readonly Lamp[]> = {
-  car: [...back(0.65, 0.78, 2.09, 0.3, 0.16), [0, 1.49, 1.53, 0.5, 0.03, BRAKE], ...front(0.6, 0.72, -2.09, 0.32, 0.12)],
+  car: [...pair(0.72, 0.87, 2.0, 0.26, 0.17, GLOW), ...pair(0.7, 0.803, 2.03, 0.16, 0.04, REVERSE), [0, 1.383, 1.737, 0.33, 0.014, BRAKE], ...front(0.69, 0.735, -1.98, 0.24, 0.07)],
   van: [...pair(0.82, 0.92, 2.44, 0.2, 0.34, TAIL), ...pair(0.82, 0.68, 2.44, 0.18, 0.07, REVERSE), [0, 2.13, 2.42, 0.4, 0.035, BRAKE], ...front(0.65, 0.95, -2.64, 0.3, 0.14)],
   supercar: [[0, 0.735, 2.316, 1.35, 0.03, TAIL], ...pair(0.3, 0.5, 2.42, 0.12, 0.03, REVERSE), ...front(0.7, 0.62, -2.12, 0.3, 0.06)],
   police: [...pair(0.68, 0.82, 2.225, 0.3, 0.08, GLOW), ...pair(0.5, 0.85, 2.25, 0.1, 0.09, REVERSE), [0, 1.415, 1.73, 0.38, 0.02, BRAKE], ...front(0.7, 0.71, -2.2, 0.26, 0.08)],

@@ -1,5 +1,6 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { dropPoliceCar } from '../strike/policeCars';
+import { dropHatchback } from '../strike/hatchback';
 import { dropTownCar } from '../strike/townCar';
 import { Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
 import { config } from '../config';
@@ -212,6 +213,7 @@ export class RemoteCar {
     this.kind = kind;
     if (this.model) this.group.remove(this.model);
     dropTownCar(this.model);
+    dropHatchback(this.model);
     dropPoliceCar(this.model);
     this.model = vehicleModel(kind, paint(colour));
     this.turret = rigTurret(this.model, kind as KindId);

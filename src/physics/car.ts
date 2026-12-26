@@ -6,6 +6,7 @@ import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { dropPoliceCar, isPoliceCar } from '../strike/policeCars';
+import { dropHatchback } from '../strike/hatchback';
 import { dropTownCar } from '../strike/townCar';
 import { terrainHeight } from '../world/terrain';
 import { type SkidMarks, WheelTrail } from '../world/skidMarks';
@@ -329,6 +330,7 @@ export class Car {
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
     dropTownCar(this.model);
+    dropHatchback(this.model);
     dropPoliceCar(this.model);
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
     // Tracked: no wheels of its own to draw, so ride on hidden road wheels under the tracks.
