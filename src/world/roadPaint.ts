@@ -1,10 +1,11 @@
-import { BufferGeometry, Color, CylinderGeometry, Float32BufferAttribute, Mesh, MeshLambertMaterial, SphereGeometry } from 'three';
+import { BufferGeometry, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
 import type { StaticBuilder } from './builder';
 import { weather } from './concrete';
 import { LATE } from './drawOrder';
 import { ROADS } from './layout';
 import { droppedAt, gapTo, inPatch, patchesAt, roadLift, roadShape, sectionAt, type Patch, type Section } from './roadShape';
 import { terrainHeight } from './terrain';
+import { addSign } from './roadSigns';
 
 /*
  * What's painted on the roads where they meet: the centre lines carried
@@ -181,27 +182,9 @@ function giveWay(patch: Patch, m: Patch['mouths'][number], quad: (c: readonly [X
   quad([at(mid - w - 0.08, t0), at(mid + w + 0.08, t0), at(mid + w + 0.08, t0 - 0.24), at(mid - w - 0.08, t0 - 0.24)], WHITE, lift);
 }
 
-/** Give-way signs and zebra beacons. */
+/** Give-way signs and zebra beacons (they can be knocked down: see roadSigns.ts). */
 export function buildRoadSigns(b: StaticBuilder): void {
-  const nc = { collide: false };
   const { patches, crossings } = roadShape();
-  /** A round or three-sided piece, `y` up the post and `z` in front of it. */
-  const put = (geo: BufferGeometry, y: number, z: number, hex: number) => {
-    const at = geo.getAttribute('position');
-    const nor = geo.getAttribute('normal');
-    const o = b.toWorld(0, 0, 0);
-    const c = new Color(hex);
-    const col = new Float32Array(at.count * 3);
-    for (let i = 0; i < at.count; i++) {
-      const p = b.toWorld(at.getX(i), at.getY(i) + y, at.getZ(i) + z);
-      const n = b.toWorld(nor.getX(i), nor.getY(i), nor.getZ(i)).sub(o);
-      at.setXYZ(i, p.x, p.y, p.z);
-      nor.setXYZ(i, n.x, n.y, n.z);
-      c.toArray(col, i * 3);
-    }
-    geo.setAttribute('color', new Float32BufferAttribute(col, 3));
-    b.raw(geo);
-  };
   const stand = (road: number, s: number, across: number, away: 1 | -1) => {
     const sec = sectionAt(ROADS[road]!, s);
     const x = sec.p.x + sec.side.x * across;
@@ -215,10 +198,7 @@ export function buildRoadSigns(b: StaticBuilder): void {
     if (!c.zebra) continue;
     for (const e of [-1, 1]) {
       stand(c.road, c.at.along - 1.75 * e, (c.half + 0.4) * e, c.away);
-      for (let i = 0; i < 6; i++) b.box(0, 0.22 + i * 0.42, 0, 0.1, 0.42, 0.1, i % 2 ? 0xf2f2ee : 0x1c1d1f, nc);
-      b.cylinder(0, 0, 0, 0.06, 2.6, 0x1c1d1f);
-      b.box(0, 2.62, 0, 0.16, 0.12, 0.16, 0x1c1d1f, nc);
-      put(new SphereGeometry(0.19, 14, 10), 2.86, 0, 0xff9a1c);
+      addSign(b, 'beacon');
     }
   }
   for (const p of patches) for (const m of p.mouths) {
@@ -226,12 +206,6 @@ export function buildRoadSigns(b: StaticBuilder): void {
     const walk = crossings.find((c) => c.road === m.road && c.away === m.away)!.walk;
     // On the left as you come up to it, just past where people cross.
     stand(m.road, m.end + m.away * (m.clear + 4.4), (r.width / 2 + walk - 0.3) * m.away, m.away);
-    b.cylinder(0, 0, 0, 0.045, 2.75, 0x8d9296);
-    // Three-sided 'drums' lying on their side, point down.
-    const tri = (r2: number) => new CylinderGeometry(r2, r2, 0.03, 3).rotateX(Math.PI / 2).rotateZ(Math.PI);
-    put(tri(0.45), 2.5, -0.062, 0xc4161c);
-    put(tri(0.29), 2.5, -0.072, 0xf4f4f0);
-    b.box(0, 2.56, -0.089, 0.26, 0.05, 0.004, 0x18191b, nc);
-    b.box(0, 2.49, -0.089, 0.15, 0.04, 0.004, 0x18191b, nc);
+    addSign(b, 'giveWay');
   }
 }

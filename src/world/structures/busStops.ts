@@ -1,5 +1,6 @@
 import type { StaticBuilder } from '../builder';
 import { atStop, BUS_STOPS } from '../busRoute';
+import { addSign } from '../roadSigns';
 import { terrainHeight } from '../terrain';
 
 const nc = { collide: false } as const;
@@ -25,8 +26,6 @@ export function buildBusStops(b: StaticBuilder): void {
     b.box(0.3, 0.5, -0.12, w - 1.2, 0.05, 0.26, 0x8a8f95, nc);
     b.box(w / 2 - 0.35, 1.45, 0.02, 0.5, 0.75, 0.03, 0xf2f2ee, nc); // timetable
     // The flag, by where the doors open.
-    b.box(-w / 2 - 1.1, 1.45, -0.05, 0.08, 2.9, 0.08, 0x8a8f95, nc);
-    b.box(-w / 2 - 1.1, 2.72, -0.3, 0.05, 0.46, 0.46, YELLOW, nc);
-    b.box(-w / 2 - 1.1, 2.62, -0.3, 0.055, 0.12, 0.36, 0x202830, nc);
+    addSign(b, 'busFlag', -w / 2 - 1.1, 0, -0.05);
   });
 }

@@ -1,6 +1,7 @@
 import { CanvasTexture, Mesh, MeshBasicMaterial, MeshLambertMaterial, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, type Object3D } from 'three';
 import type { StaticBuilder } from '../builder';
 import { onTarmac } from '../roads';
+import { addSign } from '../roadSigns';
 
 /**
  * The street round Spoons, after a night-time photo of the real thing: built in
@@ -231,13 +232,7 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
     let sx = at;
     while (Math.abs(sx) > 5 && inRoad(sx, KERB - 0.1)) sx -= Math.sign(sx) * 0.2;
     const sz = KERB + 0.3;
-    const y = PAVE_TOP + 2.25;
-    b.rod(sx, PAVE_TOP + 1.25, sz, 0.035, 2.5, POLE);
-    b.rod(sx, y, sz, 0.32, 0.03, 0xe2e2e0, { ...nc, pitchDeg: 90 }); // white rim
-    b.rod(sx, y, sz - 0.02, 0.3, 0.03, 0xd01a1a, { ...nc, pitchDeg: 90 }); // red disc
-    b.box(sx, y, sz - 0.045, 0.42, 0.09, 0.02, 0xffffff, nc); // white bar
-    b.rod(sx, y, sz + 0.025, 0.31, 0.02, 0x8a8e92, { ...nc, pitchDeg: 90 }); // plain back
-    for (const dy of [-0.18, 0.18]) b.box(sx, y + dy, sz + 0.03, 0.09, 0.04, 0.05, POLE, nc); // clips
+    addSign(b, 'noEntry', sx, PAVE_TOP, sz);
   }
 
   const lamps = glow.build();

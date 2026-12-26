@@ -364,11 +364,30 @@ function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Ve
   if (i < 0 || !map.lampPosts.knock(i, dx, dz, speed)) return false;
   coop.sendGame({ t: 'wl-lamp', i, x: Math.round(dx * 100) / 100, z: Math.round(dz * 100) / 100, s: Math.round(speed * 10) / 10 });
   lampNormal.set(-dx, 0, -dz).normalize();
-  strike.carCrash(at, lampNormal, speed * 0.5, POLE_PAINT);
+  strike.carCrash(at, lampNormal, speed * 0.5, map.lampPosts.isSign(i) ? signPaint.set(map.lampPosts.paint(i)) : POLE_PAINT);
   sound.poleClang(Math.min(1, 0.35 + speed / 20) / (1 + at.distanceTo(rig.camera.position) / 40));
   return true;
 }
 car.breakable = knockLamp;
+/** The orange globe on a crossing light shattering. `tell`: let the others in the room know. */
+const signPaint = new Color();
+function smashGlobe(i: number, tell: boolean): boolean {
+  if (!map.lampPosts.smashGlobe(i)) return false;
+  const at = map.lampPosts.head(i);
+  strike.carCrash(at, lampUp, 5, signPaint.set(map.lampPosts.paint(i)));
+  sound.glassSmash(0.45 / (1 + at.distanceTo(rig.camera.position) / 30));
+  if (tell) coop.sendGame({ t: 'wl-lamp', i, g: 1 });
+  return true;
+}
+/** A round (or blade) of `power` going along `dir` into a road sign or crossing light: it rings, and with enough of them it goes over. */
+function shootSign(handle: number, power: number, dir: Vector3, at: Vector3): boolean {
+  const i = map.lampPosts.byCollider(handle);
+  const did = i < 0 ? null : map.lampPosts.shot(i, handle, power);
+  if (did === 'globe') return smashGlobe(i, true);
+  if (did === 'down') return knockLamp(handle, 3, dir.x, dir.z, at);
+  if (did === 'dent') sound.poleClang(0.3 / (1 + at.distanceTo(rig.camera.position) / 25));
+  return did !== null;
+}
 /**
  * A shop window shattering: shards spray out, glass crashes, and the hole is
  * open to walk or drive through. `tell`: let the others in the room know
@@ -555,6 +574,10 @@ function lampFromRoom(msg: Message): void {
     return;
   }
   if (msg.t !== 'wl-lamp' || !Number.isInteger(i)) return;
+  if (msg.g === 1) {
+    smashGlobe(i, false);
+    return;
+  }
   const speed = Math.min(40, Math.max(0, Number(msg.s) || 0));
   if (!map.lampPosts.knock(i, Number(msg.x) || 0, Number(msg.z) || 0, speed)) return;
   map.lampPosts.head(i, lampNormal);
@@ -3703,6 +3726,7 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
       const bin = map.bins.byCollider(hit.handle);
       if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
       shootPump(hit.handle, 1.2);
+      shootSign(hit.handle, 1.5, shotDir, shotEnd);
       strike.bulletHit(shotEnd, hit.normal);
       const machine = strike.shotAt(hit.handle, CHAIN_VEHICLE_POWER);
       if (machine) {
@@ -4480,6 +4504,7 @@ function slash(pad: Gamepad | null): void {
   else {
     strike.sparksAt(footAt);
     sound.bladeRing(1);
+    shootSign(hit.handle, 2.5, fwd, footAt);
   }
   rumble(pad, 0.4, 0.4, 70);
 }
@@ -4806,6 +4831,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       const bin = map.bins.byCollider(hit.handle);
       if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
       shootPump(hit.handle, gun.weapon.damage * gun.rounds.vehicle);
+      shootSign(hit.handle, gun.weapon.damage, shotDir, shotEnd);
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
       const machine = strike.shotAt(hit.handle, gun.weapon.damage * gun.rounds.vehicle);

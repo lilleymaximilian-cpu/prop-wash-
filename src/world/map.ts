@@ -25,6 +25,7 @@ import { Race } from './race';
 import { Behind } from './behind';
 import { buildRoads, streetLights } from './roads';
 import { buildRoadSigns } from './roadPaint';
+import { SIGN_SPOTS, signKinds } from './roadSigns';
 import { buildCityLights } from './cityLights';
 import { Sky } from './sky';
 import { buildBando } from './structures/bando';
@@ -36,7 +37,7 @@ import { buildDowntown } from './structures/downtown';
 import { ShopGlass } from './shopGlass';
 import { DiveRings } from './diveRings';
 import { BIN_SPOTS, LiveBins } from './bins';
-import { FLOOD_HEAD, LAMP_HEAD, type LampKind, LampPosts } from './lampPosts';
+import { FLOOD_HEAD, LAMP_HEAD, LampPosts } from './lampPosts';
 import { StreetLighting } from './streetLighting';
 import { baseLights, buildBase, buildCheckpoint } from './structures/military';
 import { buildPowerLines } from './structures/powerLines';
@@ -262,7 +263,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     pools.push(pool);
   }
   // And the floodlight masts round the military base, which go over like the street lamps.
-  const postSpots: { x: number; y: number; z: number; headingDeg: number; kind?: LampKind; light?: number }[] = [...spots];
+  const postSpots: { x: number; y: number; z: number; headingDeg: number; kind?: string; light?: number }[] = [...spots];
   for (const l of baseLights(BASE.x, ground(BASE.x, BASE.z), BASE.z)) {
     postSpots.push({ x: l.x, y: l.y, z: l.z, headingDeg: 0, kind: 'flood', light: heads.length });
     heads.push(new Vector3(l.x + FLOOD_HEAD[0], l.y + FLOOD_HEAD[1], l.z + FLOOD_HEAD[2]));
@@ -278,7 +279,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   }
   const lamps = new StreetLighting(heads, glass.build(), floors, pools);
   scene.add(lamps.group);
-  const posts = new LampPosts(postSpots, collision, lamps.glassMaterial);
+  // Road signs and crossing lights come down the same way.
+  postSpots.push(...SIGN_SPOTS.splice(0));
+  const posts = new LampPosts(postSpots, collision, lamps.glassMaterial, signKinds());
   const bins = new LiveBins(BIN_SPOTS.splice(0), collision);
   scene.add(bins.group);
   const pumps = new LivePumps(PUMP_SPOTS.splice(0), pumpModels(), collision);

@@ -5,12 +5,16 @@ import {
   Color,
   CylinderGeometry,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   type Material,
+  MeshDepthMaterial,
   Matrix4,
   MeshLambertMaterial,
   Quaternion,
+  RGBADepthPacking,
   Vector3,
+  type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { CollisionWorld } from '../physics/collision';
@@ -27,16 +31,25 @@ const FLOOD_RADIUS = 0.13;
 export const FLOOD_HEAD: [number, number, number] = [0, 9.2, 0];
 const FLOOD_STEEL = 0x6a6e70;
 
-/** A kind of lamp post: its pole mesh, its glass, how tall and thick, and where its light is. */
-interface Kind {
+/** A kind of post: its pole mesh, its glass, how tall and thick, and where its light (or a sign's face) is. */
+export interface PostKind {
   height: number;
   radius: number;
   head: [number, number, number];
   pole: BufferGeometry;
-  glass: BufferGeometry;
+  glass?: BufferGeometry;
+  /** Signs: how big the head is (m; it can be hit too), how much shooting brings it down (a carbine round is 1), and its colour. */
+  headR?: number;
+  strength?: number;
+  paint?: number;
+  /** A flat sign faces along this axis: it comes down on its face, not its edge. */
+  face?: 'x' | 'z';
+  /** Its head is a glass globe that shatters by itself, and flashes. */
+  globe?: boolean;
 }
+type Kind = PostKind;
 
-function kinds(): Record<LampKind, Kind> {
+function kinds(): Record<string, Kind> {
   return {
     street: {
       height: HEIGHT,
@@ -78,6 +91,13 @@ const RESPAWN_SEC = 90;
 const RESPAWN_CLEAR = 45;
 /** A pole pivoting about its foot falls with angular acceleration (3g / 2L) sin θ. */
 const FALL = (h: number) => (1.5 * 9.8) / h;
+/** Signs further off than these (m) aren't drawn, or don't throw a shadow. */
+const SIGN_FAR = 170;
+const SIGN_SHADOW = 45;
+/** How brightly a crossing light's globe glows, on and off, and how long each lasts (s). */
+const FLASH_ON = 1.25;
+const FLASH_OFF = 0.5;
+const FLASH_SEC = 0.75;
 /** Lying down: just short of flat, so it rests on its side rather than in the ground. */
 const FLAT = Math.PI / 2 - 0.03;
 
@@ -98,10 +118,15 @@ interface Post {
   slideSpeed: number;
   landed: boolean;
   downFor: number;
+  /** Signs: the head's own collider, what's left of its strength, a shot globe gone dark, and how it's wobbling (rad). */
+  headHandle: number;
+  left: number;
+  dark: boolean;
+  wobble: number;
 }
 
 /**
- * The street lamps along the roads, which a car knocks flat or a blast
+ * The street lamps and signs along the roads, which a car knocks flat or a blast
  * throws over. Each pole is an instance of one mesh (pole, arm and head) with
  * its glass as an instance of another, and its own collider, taken out of
  * the world when it goes over. A fallen lamp is dark (its glass shatters, see
@@ -117,6 +142,18 @@ export class LampPosts {
   private readonly q = new Quaternion();
   private readonly axis = new Vector3();
   private readonly p = new Vector3();
+  /** Posts with something going on: falling, down, wobbling or without their globe. */
+  private readonly active = new Set<number>();
+  private readonly changed = new Set<Kind>();
+  private readonly signAt: Vector3[] = [];
+  private signs: InstancedMesh | null = null;
+  /** Per sign: which kind it is, and whether its globe's in one piece. */
+  private signIs: InstancedBufferAttribute | null = null;
+  private readonly flash = { value: 1 };
+  private tick = 0;
+  private clock = 0;
+  private readonly v = new Vector3();
+  private readonly spinQ = new Quaternion();
   private readonly zero = new Matrix4().makeScale(0, 0, 0);
   /** A lamp went over or came back up: its light (index into StreetLighting) goes out or back on. */
   onOut: (light: number, out: boolean) => void = () => {};
@@ -124,37 +161,55 @@ export class LampPosts {
   onLanded: (head: Vector3) => void = () => {};
 
   constructor(
-    spots: { x: number; y: number; z: number; headingDeg: number; kind?: LampKind; light?: number }[],
+    spots: { x: number; y: number; z: number; headingDeg: number; kind?: string; light?: number }[],
     private readonly collision: CollisionWorld,
     glassMaterial: Material,
+    extra: Record<string, PostKind> = {},
   ) {
-    const all = kinds();
+    const all = { ...kinds(), ...extra };
     const material = new MeshLambertMaterial({ vertexColors: true });
     const counts = new Map<Kind, number>();
-    for (const sp of spots) counts.set(all[sp.kind ?? 'street'], (counts.get(all[sp.kind ?? 'street']) ?? 0) + 1);
+    for (const sp of spots) counts.set(all[sp.kind ?? 'street']!, (counts.get(all[sp.kind ?? 'street']!) ?? 0) + 1);
+    this.buildSigns([...counts].filter(([k]) => k.strength));
     for (const [kind, n] of counts) {
+      if (kind.strength) continue;
       const poles = new InstancedMesh(kind.pole, material, n);
       poles.castShadow = true;
       poles.receiveShadow = true;
-      const glass = new InstancedMesh(kind.glass, glassMaterial, n);
       this.poles.set(kind, poles);
-      this.glass.set(kind, glass);
-      this.group.add(poles, glass);
+      this.group.add(poles);
+      if (kind.glass) {
+        const glass = new InstancedMesh(kind.glass, glassMaterial, n);
+        this.glass.set(kind, glass);
+        this.group.add(glass);
+      }
     }
     const used = new Map<Kind, number>();
+    const signKinds = [...counts.keys()].filter((k) => k.strength);
+    let signs = 0;
     spots.forEach((s, i) => {
-      const kind = all[s.kind ?? 'street'];
-      const slot = used.get(kind) ?? 0;
+      const kind = all[s.kind ?? 'street']!;
+      const slot = kind.strength ? signs++ : (used.get(kind) ?? 0);
       used.set(kind, slot + 1);
+      if (kind.strength) this.signIs!.setXY(slot, signKinds.indexOf(kind), 1);
       const base = new Vector3(s.x, s.y, s.z);
       const handle = collision.addPost(base, kind.height, kind.radius);
       this.byHandle.set(handle, i);
+      const turn = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (-s.headingDeg * Math.PI) / 180);
+      let headHandle = -1;
+      if (kind.headR) {
+        const h = new Vector3(...kind.head).applyQuaternion(turn).add(base);
+        h.y -= kind.headR;
+        headHandle = collision.addPost(h, kind.headR * 2, kind.headR);
+        this.byHandle.set(headHandle, i);
+        this.signAt.push(base);
+      }
       this.posts.push({
         kind,
         slot,
         light: s.light ?? i,
         base,
-        turn: new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), (-s.headingDeg * Math.PI) / 180),
+        turn,
         handle,
         state: 'up',
         angle: 0,
@@ -164,6 +219,10 @@ export class LampPosts {
         slideSpeed: 0,
         landed: false,
         downFor: 0,
+        headHandle,
+        left: kind.strength ?? 0,
+        dark: false,
+        wobble: 0,
       });
       this.place(i);
     });
@@ -207,12 +266,62 @@ export class LampPosts {
     s.slideSpeed = Math.min(6, speed * 0.3);
     s.landed = false;
     s.downFor = 0;
+    s.wobble = 0;
     this.collision.setColliderEnabled(s.handle, false);
-    const glass = this.glass.get(s.kind)!;
+    this.putOut(s);
+    if (s.light >= 0) this.onOut(s.light, true);
+    this.active.add(i);
+    return true;
+  }
+
+  /** A post's glass is gone, and there's nothing up there to hit any more. */
+  private putOut(s: Post): void {
+    if (s.headHandle >= 0) this.collision.setColliderEnabled(s.headHandle, false);
+    if (s.kind.strength) {
+      this.signIs!.setY(s.slot, 0);
+      this.signIs!.needsUpdate = true;
+      return;
+    }
+    const glass = this.glass.get(s.kind);
+    if (!glass) return;
     glass.setMatrixAt(s.slot, this.zero);
     glass.instanceMatrix.needsUpdate = true;
-    this.onOut(s.light, true);
+  }
+
+  /** What colour bits come off post `i`, and whether it's a sign or crossing light (not a lamp). */
+  paint(i: number): number {
+    return this.posts[i]?.kind.paint ?? POLE_COLOUR;
+  }
+
+  isSign(i: number): boolean {
+    return !!this.posts[i]?.kind.strength;
+  }
+
+  /** Shatter the globe on top of crossing light `i`, leaving the pole. False if it hasn't one. */
+  smashGlobe(i: number): boolean {
+    const s = this.posts[i];
+    if (!s?.kind.globe || s.dark || s.state !== 'up') return false;
+    s.dark = true;
+    s.downFor = 0;
+    this.putOut(s);
+    this.active.add(i);
     return true;
+  }
+
+  /**
+   * A round of `power` into post `i` (collider `handle`): 'globe' if that's a
+   * crossing light's globe to smash, 'down' if it's had enough to go over,
+   * 'dent' if it only shook, or null for one that rounds don't hurt.
+   */
+  shot(i: number, handle: number, power: number): 'globe' | 'down' | 'dent' | null {
+    const s = this.posts[i];
+    if (!s?.kind.strength || s.state !== 'up') return null;
+    if (s.kind.globe && handle === s.headHandle) return 'globe';
+    s.left -= power;
+    if (s.left <= 0) return 'down';
+    s.wobble = 0.07;
+    this.active.add(i);
+    return 'dent';
   }
 
   /** A blast at `at`: every standing lamp within `radius` m goes over, away from it. Returns how many. */
@@ -229,12 +338,15 @@ export class LampPosts {
     return n;
   }
 
-  /** Fallen lamps fall; down ones come back up after a while, out of sight of `viewer`. */
+  /** Fallen posts fall; down ones come back up after a while, out of sight of `viewer`. */
   update(dt: number, viewer: Vector3): void {
-    let moved = false;
-    this.posts.forEach((s, i) => {
+    this.lookAfterSigns(dt, viewer);
+    if (this.active.size === 0) return;
+    this.changed.clear();
+    for (const i of this.active) {
+      const s = this.posts[i]!;
       if (s.state === 'falling') {
-        moved = true;
+        this.changed.add(s.kind);
         s.spin += FALL(s.kind.height) * Math.sin(s.angle) * dt;
         s.angle += s.spin * dt;
         s.slide.addScaledVector(s.dir, s.slideSpeed * dt);
@@ -260,13 +372,96 @@ export class LampPosts {
           s.angle = 0;
           s.slide.set(0, 0, 0);
           this.collision.setColliderEnabled(s.handle, true);
-          this.place(i);
-          this.onOut(s.light, false);
-          moved = true;
+          if (s.light >= 0) this.onOut(s.light, false);
+          this.mend(i, s);
         }
+      } else if (s.dark && (s.downFor += dt) > RESPAWN_SEC && viewer.distanceTo(s.base) > RESPAWN_CLEAR) {
+        this.mend(i, s);
+      } else if (s.wobble > 0) {
+        // Shaken by a round: it rings like a ruler, then stops.
+        s.wobble = s.wobble < 0.004 ? 0 : s.wobble * Math.exp(-3.5 * dt);
+        this.changed.add(s.kind);
+        this.place(i);
+      } else if (!s.dark) this.active.delete(i);
+    }
+    for (const k of this.changed) {
+      this.poles.get(k)!.instanceMatrix.needsUpdate = true;
+      const g = this.glass.get(k);
+      if (g) g.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Standing and whole again. */
+  private mend(i: number, s: Post): void {
+    s.dark = false;
+    s.wobble = 0;
+    if (s.kind.strength) {
+      this.signIs!.setY(s.slot, 1);
+      this.signIs!.needsUpdate = true;
+    }
+    s.left = s.kind.strength ?? 0;
+    if (s.headHandle >= 0) this.collision.setColliderEnabled(s.headHandle, true);
+    this.changed.add(s.kind);
+    this.place(i);
+    this.active.delete(i);
+  }
+
+  /** Crossing lights flash, and signs aren't drawn when there are none near enough to make out. */
+  private lookAfterSigns(dt: number, viewer: Vector3): void {
+    if (!this.signs) return;
+    this.clock = (this.clock + dt) % (FLASH_SEC * 2);
+    this.flash.value = this.clock < FLASH_SEC ? FLASH_ON : FLASH_OFF;
+    if (this.tick++ % 10) return;
+    let near = Infinity;
+    for (const p of this.signAt) near = Math.min(near, p.distanceToSquared(viewer));
+    this.signs.visible = near < SIGN_FAR ** 2;
+    this.signs.castShadow = near < SIGN_SHADOW ** 2;
+  }
+
+  /**
+   * Every sign, whatever kind, is one draw: the mesh holds all the kinds on
+   * top of each other, and each instance folds away the ones it isn't.
+   */
+  private buildSigns(counts: [Kind, number][]): void {
+    if (!counts.length) return;
+    const parts: BufferGeometry[] = [];
+    counts.forEach(([kind], k) => {
+      for (const [g, globe] of [[kind.pole, 0], [kind.glass, 1]] as const) {
+        if (!g) continue;
+        const n = g.getAttribute('position').count;
+        const part = new Float32Array(n * 2);
+        for (let v = 0; v < n; v++) part.set([k, globe], v * 2);
+        g.setAttribute('aPart', new BufferAttribute(part, 2));
+        parts.push(g);
       }
     });
-    if (moved) for (const m of [...this.poles.values(), ...this.glass.values()]) m.instanceMatrix.needsUpdate = true;
+    const geo = mergeGeometries(parts)!;
+    const n = counts.reduce((a, [, c]) => a + c, 0);
+    this.signIs = new InstancedBufferAttribute(new Float32Array(n * 2), 2);
+    geo.setAttribute('aIs', this.signIs);
+    const fold = (sh: WebGLProgramParametersWithUniforms) => {
+      sh.vertexShader = `attribute vec2 aPart;\nattribute vec2 aIs;\nvarying float vGlobe;\n${sh.vertexShader}`.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  vGlobe = aPart.y;\n  if (abs(aPart.x - aIs.x) > 0.5 || aPart.y > aIs.y + 0.5) transformed = vec3(0.0);',
+      );
+    };
+    const mat = new MeshLambertMaterial({ vertexColors: true });
+    mat.onBeforeCompile = (sh) => {
+      fold(sh);
+      sh.uniforms.uFlash = this.flash;
+      sh.fragmentShader = `varying float vGlobe;\nuniform float uFlash;\n${sh.fragmentShader}`.replace(
+        '#include <opaque_fragment>',
+        'if (vGlobe > 0.5) outgoingLight = vColor * uFlash;\n#include <opaque_fragment>',
+      );
+    };
+    const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+    depth.onBeforeCompile = fold;
+    const mesh = new InstancedMesh(geo, mat, n);
+    mesh.customDepthMaterial = depth;
+    mesh.receiveShadow = true;
+    this.signs = mesh;
+    for (const [kind] of counts) this.poles.set(kind, mesh);
+    this.group.add(mesh);
   }
 
   /** Pole (and glass, when standing) of lamp `i` where it is now. */
@@ -275,26 +470,41 @@ export class LampPosts {
     if (s.angle > 0) {
       // Tipped about its foot towards dir (axis up × dir), lifted onto its side as it lies down.
       this.axis.set(s.dir.z, 0, -s.dir.x);
-      this.q.setFromAxisAngle(this.axis, s.angle).multiply(s.turn);
+      this.q.setFromAxisAngle(this.axis, s.angle).multiply(this.facing(s));
       this.p.copy(s.base).add(s.slide);
       this.p.y += s.kind.radius * 1.25 * Math.sin(s.angle);
       this.m.compose(this.p, this.q, ONE);
+    } else if (s.wobble > 0) {
+      const w = s.wobble * Math.sin(s.wobble * 900);
+      this.q.copy(s.turn).multiply(this.spinQ.set(Math.sin(w / 2), 0, 0, Math.cos(w / 2)));
+      this.m.compose(s.base, this.q, ONE);
     } else this.m.compose(s.base, s.turn, ONE);
     this.poles.get(s.kind)!.setMatrixAt(s.slot, this.m);
-    if (s.state === 'up') this.glass.get(s.kind)!.setMatrixAt(s.slot, this.m);
+    if (s.state === 'up' && !s.dark) this.glass.get(s.kind)?.setMatrixAt(s.slot, this.m);
+  }
+
+  /** Which way round a falling post is: a flat sign turns on to its face as it comes down. */
+  private facing(s: Post): Quaternion {
+    if (!s.kind.face) return s.turn;
+    this.v.set(s.kind.face === 'x' ? 1 : 0, 0, s.kind.face === 'z' ? 1 : 0).applyQuaternion(s.turn);
+    let a = Math.atan2(s.dir.x, s.dir.z) - Math.atan2(this.v.x, this.v.z);
+    // Front or back, whichever is nearer.
+    a -= Math.PI * Math.round(a / Math.PI);
+    return this.spinQ.setFromAxisAngle(POLE_UP, a * Math.min(1, s.angle / 1.1)).multiply(s.turn);
   }
 
   private fallenHead(s: Post, out: Vector3): Vector3 {
     this.axis.set(s.dir.z, 0, -s.dir.x);
-    this.q.setFromAxisAngle(this.axis, s.angle).multiply(s.turn);
+    this.q.setFromAxisAngle(this.axis, s.angle).multiply(this.facing(s));
     return out.set(...s.kind.head).applyQuaternion(this.q).add(s.base).add(s.slide);
   }
 }
 
 const ONE = new Vector3(1, 1, 1);
+const POLE_UP = new Vector3(0, 1, 0);
 
 /** Paint a geometry one colour (for a vertex-coloured material). */
-function coloured(geo: BufferGeometry, hex: number): BufferGeometry {
+export function coloured(geo: BufferGeometry, hex: number): BufferGeometry {
   const c = new Color(hex);
   const n = geo.getAttribute('position').count;
   const col = new Float32Array(n * 3);

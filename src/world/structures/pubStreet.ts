@@ -5,6 +5,7 @@ import { PAVEMENT } from '../roads';
 import { roadCurve } from '../roadCurve';
 import { terrainHeight } from '../terrain';
 import { addBin } from '../bins';
+import { addSign } from '../roadSigns';
 import { streetTree } from '../trees';
 
 /*
@@ -108,9 +109,7 @@ export function buildPubStreet(b: StaticBuilder): void {
   for (const side of [-1, 1]) {
     // Beacons on the kerb.
     frame(spot(cross + 1.8, kerbside - 0.2, side));
-    for (let i = 0; i < 7; i++) b.box(0, 0.2 + i * 0.36, 0, 0.11, 0.36, 0.11, i % 2 ? WHITE : BLACK, nc);
-    b.cylinder(0, 0, 0, 0.07, 2.6, BLACK);
-    b.box(0, 2.78, 0, 0.36, 0.36, 0.36, 0xff9a1c, nc);
+    addSign(b, 'beacon');
     // Zigzag lines on both approaches, by the kerb.
     for (const dir of [-1, 1]) {
       for (let j = 0; j < 8; j++) {
@@ -145,13 +144,11 @@ export function buildPubStreet(b: StaticBuilder): void {
     b.box(0, 1.25, 1.33, w, 2.1, 0.05, 0x9fc4d4); // back glass
     b.box(0, 2.15, 1.3, w, 0.28, 0.06, 0x202830, nc); // timetable strip
     b.box(0, 0.48, 1.05, w - 0.6, 0.06, 0.32, 0x8a8f95, nc); // perch seat
-    b.box(-w / 2 - 0.4, 1.55, -0.1, 0.1, 3.1, 0.1, 0x8a8f95, nc); // flag pole
-    b.box(-w / 2 - 0.4, 2.95, -0.1, 0.06, 0.5, 0.5, RED, nc);
+    addSign(b, 'busFlag', -w / 2 - 0.4, 0, -0.1);
   }
   {
     frame(spot(-26, wallside - 0.4, -1));
-    b.box(0, 1.55, 0, 0.1, 3.1, 0.1, 0x8a8f95, nc);
-    b.box(0, 2.95, 0, 0.06, 0.5, 0.5, RED, nc);
+    addSign(b, 'busFlag');
     b.box(1.6, 0.45, 0.6, 1.8, 0.06, 0.45, 0x6b4f3a); // bench
     b.box(1.6, 0.75, 0.82, 1.8, 0.45, 0.05, 0x6b4f3a, nc);
   }
