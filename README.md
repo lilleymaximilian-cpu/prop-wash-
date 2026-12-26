@@ -90,7 +90,9 @@ There's always a car parked by your spawn pad (on a rooftop spawn, it waits down
 | Chase / bonnet camera | Y | C |
 | Reset car to spawn | A | R |
 
-The handbrake locks the rear wheels: steering while you pull it swings the back end out into a skid (with tyre screech) for tight turns. Once the tyres are sliding they grip less, so a big handbrake turn keeps swinging round and slides out smoothly instead of snatching to a stop or tipping the car up on two wheels.
+**How cars drive.** Every car uses one tyre model (`src/physics/tyres.ts`): each axle has one budget of grip shared between braking and cornering, grip peaks at a small slip and falls away beyond it, and weight moves forwards under braking. Full braking is held just short of locking up, so it leaves no marks, and steering eases the brakes to keep the nose turning. The handbrake acts on the rear wheels only: tap it while turning to start a slide, hold it for a bigger one, keep it going with the throttle, and lift off to gather it up. Skid marks come from real slip only. All the numbers, per car, are in `src/physics/tuning.ts`; the race car's are in `src/race/config.ts`.
+
+**Lamps:** red lenses you can see when they're off, a soft glow at night, bright under braking, white for reverse. Other players see yours (`src/strike/carLamps.ts`).
 
 **Shooting from the wheel:** hold **LB** (right click) and your gun comes up out of the window: the camera swings round over your shoulder, the right stick aims (all the way round the car), and **RB** (left click) fires. You can keep driving with the left stick and triggers while you aim. Press **RB** without aiming to fire from the hip; the gun goes away a moment after you let go. It's the gun you set up in the Armoury, with its own magazine (reload with X / Q). Not in a race.
 
@@ -206,8 +208,9 @@ Other players see your gun as you've built it, hear it as it is (a suppressed on
 | Walk | Left stick | W A S D |
 | Look around | Right stick | Arrow keys |
 | Sprint | Click the left stick in (sprints until you let go of the stick), or hold LB | Shift |
-| Crouch / stand up | Click the right stick in | X |
-- **Slide:** press crouch (X, or click the right stick) while sprinting and you drop onto one knee and slide along the ground (about 6 m on the flat), slowing into a crouch. Sliding downhill keeps you going much further, the steeper the better. Steer it a little with the stick, or jump to spring out of it.
+| Crouch / stand up (hold: lie down) | B | X |
+- **Slide:** press crouch (X, or B) while sprinting and you drop onto one knee and slide along the ground, slowing into a crouch. Sliding downhill keeps you going much further, the steeper the better. Steer it a little with the stick, or jump to spring out of it.
+- **Lie down:** hold crouch (B / X, about a third of a second). You drop flat, crawl any way, aim steadier and are a smaller target. Hold it again, jump or sprint to get up; tap it to come up to a crouch. Not under something too low to stand beneath.
 - **Inspect your gun:** press **I**, or reload (X / Q) with a full magazine. A four-second routine: the gun comes up to show its left side, tips up so you look down the rail and sight, rolls over to show the other side, then the magazine is popped out, checked and slapped home, with small sounds along the way. Aiming, firing or a real reload breaks it off.
 - **Lean:** while aiming, hold **Z** (left) or **E** (right) on the keyboard, or **LB** / **RB** on a controller, to lean out round cover. Your view tilts and slides sideways (it stops short of walls), and your shots come from where your head is, so you can fire round corners.
 | Next gun | RB | Mouse wheel (either way) |
@@ -241,6 +244,8 @@ A punch kills anyone it lands on, in one blow, and counts like any other kill, s
 In co-op, the other players see your pilot (with your **P** tag), and your car while you're driving it or have left it to walk. You have health (the health bar, bottom right). Being hit by a car (another player's or traffic) never kills you: it takes some health off and, at anything above a crawl, throws you over the bonnet as a ragdoll, then you get back up. Their armed drone flying into you, a blast near you, or a punch from another player on foot kills you at once. A carbine round from them takes a third of your health, or all of it in the head (an SMG round less, a battle rifle round more, a close shotgun blast or a bolt-rifle body hit all of it). You can shoot their drone out of the air (with a bomb aboard, it goes off), and they can shoot yours. Health comes back slowly once you've gone five seconds without being hurt. When you die you're back at the spawn pad four seconds later, and whoever got you sees "P2 DOWN". On foot isn't available during a race.
 
 **Woodland combat zone:** a clearing in the east of the forest, reached by a dirt track off the lane south of the start (or spawn there: pause menu → spawn point → Woodland combat). It's laid out for gun fights: an enemy bunker under camo netting on the west side, a watchtower, a roofless log cabin in the middle, log piles, fallen trees, a burnt-out car and a wrecked truck, sandbag nests, concrete barriers, tyre stacks, crates and drums, and a sandbag line on the east side where you come in. Seven soldiers hold it, and they fight like soldiers: when you come near they sprint from cover to cover (log piles, sandbags, barriers, the cabin walls, the wrecks), kneel down behind it, then rise to peek out and fire before ducking back. They pick cover that's between them and you, move to new cover every so often, and if you flank them so their cover no longer protects them, they run for something that does. When you leave they walk back to their posts. The watchtower guard stays up the tower. Their bullets hit you on foot, so use the cover. They come back 30 seconds after you drop them. In co-op, it's a fight you can take on together.
+
+**The land and the houses.** Open ground blends lush, dry and bare patches with worn paths, and grass blades, weeds and flowers stand only near you (`src/world/meadow.ts`, `src/world/grass.ts`). The houses come from one kit of windows, doors, roofs, porches, extensions and gardens (`src/world/structures/houseKit.ts`): each row is designed as one, and no two neighbours match.
 
 ## Race for Slips
 
@@ -358,13 +363,14 @@ One-off setup: the repository must be public (or on a paid GitHub plan), and Set
 
 - **The station** is by the town road, marked POLICE on the map: reception, office, briefing room, cells with doors that open, lockers and an armoury, with patrol cars in a fenced car park. Officers work there, and patrol the town on foot and by car.
 - **Running them over:** a car at about 15 km/h or more kills any officer, riot shield or not. Slower than that only hurts them.
-- **Crimes need a witness.** A passer-by takes a couple of seconds to ring it in; an officer who sees it reports it at once. Suppressed shots aren't heard, drone strikes can't be traced to you, and Charvas and enemy soldiers don't count.
+- **Crimes need a witness.** A passer-by takes 3 to 6 seconds to ring it in; an officer who sees it reports it at once. With no witness, the body is found about 16 to 28 seconds later. Suppressed shots aren't heard, drone strikes can't be traced to you, and Charvas and enemy soldiers don't count.
 - **Nobody rings the police over a Charva:** shots at one (or at one coming for you) go unreported. Hit anyone else and it still counts.
 - **Sirens come in bursts:** as a chase starts, then a short one now and then while cars are moving. The blue lights stay on.
 - **The helicopter's searchlight** only comes on at night.
-- **1 star:** officers come over, warn you and try to arrest you. **2:** patrol cars with sirens; they only shoot if you're armed or have been violent. **3:** more cars, roadblocks and armed response. **4:** riot officers with shields, and a helicopter. **5:** the police hold you for 45 seconds, then the army takes over and the police fall back to a cordon.
+- **1 star:** officers come over, warn you and try to arrest you. **2:** patrol cars with sirens; they only shoot if you're armed or have been violent. **3:** roadblocks and the armed response car, with a crew in helmets and heavy vests. **4:** the armoured truck, riot officers with shields, and a helicopter. **5:** the police hold you for 45 seconds, then the army takes over and the police fall back to a cordon.
+- **How fast it builds:** killing an officer counts three times as much as killing a passer-by. Passers-by alone never take you past 3 stars. Each star has to be held for a while before the next, so five takes well over four minutes of fighting the police. Units set off from out of sight and drive in.
 - **The army leaves you alone below five stars**, except at its own sites: the base and its camp in the woods.
-- **Getting away:** stay out of sight (the lock-ups behind Banjo's are the quickest place to do it). They search where they last saw you, and the stars drop one at a time: 7 to 14 seconds each out of sight, starting once they've turned up (or after 18 seconds if they haven't). **Arrested:** you're let out outside the station with no stars.
+- **Getting away:** stay out of sight (the lock-ups behind Banjo's are the quickest place to do it). They search where they last saw you, and the stars drop one at a time: 8 to 14 seconds each out of sight, starting once they've turned up (or after a wait if they haven't). **Arrested:** you're let out outside the station with no stars.
 - **Co-op:** the host runs the police; each player has their own stars and only wanted players are chased.
 - The police are off in Zombies, the sniper and rifle modes, races and the flight tutorial.
 - **To try it out** (solo or host): **F7** adds a star, **F8** clears them, **F9** skips most of the wait for the army.
@@ -478,6 +484,8 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 
 ## Credits
 
+- Walking and running are fitted to motion capture from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, free to use (`src/strike/gait.ts`).
+- Lettering on the race boards, police vehicles and uniforms is drawn from Archivo by Omnibus-Type (SIL Open Font License).
 - "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets: the race car in earlier versions, no longer in the game. A framed credit still hangs on the warehouse's east wall.
 
 **The rifle warehouse (Warehouse card):** a 92 × 60 m distribution shed with a 12.5 m roof, used by Warehouse Solo and Rifle 1v1 (`src/world/structures/rifleArena.ts`). Three rows of 5.6 m racking with stocked shelves fill the north; a main floor in the middle has a container divider, forklifts, a conveyor and crate walls with narrow gaps in the top row to peek and shoot through; roofed office and dock blocks (desks, records room, break room, a lorry trailer bay, roller doors) sit either side of a hall under the mezzanine, whose shift office has its own roof. Upstairs: a catwalk along the north wall, an east–west gantry over the main floor and the mezzanine, joined by a bridge, with six flights of stairs. Railings stop you walking off but let bullets through. Floor markings sit in separate layers so nothing flickers.
