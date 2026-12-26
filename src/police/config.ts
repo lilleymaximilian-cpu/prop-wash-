@@ -3,30 +3,44 @@
  * the stars go up and down, who turns up and how fast, and how tough they are.
  */
 export const POLICE = {
+  /*
+   * How it builds: every reported crime adds heat, and each star needs so much
+   * of it. Nobody goes up more than one star at a time, and each star has to
+   * be lived with for a while before the next can come (`hold`), so the top
+   * takes a long, serious fight however much is thrown at it. An officer is
+   * worth three civilians. Lesser crimes have a ceiling: they can only take
+   * it so far by themselves.
+   */
   /** Heat needed for each star (1 to 5). */
-  stars: [1, 25, 60, 110, 180],
+  stars: [1, 38, 90, 190, 330],
+  /** The least time (s) at each star before the next can come: over four and a half minutes from the first to the fifth. */
+  hold: [8, 24, 95, 150],
   /** The most heat anyone can build up. */
-  maxHeat: 220,
+  maxHeat: 400,
 
   /** Heat for each crime, once somebody has reported it. */
   crimes: {
-    shotsFired: 4,
+    shotsFired: 3,
     aimAtOfficer: 6,
-    carTheft: 14,
+    carTheft: 10,
     /** One of theirs: it's on the radio whether anybody sees or not. */
     policeCarTheft: 28,
-    robbery: 26,
-    assault: 16,
-    hitAndRun: 24,
-    murder: 30,
-    armoury: 45,
-    attackStation: 45,
-    hurtOfficer: 28,
-    killOfficer: 48,
-    wreckPoliceCar: 40,
+    robbery: 24,
+    assault: 10,
+    hitAndRun: 14,
+    murder: 15,
+    armoury: 40,
+    attackStation: 30,
+    hurtOfficer: 6,
+    killOfficer: 45,
+    wreckPoliceCar: 30,
   },
+  /** The most stars a crime can lead to by itself, for the ones that aren't an attack on the police. */
+  ceiling: { shotsFired: 2, carTheft: 2, assault: 2, robbery: 3, hitAndRun: 3, murder: 3, aimAtOfficer: 3 },
+  /** The stars a crime is worth at the least (one step at a time, as ever). */
+  atLeast: { hurtOfficer: 2, attackStation: 2, wreckPoliceCar: 2, killOfficer: 3 },
   /** The least time (s) between two reports of the same crime, for the ones that would pile up. */
-  crimeGap: { shotsFired: 4, aimAtOfficer: 6, attackStation: 12, armoury: 20 },
+  crimeGap: { shotsFired: 4, aimAtOfficer: 6, hurtOfficer: 5, attackStation: 12, armoury: 20 },
 
   witness: {
     /** A civilian this close (m) who can see it rings it in after `callSec`. */
@@ -35,13 +49,16 @@ export const POLICE = {
     hearing: 55,
     /** An officer this close who can see it reports it at once. */
     officer: 60,
-    callSec: 2.5,
+    /** How long (s) it takes them to get to a phone and through: from, to. */
+    callSec: [3, 6],
+    /** Nobody saw it, or whoever did is dead too: how long (s) before somebody comes across the body. */
+    foundSec: [16, 28],
   },
 
   /** Out of sight this long (s) at each star before one drops. */
-  coolSec: [7, 8, 9, 11, 14],
+  coolSec: [8, 9, 10, 12, 14],
   /** ...but not until somebody's got to where they were last seen, or this long (s) has gone by. */
-  waitSec: 18,
+  waitSec: 38,
   /** In the lock-ups behind Banjo's it blows over this many times quicker, once they've turned up: anywhere among them, and inside one. */
   lieLow: [1, 1.6, 3],
   /** How far (m) an officer can see a wanted player. */
@@ -49,17 +66,19 @@ export const POLICE = {
 
   /** Officers on foot and cars after one player, at each star. */
   response: {
-    officers: [2, 4, 7, 10, 10],
-    cars: [0, 2, 3, 4, 4],
+    officers: [2, 4, 6, 8, 10],
+    cars: [1, 2, 3, 4, 4],
     roadblocks: [0, 0, 1, 2, 2],
-    /** The first units set off this long (s) after the star went up. */
-    delaySec: [2, 3, 3, 4, 4],
-    /** Seconds between units after the first. */
-    everySec: 4,
+    /** The first units set off this long (s) after the report (from, to); they've then got the drive. */
+    delaySec: [[17, 27], [14, 20], [10, 15], [10, 15], [10, 15]],
+    /** Seconds between units after the first: it builds up in waves. */
+    everySec: [14, 12, 9, 8, 7],
+    /** Anyone on patrol this close (m) goes straight away. */
+    nearby: 60,
   },
-  caps: { officers: 22, cars: 8, footPatrols: 3, carPatrols: 2 },
+  caps: { officers: 18, cars: 7, footPatrols: 3, carPatrols: 2 },
   /** Units never appear closer than this (m) to a player, nor anywhere one can see. */
-  spawn: { minDist: 75, maxDist: 210, despawn: 260 },
+  spawn: { minDist: 110, maxDist: 230, despawn: 260 },
 
   military: {
     /** Seconds at five stars before the army comes. */
@@ -93,8 +112,8 @@ export const POLICE = {
   runOver: 4,
   /** How much of a shot from the front a riot shield lets through. */
   shieldLeak: 0.1,
-  /** `sight`: how far (m) a crew can see a car they're after; `keepSec`: how long they still know which way it went. */
-  car: { health: 100, speed: 27, patrolSpeed: 9, sight: 95, keepSec: 3.5 },
+  /** `corner`, `brake`: the most their tyres hold (m/s²), a little under what the same car does with you driving. `sight`: how far (m) a crew can see a car they're after; `keepSec`: how long they still know which way it went. */
+  car: { health: 100, speed: 27, patrolSpeed: 9, corner: 8.5, brake: 9.5, sight: 95, keepSec: 3.5 },
   heli: { height: 38, radius: 30, speed: 24 },
 
   /** Officers further than this (m) are drawn plainly. */

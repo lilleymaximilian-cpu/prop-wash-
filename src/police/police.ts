@@ -83,6 +83,8 @@ const glass = new Matrix4();
 const STAFF = STATION_STAFF.length + 1;
 const BANK_GROUND = terrainHeight(BANK.x, BANK.z);
 
+const between = ([a, b]: readonly [number, number]): number => a + (b - a) * Math.random();
+
 export class Police {
   /** The ways round the inside of the bank, for anyone who has to go in. */
   bank: BankNav | null = null;
@@ -118,7 +120,8 @@ export class Police {
   private nextId = 100;
   private now = 0;
   private people: Suspect[] = [];
-  private calls: { t: number; player: number; kind: Crime; at: Vector3; who: number }[] = [];
+  /** Being rung in: by `who`, or (−1) by whoever comes across the body. */
+  private calls: { t: number; player: number; kind: Crime; at: Vector3; who: number; n: number }[] = [];
   private sendIn = 0;
   private patrolIn = 3;
   private sayIn = 0;
@@ -540,7 +543,8 @@ export class Police {
       const c = this.calls[i]!;
       if ((c.t -= dt) > 0) continue;
       this.calls.splice(i, 1);
-      if (this.h.strike.people[c.who]?.alive) this.book(c.player, c.kind, c.at);
+      if (c.who < 0 || this.h.strike.people[c.who]?.alive) this.book(c.player, c.kind, c.at, c.n);
+      else if (c.kind === 'murder') this.found(c.player, c.at, c.n);
     }
     // In the station's armoury: nobody has to see that, there's an alarm.
     for (const s of this.people) if (s.mode === 'foot' && inArmoury(s.at.x, s.at.z) && s.at.y < terrainHeight(POLICE_STATION.x, POLICE_STATION.z) + 2.5) this.book(s.player, 'armoury', s.at);
@@ -633,7 +637,11 @@ export class Police {
       this.book(player, 'attackStation', at);
       return;
     }
-    if (this.calls.some((c) => c.player === player && c.kind === kind)) return;
+    const same = this.calls.find((c) => c.player === player && c.kind === kind && c.who >= 0);
+    if (same) {
+      if (kind === 'murder') same.n++;
+      return;
+    }
     let who = -1;
     let best: number = loud ? POLICE.witness.hearing : POLICE.witness.civilian;
     this.h.strike.people.forEach((p, i) => {
@@ -644,12 +652,20 @@ export class Police {
       best = d;
       who = i;
     });
-    if (who >= 0) this.calls.push({ t: POLICE.witness.callSec, player, kind, at: at.clone(), who });
+    if (who >= 0) this.calls.push({ t: between(POLICE.witness.callSec), player, kind, at: at.clone(), who, n: 1 });
+    else if (kind === 'murder') this.found(player, at, 1);
   }
 
-  private book(player: number, kind: Crime, at: Vector3): void {
+  /** Nobody left to ring it in: somebody will come across what's been done before long. */
+  private found(player: number, at: Vector3, n: number): void {
+    const c = this.calls.find((x) => x.player === player && x.who < 0);
+    if (c) c.n += n;
+    else this.calls.push({ t: between(POLICE.witness.foundSec), player, kind: 'murder', at: at.clone(), who: -1, n });
+  }
+
+  private book(player: number, kind: Crime, at: Vector3, times = 1): void {
     const w = this.of(player);
-    if (w.report(kind, at, this.now)) this.sendIn = 0;
+    if (w.report(kind, at, this.now, times)) this.sendIn = 0;
   }
 
   /** Nothing solid between two points. */
@@ -735,25 +751,25 @@ export class Police {
   }
 
   private dispatch(w: Wanted, s: Suspect): void {
-    if (w.dispatchIn > 0 || s.mode === 'away') return;
-    w.dispatchIn = POLICE.response.everySec;
+    if (s.mode === 'away') return;
     const mine = this.officers.filter((o) => o.alive && o.target === w.player && !o.post && !o.storm && o.kind !== 'soldier');
     const cars = this.cars.filter((c) => c.target === w.player && !c.army && !c.v.destroyed && c.task !== 'leave');
     const need = POLICE.response.officers[w.stars - 1]! - mine.length;
     if (need <= 0) return;
-    // Whoever's already about, first.
+    // Whoever's already about goes at once.
     const near = this.officers
-      .filter((o) => o.alive && !o.post && !o.target && !o.aboard && o.duty === 'patrol' && o.pos.distanceTo(w.last) < 130)
+      .filter((o) => o.alive && !o.post && !o.target && !o.aboard && o.duty === 'patrol' && o.pos.distanceTo(w.last) < POLICE.response.nearby)
       .sort((a, b) => a.pos.distanceTo(w.last) - b.pos.distanceTo(w.last))[0];
     if (near) {
       this.assign(near, w.player, 'investigate');
-      w.dispatchIn = 1;
       return;
     }
-    const cruising = this.cars.find((c) => c.task === 'patrol' && !c.v.destroyed && Math.hypot(c.x - w.last.x, c.z - w.last.z) < 200);
+    const cruising = this.cars.filter((c) => c.task === 'patrol' && !c.v.destroyed).map((c) => ({ c, d: Math.hypot(c.x - w.last.x, c.z - w.last.z) })).sort((a, b) => a.d - b.d)[0];
+    if (w.dispatchIn > 0 && !(cruising && cruising.d < POLICE.response.nearby && !cars.length)) return;
+    w.dispatchIn = Math.max(w.dispatchIn, POLICE.response.everySec[w.stars - 1]!);
     const most = Math.max(1, POLICE.response.cars[w.stars - 1]!);
     if (cruising && cars.length < most) {
-      this.answer(cruising, w);
+      this.answer(cruising.c, w);
       return;
     }
     if (cars.length >= most) {
@@ -817,7 +833,7 @@ export class Police {
       const p = stops[i]!;
       if (this.cars.some((c) => Math.hypot(c.x - p.x, c.z - p.z) < 9)) continue;
       const d = Math.hypot(p.x - to.x, p.z - to.z);
-      if (d < score && this.unseen(p.x, p.z, i === gate ? 30 : POLICE.spawn.minDist)) {
+      if (d < score && this.unseen(p.x, p.z, i === gate ? 60 : POLICE.spawn.minDist)) {
         score = d;
         best = i;
       }
@@ -978,7 +994,7 @@ export class Police {
     c.update(dt, this.carWorld, near ? s.at : null, gap, moving ? s.vel : null);
     const close = near ? d < gap + 5 && !moving : c.there && c.arrived > 0.4;
     // Boxed in behind the others: on foot from here.
-    c.jam = d < 48 && !moving && Math.abs(c.speed) < 4.5 ? c.jam + dt : 0;
+    c.jam = (d < 48 || c.close) && !moving && Math.abs(c.speed) < 4.5 ? c.jam + dt : 0;
     // (Somebody in a car might only have slowed down: not till they've really stopped, or it's in and out all the way up the road.)
     c.still = s.mode === 'car' && s.vel.length() > 1.5 ? 0 : c.still + dt;
     if (((close && c.speed < 3) || c.jam > 1.8) && (s.mode !== 'car' || c.still > 1.5)) this.pileOut(c);

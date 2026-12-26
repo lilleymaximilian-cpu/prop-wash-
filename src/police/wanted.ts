@@ -27,34 +27,46 @@ export class Wanted {
 
   constructor(readonly player: number) {}
 
+  /** Seconds since the last star came (or went). */
+  private since = 0;
+
   /** A crime has been reported. True if the stars went up. */
-  report(kind: Crime, at: Vector3, now: number): boolean {
+  report(kind: Crime, at: Vector3, now: number, times = 1): boolean {
     const gap = (POLICE.crimeGap as Partial<Record<Crime, number>>)[kind] ?? 0;
     if (gap && now - (this.gaps.get(kind) ?? -1e9) < gap) return false;
     this.gaps.set(kind, now);
-    this.heat = Math.min(POLICE.maxHeat, this.heat + POLICE.crimes[kind]);
+    const S = POLICE.stars;
+    const least = (POLICE.atLeast as Partial<Record<Crime, number>>)[kind] ?? 1;
+    const most = (POLICE.ceiling as Partial<Record<Crime, number>>)[kind] ?? 5;
+    // No further than the ceiling for this sort of thing, nor so far ahead that the next star but one is waiting behind the next.
+    const lid = Math.max(this.heat, most < 5 ? S[most]! - 1 : POLICE.maxHeat);
+    this.heat = Math.min(Math.max(this.heat + POLICE.crimes[kind] * times, S[least - 1]!), lid, S[this.stars + 2] ?? POLICE.maxHeat);
     this.last.copy(at);
     this.unseen = 0;
     return this.settle();
   }
 
-  /** For testing: straight to this many stars. */
+  /** For testing, and for a job where the whole town knows: straight to this many stars. */
   set(stars: number, at: Vector3): void {
     this.heat = stars > 0 ? POLICE.stars[stars - 1]! + 1 : 0;
     this.last.copy(at);
     this.unseen = 0;
-    this.stars = Math.min(this.stars, stars);
-    this.settle();
+    this.stars = Math.min(stars, this.cap);
+    this.since = 0;
+    this.dispatchIn = Math.min(Math.max(this.dispatchIn, 3), 4);
     if (!stars) this.clear();
   }
 
+  /** The next star, if there's the heat for it and this one's been lived with. */
   private settle(): boolean {
-    let s = 0;
-    for (const h of POLICE.stars) if (this.heat >= h) s++;
-    s = Math.min(s, this.cap);
-    if (s <= this.stars) return false;
-    this.stars = s;
-    this.dispatchIn = Math.max(this.dispatchIn, POLICE.response.delaySec[s - 1]!);
+    if (this.stars >= this.cap || this.heat < POLICE.stars[this.stars]!) return false;
+    if (this.stars && this.since < POLICE.hold[this.stars - 1]!) return false;
+    this.stars++;
+    this.since = 0;
+    const [a, b] = POLICE.response.delaySec[this.stars - 1]!;
+    const wait = a + (b - a) * Math.random();
+    // Already on the way when it got worse: that doesn't hold them up.
+    this.dispatchIn = this.stars === 1 ? wait : Math.min(Math.max(this.dispatchIn, 0), wait);
     return true;
   }
 
@@ -66,6 +78,9 @@ export class Wanted {
     this.calm += dt;
     this.dispatchIn -= dt;
     if (!this.stars) return false;
+    this.since += dt;
+    // What's been done already can bring the next star, but not long after it's all gone quiet.
+    if (this.unseen < 4 || this.calm < 45) this.settle();
     if (this.stars >= 5) this.army += dt;
     else {
       this.army = 0;
@@ -77,7 +92,7 @@ export class Wanted {
     else if (there || this.unseen < 2 || this.coming > POLICE.waitSec) this.unseen += dt * low;
     if (this.unseen < POLICE.coolSec[this.stars - 1]!) return false;
     this.stars--;
-    this.unseen = 0;
+    this.unseen = this.since = 0;
     this.heat = this.stars ? POLICE.stars[this.stars - 1]! + 1 : 0;
     if (!this.stars) this.clear();
     return true;
@@ -86,7 +101,8 @@ export class Wanted {
   clear(): void {
     this.heat = this.stars = this.army = this.held = 0;
     this.armyHere = false;
-    this.unseen = 0;
+    this.unseen = this.since = 0;
+    this.dispatchIn = 0;
     this.calm = Infinity;
   }
 }

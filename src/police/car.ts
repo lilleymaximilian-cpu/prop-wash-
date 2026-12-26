@@ -22,6 +22,8 @@ const unit = (x: number, z: number): [number, number] => {
   const l = Math.hypot(x, z) || 1;
   return [x / l, z / l];
 };
+const CORNER = POLICE.car.corner;
+const STOP = POLICE.car.brake;
 const from = new Vector3();
 const dir = new Vector3();
 
@@ -122,6 +124,11 @@ export class Car {
     return this.at >= this.path.length;
   }
 
+  /** All but there: only a car's length or two of road to go. */
+  get close(): boolean {
+    return this.at >= this.path.length - 2;
+  }
+
   /** `going`: how fast that point's moving. `chase`: drive straight at this point rather than along the road, stopping `gap` m short; or null. */
   update(dt: number, w: CarWorld, chase: Vector3 | null, gap: number, going: Vector3 | null = null): void {
     const v = this.v;
@@ -164,9 +171,20 @@ export class Car {
         // Ease off for the end of the road and for tight corners.
         const left = (this.path.length - this.at) * 7;
         want = Math.min(want, 3 + left * 0.7);
-        const n = s[this.path[Math.min(this.path.length - 1, this.at + 2)]!]!;
-        const bend = Math.abs(wrap((Math.atan2(n.x - p.x, -(n.z - p.z)) - Math.atan2(p.x - b.x, -(p.z - b.z))) / DEG));
-        if (n !== p) want *= 1 - Math.min(0.68, bend / 110);
+        // Every bend it could need to be braking for by now: how tight, and how far off.
+        let far = Math.hypot(p.x - this.x, p.z - this.z);
+        for (let k = this.at; k < this.path.length - 1 && far < 60; k++) {
+          const q = s[this.path[k]!]!;
+          const o = s[this.path[Math.max(0, k - 1)]!]!;
+          const n = s[this.path[k + 1]!]!;
+          const bend = Math.abs(wrap((Math.atan2(n.x - q.x, -(n.z - q.z)) - Math.atan2(q.x - o.x, -(q.z - o.z))) / DEG)) * DEG;
+          const on = Math.hypot(n.x - q.x, n.z - q.z);
+          if (bend > 0.06) {
+            const v = Math.max(5.5, Math.sqrt((CORNER * (on + 3)) / bend));
+            want = Math.min(want, Math.sqrt(v * v + 2 * STOP * Math.max(0, far - 5)));
+          }
+          far += on;
+        }
       } else want = 0;
     }
     const to = Math.atan2(tx - this.x, -(tz - this.z)) / DEG;
@@ -182,7 +200,7 @@ export class Car {
       if (quick && !parked && Math.abs(turn) > 45 && want > 0.3) want = Math.max(want, 6.5);
       const block = this.ahead(w, 0);
       if (block < 3.5 + this.speed * 0.75) want = Math.min(want, Math.max(0, (block - 3.5) * 0.9));
-      this.speed += Math.max(-13 * dt, Math.min((quick ? 8.5 : 6.5) * dt, want - this.speed));
+      this.speed += Math.max(-STOP * dt, Math.min((quick ? 8.5 : 6.5) * dt, want - this.speed));
       // Wanting to move but not moving: back up and try again.
       this.stuck = want < 0.5 && (parked || !(block < 5)) ? 0 : Math.abs(this.speed) < 0.6 ? this.stuck + dt : 0;
       if (this.stuck > 2.6) {
@@ -191,7 +209,8 @@ export class Car {
       }
     }
     if (Math.abs(this.speed) > 0.05) {
-      const rate = Math.min(this.task === 'respond' ? 150 : 120, Math.abs(this.speed) * (this.task === 'respond' ? 21 : 17)) * Math.sign(this.speed);
+      // Quickly round at a crawl; faster, no more than the tyres will hold.
+      const rate = Math.min(this.task === 'respond' ? 150 : 120, Math.abs(this.speed) * (this.task === 'respond' ? 21 : 17), CORNER / Math.max(1, Math.abs(this.speed)) / DEG) * Math.sign(this.speed);
       this.heading = wrap(this.heading + Math.max(-Math.abs(rate) * dt, Math.min(Math.abs(rate) * dt, turn * dt * 6)) * Math.sign(rate || 1));
     }
     const step = this.speed * dt;
