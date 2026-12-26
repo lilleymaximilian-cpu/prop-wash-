@@ -2,6 +2,8 @@ import { type Material, Mesh, PerspectiveCamera, type Texture, Vector3, type Web
 import { RacingLine } from './ai';
 import { Dusk, live } from './dusk';
 import { Fx } from './fx';
+import { settings } from '../settings';
+import { bloom } from '../world/bloom';
 import { buildKit, glowTall, type Kit } from './kit';
 import { buildRoad, Lamps } from './road';
 import { gritTexture, groundTexture, wallSheet } from './textures';
@@ -90,13 +92,16 @@ export class RaceWorld {
     }
     small.finish();
     this.fx.warm(false);
+    look(0, 3);
+    this.dusk.follow(at.x, at.y, at.z);
+    if (settings.graphics.bloom) await bloom.judge('race', settings.graphics.quality, () => this.renderer.render(this.dusk.scene, this.camera), breathe);
   }
 
   /** Fit the picture. */
   fit(): void {
     const c = this.renderer.domElement;
     const aspect = c.width / Math.max(1, c.height);
-    glowTall.value = c.height;
+    glowTall.value = c.height * (bloom.size('race') || 1);
     if (Math.abs(aspect - this.camera.aspect) > 0.001) {
       this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
@@ -108,7 +113,7 @@ export class RaceWorld {
     this.fit();
     this.dusk.follow(x, y, z);
     this.kit.near(this.camera.position.x, this.camera.position.z);
-    this.renderer.render(this.dusk.scene, this.camera);
+    bloom.draw('race', () => this.renderer.render(this.dusk.scene, this.camera));
   }
 
   tick(dt: number, beat: number, cheer: number): void {

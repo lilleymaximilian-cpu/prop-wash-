@@ -115,7 +115,7 @@ export interface Settings {
   camera: CameraSettings;
   /** Gore: blood, dismemberment and body damage (see strike/strikeWorld.ts killPerson). */
   /** Quality preset, gore level, night instead of day, and automatic resolution (world/autoResolution.ts). */
-  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean; prompts: boolean; minimap: boolean; view: number; killFeed: boolean; sky: string };
+  graphics: { quality: GraphicsQuality; gore: GoreLevel; night: boolean; autoRes: boolean; bloom: boolean; prompts: boolean; minimap: boolean; view: number; killFeed: boolean; sky: string };
   /** Index into the map's spawn points (world/layout.ts SPAWNS). */
   spawnIndex: number;
   /** Volumes 0..1: master, motors (relative to master) and radio callouts. */
@@ -159,7 +159,7 @@ function defaults(): Settings {
     rifleSetups: defaultSetups(),
     rates: defaultRates(),
     camera: { uptiltDeg: config.camera.fpvUptiltDeg, fovDeg: config.camera.fpvFovDeg, chaseDistance: config.camera.chase.distance },
-    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true, prompts: true, minimap: true, view: 1, killFeed: true, sky: 'random' },
+    graphics: { quality: config.graphics.defaultQuality, gore: 'normal', night: false, autoRes: true, bloom: true, prompts: true, minimap: true, view: 1, killFeed: true, sky: 'random' },
     spawnIndex: 0,
     volume: config.audio.volume,
     motorVolume: config.audio.motorVolume,

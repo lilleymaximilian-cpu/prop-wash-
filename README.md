@@ -278,6 +278,8 @@ Two players, bolt rifles, one long platform. Title menu (or pause menu) → **Sn
 
 Graphics → **Time of day** → Night (or D-pad left / L in flight): a dark sky with stars and a moon, cold moonlight, darker fog, glowing street lamps that light the roads (the lamps nearest you cast real light on cars, people and the drone; a knocked-down lamp is dark), Banjo's house lit up with lanterns by the door and on the side walls, floodlights over the forecourt and bulbs hanging under the smoking shelter, and headlights on your car. **Night vision** (D-pad down / N) works day or night: a green, grainy, amplified picture with blooming lights, like an image-intensifier tube.
 
+**Bloom** (Graphics → Bloom, `src/world/bloom.ts`): bright lights glow softly at night, in Zombies and in Race for Slips; by day none of it runs. It mustn't cost any frame rate, so behind the loading screen the game draws the same view with and without it, timed to when the graphics chip has finished, and uses it only if it's no slower. To pay its way it may draw the picture at 96, 92 or 88% of the size and sharpen it; if that doesn't do it either, there's no bloom. What it found is remembered for that screen and quality. The performance test's heading says what was decided (at night), and Shift+O times the picture without it.
+
 ## Flight tutorial
 
 Pause menu → **Flight tutorial** → **Start tutorial**: twelve short lessons from the race start pad, each passed automatically when you've done it. In angle mode: arm, take off, hover, turn, fly forward, fly through a gate, land. Then in acro: switch modes, hover, flip, roll and punch out. Crash and that lesson starts again from the pad. The bomb is made safe while it runs. The same page can skip a lesson or end the tutorial.

@@ -1,4 +1,5 @@
 import { RACE, RACE_LEVELS, SKILLS } from '../race/config';
+import { bloom } from '../world/bloom';
 import { HEIST, type HeistDifficulty } from '../heist/config';
 import { PAD_SYMBOLS, padKey, padKindChanged } from '../input/padStyle';
 import { SKY_MOODS } from '../world/sky';
@@ -973,6 +974,18 @@ function graphicsPage(hooks: PauseMenuHooks): MenuPage {
         get: () => (settings.graphics.autoRes ? 1 : 0),
         set: (i) => {
           settings.graphics.autoRes = i === 1;
+          saveSettings();
+          hooks.graphicsChanged();
+        },
+      },
+      {
+        kind: 'choice',
+        label: 'Bloom',
+        hint: () => `Lights glow softly at night, in Zombies and in the race. The game times it on your computer first and only uses it if it's free: ${bloom.size('town') ? 'it is, so it is in use.' : settings.graphics.bloom ? 'here it would cost frames, so it is left out.' : 'switched off.'}`,
+        options: ['Off', 'On'],
+        get: () => (settings.graphics.bloom ? 1 : 0),
+        set: (i) => {
+          settings.graphics.bloom = i === 1;
           saveSettings();
           hooks.graphicsChanged();
         },

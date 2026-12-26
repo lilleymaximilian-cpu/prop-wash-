@@ -81,6 +81,7 @@ import { StolenHeli, type HeliInput, type HeliSync } from './strike/stolenHeli';
 import { PITCH_MAX as DOOR_PITCH_MAX, PITCH_MIN as DOOR_PITCH_MIN, YAW_LIMIT as DOOR_YAW_LIMIT } from './strike/doorGun';
 import { Canopy } from './strike/parachute';
 import { EDGE, terrainHeight } from './world/terrain';
+import { bloom } from './world/bloom';
 import { NightVision } from './world/nightVision';
 import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
@@ -109,6 +110,8 @@ await loadScreen.step('PHYSICS CORE');
 await initCollision();
 const collision = new CollisionWorld();
 const { renderer, scene } = createRenderer(app);
+bloom.use(renderer);
+bloom.on = settings.graphics.bloom;
 await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
 // The mini map's picture of the whole map from above, taken before anyone is out on it.
@@ -649,6 +652,8 @@ const walker = new Walker(collision);
 /** Hangar → Player appearance: the soldier, or the mad scientist once unlocked. */
 /** Whether the zombie run has forced night on. */
 let zombieNight = false;
+/** The graphics quality the bloom was last timed at. */
+let bloomFor = '';
 const applyLook = () => {
   walker.pilot.setLook(settings.look === 'scientist' && settings.unlocked.scientist ? 'scientist' : settings.look === 'arctic' || settings.look === 'recon' ? settings.look : 'soldier');
   setSleeves(walker.pilot.outfit);
@@ -2082,9 +2087,16 @@ function frame(now: number): void {
     map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles, map.bankView.openings);
     showCarLamps(dt);
     map.bankView.begin(renderer, rig.camera, walking ? walker.pos : camAt);
-    nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
+    const gunInHand = () => {
       if (!horde.victory.active && !horde.rising.active && !skip.gun) viewPass.render(renderer);
-    });
+    };
+    if (nightVision.on) nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, gunInHand);
+    else {
+      bloom.draw(zombieNight ? 'zombies' : settings.graphics.night ? 'town' : null, () => {
+        renderer.render(scene, rig.camera);
+        gunInHand();
+      });
+    }
     map.bankView.end(renderer, rig.camera);
   }
   perf.drawn();
@@ -5184,6 +5196,9 @@ function applyGraphics(): void {
   map.setNight(settings.graphics.night || zombieNight);
   gunLight();
   race.on?.light();
+  bloom.on = settings.graphics.bloom;
+  // Another quality's another cost: a moment's pause in the menu while it's timed again.
+  if (bloom.on && bloomFor !== settings.graphics.quality) void judgeBloom(async () => undefined);
 }
 
 const DOWN = new Vector3(0, -1, 0);
@@ -5217,6 +5232,7 @@ function applyLoadout(): void {
 // Compile every shader now, behind the boot screen, so the first seconds of flight don't stutter.
 await loadScreen.step('SHADER WARM-UP');
 await warmUp();
+if (settings.graphics.bloom) await judgeBloom(nextPaint);
 await loadScreen.ready();
 menu.open(titlePage);
 last = performance.now();
@@ -5293,6 +5309,26 @@ async function warmUp(): Promise<void> {
   renderer.setViewport(view);
 }
 
+/** See whether the bloom's free on this computer (world/bloom.ts), on the main street of the city at night. */
+async function judgeBloom(breathe: () => Promise<unknown>): Promise<void> {
+  bloomFor = settings.graphics.quality;
+  const eye = rig.camera.clone();
+  eye.position.set(DOWNTOWN.mid - 7, terrainHeight(DOWNTOWN.mid - 7, -199) + 2, -199);
+  eye.lookAt(DOWNTOWN.mid + 55, eye.position.y + 5, -203);
+  eye.updateMatrixWorld();
+  const shown = gun.view.group.visible;
+  map.setNight(true);
+  map.update(performance.now() / 1000, 0, eye.position, eye.position);
+  viewPass.sync(eye, VIEW_FOV);
+  gun.view.group.visible = true;
+  await bloom.judge('town', settings.graphics.quality, () => {
+    renderer.render(scene, eye);
+    viewPass.render(renderer);
+  }, breathe);
+  gun.view.group.visible = shown;
+  map.setNight(settings.graphics.night || zombieNight);
+}
+
 /** The performance test (dev/perf.ts) has the resolution: a share of the preset's, or null when it isn't running. */
 let testScale: number | null = null;
 /** Left out by the switching-off test. */
@@ -5322,7 +5358,7 @@ const perf = new PerfMonitor({
   },
   about: () => {
     const size = renderer.getDrawingBufferSize(new Vector2());
-    return `Quality ${graphicsPreset().label}, ${size.x} x ${size.y} pixels, ${settings.graphics.night ? 'night' : 'day'}, ${coop.active ? `${coop.players.length} players` : 'solo'}, ${navigator.userAgent.includes('Chrome') ? 'Chrome' : navigator.userAgent.includes('Safari') ? 'Safari' : 'other browser'}`;
+    return `Quality ${graphicsPreset().label}, ${size.x} x ${size.y} pixels, ${settings.graphics.night ? 'night' : 'day'}, ${coop.active ? `${coop.players.length} players` : 'solo'}, ${navigator.userAgent.includes('Chrome') ? 'Chrome' : navigator.userAgent.includes('Safari') ? 'Safari' : 'other browser'}${settings.graphics.night ? `, ${bloom.about('town')}` : ''}`;
   },
   finished: () => respawn(),
 });
@@ -5358,6 +5394,7 @@ function perfCuts(): PerfCut[] {
     all,
     flag('Nothing drawn at all', (on) => (skip.world = skip.gun = on)),
     flag('No gun in hand drawn', (on) => (skip.gun = on)),
+    flag('No bloom (night only)', (on) => (bloom.skip = on)),
     { name: 'No mini map', begin: () => document.body.classList.add('perf-nomap'), end: () => document.body.classList.remove('perf-nomap') },
     { name: 'No text or mini map', begin: () => document.body.classList.add('perf-bare'), end: () => document.body.classList.remove('perf-bare') },
     flag('Shadows not redrawn', (on) => (renderer.shadowMap.autoUpdate = !on)),
