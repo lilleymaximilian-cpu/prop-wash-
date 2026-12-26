@@ -153,9 +153,13 @@ export interface GrassAt {
   /** 0 mown, about 0.35 ordinary, 1 long. */
   long: number;
   dry: number;
+  /** The small clouds there (0–1), and how well kept. */
+  b0: number;
+  b1: number;
+  kept: number;
 }
 
-const answer: GrassAt = { soil: 0, long: 0, dry: 0 };
+const answer: GrassAt = { soil: 0, long: 0, dry: 0, b0: 0, b1: 0, kept: 0 };
 
 /** What the grass is like at (x, z): the same sums as the shader below. (The answer's reused: read it before asking again.) */
 export function grassAt(x: number, z: number): GrassAt {
@@ -184,7 +188,37 @@ export function grassAt(x: number, z: number): GrassAt {
   answer.long = Math.max(smooth(0.46, 0.68, a0 * 0.72 + b0 * 0.28), 0.32) * (1 - 0.85 * kept);
   answer.dry = smooth(0.48, 0.78, a1 * 0.7 + b1 * 0.3);
   answer.soil = smooth(0.44, 0.7, wear * 1.05 + (b0 - 0.5) * 0.75 * smooth(0, 0.25, wear) + smooth(0.8, 0.95, b1) * 0.42 * answer.dry);
+  answer.b0 = b0;
+  answer.b1 = b1;
+  answer.kept = kept;
   return answer;
+}
+
+/** For red, green and blue: how much dry grass brightens; ordinary and long grass; lush grass; dark and light soil. */
+const PARCHED = [0.75, 0.28, 0.15] as const;
+const SHORT = [1.08, 1.05, 1] as const;
+const LONG = [0.94, 0.86, 0.72] as const;
+const LUSH = [0.78, 0.98, 0.86] as const;
+const DARK = [0.105, 0.075, 0.046] as const;
+const PALE = [0.2, 0.155, 0.1] as const;
+
+/** Colour (0–255, linear, into `out` at `o`) of the ground a tuft at (x, z) grows from, given its plain colour there; returns how long the grass is. The same sums as the shader below. */
+export function underGrass(x: number, z: number, r: number, g: number, b: number, out: Uint8Array, o: number): number {
+  const { soil, long, dry } = grassAt(x, z);
+  const { b0, b1, kept } = answer;
+  const parch = dry * 0.9 * (1 - kept * 0.6);
+  const damp = smooth(0.55, 0.85, b0) * (1 - dry) * 0.7;
+  const light = 0.76;
+  for (let i = 0; i < 3; i++) {
+    let v = (i === 0 ? r : i === 1 ? g : b) * (1 + PARCHED[i]! * parch);
+    v *= SHORT[i]! + (LONG[i]! - SHORT[i]!) * long;
+    v *= 0.8 + 0.4 * b1;
+    v *= 1 + (LUSH[i]! - 1) * damp;
+    const earth = (DARK[i]! * (1 - b1) + PALE[i]! * b1) * (0.02 + light * 1.4);
+    v = v * light * (1 - soil * 0.9) + earth * soil * 0.9;
+    out[o + i] = Math.min(255, v * 255);
+  }
+  return long;
 }
 
 /** The shader's side of it: `meadow()` gives the colour of the ground from the plain one. */
@@ -238,9 +272,3 @@ export function dressGround(mat: MeshLambertMaterial): void {
       );
   };
 }
-
-/** For blades of grass: the shader sums, and the pictures they need. */
-export const MEADOW_GLSL = GLSL;
-export const meadowPictures = pictures;
-export const MEADOW_BIG = BIG;
-export const MEADOW_PLAN = PLAN_M;

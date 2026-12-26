@@ -17,7 +17,7 @@ import { graphicsPreset } from '../settings';
 import { mulberry32 } from './builder';
 import { distanceToRoad, onLaidYard } from './roads';
 import { onYard } from './countryside';
-import { grassAt, MEADOW_BIG, MEADOW_GLSL, MEADOW_PLAN, meadowPictures } from './meadow';
+import { grassAt, underGrass } from './meadow';
 import { drawnHeight, groundColour, lidHeight } from './terrain';
 
 /*
@@ -39,11 +39,11 @@ import { drawnHeight, groundColour, lidHeight } from './terrain';
 
 const TILE = 12;
 /** Tufts per tile where it's thickest. */
-const PER_TILE = 1050;
+const PER_TILE = 860;
 /** Far tiles are only worked out as far as this many: all they'll show. The rest comes when you're near. */
-const SPARSE = Math.ceil(PER_TILE * 0.31);
+const SPARSE = Math.ceil(PER_TILE * 0.33);
 /** Tiles further off than this (m) use the simple tuft. */
-const FEW = 16;
+const FEW = 7;
 /** Full thickness out to this share of the radius. */
 const THICK = 0.13;
 /** Squares of flowers, weeds and stones, and how far off (m) they're drawn. */
@@ -81,8 +81,14 @@ interface Work {
   base: Float32Array;
   at: Float32Array;
   tint: Uint8Array;
+  /** How long it is there, and how well it's growing. */
+  grows: Uint8Array;
 }
 
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 const col = new Color();
 const probe = new Vector3();
 const DOWN = new Vector3(0, -1, 0);
@@ -93,7 +99,7 @@ const share = (e: number): number => (e <= THICK ? 1 : Math.pow(THICK / e, 1.45)
 
 export class Grass {
   readonly group = new Group();
-  private readonly tuft = tuftGeometry(5, true);
+  private readonly tuft = tuftGeometry(4, true);
   private readonly simple = tuftGeometry(3, false);
   private readonly material: MeshLambertMaterial;
   private readonly wildMaterial = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
@@ -117,7 +123,6 @@ export class Grass {
   ) {
     const mat = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
     mat.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, meadowPictures());
       shader.uniforms.uTime = this.time;
       shader.uniforms.uRadius = this.reach;
       shader.vertexShader = shader.vertexShader
@@ -126,18 +131,15 @@ export class Grass {
           `#include <common>
           attribute vec4 tuft;
           attribute vec4 tint;
+          attribute vec2 grows;
           uniform float uTime;
-          uniform float uRadius;
-          ${MEADOW_GLSL}`,
+          uniform float uRadius;`,
         )
         .replace(
           '#include <color_vertex>',
           `vec2 spot = tuft.xz + modelMatrix[3].xz;
-          vec4 big = textureLod(mNoise, spot / ${MEADOW_BIG.toFixed(1)}, 0.0);
-          vec4 small = textureLod(mNoise, mTurn(spot), 0.0);
-          vec2 plan = textureLod(mPlan, spot / ${MEADOW_PLAN.toFixed(1)} + 0.5, 0.0).rg;
-          float soil, tall;
-          vec3 under = meadow(tint.rgb, big, small, plan, 0.76, soil, tall);
+          float tall = grows.x;
+          vec3 under = tint.rgb;
           float turn = floor(tuft.w);
           float rank = fract(tuft.w);
           float bright = position.y * position.y;
@@ -151,7 +153,7 @@ export class Grass {
           float thin = e <= ${THICK} ? 1.0 : pow(${THICK} / e, 1.45);
           thin *= 1.0 - smoothstep(0.86, 1.0, e);
           /* The last few to go shrink away rather than vanish. */
-          float here = smoothstep(0.0, 0.22 * thin + 0.001, thin - rank) * (1.0 - smoothstep(0.25, 0.6, soil));
+          float here = smoothstep(0.0, 0.22 * thin + 0.001, thin - rank) * grows.y;
           float high = (0.055 + 0.36 * tall * tall + 0.17 * tall) * (0.65 + 0.7 * fract(turn * 0.137)) * (1.0 + 0.25 * e);
           float ca = cos(turn * 0.0982), sa = sin(turn * 0.0982);
           vec2 out2 = position.xz * (0.55 + 0.9 * high * 2.0) + normal.xz * (0.0068 + 0.0045 * tall) * (1.0 + 4.6 * smoothstep(${(THICK * 0.6).toFixed(3)}, 0.8, e));
@@ -324,7 +326,7 @@ export class Grass {
     if (!w || w.ix !== ix || w.iz !== iz || w.full !== full) {
       w = this.work = {
         ix, iz, full, k: 0, n: 0, rand: mulberry32((ix * 73856093) ^ (iz * 19349663)), clear: distanceToRoad(x0 + TILE / 2, z0 + TILE / 2) > TILE,
-        look: null, base: new Float32Array(5 * 5 * 3), at: new Float32Array(PER_TILE * 4), tint: new Uint8Array(PER_TILE * 4),
+        look: null, base: new Float32Array(5 * 5 * 3), at: new Float32Array(PER_TILE * 4), tint: new Uint8Array(PER_TILE * 4), grows: new Uint8Array(PER_TILE * 2),
       };
       // The ground's plain colour, every three metres.
       for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) {
@@ -351,7 +353,7 @@ export class Grass {
       }
       return null;
     }
-    const { rand, look, base, at, tint, clear } = w;
+    const { rand, look, base, at, tint, grows, clear } = w;
     let n = w.n;
     const mx = x0 + TILE / 2;
     const mz = z0 + TILE / 2;
@@ -370,6 +372,8 @@ export class Grass {
       const turn = Math.floor(rand() * 64);
       const fleck = rand();
       if (!this.grows(x, z, clear)) continue;
+      const alive = 1 - smooth(0.25, 0.6, grassAt(x, z).soil);
+      if (alive < 0.02) continue;
       const y = heightAt(x, z);
       if (look[Math.floor(v * CELLS) * CELLS + Math.floor(u * CELLS)] && this.built(x, y, z)) continue;
       const b = (Math.min(3, Math.floor(v * 4 + rand() * 0.6)) * 5 + Math.min(3, Math.floor(u * 4 + rand() * 0.6))) * 3;
@@ -377,9 +381,9 @@ export class Grass {
       at[n * 4 + 1] = y - 0.012 - my;
       at[n * 4 + 2] = z - mz;
       at[n * 4 + 3] = turn + ((k + 0.5) / PER_TILE) * 0.998; // which way it's turned, and its place in the queue for thinning out
-      tint[n * 4] = Math.min(255, base[b]! * 255);
-      tint[n * 4 + 1] = Math.min(255, base[b + 1]! * 255);
-      tint[n * 4 + 2] = Math.min(255, base[b + 2]! * 255);
+      const tall = underGrass(x, z, base[b]!, base[b + 1]!, base[b + 2]!, tint, n * 4);
+      grows[n * 2] = tall * 255;
+      grows[n * 2 + 1] = alive * 255;
       tint[n * 4 + 3] = fleck * 255;
       n++;
     }
@@ -388,6 +392,7 @@ export class Grass {
     if (n) {
       const a = new InstancedBufferAttribute(at.slice(0, n * 4), 4);
       const b = new InstancedBufferAttribute(tint.slice(0, n * 4), 4, true);
+      const c = new InstancedBufferAttribute(grows.slice(0, n * 2), 2, true);
       let tallest = 0;
       for (let i = 0; i < n; i++) tallest = Math.max(tallest, Math.abs(at[i * 4 + 1]!));
       const sphere = new Sphere(new Vector3(), Math.hypot(TILE * 0.72, tallest + 0.8));
@@ -399,6 +404,7 @@ export class Grass {
         g.setAttribute('color', from.getAttribute('color'));
         g.setAttribute('tuft', a);
         g.setAttribute('tint', b);
+        g.setAttribute('grows', c);
         g.boundingSphere = sphere;
         return g;
       };
