@@ -98,13 +98,23 @@ const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 class Wheel {
   readonly pedals: Pedals = { gas: 0, brake: 0, steer: 0, handbrake: 0, stick: false };
   private readonly held = new Set<string>();
-  private readonly down = (e: KeyboardEvent): void => void this.held.add(translateKey(e.code));
+  /** Enter or Space, freshly pressed since it was last asked about. */
+  private fresh = false;
+  private readonly down = (e: KeyboardEvent): void => {
+    this.held.add(translateKey(e.code));
+    if (!e.repeat && (e.code === 'Enter' || e.code === 'Space')) this.fresh = true;
+  };
   private readonly up = (e: KeyboardEvent): void => void this.held.delete(translateKey(e.code));
   private readonly none = (): void => this.held.clear();
   constructor() {
     addEventListener('keydown', this.down, true);
     addEventListener('keyup', this.up, true);
     addEventListener('blur', this.none);
+  }
+  go(): boolean {
+    const f = this.fresh;
+    this.fresh = false;
+    return f;
   }
   read(input: ControlState): Pedals {
     const p = this.pedals;
@@ -391,6 +401,7 @@ export class Race {
     if (this.setup.net) this.room(real);
     else this.t += dt;
     const hands = open || this.finished ? COAST : this.wheel.read(input);
+    if (this.wheel.go() && !open && !this.skipped && this.t < -RACE.countdown) this.skip();
     this.before(real);
     const run = this.you.run;
     this.left = Math.min(0.1, this.left + dt);
