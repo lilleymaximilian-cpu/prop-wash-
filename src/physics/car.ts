@@ -19,7 +19,7 @@ export const CAR_IDS = Object.keys(config.cars) as CarId[];
 export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank' && id !== 'bus' && id !== 'police');
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
-/** A car every player must use for now (Race to Live's supercar), whatever the Hangar says; null for the Hangar's. */
+/** A car every player must use for now (Race for Slips's supercar), whatever the Hangar says; null for the Hangar's. */
 let forced: CarId | null = null;
 export function forceCar(id: CarId | null): boolean {
   const changed = forced !== id;
@@ -91,9 +91,6 @@ const STICK_TURN = 26;
 /** The light bar's face, off and lit. */
 const BAR_OFF = 0x5a6068;
 const BAR_ON = 0xffffff;
-const TAIL_OFF = 0x3a0c0c;
-const TAIL_LIT = 0xa01414;
-const TAIL_BRAKE = 0xff2a2a;
 
 /**
  * Suspension for each kind of car: `freq`, how fast the body bobs on its
@@ -301,11 +298,10 @@ export class Car {
   private readonly headlight: SpotLight;
   /** The off-roader's LED light bar: lit with the headlights. */
   private readonly barGlow = new MeshBasicMaterial({ color: BAR_OFF });
-  /** Its tail and brake lamps: dim with the headlights, bright when braking. */
-  private readonly tailGlow = new MeshBasicMaterial({ color: TAIL_OFF });
+  /** How brightly its brake lamps are burning, 0…1 (see lampState). */
   private lightsOn = false;
-  private braking = false;
-  private tailShown = TAIL_OFF;
+  private stopLit = 0;
+  private readonly lampStore = { brake: 0, reverse: false, lights: false };
 
   constructor(
     scene: Scene,
@@ -371,8 +367,8 @@ export class Car {
     }
     for (const l of kind.lamps ?? []) {
       const geo = l.round ? new CylinderGeometry(l.w / 2, l.w / 2, 0.012, 16).rotateX(Math.PI / 2) : new BoxGeometry(l.w, l.h, 0.012);
-      const lamp = new Mesh(geo, l.red ? this.tailGlow : this.barGlow);
-      lamp.position.set(l.at[0], l.at[1], l.at[2] + (l.face ?? -1) * 0.008);
+      const lamp = new Mesh(geo, this.barGlow);
+      lamp.position.set(l.at[0], l.at[1], l.at[2] - 0.008);
       this.model.add(lamp);
     }
     this.headlight.angle = kind.lightBar ? 0.85 : 0.6;
@@ -612,19 +608,22 @@ export class Car {
     if (on !== this.lightsOn) {
       this.lightsOn = on;
       this.barGlow.color.setHex(on ? BAR_ON : BAR_OFF);
-      this.showTail();
-    }
+      }
     // By day the light is left out altogether, so every surface isn't working
     // out a spotlight that adds nothing (it only changes with the time of day).
     this.headlight.visible = night;
   }
 
-  /** Tail lamps: bright under braking, dim with the lights on, dark otherwise. */
-  private showTail(): void {
-    const want = this.braking ? TAIL_BRAKE : this.lightsOn ? TAIL_LIT : TAIL_OFF;
-    if (want === this.tailShown) return;
-    this.tailShown = want;
-    this.tailGlow.color.setHex(want);
+  private lightBrakes(dt: number, on: boolean): void {
+    this.stopLit = on ? Math.min(1, this.stopLit + dt * 26) : Math.max(0, this.stopLit - dt * 8);
+  }
+
+  /** What its lamps are doing: the brakes, up in a blink and down like a filament, and reversing. */
+  get lampState(): { brake: number; reverse: boolean; lights: boolean } {
+    this.lampStore.brake = this.stopLit;
+    this.lampStore.reverse = this.speed < -0.4;
+    this.lampStore.lights = this.lightsOn;
+    return this.lampStore;
   }
 
   private readonly trail = new WheelTrail();
@@ -666,8 +665,7 @@ export class Car {
     const steps = Math.max(1, Math.ceil(dt / MAX_STEP));
     for (let i = 0; i < steps; i++) hardest = Math.max(hardest, this.step(dt / steps, input));
     this.place();
-    this.braking = !!input && input.brake > 0.2 && this.speed > 0.5;
-    this.showTail();
+    this.lightBrakes(dt, !!input && input.brake > 0.08 && this.speed > -0.4);
     return hardest;
   }
 
@@ -1060,7 +1058,7 @@ export class Car {
     this.tyres.angle = p.steer;
     // The engine note follows the pedal, without snapping.
     this.gas += (p.gas - this.gas) * Math.min(1, dt * 10);
-    this.braking = p.braking;
+    this.lightBrakes(dt, p.braking);
     this.airborne = false;
     this.impact = null;
     for (const w of this.wheels) {
@@ -1068,7 +1066,6 @@ export class Car {
       w.shown = 0;
     }
     this.place();
-    this.showTail();
   }
 
   /** Move the model and the solid body to where the car is. */

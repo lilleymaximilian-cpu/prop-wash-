@@ -1,5 +1,5 @@
 /**
- * The circuit of Race to Live: a purpose-built track on the open fields south
+ * The circuit of Race for Slips: a purpose-built track on the open fields south
  * and west of the town. It exists only while you race, in the race's own
  * scene: nothing of the map is moved, covered or changed for it.
  *

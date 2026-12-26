@@ -1,3 +1,4 @@
+import { CarLamps } from './strike/carLamps';
 import { SkidMarks } from './world/skidMarks';
 import { Police, type Suspect } from './police/police';
 import { POLICE, type Crime } from './police/config';
@@ -80,7 +81,7 @@ import { EDGE, terrainHeight } from './world/terrain';
 import { NightVision } from './world/nightVision';
 import { AutoResolution } from './world/autoResolution';
 import { music } from './audio/music';
-import { RaceToLive } from './modes/raceToLive';
+import { RaceForSlips } from './modes/raceForSlips';
 import { SniperBattle } from './modes/sniperBattle';
 import { WarehouseSolo } from './modes/warehouseSolo';
 import { P } from './strike/humanoid';
@@ -109,6 +110,35 @@ await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
 // The mini map's picture of the whole map from above, taken before anyone is out on it.
 const topView = map.topDown();
+/** Every car's lit lamps, in one go (strike/carLamps.ts). */
+const carLamps = new CarLamps(scene);
+/** Traffic slowing down shows its brakes: how fast each was going, and how brightly its brakes are lit. */
+const lampWas = new WeakMap<object, { v: number; lit: number }>();
+const lampVel = new Vector3();
+function showCarLamps(dt: number): void {
+  const night = settings.graphics.night || zombieNight;
+  carLamps.begin(camAt);
+  for (const v of strike.vehicles) {
+    if (v.destroyed || v.taken || !v.group.visible) continue;
+    const speed = v.velocity(lampVel).length();
+    let was = lampWas.get(v);
+    if (!was) lampWas.set(v, (was = { v: speed, lit: 0 }));
+    const manned = v.crew.length > 0 || v.service || v.locked;
+    const slowing = dt > 0 && manned && (was.v - speed > 1.2 * dt || (speed < 0.3 && was.lit > 0.5));
+    was.lit = slowing ? Math.min(1, was.lit + dt * 14) : Math.max(0, was.lit - dt * 5);
+    was.v = speed;
+    carLamps.car(v.kindId, v.group.position, v.group.quaternion, night && manned, was.lit, false);
+  }
+  if (!race.active) {
+    const l = car.lampState;
+    if (car.present) carLamps.car(car.kind, car.pos, car.group.quaternion, l.lights, l.brake, driving && l.reverse);
+    coop.eachCar((c) => {
+      if (c.present) carLamps.car(c.kind, c.pos, c.quat, (c.lamps & 4) > 0, c.lamps & 1, (c.lamps & 2) > 0);
+    });
+  }
+  carLamps.end();
+}
+
 /** Rubber left on the town's roads (the race has its own). */
 const skidMarks = new SkidMarks(scene, 1200);
 map.setNight(settings.graphics.night);
@@ -736,8 +766,8 @@ const portAt = new Vector3();
 const gunRight = new Vector3();
 const laserEnd = new Vector3();
 
-/** Race to Live: a circuit round the town, against the computer or your room (see modes/raceToLive.ts). */
-const race = new RaceToLive({
+/** Race for Slips: a circuit round the town, against the computer or your room (see modes/raceForSlips.ts). */
+const race = new RaceForSlips({
   renderer,
   enter: () => {
     if (bigMap.isOpen) bigMap.toggle(mapYou(), mapMarks());
@@ -773,7 +803,6 @@ const race = new RaceToLive({
   volumes: () => ({ sfx: settings.volume, music: settings.musicVolume }),
   engine: (revs, load, speed) => sound.setEngine(revs, load, speed),
   flash: (text, seconds) => osd.flash(text, seconds),
-  say: (text) => voice.say(text),
   bestLap: loadBestRaceLap,
   saveBestLap: saveBestRaceLap,
   me: () => coop.me || 1,
@@ -1969,7 +1998,7 @@ function frame(now: number): void {
   walkerDied = null;
   // Your car, for the others to see (and be hit by) while you're driving it or out of it on foot.
   const carNet = (driving || walking || riding || flying || gunner) && !carGone
-    ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed, turret: car.turretYaw }
+    ? { pos: car.pos, quat: carQuat.setFromAxisAngle(UP, -car.heading), model: carId(), colour: settings.car.colour, speed: car.speed, turret: car.turretYaw, lamps: (car.lampState.brake > 0.3 ? 1 : 0) + (car.lampState.reverse ? 2 : 0) + (car.lampState.lights ? 4 : 0) }
     : null;
   coop.showTags(!sniper.active && !duel.active);
   coop.update(dt, { pos: shown.pos, quat: shown.quat, visible: crashedFor === null && aftermath === null && !driving && !walking && !riding && !flying && !gunner, look: netLook() }, footNet, carNet);
@@ -2013,6 +2042,7 @@ function frame(now: number): void {
     rig.camera.updateMatrixWorld();
     map.bankView.peek(rig.camera);
     map.behind.update(camAt.setFromMatrixPosition(rig.camera.matrixWorld), strike.vehicles, map.bankView.openings);
+    showCarLamps(dt);
     map.bankView.begin(renderer, rig.camera, walking ? walker.pos : camAt);
     nightVision.render(renderer, scene, rig.camera, settings.graphics.night, now / 1000, () => {
       if (!horde.victory.active && !horde.rising.active && !skip.gun) viewPass.render(renderer);

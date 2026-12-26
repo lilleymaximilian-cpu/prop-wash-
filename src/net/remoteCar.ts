@@ -140,7 +140,11 @@ export class RemoteCar {
     return this.turret !== null;
   }
 
-  receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0, turret = 0): void {
+  /** 1 braking, 2 reversing, 4 lights on (added up), as last heard. */
+  lamps = 0;
+
+  receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0, turret = 0, lamps = 0): void {
+    this.lamps = Number.isFinite(lamps) ? lamps : 0;
     this.setLook(car, colour);
     this.turretSent = Number.isFinite(turret) ? turret : 0;
     this.speed = Number.isFinite(speed) ? speed : 0;

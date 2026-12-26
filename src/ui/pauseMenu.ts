@@ -70,7 +70,7 @@ export interface PauseMenuHooks {
     join: (code: string) => void;
     leave: () => void;
   };
-  /** Race to Live (see modes/raceToLive.ts). */
+  /** Race for Slips (see modes/raceForSlips.ts). */
   race: {
     active: () => boolean;
     /** One line: what's going on. */
@@ -178,7 +178,7 @@ export function pauseMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'Sniper 1v1', hint: SNIPER_HINT, page: () => sniperPage(hooks) },
       { kind: 'page', label: 'Warehouse', hint: 'Close-quarters rifle fights: five waves of soldiers solo, or Rifle 1v1 with a friend.', page: () => warehousePage(hooks) },
       { kind: 'page', label: 'Bank heist', hint: 'Rob Vale & Thorne downtown, quietly or not: crack the vault, fill a bag and get away with it.', page: () => heistPage(hooks) },
-      { kind: 'page', label: 'Race to Live', hint: 'Three laps of the town in supercars, against the computer or your room.', page: () => racePage(hooks) },
+      { kind: 'page', label: 'Race for Slips', hint: 'Three laps of the town in supercars, against the computer or your room.', page: () => racePage(hooks) },
       { kind: 'page', label: 'Flight tutorial', hint: 'Learn to fly step by step: arming, hovering, turning, then acro flips and rolls.', page: () => tutorialPage(hooks) },
       { kind: 'section', label: 'ONLINE' },
       { kind: 'page', label: 'Multiplayer', hint: 'Co-op: host a room or join a friend’s with a 4-letter code.', page: () => multiplayerPage(hooks) },
@@ -241,7 +241,7 @@ export function titleMenu(hooks: PauseMenuHooks, tab = 0): MenuPage {
       { kind: 'page', label: 'BANK HEIST', page: () => heistPage(hooks) },
       { kind: 'page', label: 'ZOMBIES', page: () => zombiesPage(hooks) },
       { kind: 'page', label: 'SNIPER 1V1', page: () => sniperPage(hooks) },
-      { kind: 'page', label: 'RACE TO LIVE', page: () => racePage(hooks) },
+      { kind: 'page', label: 'RACE FOR SLIPS', page: () => racePage(hooks) },
       { kind: 'page', label: 'WAREHOUSE', page: () => warehousePage(hooks) },
     ],
     cards: [
@@ -343,12 +343,12 @@ function tutorialPage(hooks: PauseMenuHooks): MenuPage {
 const where = (hooks: PauseMenuHooks, solo = 'Solo') => hooks.multiplayer.room() || solo;
 const lapTime = (sec: number) => `${Math.floor(sec / 60)}:${(Math.floor((sec % 60) * 100) / 100).toFixed(2).padStart(5, '0')}`;
 
-/** Race to Live: pick how good the computer's driver is, then race it (or everyone in your room, if you're hosting). */
+/** Race for Slips: pick how good the computer's driver is, then race it (or everyone in your room, if you're hosting). */
 function racePage(hooks: PauseMenuHooks): MenuPage {
   const rl = hooks.race;
   const room = () => hooks.multiplayer.room() !== '';
   return {
-    title: 'RACE<br>TO LIVE',
+    title: 'RACE<br>FOR SLIPS',
     layout: 'briefing',
     brief: () => {
       const best = loadBestRaceLap();

@@ -1,7 +1,7 @@
 import { CanvasTexture, LinearMipmapLinearFilter, NoColorSpace, RepeatWrapping, SRGBColorSpace } from 'three';
 import { dice } from './sculpt';
 
-/** Race to Live's colours: one identity for the track, the title, the display and the results. */
+/** Race for Slips's colours: one identity for the track, the title, the display and the results. */
 export const INK = 0x0b0d12;
 export const BONE = 0xf3efe4;
 export const LIFE = 0x35ff8a;
@@ -285,7 +285,7 @@ export function wallSheet(): CanvasTexture {
       g.fillStyle = css(BONE);
       g.font = `italic 900 ${row * 0.42}px 'Raj', 'Arial Black', sans-serif`;
       g.textAlign = 'left';
-      g.fillText(k % 2 ? 'RACE TO LIVE' : 'STAY ALIVE', x + 26, row * 0.32, W / 9);
+      g.fillText(k % 2 ? 'RACE FOR SLIPS' : 'WINNER TAKES ALL', x + 26, row * 0.32, W / 9);
     }
     grime(0.2);
   });

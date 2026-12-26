@@ -90,8 +90,8 @@ function panes(list: number[][]): BufferGeometry {
 /**
  * One car's tail lamps, drawn by sums so they're crisp close up and never
  * flicker far off. `uOn` 0…1 is the brakes: the hooked pair burn white-hot,
- * and the wing's short lamp and the diffuser's block of LEDs, dark until then,
- * come on with them.
+ * and the wing's short lamp and the diffuser's block of LEDs,
+ * glowing faintly until then, burn with them.
  */
 function lampMaterial(): ShaderMaterial {
   return new ShaderMaterial({
@@ -125,15 +125,16 @@ function lampMaterial(): ShaderMaterial {
           c = red * (a * (0.45 + 0.55 * uOn) + b + bleed) + vec3(0.0, 0.72, 0.58) * hot;
         } else if (vAt.z < 1.5) {
           float s = box(p, vec2(0.0), vec2(0.105, max(0.0095, px * 0.9)));
-          float a = (1.0 - smoothstep(-px, px, s)) * uOn;
-          c = red * (a + exp(-max(s, 0.0) * 24.0) * 0.8 * uOn * smoothstep(0.12, 0.05, abs(vAt.y)) * smoothstep(0.24, 0.17, p.x)) + vec3(0.0, 0.66, 0.54) * a;
+          float on = 0.2 + 0.8 * uOn;
+          float a = (1.0 - smoothstep(-px, px, s)) * on;
+          c = red * (a + exp(-max(s, 0.0) * 24.0) * (0.1 + 0.7 * uOn) * smoothstep(0.12, 0.05, abs(vAt.y)) * smoothstep(0.24, 0.17, p.x)) + vec3(0.0, 0.66, 0.54) * a * uOn;
         } else if (vAt.z > 2.5) {
           // Fifteen LEDs; from far off they run together into one block.
           float all = box(p, vec2(0.0), vec2(0.0405, 0.0675));
           vec2 cell = abs(fract((vAt.xy + 0.0135) / 0.027) - 0.5) * 0.027;
           float one = 1.0 - smoothstep(-px, px, max(cell.x, cell.y) - 0.0105);
-          float a = (1.0 - smoothstep(-px, px, all)) * mix(one, 0.8, smoothstep(0.004, 0.012, px)) * uOn;
-          c = red * (a + exp(-max(all, 0.0) * 22.0) * 0.75 * uOn * smoothstep(0.24, 0.12, length(vAt.xy))) + vec3(0.0, 0.7, 0.58) * a;
+          float a = (1.0 - smoothstep(-px, px, all)) * mix(one, 0.8, smoothstep(0.004, 0.012, px)) * (0.2 + 0.8 * uOn);
+          c = red * (a + exp(-max(all, 0.0) * 22.0) * (0.1 + 0.65 * uOn) * smoothstep(0.24, 0.12, length(vAt.xy))) + vec3(0.0, 0.7, 0.58) * a * uOn;
         } else {
           vec2 q = vec2(max(p.x - 0.5, 0.0) / 1.4, vAt.y / 0.95);
           float h = max(0.0, 1.0 - length(q));

@@ -38,7 +38,7 @@ export interface CoopHooks {
   localCar(out: Matrix4): { kind: string; body: boolean } | null;
   /** Something to tell the pilot, e.g. "P2 JOINED". */
   notice(text: string): void;
-  /** A game-mode message ("rl-…" Race to Live, "sb-…" Sniper Battle) from player `from`. */
+  /** A game-mode message ("rl-…" Race for Slips, "sb-…" Sniper Battle) from player `from`. */
   game(msg: Message, from: number): void;
   /** Someone on foot punched or shot someone down (`mine`: it was this player's). */
   punched(result: StrikeResult, player: number, mine: boolean, shot: boolean): void;
@@ -86,6 +86,8 @@ export interface LocalCar {
   speed: number;
   /** A tank's turret, turned from the front (rad). */
   turret?: number;
+  /** Its lamps: 1 braking, 2 reversing, 4 lights on (added up). */
+  lamps?: number;
 }
 
 /** This player's drone, as the others should see it. */
@@ -554,6 +556,11 @@ export class Coop {
   }
 
   /** The nearest other player's car to `at`, with how far its middle is (m); null if there are none. */
+  /** Every other player's car. */
+  eachCar(f: (c: RemoteCar) => void): void {
+    this.cars.forEach(f);
+  }
+
   nearestCar(at: Vector3): { player: number; car: RemoteCar; distance: number } | null {
     let best: { player: number; car: RemoteCar; distance: number } | null = null;
     for (const [player, c] of this.cars) {
@@ -623,7 +630,7 @@ export class Coop {
       this.wasWalking = walker !== null;
       if (car) {
         const cq = car.quat;
-        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed), ty: r3(car.turret ?? 0) });
+        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed), ty: r3(car.turret ?? 0), la: car.lamps ?? 0 });
       } else if (this.wasCar) room.send({ t: 'car', s: 0 });
       this.wasCar = car !== null;
     }
@@ -833,7 +840,7 @@ export class Coop {
       c = new RemoteCar(this.hooks.scene, this.hooks.collision);
       this.cars.set(player, c);
     }
-    c.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], String(msg.k), Number(msg.c), Number(msg.v), Number(msg.ty ?? 0));
+    c.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], String(msg.k), Number(msg.c), Number(msg.v), Number(msg.ty ?? 0), Number(msg.la ?? 0));
   }
 
   private walkerUpdate(player: number, msg: Message): void {

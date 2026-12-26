@@ -1,4 +1,4 @@
-/* Race to Live: its own display, in place of the usual one. One look throughout: black, bone, and a green pulse. */
+/* Race for Slips: its own display, in place of the usual one. One look throughout: black, bone, and a green pulse. */
 body.racing :is(.osd, .osd-centre, .minimap, .weapon-bar, .waypoint-readout, .kill-feed, .xh, .act-prompt, .hs-hud) { display: none !important; }
 .race, .rl-results { --life: #35ff8a; --blood: #ff2b3d; --bone: #f3efe4; --ink: #0b0d12; --u: clamp(8px, 2vmin, 24px); font-family: 'Raj', system-ui, sans-serif; font-weight: 700; color: var(--bone); letter-spacing: 0.05em; }
 .race { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; font-size: calc(var(--u) * 1.15); }
@@ -79,7 +79,7 @@ body.racing :is(.osd, .osd-centre, .minimap, .weapon-bar, .waypoint-readout, .ki
 
 /* The film: the title, the driver cards. */
 .race .rl-title { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-58%); visibility: hidden; }
-.rl-title > div { display: flex; justify-content: center; align-items: baseline; gap: 0.24em; font-size: min(27vh, 15.5vw); line-height: 0.84; }
+.rl-title > div { display: flex; justify-content: center; align-items: baseline; gap: 0.24em; font-size: min(27vh, 13vw); line-height: 0.84; }
 .rl-title b { color: var(--life); }
 .rl-title.on { visibility: visible; }
 .rl-title.on > div { animation: rl-slam 0.42s cubic-bezier(0.1, 0.9, 0.2, 1) both; }

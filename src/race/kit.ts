@@ -1531,9 +1531,9 @@ function paintSigns(b: Signs, t: Track): void {
     g.lineWidth = 7;
     trace(g, 0, w, h * 0.66, h * 0.5);
     g.font = `400 ${h * 0.96}px ${F}`;
-    const a = 'RACE TO ';
+    const a = 'RACE FOR ';
     const wa = g.measureText(a).width;
-    const wb = g.measureText('LIVE').width;
+    const wb = g.measureText('SLIPS').width;
     g.textAlign = 'left';
     const k = Math.min(1, (w * 0.86) / (wa + wb));
     g.translate(w / 2 - ((wa + wb) * k) / 2, h * 0.55);
@@ -1541,13 +1541,13 @@ function paintSigns(b: Signs, t: Track): void {
     g.fillStyle = css(BONE);
     g.fillText(a, 0, 0);
     g.fillStyle = css(LIFE);
-    g.fillText('LIVE', wa, 0);
+    g.fillText('SLIPS', wa, 0);
   });
   b.paint('m150', 150, 176, plain('#f3efe4', '#c0202d', '150', 0.62));
   b.paint('m100', 150, 176, plain('#f3efe4', '#c0202d', '100', 0.62));
   b.paint('m50', 150, 176, plain('#c0202d', '#f3efe4', '50', 0.72));
   b.paint('breathwide', 1500, 170, plain('#1a0508', '#ff4a58', 'L A S T   B R E A T H', 0.86));
-  b.paint('pulsewide', 1500, 170, plain('#04120a', '#35ff8a', 'S T A Y   A L I V E', 0.86));
+  b.paint('pulsewide', 1500, 170, plain('#04120a', '#35ff8a', 'W I N N E R   T A K E S   A L L', 0.86));
   for (const [id, dir] of [['arrowR', 1], ['arrowL', -1]] as const) {
     b.paint(id, 180, 116, (g, w, h) => {
       g.fillStyle = css(BLOOD);
@@ -1636,10 +1636,10 @@ function screenPicture(): CanvasTexture {
   g.fillStyle = css(BONE);
   g.font = "400 120px 'Bebas', 'Raj', sans-serif";
   g.textBaseline = 'top';
-  g.fillText('RACE TO', 44, 34);
-  const w = g.measureText('RACE TO ').width;
+  g.fillText('RACE FOR', 44, 34);
+  const w = g.measureText('RACE FOR ').width;
   g.fillStyle = css(LIFE);
-  g.fillText('LIVE', 44 + w, 34);
+  g.fillText('SLIPS', 44 + w, 34);
   g.fillStyle = css(BLOOD);
   g.font = "400 84px 'Bebas', 'Raj', sans-serif";
   g.fillText('172', 836, 474);

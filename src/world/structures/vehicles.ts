@@ -23,7 +23,6 @@ const GLASS = 0x1f2a30;
 const STEEL = 0x50555b;
 const GUNMETAL = 0x2a2c2e;
 const LAMP = 0xf2e6b0;
-const TAIL = 0x8c1a1a;
 
 const nc = { collide: false } as const;
 
@@ -69,8 +68,33 @@ function headlights(b: StaticBuilder, x: number, y: number, z: number): void {
   }
 }
 
+/**
+ * One rear lamp cluster, set in a black housing: a deep red lens ribbed across
+ * with a brighter row in it, a reflector below and a clear reversing lens on
+ * the inside. Red whether it's lit or not (what comes out of it is in
+ * strike/carLamps.ts). `z` is the panel it's on; faces backwards.
+ */
+export function rearLamp(b: StaticBuilder, x: number, y: number, z: number, w: number, h: number, reverse = true): void {
+  const s = Math.sign(x) || 1;
+  b.box(x, y, z, w + 0.045, h + 0.045, 0.05, 0x0c0c0d, nc); // housing
+  b.box(x, y, z + 0.018, w, h, 0.03, 0xa51016, nc); // lens
+  const rows = Math.max(2, Math.round(h / 0.045));
+  for (let i = 0; i < rows; i++) {
+    const at = y - h / 2 + ((i + 0.5) * h) / rows;
+    b.box(x, at, z + 0.034, w * 0.94, (h / rows) * 0.52, 0.008, i % 2 ? 0xd0202a : 0xf03a40, nc);
+  }
+  for (const k of [-0.25, 0.25]) b.box(x + k * w, y, z + 0.037, 0.006, h * 0.94, 0.006, 0x6d0a0e, nc);
+  b.box(x + s * w * 0.12, y - h / 2 - 0.045, z + 0.012, w * 0.6, 0.03, 0.02, 0xc4181e, nc); // reflector
+  if (reverse) {
+    const r = x - s * (w * 0.5 + 0.045);
+    b.box(r, y, z, 0.09, h + 0.045, 0.05, 0x0c0c0d, nc);
+    b.box(r, y, z + 0.018, 0.07, h * 0.86, 0.03, 0xe9edf0, nc);
+    b.box(r, y, z + 0.035, 0.055, h * 0.2, 0.006, 0xb9c0c6, nc);
+  }
+}
+
 function tailLights(b: StaticBuilder, x: number, y: number, z: number): void {
-  for (const s of [-1, 1]) b.box(s * x, y, z, 0.16, 0.1, 0.04, TAIL, nc);
+  for (const s of [-1, 1]) rearLamp(b, s * x, y, z, 0.16, 0.1);
 }
 
 /** A whip antenna from (x, y, z), slightly swept back. */
@@ -646,8 +670,9 @@ export const car = (b: StaticBuilder, paint: number): void => {
   for (const s of [-1, 1]) {
     b.box(s * 0.92, 1.0, -0.7, 0.12, 0.08, 0.06, 0x1a1a1a, nc); // mirrors
     b.box(s * 0.6, 0.72, -2.06, 0.32, 0.12, 0.04, LAMP, nc);
-    b.box(s * 0.65, 0.78, 2.06, 0.28, 0.14, 0.04, TAIL, nc);
+    rearLamp(b, s * 0.65, 0.78, 2.055, 0.3, 0.16);
   }
+  b.box(0, 1.49, 1.515, 0.5, 0.03, 0.02, 0xa51016, nc); // high brake light
   b.box(0, 0.42, -2.08, 1.78, 0.2, 0.08, 0x2a2a2a, nc); // bumpers
   b.box(0, 0.42, 2.08, 1.78, 0.2, 0.08, 0x2a2a2a, nc);
   b.box(0, 0.58, -2.07, 0.5, 0.1, 0.02, 0xe8e8e0, nc); // number plates
@@ -716,8 +741,10 @@ export const van = (b: StaticBuilder, paint: number): void => {
     b.box(s * 0.99, 1.2, 0.3, 0.02, 1.6, 0.04, 0x2a2a2a, nc); // door shut lines
     b.box(s * 1.05, 1.4, -1.65, 0.12, 0.2, 0.06, 0x1a1a1a, nc);
     b.box(s * 0.65, 0.95, -2.61, 0.3, 0.14, 0.04, LAMP, nc);
-    b.box(s * 0.8, 0.9, 2.41, 0.2, 0.3, 0.04, TAIL, nc);
+    rearLamp(b, s * 0.82, 0.92, 2.405, 0.2, 0.34, false);
+    b.box(s * 0.82, 0.68, 2.42, 0.18, 0.07, 0.03, 0xe9edf0, nc); // reversing
   }
+  b.box(0, 2.13, 2.405, 0.4, 0.035, 0.02, 0xa51016, nc); // high brake light
   b.box(0, 0.45, -2.62, 1.95, 0.22, 0.1, 0x2a2a2a, nc);
   b.box(0, 0.45, 2.45, 1.95, 0.22, 0.1, 0x2a2a2a, nc);
   for (const z of [-1.75, 1.6]) for (const x of [-0.88, 0.88]) wheel(b, x, 0.36, z, 0.36, 0.24);
@@ -1012,14 +1039,15 @@ export const offroader = (b: StaticBuilder): void => {
   // ---- Back: tail light clusters, swing-out carrier with a third brake light, spare, bumper, hitch, plate ----
   for (const s of [-1, 1]) {
     b.box(s * 0.86, 1.25, 2.085, 0.15, 0.4, 0.03, OFF_MATTE, nc);
-    b.box(s * 0.86, 1.35, 2.1, 0.12, 0.2, 0.02, TAIL, nc);
+    rearLamp(b, s * 0.86, 1.35, 2.09, 0.12, 0.2, false);
+    b.box(s * 0.86, 1.2, 2.1, 0.1, 0.06, 0.03, 0xe9edf0, nc); // reversing
     b.box(s * 0.86, 1.19, 2.1, 0.12, 0.05, 0.02, OFF_AMBER, nc);
     b.box(s * 0.86, 1.12, 2.1, 0.12, 0.05, 0.02, 0xe8e8e8, nc);
     tube(b, s * 0.36, 0.95, 2.14, s * 0.36, 1.98, 2.14, OFF_MATTE, 0.06); // carrier posts
   }
   tube(b, -0.36, 1.98, 2.14, 0.36, 1.98, 2.14, OFF_MATTE, 0.06);
   b.box(0, 2.05, 2.16, 0.56, 0.08, 0.06, OFF_MATTE, nc);
-  b.box(0, 2.05, 2.19, 0.5, 0.04, 0.02, TAIL, nc); // third brake light
+  b.box(0, 2.05, 2.19, 0.5, 0.04, 0.02, 0xa51016, nc); // third brake light
   b.rod(0, 1.3, 2.4, 0.46, 0.3, TYRE, { pitchDeg: 90, collide: false }); // spare
   b.rod(0, 1.3, 2.43, 0.28, 0.28, OFF_MATTE, { pitchDeg: 90, collide: false });
   b.rod(0, 1.3, 2.555, 0.29, 0.02, 0x2c2d30, { pitchDeg: 90, collide: false });

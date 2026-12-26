@@ -73,11 +73,10 @@ export interface VehicleKind {
   /** An LED light bar facing forward (its face's middle, width and height): it glows when the headlights are on. */
   lightBar?: { at: Vec3; w: number; h: number };
   /**
-   * Lamp faces that glow on the player's car: white ones with the headlights,
-   * red ones (tail and brake lights) dim with the headlights and bright under
-   * braking. `face` is the way the lamp looks along z (−1 forward, the default).
+   * Lamp faces that come on with the headlights on the player's car, looking
+   * forwards. (Everything at the back, and other cars': carLamps.ts.)
    */
-  lamps?: { at: Vec3; w: number; h: number; round?: boolean; red?: boolean; face?: 1 | -1 }[];
+  lamps?: { at: Vec3; w: number; h: number; round?: boolean }[];
 }
 
 const wheelsAt = (xs: number[], zs: number[], y: number): Vec3[] => zs.flatMap((z) => xs.map((x): Vec3 => [x, y, z]));
@@ -102,9 +101,7 @@ export const KINDS = {
         { at: [s * 0.62, 1.36, -2.4] as Vec3, w: 0.24, h: 0.24, round: true }, // headlights
         { at: [s * 0.62, 0.92, -2.682] as Vec3, w: 0.12, h: 0.12, round: true }, // fog lights
         { at: [s * 0.82, 2.24, -1.055] as Vec3, w: 0.12, h: 0.09 }, // ditch lights
-        { at: [s * 0.86, 1.35, 2.11] as Vec3, w: 0.12, h: 0.2, red: true, face: 1 as const }, // tail lights
       ]),
-      { at: [0, 2.05, 2.2], w: 0.5, h: 0.04, red: true, face: 1 }, // third brake light
     ],
   },
   technical: {

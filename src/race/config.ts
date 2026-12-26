@@ -1,5 +1,5 @@
 /**
- * RACE TO LIVE: every number worth tuning, in one place.
+ * RACE FOR SLIPS: every number worth tuning, in one place.
  *
  * Speeds are in m/s (×3.6 = km/h), distances in m, times in s, angles in
  * degrees where the name says so. Nothing here touches how cars drive in the

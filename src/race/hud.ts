@@ -81,7 +81,7 @@ export class RaceHud {
       <div class="rl-call" data-k="call"><small data-k="callsub"></small><b data-k="calltext"></b></div>
       <div class="rl-wrong" data-k="wrong"><b>WRONG WAY</b><span data-k="wrongsub"></span></div>
       <div class="rl-help" data-k="help"></div>
-      <div class="rl-title" data-k="title"><div><span>RACE TO</span><b>LIVE</b></div>${svg('rl-beat', 5)}</div>
+      <div class="rl-title" data-k="title"><div><span>RACE FOR</span><b>SLIPS</b></div>${svg('rl-beat', 5)}</div>
       <div class="rl-card" data-k="card"><small data-k="cardsub"></small><b data-k="cardname"></b>${svg('rl-line', 6)}</div>
       <div class="rl-count" data-k="count">${svg('rl-spike', 1)}<b data-k="num"></b></div>
       <div class="rl-flash" data-k="flash"></div><div class="rl-cut" data-k="cut"></div><div class="rl-hurt" data-k="hurt"></div>`;

@@ -129,9 +129,9 @@ export interface Settings {
   musicInFlight: boolean;
   /** Which soundtrack track plays (index into audio/tracks.ts TRACKS), or -1 for all of them in turn. */
   musicTrack: number;
-  /** Race to Live: how good the computer's driver is. */
+  /** Race for Slips: how good the computer's driver is. */
   raceLevel: RaceDifficulty;
-  /** Race to Live with fewer flashes and less shake. */
+  /** Race for Slips with fewer flashes and less shake. */
   raceCalm: boolean;
   /** Hangar → Player appearance: 'soldier', 'recon', 'arctic' or 'scientist' (only once unlocked). */
   look: string;
@@ -289,7 +289,7 @@ export function loadBestLap(): number | null {
   }
 }
 
-/** Fastest lap in Race to Live (s), or null. */
+/** Fastest lap in Race for Slips (s), or null. */
 export function loadBestRaceLap(): number | null {
   try {
     const t = Number(localStorage.getItem(RACE_KEY));

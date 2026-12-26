@@ -1,0 +1,161 @@
+import { AdditiveBlending, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Mesh, ShaderMaterial, Vector3, type Quaternion, type Scene } from 'three';
+
+/**
+ * Every car's lamps, lit: traffic, police, the car you drive and other
+ * players' cars. The lenses themselves are part of each car's body, red
+ * whether they're on or not (rearLamp in world/structures/vehicles.ts); this is
+ * the light that comes out of them, laid over the top.
+ *
+ *   off      nothing here at all, just the red lens
+ *   running  a soft glow from the tail lamps (and the headlamps) at night
+ *   braking  the tail lamps and the high one in the middle burn bright
+ *   reverse  the small white ones
+ *
+ * All of them are one mesh drawn once, filled each frame with only the lamps
+ * that are lit and near: no lights, no draw call per car.
+ */
+
+const TAIL = 0;
+const BRAKE = 1;
+const REVERSE = 2;
+const HEAD = 3;
+
+/** One lamp: middle (car coordinates, −Z forwards), size, and which. */
+type Lamp = readonly [x: number, y: number, z: number, w: number, h: number, kind: number];
+
+const pair = (x: number, y: number, z: number, w: number, h: number, kind: number): Lamp[] => [[x, y, z, w, h, kind], [-x, y, z, w, h, kind]];
+/** A usual back end: a tail lamp each side with a white one inside it. */
+const back = (x: number, y: number, z: number, w = 0.16, h = 0.1): Lamp[] => [...pair(x, y, z, w, h, TAIL), ...pair(x - w * 0.5 - 0.045, y, z, 0.07, h * 0.8, REVERSE)];
+const front = (x: number, y: number, z: number, w = 0.24, h = 0.16): Lamp[] => pair(x, y, z, w, h, HEAD);
+
+/** By kind of vehicle (strike/vehicle.ts KINDS). */
+const LAMPS: Record<string, readonly Lamp[]> = {
+  car: [...back(0.65, 0.78, 2.09, 0.3, 0.16), [0, 1.49, 1.53, 0.5, 0.03, BRAKE], ...front(0.6, 0.72, -2.09, 0.32, 0.12)],
+  van: [...pair(0.82, 0.92, 2.44, 0.2, 0.34, TAIL), ...pair(0.82, 0.68, 2.44, 0.18, 0.07, REVERSE), [0, 2.13, 2.42, 0.4, 0.035, BRAKE], ...front(0.65, 0.95, -2.64, 0.3, 0.14)],
+  supercar: [[0, 0.735, 2.316, 1.35, 0.03, TAIL], ...pair(0.3, 0.5, 2.42, 0.12, 0.03, REVERSE), ...front(0.7, 0.62, -2.12, 0.3, 0.06)],
+  police: [...back(0.63, 0.74, 2.3, 0.32, 0.14), [0, 1.42, 1.13, 0.4, 0.025, BRAKE], ...front(0.61, 0.66, -2.27, 0.27, 0.09)],
+  jeep: [...back(0.8, 0.85, 2.05), ...front(0.62, 0.95, -2.1, 0.2, 0.2)],
+  technical: [...back(0.8, 1.0, 2.61), [0, 1.98, 0.85, 0.3, 0.03, BRAKE]],
+  offroader: [...pair(0.86, 1.35, 2.125, 0.12, 0.2, TAIL), ...pair(0.86, 1.2, 2.125, 0.1, 0.06, REVERSE), [0, 2.05, 2.21, 0.5, 0.04, BRAKE]],
+  truck: back(1.0, 1.2, 3.88),
+  tanker: back(1.0, 1.2, 4.15),
+  mrap: back(1.05, 1.6, 2.75),
+  apc: back(1.2, 1.9, 3.66),
+  tank: back(1.45, 1.42, 3.27),
+  sam: back(1.0, 1.3, 3.95),
+};
+
+/** Most lamps lit at once, and how far off (m) they're still worth drawing. */
+const MOST = 320;
+const FAR = 190;
+/** How far the glow spreads round a lamp (m), by kind. */
+const SPREAD = [0.42, 0.3, 0.26, 0.6];
+
+const p = new Vector3();
+const m = new Matrix4();
+const ONE = new Vector3(1, 1, 1);
+
+export class CarLamps {
+  private readonly at = new BufferAttribute(new Float32Array(MOST * 12), 3).setUsage(DynamicDrawUsage);
+  /** Across and up from the lamp's middle (m), and its half size. */
+  private readonly from = new BufferAttribute(new Float32Array(MOST * 16), 4).setUsage(DynamicDrawUsage);
+  /** Which kind, how bright. */
+  private readonly how = new BufferAttribute(new Float32Array(MOST * 8), 2).setUsage(DynamicDrawUsage);
+  private readonly mesh: Mesh;
+  private n = 0;
+  private readonly eye = new Vector3();
+
+  constructor(scene: Scene) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', this.at);
+    g.setAttribute('from', this.from);
+    g.setAttribute('how', this.how);
+    const idx = new Uint16Array(MOST * 6);
+    for (let i = 0; i < MOST; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+    g.setIndex(new BufferAttribute(idx, 1));
+    this.mesh = new Mesh(
+      g,
+      new ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: AdditiveBlending,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+        polygonOffsetUnits: -2,
+        vertexShader: `attribute vec4 from; attribute vec2 how; varying vec4 vF; varying vec2 vH;
+          void main() {
+            vF = from; vH = how;
+            vec4 e = modelViewMatrix * vec4(position, 1.0);
+            vH.y *= 1.0 - smoothstep(${(FAR * 0.7).toFixed(1)}, ${FAR.toFixed(1)}, -e.z);
+            gl_Position = projectionMatrix * e;
+          }`,
+        fragmentShader: `varying vec4 vF; varying vec2 vH;
+          void main() {
+            vec2 q = abs(vF.xy) - vF.zw;
+            float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+            float px = max(fwidth(d), 0.0005);
+            float a = 1.0 - smoothstep(-px, px, d);
+            float spread = vH.x > 2.5 ? 7.0 : 10.0;
+            // The haze has gone by the edge of its pane.
+            float edge = vH.x > 2.5 ? 0.6 : vH.x > 1.5 ? 0.26 : vH.x > 0.5 ? 0.3 : 0.42;
+            float haze = exp(-max(d, 0.0) * spread) * smoothstep(edge, edge * 0.35, max(d, 0.0)) * (1.0 - a);
+            vec3 col = vH.x > 1.5 ? vec3(0.95, 0.97, 1.0) : vec3(1.0, 0.04, 0.03);
+            // Bright enough and the middle of a red lamp goes hot.
+            vec3 c = col * vH.y * (a * 0.75 + haze * 0.42);
+            if (vH.x < 1.5) c += vec3(0.0, 0.34, 0.24) * a * smoothstep(0.75, 1.0, vH.y) * smoothstep(0.0, -0.03, d);
+            gl_FragColor = vec4(c, 1.0);
+          }`,
+      }),
+    );
+    this.mesh.frustumCulled = false;
+    this.mesh.renderOrder = 4;
+    this.mesh.visible = false;
+    scene.add(this.mesh);
+  }
+
+  /** Start a frame, seen from here. */
+  begin(eye: Vector3): void {
+    this.n = 0;
+    this.eye.copy(eye);
+  }
+
+  /** One car's lamps: `lights` on, `brake` 0…1, `reverse`. */
+  car(kind: string, pos: Vector3, quat: Quaternion, lights: boolean, brake: number, reverse: boolean): void {
+    if (!lights && brake < 0.02 && !reverse) return;
+    const list = LAMPS[kind];
+    if (!list || pos.distanceToSquared(this.eye) > FAR * FAR) return;
+    m.compose(pos, quat, ONE);
+    // Which end is towards you: the other one's lamps can't be seen.
+    const e = m.elements;
+    const behind = (this.eye.x - pos.x) * e[8]! + (this.eye.y - pos.y) * e[9]! + (this.eye.z - pos.z) * e[10]!;
+    for (const [x, y, z, w, h, k] of list) {
+      const level = k === TAIL ? Math.max(lights ? 0.42 : 0, brake) : k === BRAKE ? brake : k === REVERSE ? (reverse ? 0.9 : 0) : lights ? 0.8 : 0;
+      if (level < 0.02 || (k === HEAD ? behind > z : behind < z) || this.n >= MOST) continue;
+      const s = SPREAD[k]!;
+      const a = w / 2 + s;
+      const b = h / 2 + s;
+      // Facing forwards, its right is the car's left.
+      const side = k === HEAD ? -1 : 1;
+      const i = this.n++;
+      for (let c = 0; c < 4; c++) {
+        const u = (c === 1 || c === 2 ? 1 : -1) * a;
+        const v = (c > 1 ? 1 : -1) * b;
+        p.set(x + u * side, y + v, z + side * 0.012).applyMatrix4(m);
+        this.at.setXYZ(i * 4 + c, p.x, p.y, p.z);
+        this.from.setXYZW(i * 4 + c, u, v, w / 2, h / 2);
+        this.how.setXY(i * 4 + c, k, level);
+      }
+    }
+  }
+
+  end(): void {
+    this.mesh.visible = this.n > 0;
+    if (!this.n) return;
+    this.mesh.geometry.setDrawRange(0, this.n * 6);
+    for (const a of [this.at, this.from, this.how]) {
+      a.clearUpdateRanges();
+      a.addUpdateRange(0, this.n * 4 * a.itemSize);
+      a.needsUpdate = true;
+    }
+  }
+}

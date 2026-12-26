@@ -22,7 +22,7 @@ const MADE_OF: readonly (readonly [number, number, number, number])[] = [
   [0x17181a, 0.5, 0.15, 0], // carbon
   [0x050506, 0.9, 0, 0], // panel gaps
   [0xf4f9ff, 0.3, 0, 1], // daytime lamps
-  [0xd80606, 0.3, 0, 0.6], // tail lamps
+  [0xe00a0a, 0.22, 0, 0.75], // tail lamps
   [0xb4b8bc, 0.28, 0.95, 0], // exhausts
   [0x151516, 0.88, 0, 0], // tyres
   [0x8d9298, 0.3, 0.9, 0], // rims
@@ -32,7 +32,7 @@ const MADE_OF: readonly (readonly [number, number, number, number])[] = [
   [0x6d7074, 0.38, 0.9, 0], // brake discs
   [0x14181d, 0.08, 0.5, 0], // headlamp glass
   [0xe8e8e0, 0.6, 0, 0], // plates
-  [0x4a0608, 0.25, 0, 0.35], // brake-only lamps, unlit
+  [0xa80a10, 0.22, 0, 0.42], // brake-only lamps: red glass, unlit
 ];
 const TAIL = 6;
 const BRAKE_ONLY = 16;

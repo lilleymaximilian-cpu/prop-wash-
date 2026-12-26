@@ -34,7 +34,6 @@ export interface RaceDeps {
   volumes(): { sfx: number; music: number };
   /** The game's own engine note (null: off). */
   engine(revs: number | null, load?: number, speed?: number): void;
-  say(text: string): void;
   bestLap(): number | null;
   saveBestLap(t: number): void;
   me(): number;
@@ -638,7 +637,6 @@ export class Race {
     this.sound.end(won);
     this.cheer = 1;
     this.hud.flash();
-    this.deps.say(won ? 'You made it. First across the line.' : 'Not this time.');
   }
 
   /** Back on the track at the last checkpoint passed, rolling, and untouchable for a moment. */
@@ -934,7 +932,7 @@ export class Race {
       colour: r === me ? css(this.colour) : (this.rivals.find((x) => x.id === r.id)?.css ?? '#777777'),
     }));
     const won = place === 1 && me.finish !== null;
-    const title = me.finish === null ? 'OUT OF TIME' : won ? 'YOU LIVE' : 'FLATLINED';
+    const title = me.finish === null ? 'OUT OF TIME' : won ? 'SLIPS WON' : 'SLIPS LOST';
     const boss = !this.setup.net || this.deps.isHost();
     const all = this.standings.done;
     const wait = !boss ? 'THE HOST STARTS THE NEXT RACE' : this.setup.net && !all ? 'WAITING FOR THE OTHERS TO FINISH' : null;

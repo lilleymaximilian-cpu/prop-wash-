@@ -15,11 +15,11 @@ export interface RaceHooks extends Omit<RaceDeps, 'leave' | 'again'> {
 }
 
 /**
- * Race to Live, as the rest of the game sees it: a switch. Everything the
+ * Race for Slips, as the rest of the game sees it: a switch. Everything the
  * race is made of (its own scene, circuit, cars, sound, display) is in src/race, which
  * isn't even loaded until a race starts, and is all thrown away at the end.
  */
-export class RaceToLive {
+export class RaceForSlips {
   private race: Race | null = null;
   private loading = 0;
   /** Messages for a race that's still loading. */
