@@ -221,8 +221,8 @@ export class Racer {
     if (u > 5) {
       const course = Math.atan2(this.vx, -this.vz);
       const slip = turn(this.heading - course);
-      // A drift starts because you ask for one.
-      const asked = p.handbrake > 0.4 || (p.brake > 0.6 && Math.abs(this.steer) > 0.85 && speed > 24);
+      // A drift starts because you ask for one, with the handbrake. (The brakes never start one: they're for slowing down in a bend.)
+      const asked = p.handbrake > 0.4;
       if (!this.drift && asked && speed > H.driftFrom && Math.abs(this.steer) > 0.3 && this.cut <= 0) {
         this.drift = Math.sign(this.steer);
         this.driftFor = 0;
@@ -232,7 +232,9 @@ export class Racer {
         this.driftFor += dt;
         const dir = this.drift;
         // How far round it hangs: more with the wheel in, less on opposite lock; the nose goes there quickly.
-        const goal = dir * Math.max(0, H.driftAngle + H.driftSteer * this.steer * dir * (0.55 + 0.45 * p.gas) + 0.1 * p.handbrake);
+        // Let go of the wheel, or brake, and it comes straight again by itself.
+        const into = Math.max(p.handbrake, Math.min(1, Math.max(0, this.steer * dir * 2.5)));
+        const goal = dir * Math.max(0, H.driftAngle * into + H.driftSteer * this.steer * dir * (0.55 + 0.45 * p.gas) + 0.06 * p.handbrake) * (1 - 0.85 * p.brake);
         // The way it's going comes round with the angle, so you steer the drift by the slide.
         follow = Math.sign(slip) * Math.min(1, Math.abs(slip) / 0.35) * ((grip * H.driftGrip + bank * Math.sign(slip)) / speed);
         const yaw = follow + (goal - slip) * 7;
@@ -254,7 +256,7 @@ export class Racer {
       } else {
         // Turned in further than the tyres will follow: the nose washes wide instead of spinning round.
         const wash = slip * this.steer > 0 ? Math.max(0, 1 - Math.max(0, Math.abs(slip) - 0.05) / 0.16) : 1;
-        const yaw = this.steer * turnRate(speed) * wash * (1 + (this.steer * bank > 0 ? Math.min(0.35, Math.abs(bank) / grip) : 0)) * (1 + 0.12 * this.brakeAt);
+        const yaw = this.steer * turnRate(speed) * wash * (1 + (this.steer * bank > 0 ? Math.min(0.35, Math.abs(bank) / grip) : 0)) * (1 - H.brakeCalm * this.brakeAt);
         this.yawRate += (yaw - this.yawRate) * Math.min(1, H.turnIn * dt);
         // The tyres bring the way it's going round to the way it's pointing, as hard as they can grip.
         const most = Math.max(4, grip + bank * Math.sign(slip)) / speed;

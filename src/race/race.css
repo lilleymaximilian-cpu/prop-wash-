@@ -77,12 +77,7 @@ body.racing :is(.osd, .osd-centre, .minimap, .weapon-bar, .waypoint-readout, .ki
 .rl-rev.overdone p { color: #ff6a5c; }
 .rl-rev.overdone u { background: var(--blood); }
 
-/* The film: bars top and bottom, the title, the driver cards. */
-.race .rl-bars { position: absolute; inset: 0; }
-.rl-bars::before, .rl-bars::after { content: ''; position: absolute; left: 0; right: 0; height: 9.5vh; background: #050608; transform: scaleY(0); transition: transform 0.5s cubic-bezier(0.7, 0, 0.2, 1); }
-.rl-bars::before { top: 0; transform-origin: 50% 0; }
-.rl-bars::after { bottom: 0; transform-origin: 50% 100%; }
-.race.film .rl-bars::before, .race.film .rl-bars::after { transform: scaleY(1); }
+/* The film: the title, the driver cards. */
 .race .rl-title { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-58%); visibility: hidden; }
 .rl-title > div { display: flex; justify-content: center; align-items: baseline; gap: 0.24em; font-size: min(27vh, 15.5vw); line-height: 0.84; }
 .rl-title b { color: var(--life); }
@@ -122,7 +117,8 @@ body.racing :is(.osd, .osd-centre, .minimap, .weapon-bar, .waypoint-readout, .ki
 .rl-flash { background: radial-gradient(circle at 50% 42%, rgba(220, 255, 233, 0.85), rgba(53, 255, 138, 0.35) 60%, rgba(53, 255, 138, 0.1)); }
 .rl-flash.on { animation: rl-fade 0.65s ease-out both; }
 .rl-cut { background: #050608; }
-.rl-cut.on { animation: rl-fade 0.3s ease-out both; }
+.rl-cut.on { animation: rl-dip 0.2s ease-out both; }
+@keyframes rl-dip { 0% { opacity: 0.4; } 100% { opacity: 0; } }
 .rl-hurt { background: radial-gradient(ellipse at 50% 50%, transparent 45%, rgba(255, 43, 61, 0.55)); }
 .rl-hurt.on { animation: rl-fade 0.42s ease-out both; }
 @keyframes rl-fade { 0% { opacity: 1; } 100% { opacity: 0; } }
@@ -132,15 +128,9 @@ body.racing :is(.osd, .osd-centre, .minimap, .weapon-bar, .waypoint-readout, .ki
 .race.calm .rl-title.on > div { animation: rl-soft 2s both; }
 @keyframes rl-soft { 0% { opacity: 0; transform: scale(1.06); } 15% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 
-/* While it loads. */
-.rl-loading { z-index: 40; background: radial-gradient(ellipse at 50% 45%, #171b22, #050608 75%); transition: opacity 0.3s; }
-.rl-loading.bye { opacity: 0; }
-.rl-loading .rl-title.still > div, .rl-loading .rl-title .rl-beat path { animation: none; }
-.rl-loading .rl-beat path { stroke-dashoffset: calc(1 - var(--k, 0)) !important; transition: stroke-dashoffset 0.25s; }
-.rl-loading p { position: absolute; left: 0; right: 0; bottom: 12vh; text-align: center; letter-spacing: 0.3em; font-size: calc(var(--u) * 1.6); opacity: 0.8; }
 
 /* The results. */
-.rl-results { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; background: linear-gradient(90deg, rgba(7, 8, 11, 0.94) 38%, rgba(7, 8, 11, 0.55) 60%, transparent 82%); }
+.rl-results { position: fixed; inset: 0; z-index: 12; display: flex; align-items: center; background: linear-gradient(90deg, rgba(12, 10, 24, 0.78) 30%, rgba(12, 10, 24, 0.4) 55%, transparent 74%); }
 .rl-slab { width: min(660px, 90vw); box-sizing: border-box; margin-left: 6vw; }
 .rl-slab small { font-size: 18px; letter-spacing: 0.24em; opacity: 0.85; }
 .rl-slab h1 { margin: 0; font-size: min(23vh, 148px); line-height: 0.88; color: var(--life); animation: rl-in 0.45s cubic-bezier(0.1, 0.9, 0.2, 1) both; }

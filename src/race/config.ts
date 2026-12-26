@@ -28,6 +28,8 @@ export const HANDLING = {
   /** Full brakes (m/s²), and how much more they bite at speed (per m/s). */
   brake: 24,
   brakeAtSpeed: 0.1,
+  /** Share of the turn given up under full brakes, so the back never steps out. */
+  brakeCalm: 0.06,
 
   // Steering
   /** Wheel speed on the keyboard, turning in and letting go (full locks a second). A stick is followed at `stickRate`. */
@@ -53,11 +55,11 @@ export const HANDLING = {
   /** Speed scrubbed off while the tyres slide (m/s² at a full sideways slide). */
   scrub: 12,
 
-  // Drifting: handbrake (or a stab of brake on full lock) while turning
+  // Drifting: handbrake while turning
   driftFrom: 13,
   /** Slide angle it settles at with the wheel straight, and how much steering adds or takes away (rad). */
   driftAngle: 0.4,
-  driftSteer: 0.3,
+  driftSteer: 0.22,
   /** Grip while drifting, as a share, and speed lost (m/s²). */
   driftGrip: 0.98,
   driftScrub: 2.2,

@@ -1,4 +1,4 @@
-import { AdditiveBlending, type BufferGeometry, CircleGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
+import { AdditiveBlending, BufferGeometry, CircleGeometry, Color, DoubleSide, Euler, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3, Vector4 } from 'three';
 import { SHADOW_LAYER } from '../world/sky';
 import { live } from './dusk';
 import { Sculpt } from './sculpt';
@@ -31,11 +31,13 @@ class Shared {
     vertexShader: 'varying vec2 vU; void main() { vU = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: 'varying vec2 vU; void main() { vec2 q = abs(vU); float a = smoothstep(1.0, 0.52, q.x) * smoothstep(1.0, 0.72, q.y); gl_FragColor = vec4(0.0, 0.0, 0.01, a * 0.78); }',
   });
+  /** The tail lamps' panes: the light bar with its brake fins, the strip on the wing, and the haze round them all. */
+  readonly rear = panes([[0, 0.72, 2.335, 0.95, 0.3, 0], [0, 1.112, 2.312, 0.5, 0.12, 1], [0, 0.76, 2.42, 1.9, 0.95, 2]]);
   /** What casts the car's shadow: its outline (the body itself has forty thousand corners). */
   readonly shadow = outline();
   users = 0;
   dispose(): void {
-    for (const g of [this.under, this.spot, this.bore, this.flame, this.shadow]) g.dispose();
+    for (const g of [this.under, this.spot, this.bore, this.flame, this.shadow, this.rear]) g.dispose();
     this.tex.dispose();
     this.shade.dispose();
     this.soot.dispose();
@@ -52,12 +54,81 @@ function outline(): BufferGeometry {
   return k.build().rotateY(-Math.PI / 2);
 }
 
+/** Flat panes facing backwards: middle, half size, and which kind each is. */
+function panes(list: number[][]): BufferGeometry {
+  const pos: number[] = [];
+  const at: number[] = [];
+  const index: number[] = [];
+  list.forEach(([x, y, z, w, h, kind], i) => {
+    for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      pos.push(x! + a * w!, y! + b * h!, z!);
+      at.push(a * w!, b * h!, kind!);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  });
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
+  g.setAttribute('at', new Float32BufferAttribute(at, 3));
+  g.setIndex(index);
+  return g;
+}
+
+/**
+ * One car's tail lamps, drawn by sums so they're crisp close up and never
+ * flicker far off. `uOn` 0…1 is the brakes: the bar burns white-hot, three
+ * fins either side and the strip on the wing light with it.
+ */
+function lampMaterial(): ShaderMaterial {
+  return new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+    uniforms: { uOn: { value: 0 } },
+    vertexShader: `attribute vec3 at; varying vec3 vAt; varying float vFace;
+      void main() {
+        vAt = at;
+        vec4 eye = modelViewMatrix * vec4(position, 1.0);
+        vFace = clamp(dot(normalize(normalMatrix * vec3(0.0, 0.0, 1.0)), normalize(-eye.xyz)), 0.0, 1.0);
+        gl_Position = projectionMatrix * eye;
+      }`,
+    fragmentShader: `uniform float uOn; varying vec3 vAt; varying float vFace;
+      float box(vec2 p, vec2 c, vec2 h) { vec2 q = abs(p - c) - h; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
+      void main() {
+        vec2 p = vec2(abs(vAt.x), vAt.y);
+        float px = max(fwidth(vAt.y), 0.0005);
+        vec3 c = vec3(0.0);
+        vec3 red = vec3(1.0, 0.035, 0.03);
+        if (vAt.z < 0.5) {
+          float bar = box(p, vec2(0.0, 0.015), vec2(0.675, 0.012 + 0.006 * uOn));
+          float fins = 1.0;
+          for (int i = 0; i < 3; i++) { float k = float(i); fins = min(fins, box(p, vec2(0.56 - 0.03 * k, -0.045 - 0.036 * k), vec2(0.115 - 0.02 * k, 0.0085))); }
+          float a = 1.0 - smoothstep(-px, px, bar);
+          float b = (1.0 - smoothstep(-px, px, fins)) * uOn;
+          float hot = uOn * (a * smoothstep(0.004, -0.016, bar) + b * 0.75);
+          float bleed = exp(-max(bar, 0.0) * 26.0) * (0.16 + 0.7 * uOn) + exp(-max(fins, 0.0) * 34.0) * 0.45 * uOn;
+          bleed *= smoothstep(0.3, 0.2, abs(vAt.y)) * smoothstep(0.95, 0.8, p.x);
+          c = red * (a * (0.45 + 0.55 * uOn) + b + bleed) + vec3(0.0, 0.72, 0.58) * hot;
+        } else if (vAt.z < 1.5) {
+          float s = box(p, vec2(0.0), vec2(0.36, 0.0065));
+          float a = (1.0 - smoothstep(-px, px, s)) * uOn;
+          c = red * (a + exp(-max(s, 0.0) * 40.0) * 0.4 * uOn * smoothstep(0.12, 0.06, abs(vAt.y)) * smoothstep(0.5, 0.42, p.x)) + vec3(0.0, 0.6, 0.48) * a;
+        } else {
+          vec2 q = vec2(max(p.x - 0.5, 0.0) / 1.4, vAt.y / 0.95);
+          float h = max(0.0, 1.0 - length(q));
+          c = red * h * h * h * (0.07 + 0.8 * uOn);
+        }
+        gl_FragColor = vec4(c * smoothstep(0.0, 0.3, vFace), 1.0);
+      }`,
+  });
+}
+
 const char = new Color(0x55504c);
 const white = new Color(0xffffff);
 
 /** The road's headlight slots, and which are in use. */
 const beams = live.uBeams.value;
 const taken = new Set<Vector4>();
+const stops = live.uStops.value;
 
 /** A racer's car: just what's seen of it (its driving is worked out elsewhere). */
 export class CarView {
@@ -67,12 +138,14 @@ export class CarView {
   private readonly body: Group;
   private readonly floor: Mesh;
   private readonly lights = new Group();
-  private readonly tail: Mesh[] = [];
   private readonly flames: Mesh[] = [];
   /** This car's headlights on the road (the road works them out). */
   private readonly beam = beams.find((b) => !taken.has(b)) ?? new Vector4();
   private readonly own: MeshBasicMaterial[] = [];
-  private readonly brake: MeshBasicMaterial;
+  /** Its brake lights on the road, and on the car (0…1: up in a blink, down like a filament). */
+  private readonly stop: Vector4;
+  private readonly rearLamps: ShaderMaterial;
+  private lit = 0;
   private readonly fire: MeshBasicMaterial;
   private blink = 0;
   private flare = 0;
@@ -115,14 +188,11 @@ export class CarView {
       this.lights.add(f);
     }
     taken.add(this.beam);
-    this.brake = glow(0xff1420);
-    for (const x of [-0.62, 0.62]) {
-      const f = new Mesh(s.spot, this.brake);
-      f.scale.set(1.25, 0.55, 1);
-      f.position.set(x, 0.8, 2.2);
-      this.tail.push(f);
-      this.group.add(f);
-    }
+    this.stop = stops[beams.indexOf(this.beam)] ?? new Vector4();
+    this.rearLamps = lampMaterial();
+    const rear = new Mesh(s.rear, this.rearLamps);
+    rear.renderOrder = 6;
+    built.body.add(rear);
     this.fire = glow(0xffa860, false);
     for (const x of [-0.13, 0.13]) {
       const f = new Mesh(s.flame, this.fire);
@@ -135,7 +205,7 @@ export class CarView {
       this.group.add(f);
     }
     for (const o of [this.floor, this.lights]) this.group.add(o);
-    for (const m of [...this.tail, ...this.flames]) m.renderOrder = 6;
+    for (const m of this.flames) m.renderOrder = 6;
     this.lights.traverse((o) => (o.renderOrder = 4));
     scene.add(this.group);
   }
@@ -150,7 +220,10 @@ export class CarView {
     this.group.position.set(p.x, p.y + 0.03, p.z);
     poseQuat(p, this.group.quaternion);
     for (const w of this.wheels) w.mesh.rotation.set(-p.wheelTurn, w.front ? -p.steer * 0.42 : 0, 0);
-    this.brake.opacity = braking ? 1 : 0.34;
+    this.lit = braking ? Math.min(1, this.lit + dt * 28) : Math.max(0, this.lit - dt * 9);
+    this.rearLamps.uniforms.uOn!.value = this.lit;
+    const thrown = 0.1 + 0.9 * this.lit;
+    this.stop.set(p.x, p.z, Math.sin(p.heading) * thrown, -Math.cos(p.heading) * thrown);
     this.lights.visible = this.lamps > 0.02;
     if (this.lights.visible) this.own[0]!.opacity = this.lamps;
     this.beam.set(p.x, p.z, Math.sin(p.heading) * this.lamps, -Math.cos(p.heading) * this.lamps);
@@ -171,6 +244,8 @@ export class CarView {
 
   dispose(): void {
     this.beam.set(0, 0, 0, 0);
+    this.stop.set(0, 0, 0, 0);
+    this.rearLamps.dispose();
     taken.delete(this.beam);
     this.scene.remove(this.group);
     // (The shapes are shared with every other supercar.)

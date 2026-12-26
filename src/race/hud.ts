@@ -1,6 +1,6 @@
 import './race.css';
 import { padText } from '../input/padStyle';
-import { HANDLING, RACE } from './config';
+import { HANDLING } from './config';
 import type { Track } from './track';
 
 /** What the race display shows. */
@@ -81,7 +81,6 @@ export class RaceHud {
       <div class="rl-call" data-k="call"><small data-k="callsub"></small><b data-k="calltext"></b></div>
       <div class="rl-wrong" data-k="wrong"><b>WRONG WAY</b><span data-k="wrongsub"></span></div>
       <div class="rl-help" data-k="help"></div>
-      <div class="rl-bars"></div>
       <div class="rl-title" data-k="title"><div><span>RACE TO</span><b>LIVE</b></div>${svg('rl-beat', 5)}</div>
       <div class="rl-card" data-k="card"><small data-k="cardsub"></small><b data-k="cardname"></b>${svg('rl-line', 6)}</div>
       <div class="rl-count" data-k="count">${svg('rl-spike', 1)}<b data-k="num"></b></div>
@@ -323,23 +322,6 @@ export class RaceHud {
     this.clearResult();
     this.el.remove();
     document.body.classList.remove('racing');
-  }
-}
-
-/** The card over everything while the circuit's being built. */
-export class LoadingCard {
-  private readonly el = document.createElement('div');
-  constructor() {
-    this.el.className = 'race rl-loading';
-    this.el.innerHTML = `<div class="rl-title on still"><div><span>RACE TO</span><b>LIVE</b></div>${svg('rl-beat', 5)}</div><p>${RACE.laps} LAPS. DON’T LIFT.</p>`;
-    document.body.append(this.el);
-  }
-  tell(k: number): void {
-    this.el.style.setProperty('--k', String(k));
-  }
-  gone(): void {
-    this.el.classList.add('bye');
-    setTimeout(() => this.el.remove(), 350);
   }
 }
 

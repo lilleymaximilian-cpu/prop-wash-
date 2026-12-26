@@ -1,0 +1,12 @@
+/* While Race to Live loads: the whole screen is the picture. */
+.race-card { position: fixed; inset: 0; z-index: 40; overflow: hidden; background: #37325c; color: #f3efe4; font-family: 'Bebas', sans-serif; transition: opacity 0.4s; }
+.race-card.bye { opacity: 0; pointer-events: none; }
+.race-card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 60% 60%; filter: brightness(1.22) saturate(1.08); animation: race-card 14s ease-out both; }
+@keyframes race-card { 0% { transform: scale(1.01); } 100% { transform: scale(1.09); } }
+.race-card div { position: absolute; left: 0; right: 0; bottom: 0; padding: 16vh 5vw 5vh; background: linear-gradient(transparent, rgba(12, 10, 24, 0.62)); }
+.race-card b { display: block; font-weight: 400; font-size: min(17vh, 13vw); line-height: 0.86; }
+.race-card i { font-style: normal; color: #35ff8a; }
+.race-card p { margin: 0.5em 0 0.3em; font: 700 clamp(13px, 2.2vh, 24px) 'Raj', system-ui, sans-serif; letter-spacing: 0.16em; }
+.race-card svg { display: block; width: 100%; height: 7vh; overflow: visible; }
+.race-card path { fill: none; stroke: rgba(243, 239, 228, 0.3); stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.race-card path.on { stroke: #35ff8a; stroke-width: 4; stroke-dasharray: 1; stroke-dashoffset: calc(1 - var(--k, 0.04)); transition: stroke-dashoffset 0.4s; }

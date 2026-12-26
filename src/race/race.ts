@@ -6,9 +6,10 @@ import type { ControlState } from '../input/controls';
 import type { Message } from '../net/room';
 import { setTownCarLight } from '../strike/townCar';
 import { RaceDriver } from './ai';
+import type { LoadingCard } from './card';
 import { CarView } from './carView';
 import { HANDLING, RACE, type RaceDifficulty, SKILLS, VIEW } from './config';
-import { clock, footButtons, type HudInfo, LoadingCard, RaceHud, type ResultRow } from './hud';
+import { clock, footButtons, type HudInfo, RaceHud, type ResultRow } from './hud';
 import { type Body, type CarPose, collide, newPose, type Pedals, Racer } from './racer';
 import { NetRival } from './rival';
 import { RaceSound } from './sound';
@@ -194,8 +195,7 @@ export class Race {
   private menu = false;
 
   /** Everything's built, and every shader and sound made, behind the loading card: nothing's left to load once it's gone. */
-  static async load(deps: RaceDeps, setup: RaceSetup, wanted: () => boolean): Promise<Race | null> {
-    const card = new LoadingCard();
+  static async load(deps: RaceDeps, setup: RaceSetup, wanted: () => boolean, card: LoadingCard): Promise<Race | null> {
     let world: RaceWorld | null = null;
     let sound: RaceSound | null = null;
     let race: Race | null = null;
@@ -218,10 +218,8 @@ export class Race {
         world?.dispose();
         sound?.dispose();
       }
-      card.gone();
       throw e;
     }
-    card.gone();
     if (race && wanted()) {
       race.begin(setup);
       return race;

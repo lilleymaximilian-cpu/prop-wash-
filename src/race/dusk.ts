@@ -52,6 +52,8 @@ export const live = {
   uFar: { value: 620 },
   /** Headlights: where each car is (x, z) and which way they point, as long as they're bright. */
   uBeams: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+  /** Brake lights on the road, the same way: where the car is, which way it points times how bright. */
+  uStops: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
 };
 
 const HAZE = /* glsl */ `

@@ -1,5 +1,6 @@
 import type { ControlState } from '../input/controls';
 import type { Message } from '../net/room';
+import { LoadingCard } from '../race/card';
 import type { Race, RaceDeps, RaceSetup } from '../race/race';
 import { settings } from '../settings';
 
@@ -55,11 +56,13 @@ export class RaceToLive {
       return;
     }
     const turn = ++this.loading;
+    // Up on the very next frame: there's never a black screen between the menu and the race.
+    const card = new LoadingCard();
     try {
       const { Race } = await import('../race/race');
       if (this.loading !== turn) return; // called off meanwhile
       this.hooks.enter();
-      const race = await Race.load({ ...this.hooks, leave: () => this.end(), again: () => this.again() }, setup, () => this.loading === turn);
+      const race = await Race.load({ ...this.hooks, leave: () => this.end(), again: () => this.again() }, setup, () => this.loading === turn, card);
       if (!race) {
         this.hooks.relight();
         return;
@@ -72,6 +75,7 @@ export class RaceToLive {
       this.hooks.flash('THE RACE COULDN’T LOAD', 3);
       this.hooks.finished();
     } finally {
+      card.gone();
       if (this.loading === turn) this.loading = 0;
     }
   }
