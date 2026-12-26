@@ -74,6 +74,8 @@ export class StaticBuilder {
   levelPlot = false;
   /** What each colour is made of (see bankSkin.ts). While it's set, every part carries its `kind`, for a material that tells them apart. */
   kinds: ReadonlyMap<number, number> | null = null;
+  /** What the next parts are made of (see skins.ts); 0 is plain. */
+  skin = 0;
   private readonly frame: Matrix4;
   private readonly frameRot: Quaternion;
   private readonly rand: () => number;
@@ -409,11 +411,13 @@ export class StaticBuilder {
       part.boundingBox!.getCenter(box);
       part.boundingBox!.getSize(size);
       const [, b, c] = [size.x, size.y, size.z].sort((p, q) => p - q) as [number, number, number];
-      const fine = c < FINE_MAX || (b < FINE_THIN && c < FINE_THIN_MAX);
+      // (Some parts say which they are.)
+      const says = part.userData.draw as 'main' | 'small' | 'fine' | undefined;
+      const fine = says ? says === 'fine' : c < FINE_MAX || (b < FINE_THIN && c < FINE_THIN_MAX);
       const key = `${Math.floor(box.x / cell)},${Math.floor(box.z / cell)}`;
       let entry = cells.get(key);
       if (!entry) cells.set(key, (entry = { main: [], small: [], fine: [] }));
-      (fine ? entry.fine : c < SMALL_MAX ? entry.small : entry.main).push(part);
+      (fine ? entry.fine : (says ? says === 'small' : c < SMALL_MAX) ? entry.small : entry.main).push(part);
     }
     // The grey parts look like concrete (see concrete.ts); trim's too small for it to show.
     const plain = new MeshLambertMaterial({ vertexColors: true });
@@ -423,10 +427,11 @@ export class StaticBuilder {
     for (const { main, small, fine } of cells.values()) {
       for (const [parts, isFine, isSmall] of [[main, false, false], [small, false, true], [fine, true, false]] as const) {
         if (!parts.length) continue;
+        const skinned = evenKinds(parts, isFine ? -1 : 0);
         const merged = mergeGeometries(parts);
         if (!merged) continue;
         merged.computeBoundingSphere();
-        const mesh = new Mesh(merged, isFine ? plain : material);
+        const mesh = new Mesh(merged, isFine && !skinned ? plain : material);
         // Trim is too small to cast a shadow worth the shadow pass's time.
         mesh.castShadow = !isFine;
         mesh.receiveShadow = true;
@@ -460,6 +465,22 @@ export class StaticBuilder {
     return { center, rot: this.frameRot.clone().multiply(local) };
   }
 
+  /**
+   * A solid with flat sides, by its corners and faces (each face's corners anticlockwise seen from
+   * outside). Its collider is the hull round the corners.
+   */
+  solid(corners: [number, number, number][], faces: number[][], color: ColorRepresentation, opts: PartOptions = {}): this {
+    const p = corners.map((c) => new Vector3(...c).applyMatrix4(this.frame));
+    const pos: number[] = [];
+    for (const f of faces) for (let i = 1; i < f.length - 1; i++) for (const k of [f[0]!, f[i]!, f[i + 1]!]) pos.push(...p[k]!.toArray());
+    const geo = new BufferGeometry();
+    geo.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+    geo.computeVertexNormals();
+    this.add(geo, color, opts.jitter);
+    if (opts.collide !== false) this.collision?.addConvexHull(new Float32Array(p.flatMap((v) => v.toArray())));
+    return this;
+  }
+
   /** A ready-made shape in world coordinates that brings its own vertex colours (hedges, walls). No collider. */
   raw(geo: BufferGeometry, color?: number): this {
     const g = indexed(geo);
@@ -482,9 +503,11 @@ export class StaticBuilder {
     this.parts.push(g);
   }
   private kindOf(g: BufferGeometry, color?: ColorRepresentation): void {
+    if (this.skin) g.userData.kind = this.skin;
     if (!this.kinds) return;
     const kind = typeof color === 'number' ? this.kinds.get(color) ?? 0 : 0;
     g.setAttribute('kind', new BufferAttribute(new Uint8Array(g.getAttribute('position').count).fill(kind), 1));
+    g.userData.kind = kind;
   }
 
   /** How many parts there are so far; and, later, every part since then taken back out as two meshes: the main shapes, and the fine trim (null if there's none). */
@@ -505,6 +528,16 @@ export class StaticBuilder {
     });
     return { main: main!, fine: fine ?? null };
   }
+}
+
+/** Parts merged together must all say what they're made of, or none: fill in the ones that don't with `other` (−1 is trim, left plain). Returns whether any did. */
+function evenKinds(parts: BufferGeometry[], other: number): boolean {
+  const drop = !parts.some((p) => p.userData.kind);
+  for (const p of parts) {
+    p.deleteAttribute('kind');
+    if (!drop) p.setAttribute('kind', new BufferAttribute(new Float32Array(p.getAttribute('position').count).fill((p.userData.kind as number | undefined) || other), 1));
+  }
+  return !drop;
 }
 
 const extent = new Vector3();

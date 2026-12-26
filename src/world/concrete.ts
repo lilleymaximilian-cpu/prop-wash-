@@ -1,5 +1,6 @@
 import { DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, type MeshLambertMaterial } from 'three';
 import { mulberry32 } from './builder';
+import { SKIN_M, skinMeans, skins } from './skins';
 
 /*
  * Concrete, paving and tarmac with some life in them. One small picture,
@@ -200,7 +201,26 @@ const BODY: Record<Surface, string> = {
     vec2 p = flat_ ? vCw.xz : vec2(dot(vCw, side), vCw.y);
     vec2 px2 = fwidth(p);
     float px = max(px2.x, px2.y) * 0.6 + min(px2.x, px2.y) * 0.4;
-    if (grey > 0.01) {
+    if (vCkind > 0.5) {
+      /* Brick, tile, render or boards (see skins.ts). On a roof the courses are measured up the slope. */
+      vec2 q = flat_ && vCkind < 1.5 ? p : vec2(dot(vCw, side), vCw.y / max(0.25, sqrt(1.0 - vCn.y * vCn.y)));
+      if (vCkind > 4.5) q = 1.3 * (abs(vCn.y) > 0.75 ? vCw.xz : abs(vCn.x) > abs(vCn.z) ? vCw.zy : vCw.xy);
+      q /= SKIN_M;
+      /* Too far off to make out a brick, it's only the colour they come to between them. */
+      float far = smoothstep(0.018, 0.04, px * (vCkind > 1.5 ? 0.6 : 1.0));
+      vec4 skin = vec4(0.5, 0.5, cSkinMean[int(vCkind - 0.5)]);
+      if (far < 1.0) {
+        skin = mix(textureLod(cSkin, vec3(q, floor(vCkind - 0.5)), log2(max(px * 0.8 * 512.0 / SKIN_M, 1.0))), skin, far);
+        skin.b += (cAt(vec2(dot(vCw, side) * 0.21, vCw.y * 0.07) + 0.37, px * 0.21).b - 0.5) * 0.4 * (1.0 - far);
+      }
+      tone = 0.42 + skin.b * 1.16;
+      if (vCkind < 1.5) tint = mix(vec3(0.62, 0.58, 0.52) / max(vec3(0.05), c) * 0.42, vec3(1.0), skin.a);
+      else tone *= mix(0.45, 1.0, skin.a);
+      slope = (skin.rg - 0.5) * 0.9;
+      tx = side;
+      ty = normalize(cross(vCn, side) * vec3(1.0, 1.0, 1.0));
+      if (ty.y < 0.0) ty = -ty;
+    } else if (grey > 0.01 && vCkind > -0.5) {
       vec4 fine = px > 0.05 ? vec4(0.5, 0.5, 0.5, 1.0) : cAt(p / 2.3, px / 2.3);
       /* Lying flat it's blotched; standing up the rain has run down it. */
       vec2 k = flat_ ? vec2(1.0 / 12.0) : vec2(1.0 / 2.6, 1.0 / 26.0);
@@ -208,7 +228,7 @@ const BODY: Record<Surface, string> = {
       tone = 1.0 + ((fine.b - 0.5) * 0.42 + (big - 0.5) * 0.5) * grey;
       slope = (fine.rg - 0.5) * 0.85 * grey;
     }
-    if (!flat_) { tx = side; ty = vec3(0.0, 1.0, 0.0); }`,
+    if (!flat_ && vCkind < 0.5) { tx = side; ty = vec3(0.0, 1.0, 0.0); }`.replace(/SKIN_M/g, SKIN_M.toFixed(2)),
   road: /* glsl */ `
     vec2 p = vCw.xz;
     vec2 px2 = fwidth(p);
@@ -224,17 +244,19 @@ export function weather(mat: MeshLambertMaterial, kind: Surface): MeshLambertMat
   mat.customProgramCacheKey = () => `concrete-${kind}`;
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.cSurface = { value: surface() };
+    if (kind === 'built') Object.assign(sh.uniforms, { cSkin: { value: skins() }, cSkinMean: { value: skinMeans } });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vCw;\nvarying vec3 vCn;\nvarying vec2 vCuv;\nvarying float vCslab;\n${kind === 'yard' ? 'attribute float slab;' : ''}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vCw;\nvarying vec3 vCn;\nvarying vec2 vCuv;\nvarying float vCslab;\n${kind === 'built' ? 'attribute float kind;\nvarying float vCkind;\n' : ''}${kind === 'yard' ? 'attribute float slab;' : ''}`)
       .replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vCw = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vCn = mat3(modelMatrix) * normal;
+        ${kind === 'built' ? 'vCkind = kind;' : ''}
         vCuv = ${kind === 'pavement' ? 'uv' : 'vec2(0.0)'};
         vCslab = ${kind === 'yard' ? 'slab' : '0.0'};`,
       );
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON}`).replace(
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>\n${COMMON}${kind === 'built' ? 'uniform mediump sampler2DArray cSkin;\nuniform vec2 cSkinMean[5];\nvarying float vCkind;\n' : ''}`).replace(
       '#include <normal_fragment_maps>',
       `#include <normal_fragment_maps>
       {

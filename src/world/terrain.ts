@@ -571,6 +571,10 @@ const SHORT_CUTS: [number, number][][] = [
   [[95.5, -27], [108, -18], [128, -14], [152, 0], [172, 28], [184, 66]],
   // Round the west side of the houses to the ring road.
   [[-206, 20], [-190, 30], [-168, 34], [-140, 34], [-112, 14]],
+  // From gate to gate between the four detached houses.
+  [[-154.5, -53], [-150, -61], [-151, -77], [-159.2, -88]],
+  [[-151, -70], [-143, -80], [-132, -87], [-117, -88], [-103.5, -92]],
+  [[-117, -88], [-111, -74], [-101.5, -53]],
 ];
 
 /** Where the grass is trodden, and where it's kept short: read by meadow.ts. */

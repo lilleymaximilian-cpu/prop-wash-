@@ -100,6 +100,9 @@ export interface GameMap {
   update(time: number, dt: number, cameraPos: Vector3, dronePos: Vector3): void;
 }
 
+/** How near (m) a patch of map has to be for its small things to cast shadows. */
+const SMALL_SHADOW = 25;
+
 /** Builds the whole outdoor map into `scene` and `collision`. */
 export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: CollisionWorld): GameMap {
   const land = buildTerrain(renderer, collision);
@@ -332,11 +335,11 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     { at: SNIPER_ARENA, near: 260, meshes: [...chunks.children.filter(inArena(SNIPER_ARENA, 100, 50)), ...sniperExtras] },
   ];
   // Fine trim per square, with the centre and reach of each, for hiding it when far off.
-  const lod = (list: Mesh[], range: number) => list.map((mesh) => {
+  const lod = (list: Mesh[], range: number, small = false) => list.map((mesh) => {
     const s = mesh.geometry.boundingSphere!;
-    return { mesh, c: s.center.clone(), reach2: (range + s.radius) ** 2 };
+    return { mesh, c: s.center.clone(), r: s.radius, small, reach2: (range + s.radius) ** 2 };
   });
-  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE), ...lod(bankOut.slice(1), FINE_RANGE)];
+  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE, true), ...lod(bankOut.slice(1), FINE_RANGE)];
   const fineMeshes = new Set<Object3D>(fine.map((f) => f.mesh));
   const trees = buildTrees(collision);
   scene.add(trees);
@@ -414,7 +417,12 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
       offLicence.update(dt, cameraPos);
       small.update(cameraPos);
       pubTv.update(dt, cameraPos);
-      for (const f of fine) f.mesh.visible = f.c.distanceToSquared(cameraPos) < f.reach2;
+      for (const f of fine) {
+        const d2 = f.c.distanceToSquared(cameraPos);
+        f.mesh.visible = d2 < f.reach2;
+        // Benches, bins and porches only throw a shadow you could make out from nearby.
+        if (f.small) f.mesh.castShadow = d2 < (f.r + SMALL_SHADOW) ** 2;
+      }
       for (const a of arenas) {
         const near = Math.hypot(cameraPos.x - a.at.x, cameraPos.z - a.at.z) < a.near;
         for (const m of a.meshes) if (!near) m.visible = false;
