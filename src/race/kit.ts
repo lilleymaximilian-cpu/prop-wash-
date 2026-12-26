@@ -28,7 +28,7 @@ import { terrainHeight } from '../world/terrain';
 import { hazy, live, matt } from './dusk';
 import { LAKE, type Lamps, SPAN, WALL } from './road';
 import { dice, Sculpt } from './sculpt';
-import { BLOOD, BONE, crowdTexture, css, FANS, fenceTexture, glowTexture, INK, LIFE, trace, windowsTexture, PNKY, PNKY_W, pnky } from './textures';
+import { BLOOD, BONE, crowdTexture, css, FANS, fenceTexture, glowTexture, INK, LIFE, trace, windowsTexture, PNKY, PNKY_W, esports, pnky } from './textures';
 import type { Track } from './track';
 
 const STEEL = 0x3a3f47;
@@ -71,8 +71,9 @@ class Signs {
   private readonly where = new Map<string, [number, number, number, number]>();
   readonly pos: number[] = [];
   readonly uv: number[] = [];
-  constructor(readonly size = 2048) {
-    this.canvas.width = this.canvas.height = size;
+  constructor(readonly size = 2048, readonly deep = 2560) {
+    this.canvas.width = size;
+    this.canvas.height = deep;
     this.g = this.canvas.getContext('2d')!;
     this.g.textAlign = 'center';
     this.g.textBaseline = 'middle';
@@ -84,6 +85,8 @@ class Signs {
       this.y += this.tall + 4;
       this.tall = 0;
     }
+    // (Off the sheet's edge, a sign would come out smeared.)
+    if (this.y + h > this.deep) throw new Error(`No room on the sign sheet for ${id}`);
     this.g.save();
     this.g.beginPath();
     this.g.rect(this.x, this.y, w, h);
@@ -103,7 +106,7 @@ class Signs {
     const at = (u: number, v: number) => {
       k.spot(x + u * w * 0.5 * cos, y + v * h * 0.5, z - u * w * 0.5 * sin, p4);
       this.pos.push(p4.x, p4.y, p4.z);
-      this.uv.push((a + (u * 0.5 + 0.5) * c) / this.size, 1 - (b + (0.5 - v * 0.5) * d) / this.size);
+      this.uv.push((a + (u * 0.5 + 0.5) * c) / this.size, 1 - (b + (0.5 - v * 0.5) * d) / this.deep);
     };
     for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) at(u, v);
   }
@@ -512,8 +515,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     const [wide, long] = [11, 15];
     const lay = (x: number, y: number) => on(228 + ((100 - y) / 100) * long, (x / PNKY_W - 0.5) * wide);
     for (const l of PNKY) {
-      const ring = l.edge.map(([x, y]) => new Vector2(x, y));
-      const holes = l.hole ? [l.hole.map(([x, y]) => new Vector2(x, y))] : [];
+      const [ring, ...holes] = l.rings.map((e) => e.map(([x, y]) => new Vector2(x, y))) as [Vector2[], ...Vector2[][]];
       const all = [...ring, ...holes.flat()];
       for (const f of ShapeUtils.triangulateShape(ring, holes)) {
         const [a, b, c] = f.map((i) => lay(l.x + all[i]!.x, all[i]!.y));
@@ -668,7 +670,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
   fence(bendAt - 30, bendAt + 90, -1);
   stand(bendAt + 28, -1, 26, 9, 3, 3.4);
   stand(bendAt + 58, -1, 26, 9, 1, 3.4);
-  mast(bendAt + 8, -1);
+  mast(bendAt - 9, -1);
   mast(bendAt + 43, -1, 0xe8edff, 15);
   mast(bendAt + 78, -1);
   mast(bendAt + 30, 1);
@@ -1015,10 +1017,10 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
   for (const s of [hair - 22, hair + 28, hair + 64, hair + 104]) mast(s, 1, 0xe8edff, 16);
   mast(hair + 46, -1);
   screen(hair + 46, -1, 13, 15, 8, 3.2, -Math.PI / 2);
-  hoarding(bendAt + 14, -1, 7, 12, 3.6, 0.35);
+  hoarding(bendAt + 14, -1, 7, 12, 4.6, 0.35);
   hoarding(bypass - 26, -1, 6, 10, 3.4, 0.3, true);
   hoarding(ward + 34, 1, 8, 11, 5.4, -0.3);
-  hoarding(hair - 6, 1, 8, 13, 4.4, -0.3, true);
+  hoarding(hair - 6, 1, 8, 13, 6.2, -0.3, true);
   vein(flat + 10, hair - 4, 1, LIFE, 0, 1.2);
   vein(flat + 10, L - 40, -1, LIFE, 0, 1.2);
 
@@ -1563,19 +1565,18 @@ function paintSigns(b: Signs, t: Track): void {
   const team = (back: string, front: string, size: number, wide = false, under = false) => (g: CanvasRenderingContext2D, w: number, h: number) => {
     g.fillStyle = back;
     g.fillRect(0, 0, w, h);
-    pnky(g, wide ? w * 0.36 : w / 2, h / 2, h * size, front, under);
+    pnky(g, wide ? w * 0.34 : w / 2, h / 2, h * size, front, under);
     if (!wide) return;
     g.fillStyle = front;
-    g.fillRect(w * 0.6, h * 0.22, 2, h * 0.56);
-    g.font = `700 ${h * 0.5}px 'Raj', sans-serif`;
-    g.fillText('ESPORTS', w * 0.76, h * 0.54);
+    g.fillRect(w * 0.59, h * 0.2, 2, h * 0.6);
+    esports(g, w * 0.63, h / 2, h * 0.24, w * 0.3, front);
   };
   b.paint('pnkyK', 640, 74, team('#0a0a0b', '#f4f4f2', 0.62, true));
   b.paint('pnkyW', 640, 74, team('#f4f4f2', '#0a0a0b', 0.62, true));
   b.paint('pnkyPit', 660, 56, team('#f4f4f2', '#0a0a0b', 0.64, true));
   b.paint('pnkyS', 300, 80, team('#0a0a0b', '#f4f4f2', 0.6));
-  b.paint('pnkyBigK', 1000, 360, team('#0a0a0b', '#f4f4f2', 0.52, false, true));
-  b.paint('pnkyBigW', 1000, 360, team('#f4f4f2', '#0a0a0b', 0.52, false, true));
+  b.paint('pnkyBigK', 1000, 360, team('#0a0a0b', '#f4f4f2', 0.46, false, true));
+  b.paint('pnkyBigW', 1000, 360, team('#f4f4f2', '#0a0a0b', 0.46, false, true));
   b.paint('heartplate', 640, 70, plain('#1a0508', '#ff4a58', 'H E A R T B R E A K', 0.9));
 }
 
@@ -1614,7 +1615,7 @@ function screenPicture(): CanvasTexture {
   g.font = "400 36px 'Bebas', 'Raj', sans-serif";
   g.fillText('BPM', 944, 510);
   // The team's name in the corner.
-  pnky(g, 150, 516, 50, '#f4f4f2');
+  pnky(g, 175, 516, 46, '#f4f4f2');
   g.globalCompositeOperation = 'destination-out';
   g.lineWidth = 13;
   g.lineJoin = 'round';
