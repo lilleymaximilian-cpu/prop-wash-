@@ -1,3 +1,4 @@
+import { drillSound } from './drill';
 import { config } from '../config';
 import { mixer } from './mixer';
 import { loadV10, playCrank, V10, v10Ready } from './v10';
@@ -237,8 +238,15 @@ export class DroneSound {
       const depth = ctx.createGain();
       depth.gain.value = 0.5;
       beat.connect(depth);
+      // The hammer runs a little unevenly, and the high ring is kept down.
+      const run = ctx.createOscillator();
+      run.frequency.value = 0.9;
+      const wander = ctx.createGain();
+      wander.gain.value = 1.3;
+      run.connect(wander).connect(beat.frequency);
+      run.start();
       depth.connect(hammer.gain);
-      for (const [f, a] of [[1240, 0.5], [2060, 0.3], [3370, 0.16], [4900, 0.07]] as const) {
+      for (const [f, a] of [[1240, 0.5], [2060, 0.3], [3370, 0.1], [4900, 0.03]] as const) {
         const o = ctx.createOscillator();
         o.frequency.value = f;
         gain(ctx, a, hammer, o);
@@ -250,50 +258,44 @@ export class DroneSound {
   }
 
   private drillNodes: { out: GainNode; tone: BiquadFilterNode } | null = null;
-  /** The vault drill, `distance` m off (null: stopped): a gearbox whine and steel being chewed. */
+  /** When the drill last started up (audio clock, s). */
+  private drillFrom = 0;
+  private drilling = false;
+  /**
+   * The vault drill, `distance` m off (null: stopped). Plain from beside it,
+   * a dull rumble across the hall and gone outside; once it's been going a
+   * few seconds it settles down under everything else.
+   */
   setDrill(distance: number | null): void {
     if (!this.started) return;
-    const near = distance === null || distance > 60 ? 0 : 1 / (1 + (distance / 7) ** 1.4);
+    const t = this.ctx.currentTime;
+    const near = distance === null || distance > 34 ? 0 : (1 / (1 + (distance / 5) ** 1.7)) * Math.min(1, (34 - distance) / 8);
+    if (near && !this.drilling) this.drillFrom = t;
+    this.drilling = near > 0;
     if (!this.drillNodes) {
       if (!near) return;
       const ctx = this.ctx;
       const out = gain(ctx, 0, this.master);
       const tone = ctx.createBiquadFilter();
       tone.type = 'lowpass';
-      tone.frequency.value = 1800;
+      tone.Q.value = 0.3;
       tone.connect(out);
-      const motor = ctx.createOscillator();
-      motor.type = 'sawtooth';
-      motor.frequency.value = 118;
-      const gear = ctx.createOscillator();
-      gear.type = 'triangle';
-      gear.frequency.value = 708;
-      // It labours: the note sags and picks up.
-      const lug = ctx.createOscillator();
-      lug.frequency.value = 0.7;
-      const sag = ctx.createGain();
-      sag.gain.value = 9;
-      lug.connect(sag);
-      sag.connect(motor.frequency);
-      gain(ctx, 0.4, tone, motor);
-      gain(ctx, 0.14, tone, gear);
-      const grit = ctx.createBufferSource();
-      grit.buffer = this.noise;
-      grit.loop = true;
-      const band = ctx.createBiquadFilter();
-      band.type = 'bandpass';
-      band.frequency.value = 2600;
-      band.Q.value = 1.4;
-      grit.connect(band);
-      gain(ctx, 0.35, tone, band);
-      motor.start();
-      gear.start();
-      lug.start();
-      grit.start();
+      // Two takes of different lengths over each other: they don't line up again for over a minute.
+      for (const [secs, seed, a] of [[11.3, 7, 0.75], [7.7, 23, 0.45]] as const) {
+        const data = drillSound(24000, secs, seed);
+        const buffer = ctx.createBuffer(1, data.length, 24000);
+        buffer.copyToChannel(data, 0);
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        gain(ctx, a, tone, src);
+        src.start();
+      }
       this.drillNodes = { out, tone };
     }
-    this.drillNodes.out.gain.setTargetAtTime(near * 0.17, this.ctx.currentTime, 0.08);
-    this.drillNodes.tone.frequency.setTargetAtTime(500 + 2200 * near, this.ctx.currentTime, 0.1);
+    const settled = 0.45 + 0.55 * Math.exp(-Math.max(0, t - this.drillFrom - 3) / 5);
+    this.drillNodes.out.gain.setTargetAtTime(near * 0.2 * settled, t, near ? 0.25 : 0.12);
+    this.drillNodes.tone.frequency.setTargetAtTime(380 + 3000 * near, t, 0.15);
   }
 
   private siren: { out: GainNode; tone: BiquadFilterNode } | null = null;
@@ -324,8 +326,15 @@ export class DroneSound {
       wail.connect(depth);
       depth.connect(osc.frequency);
       depth.connect(edge.frequency);
+      // It's never quite the same twice: the sweep itself quickens and slows.
+      const drift = ctx.createOscillator();
+      drift.frequency.value = 0.043;
+      const about = ctx.createGain();
+      about.gain.value = 0.11;
+      drift.connect(about).connect(wail.frequency);
+      drift.start();
       osc.connect(tone);
-      gain(ctx, 0.12, tone, edge);
+      gain(ctx, 0.07, tone, edge);
       osc.start();
       edge.start();
       wail.start();
@@ -2022,7 +2031,7 @@ export class DroneSound {
       o.start();
       this.lock = { g, next: 0 };
     }
-    this.lock.g.gain.setTargetAtTime(state === 'lock' ? 0.07 : 0, t, 0.015);
+    this.lock.g.gain.setTargetAtTime(state === 'lock' ? 0.04 : 0, t, 0.015);
     if (state !== 'seek') {
       this.lock.next = 0;
       return;
