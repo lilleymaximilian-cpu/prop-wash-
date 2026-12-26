@@ -18,7 +18,7 @@ const FOLLOWS = [P.pelvis, P.torso, P.head, P.armUL, P.armLL, P.armUR, P.armLR, 
 const HANDS = FOLLOWS.length;
 const FINGER = HANDS + 2;
 const FEET = HANDS + 3;
-const BONES = HANDS + 5;
+export const BONES = HANDS + 5;
 /** Elbow to wrist (m). */
 export const WRIST = 0.265;
 
@@ -422,7 +422,8 @@ function grownFrom(frames: readonly Matrix4[]): Matrix4 {
   return enlarge(low, big);
 }
 
-function bonesOf(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, out: readonly Matrix4[]): void {
+/** Where each bone goes (world) for somebody in this pose. */
+export function placeBones(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, out: readonly Matrix4[]): void {
   FOLLOWS.forEach((p, i) => out[i]!.copy(frames[p]!));
   hands.forEach((h, i) => out[HANDS + i]!.copy(h));
   out[FINGER]!.copy(hands[1]);
@@ -515,7 +516,7 @@ export class OperatorBody {
 
   /** Put it in the pose of `frames` (world, one per body part) with the hands at `hands`. */
   pose(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner = {}): void {
-    bonesOf(frames, hands, how, this.places);
+    placeBones(frames, hands, how, this.places);
     this.limp = !!how.limp;
     this.seated = !!how.seated;
     this.mesh.boundingSphere!.center.setFromMatrixPosition(frames[P.torso]!);
@@ -541,17 +542,19 @@ export class OperatorBody {
  * on the other side are left out; those the blade crosses are trimmed exactly
  * in the shader, and the inside shows as flesh.
  */
-export function cutOperator(kind: Sculpt, frames: readonly Matrix4[], point: Vector3, normal: Vector3): [OperatorBody, OperatorBody] | null {
-  const l = loaded[kind];
+export function cutOperator(kind: Sculpt | BufferGeometry, frames: readonly Matrix4[], point: Vector3, normal: Vector3): [OperatorBody, OperatorBody] | null {
+  // Somebody else on the same skeleton comes with a model of their own.
+  const own = typeof kind === 'string' ? null : kind;
+  const l = loaded[own ? 'operator' : (kind as Sculpt)];
   if (!l) return null;
-  const g = l.detailed;
+  const g = own ?? l.detailed;
   const at = g.getAttribute('position');
   const si = g.getAttribute('skinIndex').array as Uint8Array;
   const sw = g.getAttribute('skinWeight').array as Uint8Array;
   // How far in front of the blade each bone puts a point: one row per bone, as (a, b, c, d) on its resting place.
   const hands: [Matrix4, Matrix4] = [restHand(0, frames[P.armLL]!, new Matrix4()), restHand(1, frames[P.armLR]!, new Matrix4())];
   const places = inverses.map(() => new Matrix4());
-  bonesOf(frames, hands, { limp: true }, places);
+  placeBones(frames, hands, { limp: true }, places);
   const rows = inverses.map((inv, i) => {
     const e = m.multiplyMatrices(places[i]!, inv).elements;
     const row = [0, 1, 2, 3].map((c) => normal.x * e[c * 4]! + normal.y * e[c * 4 + 1]! + normal.z * e[c * 4 + 2]!);

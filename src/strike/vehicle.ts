@@ -19,6 +19,7 @@ import { BUS, busParts, busWhole, charBus, openDoors, type BusParts } from './bu
 import { doorsOpen, DWELL } from './busTimes';
 import { BUS_STOPS, busRoute, newPose } from '../world/busRoute';
 import { LIGHT_BAR, policeCar } from '../world/structures/policeCar';
+import { charPoliceCar, isPoliceCar, policeCarFlash, policeCarLive, policeCarParts, policeCarWhole } from './policeCars';
 import { charTownCar, townCarParts, townCarWhole } from './townCar';
 import { supercarProto } from '../world/structures/supercars';
 import { GROUP } from '../physics/collision';
@@ -151,6 +152,17 @@ export const KINDS = {
     name: 'POLICE CAR', hp: 0.42, half: [0.95, 0.78, 2.25], hull: (b) => policeCar(b, placeWheel), paints: [0xeef0f1], speed: 12, fireAt: [0, 1.0, -1.5], secondary: 2.4, civilian: true,
     wheels: { at: wheelsAt([-0.82, 0.82], [-1.4, 1.4], 0.34), r: 0.34, w: 0.24 },
     seats: [{ hip: [0.36, 0.42, 0.1], exposed: false, pose: 'drive' }, { hip: [-0.36, 0.42, 0.1], exposed: false, pose: 'drive' }],
+  },
+  // The two that armed officers come in. (Drawn from their own models, policeCars.ts; the hulls here are only for if those don't load.)
+  armedCar: {
+    name: 'POLICE ARMED RESPONSE CAR', hp: 0.6, half: [1.0, 0.92, 2.42], hull: (b) => policeCar(b, placeWheel), paints: [0x23272d], speed: 12, fireAt: [0, 1.2, -1.6], secondary: 2.8, civilian: true,
+    wheels: { at: wheelsAt([-0.83, 0.83], [-1.47, 1.47], 0.4), r: 0.4, w: 0.26 },
+    seats: [{ hip: [0.37, 0.72, 0.05], exposed: false, pose: 'drive' }, { hip: [-0.37, 0.72, 0.05], exposed: false, pose: 'drive' }],
+  },
+  policeTruck: {
+    name: 'POLICE ARMOURED TRUCK', hp: 1.0, half: [1.2, 1.35, 3.05], hull: mrap, paints: [0x1c2431], speed: 10, fireAt: [0, 1.8, -2.2], secondary: 3.2, civilian: true,
+    wheels: { at: wheelsAt([-0.98, 0.98], [-1.95, 1.8], 0.52), r: 0.52, w: 0.36 },
+    seats: [{ hip: [0.5, 1.25, -0.55], exposed: false, pose: 'drive' }, { hip: [-0.5, 1.25, -0.55], exposed: false, pose: 'drive' }],
   },
   van: {
     name: 'VAN', hp: 0.35, half: [1.0, 1.2, 2.65], hull: van, paints: VAN_PAINTS, speed: 10, fireAt: [0, 1.4, -2.0], secondary: 2.4, civilian: true,
@@ -356,7 +368,7 @@ export class Vehicle {
     const paints = kind.paints;
     this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : 0x4b5320);
     if (kindId === 'bus') this.bus = busWhole();
-    this.hull = this.bus?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : null) ?? build(kind.hull, this.paint);
+    this.hull = this.bus?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : null) ?? build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {
       const t = build(kind.turret.draw, this.paint);
@@ -631,6 +643,7 @@ export class Vehicle {
 
   /** The blue lights: 0 off, else which half is lit (1 left, 2 right, 3 both). */
   setFlash(on: number): void {
+    if (this.hull.userData.policeCar) return policeCarFlash(this.hull, this.destroyed ? 0 : on & 1, this.destroyed ? 0 : (on >> 1) & 1);
     if (!on && !this.flashers) return;
     if (!this.flashers) {
       const make = (s: number): Mesh => {
@@ -645,6 +658,18 @@ export class Vehicle {
     }
     this.flashers[0].visible = !this.destroyed && (on & 1) > 0;
     this.flashers[1].visible = !this.destroyed && (on & 2) > 0;
+  }
+
+  private rolled = 0;
+  private steered = 0;
+  /** It's moved `metres` on in `dt` s, turning at `rate` (deg/s, + right): its wheels go round and point the way it's going (police only). */
+  turnWheels(metres: number, rate: number, dt: number): void {
+    if (!this.hull.userData.policeCar || this.destroyed || dt <= 0) return;
+    const v = metres / dt;
+    this.rolled = (this.rolled - metres / this.kind.wheels.r) % (Math.PI * 2);
+    const want = Math.abs(v) < 0.4 ? this.steered : Math.max(-0.6, Math.min(0.6, Math.atan((-rate * DEG * 2.9) / v)));
+    this.steered += (want - this.steered) * (1 - Math.exp(-9 * dt));
+    policeCarLive(this.hull, this.rolled, this.steered, 0, 0);
   }
 
   /** Sliding or spun out after a knock, or sat where it was pushed. */
@@ -996,7 +1021,7 @@ export class Vehicle {
   private coast = 0;
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
-  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' ? 0.03 : 0.1): void {
+  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' || this.hull.userData.policeCar ? 0.03 : 0.1): void {
     const gone = Math.hypot(x - this.group.position.x, z - this.group.position.z);
     // Across town, traffic carries on up or down the slope it's on, and only looks at the road again every few frames.
     if (gone < 1.5 && this.coast < 4 && vehicleEye.distanceToSquared(this.group.position) > FAR_ROAD ** 2) {
@@ -1038,6 +1063,7 @@ export class Vehicle {
   private setTint(c: Color): void {
     if (this.bus) return charBus(this.bus, c === CHARRED);
     if (this.hull.userData.townCar) return charTownCar(this.hull, c === CHARRED);
+    if (this.hull.userData.policeCar) return charPoliceCar(this.hull, c === CHARRED);
     for (const mesh of [this.hull, this.turret]) if (mesh) ((mesh as Mesh).material as MeshLambertMaterial).color.copy(c);
   }
 }
@@ -1064,7 +1090,7 @@ export interface LooseWheel {
  * its own part, to turn, steer and ride up and down on the suspension.
  */
 export function vehicleWithWheels(kindId: KindId, paint: number, racing = false): { body: Group; wheels: LooseWheel[] } {
-  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint, racing ? 'race' : 'town') : null;
+  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint, racing ? 'race' : 'town') : isPoliceCar(kindId) ? policeCarParts(kindId) : null;
   if (fancy) {
     for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
     return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };
@@ -1088,7 +1114,7 @@ export function vehicleWithWheels(kindId: KindId, paint: number, racing = false)
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
 export function vehicleModel(kindId: KindId, paint: number): Group {
   if (kindId === 'bus') return busWhole().body;
-  const fancy = kindId === 'supercar' ? townCarWhole(paint) : null;
+  const fancy = kindId === 'supercar' ? townCarWhole(paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : null;
   if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];
   const g = new Group();

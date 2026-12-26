@@ -76,6 +76,8 @@ export const TYRES: Record<string, TyreSpec> = {
   supercar: kind({ topSpeed: 72, turnInertia: 0.95, traction: 0.9, transfer: 0.0075 }),
   /** Tuned for chasing: planted, quick on the brakes. */
   police: kind({ topSpeed: 58, rearBias: 1.08, traction: 0.78 }),
+  armedCar: kind({ driveFront: 0.4, topSpeed: 54, turnInertia: 1.12, rearBias: 1.08, traction: 0.8, peakFront: 0.11, peakRear: 0.12 }),
+  policeTruck: kind({ driveFront: 0.5, topSpeed: 36, turnInertia: 1.28, rearBias: 1.15, handGrip: 0.55, peakFront: 0.13, peakRear: 0.14 }),
   jeep: kind({ driveFront: 0.5, topSpeed: 40, turnInertia: 1.15, peakFront: 0.12, peakRear: 0.13 }),
   offroader: kind({ driveFront: 0.4, topSpeed: 44, turnInertia: 1.15, peakFront: 0.12, peakRear: 0.13 }),
   technical: kind({ topSpeed: 38, turnInertia: 1.2, peakFront: 0.12, peakRear: 0.13 }),

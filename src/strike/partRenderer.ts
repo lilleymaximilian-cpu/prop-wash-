@@ -1,4 +1,5 @@
 import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
+import { Cops, copsReady, type CopLook, type Held } from '../police/bodies';
 import { bodyShapes, softBox } from './bodyShapes';
 import { BossBody } from '../zombies/bossBody';
 import { OperatorBody, type Manner, type Sculpt } from './operatorModel';
@@ -203,6 +204,7 @@ export class PartRenderer {
   private used = 0;
   private readonly bosses: BossBody[] = [];
   private bossUsed = 0;
+  private cops: Cops | null = null;
   /** Where they're seen from: beyond NEAR_BODY m they're drawn from the light model. */
   readonly eye = new Vector3();
   private readonly near: Batch;
@@ -284,6 +286,14 @@ export class PartRenderer {
     this.used = this.bossUsed = 0;
   }
 
+  /** Draw a sculpted police officer in this pose. False if the models aren't here (yet). */
+  pushCop(look: CopLook, frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, held?: Held, gun?: Matrix4): boolean {
+    if (!copsReady()) return false;
+    if (!this.cops) this.bodies.add((this.cops = new Cops()).group);
+    this.cops.push(look, frames, hands, how, this.eye, this.far, held, gun);
+    return true;
+  }
+
   /** Draw a sculpted soldier in this pose. */
   pushBody(kind: Sculpt, frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how?: Manner): void {
     let b = this.pool[this.used++];
@@ -318,6 +328,7 @@ export class PartRenderer {
   end(): void {
     for (let i = this.bossUsed; i < this.bosses.length; i++) this.bosses[i]!.mesh.visible = false;
     for (let i = this.used; i < this.pool.length; i++) this.pool[i]!.mesh.visible = false;
+    this.cops?.end();
     for (const p of this.parts) p.end();
     this.soft?.end();
     this.near.end();

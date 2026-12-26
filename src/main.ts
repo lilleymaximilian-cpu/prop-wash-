@@ -38,7 +38,9 @@ import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
+import { isPoliceCar, loadPoliceCars, setPoliceCarLight } from './strike/policeCars';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
+import { loadCops } from './police/bodies';
 import { loadOperatorModel, setOperatorLight } from './strike/operatorModel';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LASERS, RETICLES, TORCHES, WEAPON_IDS, loadoutFor, loadoutKey, myLoadout, selectGun, type Loadout } from './strike/loadout';
@@ -146,12 +148,13 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await Promise.all([lightBank(map.bankSkins), loadTownCar(), loadOperatorModel('operator'), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
+await Promise.all([lightBank(map.bankSkins), loadTownCar(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
   setBusLight(gunEnv, settings.graphics.night);
   setTownCarLight(gunEnv, settings.graphics.night);
+  setPoliceCarLight(gunEnv, settings.graphics.night);
   setOperatorLight(gunEnv, settings.graphics.night ? 0.12 : 1);
 }
 gunLight();
@@ -3287,7 +3290,7 @@ function nearCar(): boolean {
 }
 
 /** Road vehicles you can get into, and the car each becomes when you do. */
-const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', bus: 'bus', police: 'police' };
+const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', bus: 'bus', police: 'police', armedCar: 'armedCar', policeTruck: 'policeTruck' };
 const TAKE_KINDS = Object.keys(TAKE_AS);
 
 /** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */
@@ -3306,7 +3309,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   if (!id) return;
   carBack();
   // Out of the tank (or the bus) again when you respawn: back to the car you had before.
-  if ((id === 'tank' || id === 'bus' || id === 'police') && !borrowed()) {
+  if ((id === 'tank' || id === 'bus' || isPoliceCar(id)) && !borrowed()) {
     beforeTank = carId();
     beforeTankColour = settings.car.colour;
   }
@@ -3315,7 +3318,7 @@ function takeVehicle(h: NonNullable<ReturnType<StrikeWorld['takeable']>>): void 
   if (id !== 'bus') settings.car.colour = exactPaint(h.paint);
   saveSettings();
   coop.takeVehicle(h.i);
-  policeCrime(id === 'police' ? 'policeCarTheft' : 'carTheft');
+  policeCrime(isPoliceCar(id) ? 'policeCarTheft' : 'carTheft');
   showOffroader();
   car.setLook(id);
   // From just above the ground where it stood, not on top of whatever's over it (the base's camo net).
@@ -3714,7 +3717,7 @@ let beforeTank: CarId = 'supercar';
 let beforeTankColour: number | null = null;
 /** In a vehicle that's only yours until you respawn. */
 function borrowed(): boolean {
-  return settings.car.model === 'tank' || settings.car.model === 'bus' || settings.car.model === 'police';
+  return settings.car.model === 'tank' || settings.car.model === 'bus' || isPoliceCar(settings.car.model);
 }
 /** The other player's tank you're the gunner of (to hand its turret back when you get out). */
 let gunnerOf: RemoteCar | null = null;
@@ -3996,7 +3999,7 @@ function robBoss(boss: NonNullable<StrikeWorld['boss']>): void {
 /** From the drone into the car: only when it's close by. */
 /** The engine starting, as you get into a car that was standing there. */
 function startUp(): void {
-  if (!car.isTank) sound.startCar(car.kind === 'supercar', car.kind === 'bus' || car.kind === 'mrap');
+  if (!car.isTank) sound.startCar(car.kind === 'supercar', car.kind === 'bus' || car.kind === 'mrap' || car.kind === 'policeTruck');
 }
 
 function getInCar(): void {

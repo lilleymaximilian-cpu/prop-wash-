@@ -1,3 +1,4 @@
+import type { CopLook } from '../police/bodies';
 import { Color, Euler, Matrix4, Quaternion, Vector3 } from 'three';
 import type { Shape } from './partRenderer';
 import { P, PARTS } from './humanoid';
@@ -44,6 +45,8 @@ export function extraMatrix(e: Extra, out: Matrix4, shift?: Vector3, scale?: Vec
 export interface Figure {
   /** Drawn as this sculpted model (once loaded) instead of boxes. */
   body?: 'operator' | 'recon' | 'arctic';
+  /** Drawn as this sculpted police officer (once loaded) instead of boxes. */
+  cop?: CopLook;
   /** Drawn as Patient Zero's sculpted body (once loaded) instead of boxes. */
   boss?: boolean;
   build: Vector3;

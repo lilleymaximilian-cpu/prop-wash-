@@ -5,6 +5,7 @@ import { paint } from '../loadout';
 import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
+import { dropPoliceCar, isPoliceCar } from '../strike/policeCars';
 import { dropTownCar } from '../strike/townCar';
 import { terrainHeight } from '../world/terrain';
 import { type SkidMarks, WheelTrail } from '../world/skidMarks';
@@ -16,7 +17,7 @@ import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 export type CarId = keyof typeof config.cars;
 export const CAR_IDS = Object.keys(config.cars) as CarId[];
 /** The cars you can pick in the Hangar: the tank has to be stolen. */
-export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank' && id !== 'bus' && id !== 'police');
+export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank' && id !== 'bus' && !isPoliceCar(id));
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
 /** A car every player must use for now (Race for Slips's supercar), whatever the Hangar says; null for the Hangar's. */
@@ -109,6 +110,9 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
   tank: { freq: 1.0, damping: 0.75, bump: 0.35 },
   offroader: { freq: 1.1, damping: 0.4, bump: 0.32 },
   technical: { freq: 1.2, damping: 0.38, bump: 0.23 },
+  police: { freq: 1.5, damping: 0.46, bump: 0.17 },
+  armedCar: { freq: 1.25, damping: 0.44, bump: 0.24 },
+  policeTruck: { freq: 1.1, damping: 0.5, bump: 0.24 },
   mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
   bus: { freq: 1.15, damping: 0.6, bump: 0.2 },
 };
@@ -325,6 +329,7 @@ export class Car {
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
     dropTownCar(this.model);
+    dropPoliceCar(this.model);
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
     // Tracked: no wheels of its own to draw, so ride on hidden road wheels under the tracks.
     if (!built.wheels.length) for (const z of [-2.6, 2.6]) for (const x of [-1.3, 1.3]) built.wheels.push({ mesh: new Mesh(), x, y: 0.5, z });

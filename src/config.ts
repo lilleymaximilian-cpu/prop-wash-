@@ -138,6 +138,8 @@ export const config = {
     mrap: { label: 'MRAP', kind: 'mrap', topSpeed: 30, accel: 4, brake: 8, grip: 6.5, maxSteerDeg: 30 },
     // Only ever taken from the road, like the tank.
     police: { label: 'Police car', kind: 'police', topSpeed: 58, accel: 8.5, brake: 12, grip: 10, maxSteerDeg: 33 },
+    armedCar: { label: 'Armed response car', kind: 'armedCar', topSpeed: 54, accel: 7.6, brake: 11, grip: 9, maxSteerDeg: 32 },
+    policeTruck: { label: 'Armoured police truck', kind: 'policeTruck', topSpeed: 36, accel: 4.6, brake: 8.5, grip: 7, maxSteerDeg: 31 },
     bus: { label: 'Bus', kind: 'bus', topSpeed: 21, accel: 2, brake: 6.5, grip: 5.5, maxSteerDeg: 40 },
     /** Only by stealing the one at the base (not in the Hangar). */
     tank: { label: 'Tank', kind: 'tank', topSpeed: 19, accel: 4, brake: 7, grip: 11, maxSteerDeg: 44 },
@@ -244,7 +246,7 @@ export const config = {
     points: {
       hostile: 100, vip: 500, special: 1000, gremlin: 750, hoodie: 750, scrangini: 750, glutton: 750, charva: 500, boss: 0, civilian: 0,
       bus: 0, jeep: 150, offroader: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
-      car: 0, van: 0, supercar: 0, bike: 0, police: 0,
+      car: 0, van: 0, supercar: 0, bike: 0, police: 0, armedCar: 0, policeTruck: 0,
       /** The blimp: a hit that holes it, and bringing it down (on the ground, or burst by a second hit). */
       blimpHit: 200, blimp: 1200,
     },

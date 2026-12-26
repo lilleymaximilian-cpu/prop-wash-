@@ -446,7 +446,7 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number; pain
   // Filling up at the pumps.
   { kind: 'car', ...at(PETROL, -9.9, -3.2), heading: 0, paint: 0x2c5fa8 },
   { kind: 'van', ...at(PETROL, 3.0, 3.2), heading: 180, paint: 0xe8e6e0 },
-  ...POLICE_BAYS.filter((b) => b.parked).map((b) => ({ kind: 'police' as const, x: b.x, z: b.z, heading: b.headingDeg, paint: 0xeef0f1 })),
+  ...POLICE_BAYS.filter((b) => b.parked).map((b, i) => ({ kind: i === 1 ? ('armedCar' as const) : ('police' as const), x: b.x, z: b.z, heading: b.headingDeg, paint: 0xeef0f1 })),
   { kind: 'tank', ...at(BASE, 16, 0.5), heading: 0 }, // out in the open in front of the vehicle park, ready to take
   { kind: 'apc', ...at(BASE, 24.5, 10), heading: 0 },
   { kind: 'truck', ...at(BASE, -30, 6), heading: 90 },

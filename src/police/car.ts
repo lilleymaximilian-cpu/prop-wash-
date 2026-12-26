@@ -22,8 +22,6 @@ const unit = (x: number, z: number): [number, number] => {
   const l = Math.hypot(x, z) || 1;
   return [x / l, z / l];
 };
-const CORNER = POLICE.car.corner;
-const STOP = POLICE.car.brake;
 const from = new Vector3();
 const dir = new Vector3();
 
@@ -61,7 +59,12 @@ export class Car {
   private blockTurn = 0;
   readonly born = { edge: false };
 
-  constructor(readonly v: Vehicle, readonly index: number, readonly army: boolean) {}
+  /** How this kind drives (config.ts). */
+  private readonly can: { speed: number; corner: number; brake: number; pick: number };
+
+  constructor(readonly v: Vehicle, readonly index: number, readonly army: boolean) {
+    this.can = POLICE.car.kinds[v.kindId] ?? POLICE.car.kinds.police!;
+  }
 
   start(x: number, z: number, heading: number): void {
     this.v.summon(x, z, heading);
@@ -141,7 +144,7 @@ export class Car {
       return;
     }
     this.planIn -= dt;
-    const top = this.task === 'patrol' || this.task === 'leave' ? POLICE.car.patrolSpeed : POLICE.car.speed * (this.army ? 0.8 : 1);
+    const top = this.task === 'patrol' || this.task === 'leave' ? POLICE.car.patrolSpeed : this.can.speed;
     const s = roadStops();
     let tx = this.goal.x;
     let tz = this.goal.z;
@@ -180,8 +183,8 @@ export class Car {
           const bend = Math.abs(wrap((Math.atan2(n.x - q.x, -(n.z - q.z)) - Math.atan2(q.x - o.x, -(q.z - o.z))) / DEG)) * DEG;
           const on = Math.hypot(n.x - q.x, n.z - q.z);
           if (bend > 0.06) {
-            const v = Math.max(5.5, Math.sqrt((CORNER * (on + 3)) / bend));
-            want = Math.min(want, Math.sqrt(v * v + 2 * STOP * Math.max(0, far - 5)));
+            const v = Math.max(5.5, Math.sqrt((this.can.corner * (on + 3)) / bend));
+            want = Math.min(want, Math.sqrt(v * v + 2 * this.can.brake * Math.max(0, far - 5)));
           }
           far += on;
         }
@@ -200,7 +203,7 @@ export class Car {
       if (quick && !parked && Math.abs(turn) > 45 && want > 0.3) want = Math.max(want, 6.5);
       const block = this.ahead(w, 0);
       if (block < 3.5 + this.speed * 0.75) want = Math.min(want, Math.max(0, (block - 3.5) * 0.9));
-      this.speed += Math.max(-STOP * dt, Math.min((quick ? 8.5 : 6.5) * dt, want - this.speed));
+      this.speed += Math.max(-this.can.brake * dt, Math.min(this.can.pick * (quick ? 1 : 0.76) * dt, want - this.speed));
       // Wanting to move but not moving: back up and try again.
       this.stuck = want < 0.5 && (parked || !(block < 5)) ? 0 : Math.abs(this.speed) < 0.6 ? this.stuck + dt : 0;
       if (this.stuck > 2.6) {
@@ -210,7 +213,7 @@ export class Car {
     }
     if (Math.abs(this.speed) > 0.05) {
       // Quickly round at a crawl; faster, no more than the tyres will hold.
-      const rate = Math.min(this.task === 'respond' ? 150 : 120, Math.abs(this.speed) * (this.task === 'respond' ? 21 : 17), CORNER / Math.max(1, Math.abs(this.speed)) / DEG) * Math.sign(this.speed);
+      const rate = Math.min(this.task === 'respond' ? 150 : 120, Math.abs(this.speed) * (this.task === 'respond' ? 21 : 17), this.can.corner / Math.max(1, Math.abs(this.speed)) / DEG) * Math.sign(this.speed);
       this.heading = wrap(this.heading + Math.max(-Math.abs(rate) * dt, Math.min(Math.abs(rate) * dt, turn * dt * 6)) * Math.sign(rate || 1));
     }
     const step = this.speed * dt;

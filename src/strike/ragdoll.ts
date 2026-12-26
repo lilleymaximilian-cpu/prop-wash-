@@ -3,6 +3,7 @@ import { Color, Group, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 import { GROUP } from '../physics/collision';
 import { P, PARTS } from './humanoid';
 import { extraMatrix, type Figure } from './figure';
+import { copSolo, copsReady } from '../police/bodies';
 import { cutOperator, operatorReady, restHand, type OperatorBody } from './operatorModel';
 import { bossReady } from '../zombies/bossBody';
 import type { PartRenderer } from './partRenderer';
@@ -224,7 +225,7 @@ export class Ragdoll {
     }
 
     const cut = shot?.cut;
-    const sculpted = operatorReady(figure.body);
+    const sculpted = operatorReady(figure.body) || (!!figure.cop && copsReady());
     if (cut && shot) {
       // The blade goes through them wherever they are (a crawling zombie's chest is well below a standing cut).
       const mid = new Vector3(...PARTS[P.torso]!.center).applyMatrix4(frames[P.torso]!);
@@ -344,7 +345,7 @@ export class Ragdoll {
    * part's skin follows the nearest one it does have, as it was joined.
    */
   private halve(frames: Matrix4[], point: Vector3, cut: Vector3, side: (0 | 1)[], split: boolean[]): void {
-    const bodies = cutOperator(this.figure.body!, frames, point, cut);
+    const bodies = cutOperator(this.figure.body ?? copSolo(this.figure.cop!)!, frames, point, cut);
     if (!bodies) return;
     this.halves = bodies.map((body, k) => {
       const has = PARTS.map((_, i) => i !== P.rifle && (split[i]! || side[i] === k));
@@ -711,7 +712,8 @@ export class Ragdoll {
 
   draw(r: PartRenderer): void {
     const kind = this.figure.body;
-    if (operatorReady(kind) && (this.halves || !this.pieces)) {
+    const cop = this.figure.cop && copsReady() ? this.figure.cop : null;
+    if ((cop || operatorReady(kind)) && (this.halves || !this.pieces)) {
       const pose = (follow: ((i: number) => [number, Matrix4 | null])) => {
         PARTS.forEach((_, i) => {
           const [at, rel] = follow(i);
@@ -723,7 +725,8 @@ export class Ragdoll {
       };
       if (!this.halves) {
         pose((i) => [i, null]);
-        r.pushBody(kind, this.shown, this.fists, LIMP);
+        if (cop) r.pushCop(cop, this.shown, this.fists, LIMP);
+        else r.pushBody(kind!, this.shown, this.fists, LIMP);
       } else {
         for (const { body, follow } of this.halves) {
           pose((i) => follow[i]!);

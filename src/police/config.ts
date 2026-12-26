@@ -113,7 +113,16 @@ export const POLICE = {
   /** How much of a shot from the front a riot shield lets through. */
   shieldLeak: 0.1,
   /** `corner`, `brake`: the most their tyres hold (m/s²), a little under what the same car does with you driving. `sight`: how far (m) a crew can see a car they're after; `keepSec`: how long they still know which way it went. */
-  car: { health: 100, speed: 27, patrolSpeed: 9, corner: 8.5, brake: 9.5, sight: 95, keepSec: 3.5 },
+  car: {
+    health: 100, patrolSpeed: 9, sight: 95, keepSec: 3.5,
+    /** How each one drives: flat out (m/s), and picking up speed (m/s²). */
+    kinds: {
+      police: { speed: 27, corner: 8.5, brake: 9.5, pick: 8.5 },
+      armedCar: { speed: 26, corner: 7.6, brake: 9, pick: 7.6 },
+      policeTruck: { speed: 20, corner: 5.8, brake: 7.5, pick: 5 },
+      mrap: { speed: 21, corner: 6, brake: 7.5, pick: 6 },
+    } as Record<string, { speed: number; corner: number; brake: number; pick: number }>,
+  },
   heli: { height: 38, radius: 30, speed: 24 },
 
   /** Officers further than this (m) are drawn plainly. */

@@ -1,6 +1,7 @@
 import { Color, Vector3 } from 'three';
 import { PARTS, P } from '../strike/humanoid';
 import { face, soldierFigure, type Extra, type FaceStyle, type Figure } from '../strike/figure';
+import type { CopLook, CopPart } from './bodies';
 import type { OfficerKind } from './config';
 
 /*
@@ -49,12 +50,14 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   for (let i = 0; i < 4; i++) r();
   const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)] ?? l[0]!;
   const skin = pick(SKIN);
-  const hair = pick(HAIR);
+  // Darker skin comes with dark hair and brown eyes; greying's for anyone.
+  const deep = SKIN.indexOf(skin) > 2;
+  const hair = pick(deep ? [0x17110d, 0x111111, 0x1d1611, 0x8c8c8c] : HAIR);
   const b = r();
   const style: FaceStyle = {
     skin,
     hair,
-    eyes: pick(EYES),
+    eyes: pick(deep ? EYES.slice(0, 2) : EYES),
     beard: b < 0.22 ? 'stubble' : b < 0.34 ? 'full' : b < 0.42 ? 'moustache' : 'none',
     glasses: kind === 'patrol' && r() < 0.18,
   };
@@ -83,8 +86,8 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   else if (kind === 'armed') armedKit(add, r() < 0.5);
   else riotKit(add);
 
-  const girth = 0.94 + r() * 0.2;
-  const tall = 0.95 + r() * 0.09;
+  const girth = 0.95 + r() * 0.12;
+  const tall = 0.94 + r() * 0.08;
   const bulk = PARTS.map(() => new Vector3(1, 1, 1));
   bulk[P.torso] = new Vector3(heavy ? 1.04 : 0.96, 1, heavy ? 1.02 : 0.94);
   bulk[P.rifle] = new Vector3(0.75, 0.65, 0.55);
@@ -108,8 +111,53 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
     g([0, -0.312, -0.082], [0.018, 0.01, 0.01], 0x050505);
     g([0, -0.504, -0.062], [0.013, 0.008, 0.013], 0x050505); // muzzle
   }
-  const figure: Figure = { build, bulk, extras: holstered };
-  return { paint, figure, drawn: heavy ? figure : { build, bulk, extras: out }, rifle: kind === 'armed' };
+  const cop = copLook(kind, style, r);
+  const figure: Figure = { build, bulk, extras: holstered, cop };
+  return { paint, figure, drawn: heavy ? figure : { build, bulk, extras: out, cop }, rifle: kind === 'armed' };
+}
+
+/** The same officer as the sculpted model wears it: what each material is, and what they haven't got. */
+function copLook(kind: OfficerKind, face: FaceStyle, r: () => number): CopLook {
+  const beat = kind === 'patrol' || kind === 'sergeant' || kind === 'security';
+  const woman = beat && r() < 0.35;
+  const hiVis = kind === 'patrol' && r() < 0.6;
+  const white = kind === 'security' || (beat && r() < 0.6);
+  const kit = kind === 'armed' ? 0x2b333e : 0x1c2638;
+  const vest = hiVis ? 0xa9bd1e : kind === 'security' ? 0x1a2230 : beat ? 0x12161f : kind === 'armed' ? 0x16191e : 0x171c26;
+  const lip = new Color(face.skin).multiply(new Color(0xd88f86));
+  const dark: Partial<CopLook['wear']> = {};
+  for (const p of ['strap', 'boot', 'sole', 'plastic', 'pouch', 'glove', 'guard', 'pistol'] as CopPart[]) dark[p] = [{ strap: 0x15171b, boot: 0x101114, sole: 0x0a0a0b, plastic: 0x1b1d21, pouch: 0x1b1f26, glove: 0x15161a, guard: 0x1a1e25, pistol: 0x26282c }[p as 'strap'], p === 'boot' ? 0.42 : p === 'plastic' || p === 'pistol' ? 0.5 : 0.85];
+  const bearded = !woman && kind !== 'riot' && (face.beard === 'full' || (face.beard === 'moustache' && r() < 0.5));
+  return {
+    body: beat ? 'patrol' : kind === 'armed' ? 'armed' : 'riot',
+    wear: {
+      ...(dark as CopLook['wear']),
+      shirt: [beat ? (white ? 0xe4e9ee : 0x1b2536) : kit, 0.85],
+      pants: [beat ? 0x141b29 : kit, 0.88],
+      vest: [vest, 0.8],
+      cap: [kind === 'security' ? 0x141b27 : 0x0f1319, 0.8],
+      helmet: [kind === 'riot' ? 0x18233f : 0x20242a, kind === 'riot' ? 0.32 : 0.7],
+      metal: [0xc9ced4, 0.3],
+      hair: [face.hair, 0.72],
+      hand: [face.skin, 0.62],
+      tape: beat && kind !== 'security' ? [hiVis ? 0xd4dade : 0x8f979f, 0.4] : null,
+      skin: [face.skin, 0.58],
+      white: [kind === 'security' ? 0x141b27 : 0xf1f3f5, 0.7],
+      eye: [0xe6e4df, 0.2],
+      iris: [face.eyes, 0.15],
+      lens: [0x24343f, 0.08],
+      lip: [lip.getHex(), 0.5],
+      bun: woman ? [face.hair, 0.72] : null,
+      beard: bearded ? [new Color(face.hair).multiplyScalar(0.8).getHex(), 0.85] : null,
+      panel: [0x123a7c, 0.7],
+      poltext: kind === 'security' ? null : [0xf6f8fa, 0.45],
+      sectext: kind === 'security' ? [0xf6f8fa, 0.45] : null,
+      stripe: kind === 'sergeant' ? [0xeef0f2, 0.6] : null,
+      epau: [0x10151f, 0.8],
+      collar: [white ? 0xf0f3f6 : 0x1b2536, 0.8],
+      visor: [0x7f97a6, 0.08],
+    },
+  };
 }
 
 type Add = (part: number, at: Extra['at'], size: Extra['size'], colour: number, rot?: Extra['rot'], shape?: Extra['shape']) => void;

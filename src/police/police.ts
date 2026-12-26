@@ -115,8 +115,13 @@ export class Police {
   private readonly byBody = new Map<number, Officer>();
   private readonly wanted = new Map<number, Wanted>();
   private readonly shields: InstancedMesh;
+  /** Which way each car was pointing last frame. */
+  private readonly faced = new Map<number, number>();
   private readonly garage: number[];
   private readonly trucks: number[];
+  /** Armed response cars (from three stars) and armoured trucks (from four). */
+  private readonly armedCars: number[];
+  private readonly armoured: number[];
   private nextId = 100;
   private now = 0;
   private people: Suspect[] = [];
@@ -140,7 +145,9 @@ export class Police {
     this.heli = new PoliceHeli(h.scene, h.collision.world);
     const service = h.strike.vehicles.flatMap((v, i) => (v.service ? [i] : []));
     this.garage = service.filter((i) => h.strike.vehicles[i]!.kindId === 'police');
-    this.trucks = service.filter((i) => h.strike.vehicles[i]!.kindId !== 'police');
+    this.armedCars = service.filter((i) => h.strike.vehicles[i]!.kindId === 'armedCar');
+    this.armoured = service.filter((i) => h.strike.vehicles[i]!.kindId === 'policeTruck');
+    this.trucks = service.filter((i) => h.strike.vehicles[i]!.kindId === 'mrap');
     this.shields = new InstancedMesh(new BoxGeometry(SHIELD.w, SHIELD.h, 0.012), new MeshLambertMaterial({ color: 0xbfd8e6, transparent: true, opacity: 0.22, depthWrite: false }), 16);
     this.shields.frustumCulled = false;
     this.shields.count = 0;
@@ -324,6 +331,8 @@ export class Police {
     const beat = Math.floor(this.flash * 9) % 6;
     const lit = beat < 2 ? 1 : beat === 2 ? 0 : beat < 5 ? 2 : 0;
     for (const c of this.cars) {
+      c.v.turnWheels(c.speed * dt, dt > 0 ? wrap(c.heading - (this.faced.get(c.index) ?? c.heading)) / dt : 0, dt);
+      this.faced.set(c.index, c.heading);
       c.v.setFlash(c.siren && !c.army ? lit : 0);
       if (c.siren && !c.v.destroyed && !c.army && Math.abs(c.speed) > 3) this.sirenAt = Math.min(this.sirenAt, Math.hypot(c.x - camera.x, c.z - camera.z));
     }
@@ -746,7 +755,7 @@ export class Police {
   // ------------------------------------------------------------ who gets sent
 
   private squad(stars: number, n: number, have: number): UnitKind[] {
-    const mix: UnitKind[] = stars >= 4 ? (have % 6 < 3 ? ['riot', 'riot', 'riot'] : ['armed', 'armed', 'sergeant']) : stars === 3 ? (have % 5 < 3 ? ['armed', 'armed', 'patrol'] : ['patrol', 'sergeant', 'patrol']) : ['patrol', have ? 'sergeant' : 'patrol', 'patrol'];
+    const mix: UnitKind[] = stars >= 4 ? (have % 6 < 3 ? ['riot', 'riot', 'riot'] : ['armed', 'armed', 'sergeant']) : stars === 3 ? (have % 5 < 3 ? ['armed', 'armed', 'armed'] : ['patrol', 'sergeant', 'patrol']) : ['patrol', have ? 'sergeant' : 'patrol', 'patrol'];
     return mix.slice(0, n);
   }
 
@@ -777,9 +786,14 @@ export class Police {
       return;
     }
     const out = this.officers.filter((o) => o.alive && !o.post).length;
-    const n = Math.min(need, w.stars < 3 ? 2 : 3, POLICE.caps.officers - out);
+    // Armed officers come in their own cars from three stars; from four, shields and rifles together in an armoured truck as well.
+    const coming = (kind: string): number => cars.filter((c) => c.v.kindId === kind).length;
+    const special = w.stars >= 4 && !coming('policeTruck') ? this.armoured : w.stars >= 3 && !coming('armedCar') ? this.armedCars : w.stars >= 5 && coming('policeTruck') < 2 ? this.armoured : null;
+    const team = special === this.armedCars ? (['armed', 'armed', 'armed'] as UnitKind[]) : this.squad(w.stars, 3, mine.length);
+    const n = Math.min(Math.max(need, 1), special === this.armoured ? 4 : w.stars < 3 ? 2 : 3, POLICE.caps.officers - out);
     if (n <= 0 || this.cars.filter((c) => !c.army).length >= POLICE.caps.cars) return;
-    const c = this.sendCar(this.garage, this.squad(w.stars, n, mine.length), w.last, false);
+    const crew = special === this.armoured ? (['riot', 'riot', 'armed', 'armed'] as UnitKind[]).slice(0, n) : team.slice(0, n);
+    const c = (special && this.sendCar(special, crew, w.last, false)) || this.sendCar(this.garage, crew, w.last, false);
     if (!c) return;
     this.answer(c, w);
     const blocks = this.cars.filter((x) => x.task === 'block' && x.target === w.player).length;

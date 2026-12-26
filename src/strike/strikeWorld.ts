@@ -55,8 +55,8 @@ export interface StrikeResult {
   points: number;
 }
 
-/** Vehicles the police system drives: patrol cars, then the army's. */
-const SERVICE = ['police', 'police', 'police', 'police', 'police', 'police', 'police', 'police', 'mrap', 'mrap'] as const;
+/** Vehicles the police system drives: patrol cars, armed response, armoured trucks, then the army's. */
+const SERVICE = ['police', 'police', 'police', 'police', 'police', 'police', 'police', 'armedCar', 'armedCar', 'armedCar', 'policeTruck', 'policeTruck', 'mrap', 'mrap'] as const;
 
 /**
  * Who a bomb hits, worked out by whoever runs the world (in co-op, the host)
@@ -315,7 +315,7 @@ export class StrikeWorld {
     }
     // The police's cars (and the army's, for when things get out of hand): off the map until they're called.
     for (const kind of SERVICE) {
-      const v = new Vehicle(kind, scene, world, { x: 0, z: 0, heading: 0, paint: kind === 'police' ? 0xeef0f1 : 0x4b5320 }, null);
+      const v = new Vehicle(kind, scene, world, { x: 0, z: 0, heading: 0, paint: kind === 'mrap' ? 0x4b5320 : 0xeef0f1 }, null);
       v.service = true;
       v.take();
       this.vehicles.push(v);

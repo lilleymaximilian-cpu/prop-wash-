@@ -275,7 +275,7 @@ function leftGripFor(key: string): Vector3 {
  * so the fist of arm `upper`/`lower` lands on `target` (torso frame), the
  * elbow swung towards `pole`. `fore`: elbow to whatever is to land there (the fist).
  */
-function reach(a: Angles, upper: number, lower: number, shoulder: Vector3, target: Vector3, pole: Vector3, fore = FORE): void {
+export function reach(a: Angles, upper: number, lower: number, shoulder: Vector3, target: Vector3, pole: Vector3, fore = FORE): void {
   ikT.copy(target).sub(shoulder);
   const d = MathUtils.clamp(ikT.length(), 0.08, UPPER + fore - 0.002);
   const cosIn = MathUtils.clamp((UPPER * UPPER + fore * fore - d * d) / (2 * UPPER * fore), -1, 1);
