@@ -30,6 +30,7 @@ const PAINT: Record<PoliceCarKind, number> = { police: 0xf1f3f4, armedCar: 0x232
 
 /** What each part is made of: colour, roughness, metalness, glow. Number 0 is the paint. */
 const FLASH = 19;
+const TAIL = 6;
 const MADE_OF: readonly (readonly [number, number, number, number])[] = [
   [0xffffff, 0.24, 0.12, 0], // paint
   [0x39434c, 0.06, 0.9, 0], // glass, solid (from further off)
@@ -37,7 +38,7 @@ const MADE_OF: readonly (readonly [number, number, number, number])[] = [
   [0x17181a, 0.62, 0.05, 0], // sills and arches
   [0x050506, 0.9, 0, 0], // panel gaps
   [0xf4f9ff, 0.25, 0, 0.8], // daytime lamps
-  [0xd60a0a, 0.2, 0, 0.55], // tail lamps
+  [0xb80a0c, 0.2, 0, 0.08], // tail lamps
   [0xb4b8bc, 0.28, 0.95, 0], // exhausts
   [0x18181a, 0.88, 0, 0], // tyres
   [0x9ba0a6, 0.3, 0.85, 0], // rims
@@ -169,8 +170,8 @@ function geometry(kind: PoliceCarKind, body: number, wheel: number, withWheels: 
       const what = p.s.made[v]!;
       const m = MADE_OF[what] ?? MADE_OF[0]!;
       tmp.setHex(what === 0 ? PAINT[kind] : m[0], SRGBColorSpace).toArray(color, k);
-      // The blue lights: 2 for the left-hand ones and 3 for the right, to flash in turn.
-      const glow = what === FLASH ? (position[k]! < 0 ? 2 : 3) : m[3];
+      // The tail lamps (4) are lit by how hard it's braking. The blue lights: 2 for the left-hand ones and 3 for the right, to flash in turn.
+      const glow = what === FLASH ? (position[k]! < 0 ? 2 : 3) : what === TAIL ? 4 : m[3];
       finish.set([m[1], m[2], glow, p.s.shade[v]!], (v0 + v) * 4);
       hub.set([p.x, p.y, p.z, p.hub], (v0 + v) * 4);
     }
@@ -199,8 +200,12 @@ function makeMaterial(): MeshStandardMaterial {
   /** Wheels turned (rad), steered (rad), left blue lights, right blue lights. */
   const live = { value: new Vector4() };
   m.userData.live = live.value;
+  /** How brightly the tail lamps are lit, 0–1. */
+  const tail = { value: 0 };
+  m.userData.tail = tail;
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uLive = live;
+    sh.uniforms.uTail = tail;
     sh.vertexShader = `attribute vec4 finish; attribute vec4 hub; varying vec4 vFinish; uniform vec4 uLive;
       vec3 rolled(vec3 p) {
         float c = cos(uLive.x), s = sin(uLive.x);
@@ -210,13 +215,15 @@ function makeMaterial(): MeshStandardMaterial {
       }\n${sh.vertexShader
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n if (hub.w > 0.5) objectNormal = rolled(objectNormal);')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n vFinish = finish; if (hub.w > 0.5) transformed = rolled(transformed - hub.xyz) + hub.xyz;')}`;
-    sh.fragmentShader = `varying vec4 vFinish; uniform vec4 uLive;\n${sh.fragmentShader
+    sh.fragmentShader = `varying vec4 vFinish; uniform vec4 uLive; uniform float uTail;\n${sh.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.95, vFinish.x, step(0.5, diffuse.r));')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y * step(0.5, diffuse.r);')
       .replace('#include <emissivemap_fragment>', `
-        float glow = vFinish.z < 1.5 ? vFinish.z : 0.22;
+        float glow = vFinish.z < 1.5 ? vFinish.z : vFinish.z > 3.5 ? 0.12 + 1.5 * uTail : 0.22;
         totalEmissiveRadiance = vColor.rgb * glow * step(0.5, diffuse.r);
-        if (vFinish.z > 1.5) totalEmissiveRadiance += vec3(0.16, 0.42, 1.0) * 1.9 * (vFinish.z < 2.5 ? uLive.z : uLive.w);`)
+        // (Braking hard, the lenses burn a hotter red.)
+        if (vFinish.z > 3.5) totalEmissiveRadiance += vec3(0.45, 0.045, 0.02) * smoothstep(0.6, 1.0, uTail) * step(0.5, diffuse.r);
+        else if (vFinish.z > 1.5) totalEmissiveRadiance += vec3(0.16, 0.42, 1.0) * 1.9 * (vFinish.z < 2.5 ? uLive.z : uLive.w);`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vFinish.w; reflectedLight.indirectSpecular *= vFinish.w; reflectedLight.directDiffuse *= mix(0.5, 1.0, vFinish.w);')
       .replace('#include <opaque_fragment>', `
         float coat = max(smoothstep(0.02, 0.0, abs(vFinish.x - 0.24)), step(vFinish.x, 0.19) * 0.8) * smoothstep(0.15, 0.6, diffuse.r);
@@ -300,6 +307,18 @@ export function policeCarFlash(car: Object3D, left: number, right: number): void
     v.z = left;
     v.w = right;
   }
+}
+const lamps = new WeakMap<Object3D, MeshStandardMaterial>();
+/** Light the tail lamps' own lenses (0–1) on a car, whatever it's put inside. */
+export function policeCarTail(root: Object3D, level: number): void {
+  let m = lamps.get(root);
+  if (!m || !materials.has(m)) {
+    root.traverse((o) => {
+      const own = matOf(o);
+      if (own) lamps.set(root, (m = own));
+    });
+  }
+  if (m) (m.userData.tail as { value: number }).value = level;
 }
 /** Burnt out, or good as new. */
 export function charPoliceCar(car: Object3D, on: boolean): void {

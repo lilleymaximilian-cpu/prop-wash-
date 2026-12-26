@@ -38,7 +38,7 @@ import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
-import { isPoliceCar, loadPoliceCars, setPoliceCarLight } from './strike/policeCars';
+import { isPoliceCar, loadPoliceCars, policeCarTail, setPoliceCarLight } from './strike/policeCars';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
 import { loadCops } from './police/bodies';
 import { loadOperatorModel, setOperatorLight } from './strike/operatorModel';
@@ -130,12 +130,16 @@ function showCarLamps(dt: number): void {
     was.lit = slowing ? Math.min(1, was.lit + dt * 14) : Math.max(0, was.lit - dt * 5);
     was.v = speed;
     carLamps.car(v.kindId, v.group.position, v.group.quaternion, night && manned, was.lit, false);
+    if (isPoliceCar(v.kindId)) policeCarTail(v.group, Math.max(night && manned ? 0.35 : 0, was.lit));
   }
   if (!race.active) {
     const l = car.lampState;
     if (car.present) carLamps.car(car.kind, car.pos, car.group.quaternion, l.lights, l.brake, driving && l.reverse);
+    if (car.present && isPoliceCar(car.kind)) policeCarTail(car.group, Math.max(l.lights ? 0.35 : 0, l.brake));
     coop.eachCar((c) => {
-      if (c.present) carLamps.car(c.kind, c.pos, c.quat, (c.lamps & 4) > 0, c.lamps & 1, (c.lamps & 2) > 0);
+      if (!c.present) return;
+      carLamps.car(c.kind, c.pos, c.quat, (c.lamps & 4) > 0, c.lamps & 1, (c.lamps & 2) > 0);
+      if (isPoliceCar(c.kind)) policeCarTail(c.group, Math.max((c.lamps & 4) > 0 ? 0.35 : 0, c.lamps & 1));
     });
   }
   carLamps.end();

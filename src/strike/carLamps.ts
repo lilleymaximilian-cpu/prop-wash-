@@ -19,6 +19,8 @@ const TAIL = 0;
 const BRAKE = 1;
 const REVERSE = 2;
 const HEAD = 3;
+/** A tail lamp whose lens lights up itself (policeCarTail): only the haze round it. */
+const GLOW = 4;
 
 /** One lamp: middle (car coordinates, −Z forwards), size, and which. */
 type Lamp = readonly [x: number, y: number, z: number, w: number, h: number, kind: number];
@@ -33,9 +35,9 @@ const LAMPS: Record<string, readonly Lamp[]> = {
   car: [...back(0.65, 0.78, 2.09, 0.3, 0.16), [0, 1.49, 1.53, 0.5, 0.03, BRAKE], ...front(0.6, 0.72, -2.09, 0.32, 0.12)],
   van: [...pair(0.82, 0.92, 2.44, 0.2, 0.34, TAIL), ...pair(0.82, 0.68, 2.44, 0.18, 0.07, REVERSE), [0, 2.13, 2.42, 0.4, 0.035, BRAKE], ...front(0.65, 0.95, -2.64, 0.3, 0.14)],
   supercar: [[0, 0.735, 2.316, 1.35, 0.03, TAIL], ...pair(0.3, 0.5, 2.42, 0.12, 0.03, REVERSE), ...front(0.7, 0.62, -2.12, 0.3, 0.06)],
-  police: [...pair(0.75, 0.82, 2.24, 0.26, 0.12, TAIL), ...pair(0.5, 0.85, 2.25, 0.1, 0.09, REVERSE), [0, 1.415, 1.73, 0.38, 0.02, BRAKE], ...front(0.7, 0.71, -2.2, 0.26, 0.08)],
-  armedCar: [...pair(0.82, 1.01, 2.42, 0.2, 0.18, TAIL), ...pair(0.82, 0.86, 2.42, 0.2, 0.07, REVERSE), [0, 1.735, 2.13, 0.42, 0.02, BRAKE], ...front(0.72, 0.9, -2.38, 0.28, 0.1)],
-  policeTruck: [...pair(1.02, 1.17, 3.065, 0.11, 0.13, TAIL), ...pair(1.02, 1.035, 3.065, 0.11, 0.07, REVERSE), [0, 2.53, 2.965, 0.4, 0.025, BRAKE], ...front(0.75, 1.16, -3.06, 0.17, 0.17)],
+  police: [...pair(0.68, 0.82, 2.225, 0.3, 0.08, GLOW), ...pair(0.5, 0.85, 2.25, 0.1, 0.09, REVERSE), [0, 1.415, 1.73, 0.38, 0.02, BRAKE], ...front(0.7, 0.71, -2.2, 0.26, 0.08)],
+  armedCar: [...pair(0.8, 0.98, 2.37, 0.16, 0.22, GLOW), ...pair(0.82, 0.86, 2.42, 0.2, 0.07, REVERSE), [0, 1.735, 2.13, 0.42, 0.02, BRAKE], ...front(0.72, 0.9, -2.38, 0.28, 0.1)],
+  policeTruck: [...pair(1.02, 1.17, 3.065, 0.11, 0.11, GLOW), ...pair(1.02, 1.035, 3.065, 0.11, 0.07, REVERSE), [0, 2.53, 2.965, 0.4, 0.025, BRAKE], ...front(0.75, 1.16, -3.06, 0.17, 0.17)],
   jeep: [...back(0.8, 0.85, 2.05), ...front(0.62, 0.95, -2.1, 0.2, 0.2)],
   technical: [...back(0.8, 1.0, 2.61), [0, 1.98, 0.85, 0.3, 0.03, BRAKE]],
   offroader: [...pair(0.86, 1.35, 2.125, 0.12, 0.2, TAIL), ...pair(0.86, 1.2, 2.125, 0.1, 0.06, REVERSE), [0, 2.05, 2.21, 0.5, 0.04, BRAKE]],
@@ -52,7 +54,7 @@ const LAMPS: Record<string, readonly Lamp[]> = {
 const MOST = 320;
 const FAR = 190;
 /** How far the glow spreads round a lamp (m), by kind. */
-const SPREAD = [0.42, 0.3, 0.26, 0.6];
+const SPREAD = [0.42, 0.3, 0.26, 0.6, 0.3];
 
 const p = new Vector3();
 const m = new Matrix4();
@@ -98,11 +100,14 @@ export class CarLamps {
             float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
             float px = max(fwidth(d), 0.0005);
             float a = 1.0 - smoothstep(-px, px, d);
-            float spread = vH.x > 2.5 ? 7.0 : 10.0;
+            // (A lens that lights up by itself only wants the haze.)
+            bool own = vH.x > 3.5;
+            float spread = own ? 13.0 : vH.x > 2.5 ? 7.0 : 10.0;
             // The haze has gone by the edge of its pane.
-            float edge = vH.x > 2.5 ? 0.6 : vH.x > 1.5 ? 0.26 : vH.x > 0.5 ? 0.3 : 0.42;
-            float haze = exp(-max(d, 0.0) * spread) * smoothstep(edge, edge * 0.35, max(d, 0.0)) * (1.0 - a);
-            vec3 col = vH.x > 1.5 ? vec3(0.95, 0.97, 1.0) : vec3(1.0, 0.04, 0.03);
+            float edge = own ? 0.3 : vH.x > 2.5 ? 0.6 : vH.x > 1.5 ? 0.26 : vH.x > 0.5 ? 0.3 : 0.42;
+            float haze = exp(-max(d, 0.0) * spread) * smoothstep(edge, edge * 0.35, max(d, 0.0)) * (own ? 1.0 : 1.0 - a);
+            if (own) a = 0.0;
+            vec3 col = vH.x > 1.5 && !own ? vec3(0.95, 0.97, 1.0) : vec3(1.0, 0.04, 0.03);
             // Bright enough and the middle of a red lamp goes hot.
             vec3 c = col * vH.y * (a * 0.75 + haze * 0.42);
             if (vH.x < 1.5) c += vec3(0.0, 0.34, 0.24) * a * smoothstep(0.75, 1.0, vH.y) * smoothstep(0.0, -0.03, d);
@@ -132,7 +137,7 @@ export class CarLamps {
     const e = m.elements;
     const behind = (this.eye.x - pos.x) * e[8]! + (this.eye.y - pos.y) * e[9]! + (this.eye.z - pos.z) * e[10]!;
     for (const [x, y, z, w, h, k] of list) {
-      const level = k === TAIL ? Math.max(lights ? 0.42 : 0, brake) : k === BRAKE ? brake : k === REVERSE ? (reverse ? 0.9 : 0) : lights ? 0.8 : 0;
+      const level = k === TAIL || k === GLOW ? Math.max(lights ? 0.42 : 0, brake) : k === BRAKE ? brake : k === REVERSE ? (reverse ? 0.9 : 0) : lights ? 0.8 : 0;
       if (level < 0.02 || (k === HEAD ? behind > z : behind < z) || this.n >= MOST) continue;
       const s = SPREAD[k]!;
       const a = w / 2 + s;

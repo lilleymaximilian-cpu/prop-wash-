@@ -28,7 +28,7 @@ interface Sample {
  * drone hits it.
  */
 export class RemoteCar {
-  private readonly group = new Group();
+  readonly group = new Group();
   private model: Group | null = null;
   private lookKey = '';
   private readonly half = new Vector3(1, 0.6, 2.3);
