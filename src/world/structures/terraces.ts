@@ -325,7 +325,7 @@ function dish(b: StaticBuilder, s: Sheets, x: number, y: number, z: number): voi
 function aerial(s: Sheets, x: number, top: number, z: number): void {
   s.block(x, top + 0.55, z, 0.04, 1.3, 0.04, 0x4a4c4e, 'fine', 'fblr');
   s.block(x, top + 1.15, z, 0.03, 0.03, 1.0, 0x4a4c4e, 'fine', 'lrud');
-  for (let k = 0; k < 5; k++) s.block(x, top + 1.15, z - 0.42 + k * 0.2, 0.62 - k * 0.07, 0.02, 0.02, 0x4a4c4e, 'fine', 'fbu');
+  for (let k = 0; k < 5; k++) s.block(x, top + 1.15, z - 0.42 + k * 0.2, 0.62 - k * 0.07, 0.02, 0.02, 0x4a4c4e, 'close', 'fbu');
 }
 
 interface Plot { cx: number; W: number; flip: number; doorX: number; winX: number; shabby: boolean; first: boolean; rand: () => number }
@@ -338,7 +338,7 @@ function frontGarden(s: Sheets, p: Plot & { front: number; gFront: number; reach
   const look = rand();
   // The path, from the step right out to the pavement.
   s.strip(doorX, look < 0.5 ? 1.0 : 1.12, gFront - p.reach, front - 0.7, 0.045, look < 0.35 ? 0x9a5f48 : look < 0.7 ? PAVING : 0x8d8b86, look < 0.35 ? SKIN.brick : 0);
-  if (look >= 0.35) for (let z = front - 1.3; z > gFront - p.reach + 0.3; z -= 0.75) s.block(doorX, ground(b, doorX, z) + 0.085, z, 1.0, 0.008, 0.035, 0x6d6a63, 'fine', 'u');
+  if (look >= 0.35) for (let z = front - 1.3; z > gFront - p.reach + 0.3; z -= 0.75) s.block(doorX, ground(b, doorX, z) + 0.085, z, 1.0, 0.008, 0.035, 0x6d6a63, 'close', 'u');
 
   const kind: Boundary = rand() < 0.34 ? 'hedge' : rand() < 0.75 ? 'wall' : 'panels';
   const h = kind === 'hedge' ? 1.0 : kind === 'wall' ? 0.68 : 0.95;
@@ -359,8 +359,8 @@ function frontGarden(s: Sheets, p: Plot & { front: number; gFront: number; reach
     const gx = doorX - flip * 0.52;
     const g = ground(b, gx, gFront + 0.6);
     const c = pick([0x1f2224, 0x5a4632, 0x2a4a3a]);
-    for (const y of [0.18, 0.85]) s.block(gx, g + y, gFront + 0.66, 0.035, 0.05, 0.9, c, 'fine', 'lru');
-    for (let k = 0; k < 6; k++) s.block(gx, g + 0.52, gFront + 0.27 + k * 0.16, 0.025, 0.72, 0.025, c, 'fine', 'lrfb');
+    for (const y of [0.18, 0.85]) s.block(gx, g + y, gFront + 0.66, 0.035, 0.05, 0.9, c, 'close', 'lru');
+    for (let k = 0; k < 6; k++) s.block(gx, g + 0.52, gFront + 0.27 + k * 0.16, 0.025, 0.72, 0.025, c, 'close', 'lrfb');
   }
   if (!p.first) boundary(s, 'z', cx - W / 2, gFront + 0.3, front - 0.1, 0.9, 'boards', wood, rand);
 
@@ -473,7 +473,7 @@ function backOfHouse(s: Sheets, p: Plot & { back: number; up: number; H: number;
     s.block(cx - 1.4, g + 0.85, sz, 1.6, 1.7, 1.3, 0x9fb6b4, 'main', 'fblr');
     b.collider(cx - 1.4, g + 1, sz, 1.6, 2, 1.3);
     gablet(s, cx - 1.4, g + 1.7, 1.6, 0.45, sz - 0.65, sz + 0.65, 0x9fb6b4, 0x9fb6b4, 0, 0xd8dad8, 'small');
-    for (const dx of [-0.8, -0.27, 0.27, 0.8]) for (const k of [-1, 1]) s.block(cx - 1.4 + dx, g + 0.85, sz + k * 0.66, 0.045, 1.7, 0.03, 0xd8dad8, 'fine', 'fblr');
+    for (const dx of [-0.8, -0.27, 0.27, 0.8]) for (const k of [-1, 1]) s.block(cx - 1.4 + dx, g + 0.85, sz + k * 0.66, 0.045, 1.7, 0.03, 0xd8dad8, 'close', 'fblr');
   }
   if (rand() < 0.6) {
     const m = 2 + Math.floor(rand() * 3);
@@ -520,7 +520,7 @@ function garage(s: Sheets, k: -1 | 1, L: number, front: number, reach: number, g
   const colour = chooser(rand)([0xdcdcd6, 0x3d4a52, 0x5a2f2a, 0x46543f]);
   s.block(x, 1.08, z0 - 0.02, 2.35, 2.12, 0.04, r.trim, 'main', 'f');
   s.block(x, 1.04, z0 - 0.03, 2.2, 2.0, 0.06, colour, 'main', 'f');
-  for (let q = 0; q < 9; q++) s.block(x - 0.98 + q * 0.245, 1.04, z0 - 0.065, 0.03, 1.9, 0.02, 0x2c2e30, 'fine', 'f');
+  for (let q = 0; q < 9; q++) s.block(x - 0.98 + q * 0.245, 1.04, z0 - 0.065, 0.03, 1.9, 0.02, 0x2c2e30, 'close', 'f');
   s.block(x, 0.95, z0 - 0.08, 0.16, 0.05, 0.05, 0xc9c9c4);
   s.strip(x, w - 0.2, front - garden - reach, z0, 0.04, chooser(rand)([0x7d7a74, 0x8f7a68, 0x6a6a6a]));
   s.strip(x, 0.3, front - garden - reach + 0.4, z0 - 0.4, 0.05, 0x5f6a3c, 0, 'fine'); // grass up the middle

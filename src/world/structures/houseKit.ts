@@ -12,10 +12,10 @@ import { terrainHeight } from '../terrain';
  *
  * Shapes go into a Sheets, which only makes the faces you can see and sorts
  * them by how far off they're worth drawing: `main` always, `small` to a few
- * hundred metres, `fine` close to.
+ * hundred metres, `fine` closer, `close` only where a window bar is wider than a pixel.
  */
 
-export type Draw = 'main' | 'small' | 'fine';
+export type Draw = 'main' | 'small' | 'fine' | 'close';
 type P = readonly [number, number, number];
 const v = new Vector3();
 const e1 = new Vector3();
@@ -116,8 +116,8 @@ export class Sheets {
       const px = x + Math.cos(a) * k, pz = z + Math.sin(a) * k, py = y + h * up;
       const d = 0.028 + rand() * 0.022;
       const ux = -Math.sin(a) * d, uz = Math.cos(a) * d;
-      this.face([[px - ux, py - d, pz - uz], [px + Math.cos(a) * d * 0.5, py + d * 0.4, pz + Math.sin(a) * d * 0.5], [px + ux, py - d, pz + uz]].reverse() as unknown as P[], bloom, 'fine');
-      this.face([[px - ux * 0.9, py + d, pz - uz * 0.9], [px + Math.cos(a) * d * 0.5, py - d * 0.4, pz + Math.sin(a) * d * 0.5], [px + ux * 0.9, py + d, pz + uz * 0.9]], bloom, 'fine');
+      this.face([[px - ux, py - d, pz - uz], [px + Math.cos(a) * d * 0.5, py + d * 0.4, pz + Math.sin(a) * d * 0.5], [px + ux, py - d, pz + uz]].reverse() as unknown as P[], bloom, 'close');
+      this.face([[px - ux * 0.9, py + d, pz - uz * 0.9], [px + Math.cos(a) * d * 0.5, py - d * 0.4, pz + Math.sin(a) * d * 0.5], [px + ux * 0.9, py + d, pz + uz * 0.9]], bloom, 'close');
     }
   }
 
@@ -157,8 +157,8 @@ export class Sheets {
     for (let i = 0; i < n; i++) {
       const p = a + d * i, q = p + d;
       this.face([[l, y(l, q), q], [r, y(r, q), q], [r, y(r, p), p], [l, y(l, p), p]], color, draw, skin);
-      this.face([[l, y(l, p) - 0.25, p], [l, y(l, q) - 0.25, q], [l, y(l, q), q], [l, y(l, p), p]], color, draw);
-      this.face([[r, y(r, q) - 0.25, q], [r, y(r, p) - 0.25, p], [r, y(r, p), p], [r, y(r, q), q]], color, draw);
+      this.face([[l, y(l, p) - 0.25, p], [l, y(l, q) - 0.25, q], [l, y(l, q), q], [l, y(l, p), p]], color, 'close');
+      this.face([[r, y(r, q) - 0.25, q], [r, y(r, p) - 0.25, p], [r, y(r, p), p], [r, y(r, q), q]], color, 'close');
     }
     this.face([[r, y(r, a) - 0.12, a], [l, y(l, a) - 0.12, a], [l, y(l, a), a], [r, y(r, a), a]], color, draw, skin);
   }
@@ -218,10 +218,10 @@ export function windowAt(s: Sheets, x: number, y: number, z: number, w: number, 
   } else if (inside < 0.85) s.block(x, y - h * 0.17, gz, w - 0.14, (h - 0.14) * 0.62, 0.004, 0x8d9698, 'fine', 'f');
   const T = 0.075;
   for (const k of [-1, 1]) {
-    s.block(x + k * (w / 2 - T / 2), y, z - 0.045, T, h, 0.09, j.frame, 'fine', 'flr');
-    s.block(x, y + k * (h / 2 - T / 2), z - 0.045, w, T, 0.09, j.frame, 'fine', k > 0 ? 'fd' : 'fu');
+    s.block(x + k * (w / 2 - T / 2), y, z - 0.045, T, h, 0.09, j.frame, 'close', 'flr');
+    s.block(x, y + k * (h / 2 - T / 2), z - 0.045, w, T, 0.09, j.frame, 'close', k > 0 ? 'fd' : 'fu');
   }
-  const bar = (bx: number, by: number, bw: number, bh: number) => s.block(bx, by, z - 0.04, bw, bh, 0.08, j.frame, 'fine', bw > bh ? 'fu' : 'flr');
+  const bar = (bx: number, by: number, bw: number, bh: number) => s.block(bx, by, z - 0.04, bw, bh, 0.08, j.frame, 'close', bw > bh ? 'fu' : 'flr');
   if (j.kind === 'sash') {
     bar(x, y, w, 0.07);
     if (w > 1.5) for (const k of [-1, 1]) bar(x + (k * w) / 6, y, 0.09, h);
@@ -238,8 +238,10 @@ export function windowAt(s: Sheets, x: number, y: number, z: number, w: number, 
     else bar(x, y, 0.065, h);
     bar(x, y + h * 0.2, w, 0.055);
   }
-  s.block(x, y - h / 2 - 0.045, z - 0.085, w + 0.2, 0.09, 0.17, j.cill, 'fine', 'fuld' + 'r');
-  s.block(x, y + h / 2 + 0.11, z - 0.018, w + 0.3, 0.22, 0.036, j.head, 'fine', 'flrd');
+  s.block(x, y - h / 2 - 0.045, z - 0.085, w + 0.2, 0.09, 0.17, j.cill, 'fine', 'fu');
+  s.block(x, y - h / 2 - 0.045, z - 0.085, w + 0.2, 0.09, 0.17, j.cill, 'close', 'lrd');
+  s.block(x, y + h / 2 + 0.11, z - 0.018, w + 0.3, 0.22, 0.036, j.head, 'fine', 'f');
+  s.block(x, y + h / 2 + 0.11, z - 0.018, w + 0.3, 0.22, 0.036, j.head, 'close', 'lrd');
 }
 
 /** Boards screwed over a window. */
@@ -252,27 +254,27 @@ export function boardedAt(s: Sheets, x: number, y: number, z: number, w: number,
 export function doorAt(s: Sheets, x: number, z: number, color: number, j: Joinery, side: number, look: number): void {
   s.block(x, 1.12, z - 0.02, 1.12, 2.2, 0.04, j.frame, 'main', 'f');
   s.block(x, 1.06, z - 0.03, 0.9, 2.0, 0.06, color, 'main', 'f');
-  for (const k of [-1, 1]) s.block(x + k * 0.505, 1.12, z - 0.06, 0.11, 2.2, 0.12, j.frame, 'fine', 'flr');
-  s.block(x, 2.15, z - 0.06, 1.12, 0.14, 0.12, j.frame, 'fine', 'fd');
+  for (const k of [-1, 1]) s.block(x + k * 0.505, 1.12, z - 0.06, 0.11, 2.2, 0.12, j.frame, 'close', 'flr');
+  s.block(x, 2.15, z - 0.06, 1.12, 0.14, 0.12, j.frame, 'close', 'fd');
   const dark = tint.set(color).multiplyScalar(0.62).getHex();
   const zz = z - 0.066;
   if (look < 0.34) {
     // Four panels with a fanlight's worth of glass in the top two.
     for (const k of [-1, 1]) {
-      s.block(x + k * 0.21, 1.6, zz, 0.27, 0.62, 0.008, GLASS, 'fine', 'f');
-      s.block(x + k * 0.21, 0.55, zz, 0.27, 0.6, 0.008, dark, 'fine', 'f');
+      s.block(x + k * 0.21, 1.6, zz, 0.27, 0.62, 0.008, GLASS, 'close', 'f');
+      s.block(x + k * 0.21, 0.55, zz, 0.27, 0.6, 0.008, dark, 'close', 'f');
     }
   } else if (look < 0.67) {
-    s.block(x, 1.62, zz, 0.52, 0.5, 0.008, 0x8d9ba0, 'fine', 'f');
-    for (const y of [0.4, 0.85]) s.block(x, y, zz, 0.62, 0.32, 0.008, dark, 'fine', 'f');
+    s.block(x, 1.62, zz, 0.52, 0.5, 0.008, 0x8d9ba0, 'close', 'f');
+    for (const y of [0.4, 0.85]) s.block(x, y, zz, 0.62, 0.32, 0.008, dark, 'close', 'f');
   } else {
     // A long slot of glass down the handle side.
-    s.block(x - side * 0.22, 1.12, zz, 0.16, 1.5, 0.008, 0x9aa8ac, 'fine', 'f');
-    for (const y of [0.45, 0.85, 1.25, 1.65]) s.block(x + side * 0.12, y, zz, 0.42, 0.02, 0.008, dark, 'fine', 'f');
+    s.block(x - side * 0.22, 1.12, zz, 0.16, 1.5, 0.008, 0x9aa8ac, 'close', 'f');
+    for (const y of [0.45, 0.85, 1.25, 1.65]) s.block(x + side * 0.12, y, zz, 0.42, 0.02, 0.008, dark, 'close', 'f');
   }
-  s.block(x, 1.05, zz - 0.012, 0.27, 0.055, 0.02, 0xb59a4a);
-  s.block(x + side * 0.36, 1.06, zz - 0.03, 0.035, 0.17, 0.06, 0xc9c9c4);
-  s.block(x, 0.03, z - 0.09, 1.16, 0.06, 0.2, 0x8d8a82);
+  s.block(x, 1.05, zz - 0.012, 0.27, 0.055, 0.02, 0xb59a4a, 'close');
+  s.block(x + side * 0.36, 1.06, zz - 0.03, 0.035, 0.17, 0.06, 0xc9c9c4, 'close');
+  s.block(x, 0.03, z - 0.09, 1.16, 0.06, 0.2, 0x8d8a82, 'close');
 }
 
 /** Where a sloping roof is: eaves line, how far up and in it goes. */
@@ -312,14 +314,14 @@ export function mainRoof(s: Sheets, len: number, depth: number, y: number, rise:
       const p: P[] = [[ex, y0 - 0.16, side * hz], [ex, y0 + 0.03, side * hz], [ex, top + 0.04, 0], [ex, top - 0.18, 0]];
       s.face(side * k > 0 ? [...p].reverse() : p, trim, 'small');
       const u: P[] = [[gx, y0 - 0.02, side * hz], [ex, y0 - 0.02, side * hz], [ex, top - 0.02, 0], [gx, top - 0.02, 0]];
-      s.face(side * k > 0 ? [...u].reverse() : u, trim, 'fine');
+      s.face(side * k > 0 ? [...u].reverse() : u, trim, 'close');
     }
   }
   const mid = (lx + rx) / 2, L = rx - lx;
   for (const k of [-1, 1]) {
     s.block(mid, y0 - 0.06, k * (hz - 0.02), L, 0.2, 0.05, trim, 'fine', k < 0 ? 'fd' : 'bd'); // fascia
-    s.block(mid, y0 - 0.15, k * (hz - o / 2 - 0.02), L, 0.02, o, trim, 'fine', 'd'); // soffit
-    s.block(mid, y0 - 0.0, k * (hz + 0.055), L, 0.1, 0.11, GUTTER, 'fine', k < 0 ? 'fudlr' : 'budlr'); // gutter
+    s.block(mid, y0 - 0.15, k * (hz - o / 2 - 0.02), L, 0.02, o, trim, 'close', 'd'); // soffit
+    s.block(mid, y0 - 0.0, k * (hz + 0.055), L, 0.1, 0.11, GUTTER, 'fine', k < 0 ? 'fud' : 'bud'); // gutter
   }
   if (hips.l || hips.r) for (const [on, ex, ix] of [[hips.l, lx, rl], [hips.r, rx, rr]] as const) {
     if (!on) continue;
@@ -438,11 +440,11 @@ export function boundary(s: Sheets, along: 'x' | 'z', at: number, a: number, c: 
     b.box(x, g + 0.12 + (h - 0.12) / 2 + lean, z, sx, h - 0.12, sz, color);
     b.skin = 0;
     // A concrete gravel board at the foot, a post at the end, and a capping rail.
-    s.block(x, g + 0.03, z, along === 'x' ? d : 0.06, 0.22, along === 'x' ? 0.06 : d, 0x9b978d, 'fine', along === 'x' ? 'fb' : 'lr');
+    s.block(x, g + 0.03, z, along === 'x' ? d : 0.06, 0.22, along === 'x' ? 0.06 : d, 0x9b978d, 'close', along === 'x' ? 'fb' : 'lr');
     const [px, pz] = along === 'x' ? [a + d * i, at] : [at, a + d * i];
     const post = kind === 'panels' ? 0xa5a197 : tint.set(color).multiplyScalar(0.75).getHex();
     s.block(px, ground(b, px, pz) + h / 2, pz, 0.11, h + 0.14, 0.11, post, 'fine', 'fblru');
-    if (kind === 'panels') s.block(x, g + h + lean + 0.02, z, along === 'x' ? d : 0.09, 0.04, along === 'x' ? 0.09 : d, post, 'fine', 'fblru');
-    else for (const k of [0.45, 1.4]) if (h > 1.2) s.block(x + (along === 'z' ? 0.045 : 0), g + k, z + (along === 'x' ? 0.045 : 0), along === 'x' ? d : 0.05, 0.09, along === 'x' ? 0.05 : d, post, 'fine', 'fblr');
+    if (kind === 'panels') s.block(x, g + h + lean + 0.02, z, along === 'x' ? d : 0.09, 0.04, along === 'x' ? 0.09 : d, post, 'close', 'fblru');
+    else for (const k of [0.45, 1.4]) if (h > 1.2) s.block(x + (along === 'z' ? 0.045 : 0), g + k, z + (along === 'x' ? 0.045 : 0), along === 'x' ? d : 0.05, 0.09, along === 'x' ? 0.05 : d, post, 'close', 'fblr');
   }
 }

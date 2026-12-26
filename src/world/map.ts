@@ -2,7 +2,7 @@ import { SmallThings } from './smallThings';
 import { type Mesh, MeshBasicMaterial, type Object3D, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
-import { FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
+import { CLOSE_RANGE, FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
 import { buildGates } from './gates';
 import { BANDO, BANJOS_HOUSE, BANK, BASE, CHECKPOINT, COMBAT_ZONE, GATES, HOUSES, OFF_LICENCE, PARADE, PARK, PETROL, PITCH, POLICE_STATION, SAFE_HOUSES, SPAWNS, SPOONS, TERRACES, WAREHOUSE, GARAGES } from './layout';
 import { GARAGE_LAMPS, buildGarages } from './structures/garages';
@@ -339,7 +339,7 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     const s = mesh.geometry.boundingSphere!;
     return { mesh, c: s.center.clone(), r: s.radius, small, reach2: (range + s.radius) ** 2 };
   });
-  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE, true), ...lod(bankOut.slice(1), FINE_RANGE)];
+  const fine = [...lod(chunks.userData.fine as Mesh[], FINE_RANGE), ...lod(chunks.userData.small as Mesh[], SMALL_RANGE, true), ...lod(chunks.userData.close as Mesh[], CLOSE_RANGE), ...lod(bankOut.slice(1), FINE_RANGE)];
   const fineMeshes = new Set<Object3D>(fine.map((f) => f.mesh));
   const trees = buildTrees(collision);
   scene.add(trees);

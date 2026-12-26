@@ -1228,6 +1228,8 @@ export class StrikeWorld {
     // How much bigger than normal things look through this lens (a scope zooms right in).
     const fov = 'fov' in camera ? camera.fov : 70;
     v.zoom = Math.tan(35 * DEG) / Math.tan((fov / 2) * DEG);
+    this.parts.view.sees = v.frustum;
+    this.parts.view.zoom = v.zoom;
     v.far = fogFar;
     v.set = true;
   }

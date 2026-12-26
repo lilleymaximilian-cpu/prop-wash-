@@ -1,4 +1,5 @@
 import { BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, MeshStandardMaterial, Object3D, SRGBColorSpace, Vector4, type Texture } from 'three';
+import { SHADOW_LAYER } from '../world/sky';
 
 /**
  * The police's own vehicles, each one sculpted body (public/models/police-*.bin):
@@ -63,8 +64,8 @@ const MADE_OF: readonly (readonly [number, number, number, number])[] = [
 ];
 
 /** Beyond these (m) the lighter versions are drawn. */
-const NEAR = 15;
-const MIDDLE = 40;
+const NEAR = 11;
+const MIDDLE = 30;
 
 interface Shape {
   position: Float32Array;
@@ -238,7 +239,6 @@ function levels(kind: PoliceCarKind, m: MeshStandardMaterial, what: 'whole' | 'b
   const lod = new LOD();
   const add = (body: number, wheel: number, from: number): void => {
     const mesh = new Mesh(what === 'wheel' ? geometry(kind, wheel, 0, false) : geometry(kind, body, wheel, what === 'whole'), m);
-    mesh.castShadow = true;
     if (body === 0 && what !== 'wheel' && models.get(kind)![2]!.index.length) {
       const g = new Mesh(geometry(kind, 2, 0, false), CLEAR);
       g.renderOrder = 2;
@@ -249,6 +249,11 @@ function levels(kind: PoliceCarKind, m: MeshStandardMaterial, what: 'whole' | 'b
   add(0, 1, 0);
   add(3, 4, NEAR);
   add(5, 6, MIDDLE);
+  // The lightest one casts the shadow at any distance: nobody can tell from a shadow.
+  const shadow = new Mesh((lod.levels[2]!.object as Mesh).geometry, m);
+  shadow.castShadow = true;
+  shadow.layers.set(SHADOW_LAYER);
+  lod.add(shadow);
   return lod;
 }
 

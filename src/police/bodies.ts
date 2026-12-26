@@ -1,12 +1,12 @@
-import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBADepthPacking, RGBAFormat, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Color, DataTexture, DoubleSide, FloatType, type Frustum, Group, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, Mesh, MeshDepthMaterial, MeshStandardMaterial, NearestFilter, RGBADepthPacking, RGBAFormat, Sphere, Vector3 } from 'three';
 import { DEFAULT_LOADOUT } from '../strike/loadout';
 import { BONES, followOperatorLight, placeBones, type Manner } from '../strike/operatorModel';
 import { bakedRifle } from '../strike/rifle';
 import { SHADOW_LAYER } from '../world/sky';
 
 /*
- * The police as sculpted people. Each kind of body comes in three weights (close
- * to, a few metres off, far away), and everybody wearing the same one is drawn
+ * The police as sculpted people. Each kind of body comes in four weights (close
+ * to, a few metres off, further, far away), and everybody wearing the same one is drawn
  * in a single call however many there are: their bones, and the colours of
  * their skin, hair and uniform, are rows of a small table the graphics card
  * reads. Loaded once, from models/police.bin.
@@ -14,10 +14,15 @@ import { SHADOW_LAYER } from '../world/sky';
 
 export type CopBody = 'patrol' | 'armed' | 'riot';
 const BODIES: readonly CopBody[] = ['patrol', 'armed', 'riot'];
-const LEVELS = 3;
-/** Drawn close to within this (m, as it looks on screen), then lighter, then lightest beyond the second. */
-const NEAR = 7;
-const MIDDLE = 24;
+/** Weights in the file, and with the lightest (worked out from the last of those, see thinned). */
+const FILED = 3;
+const LEVELS = 4;
+/** Which weight to draw at each distance (m, as it looks on screen). */
+const NEAR = 4.5;
+const MIDDLE = 11;
+const FAR = 30;
+/** Close enough to make out a gun's screws (m). */
+const GUN_NEAR = 6;
 
 /** The materials in the file, in its order. */
 export const COP_PARTS = ['shirt', 'pants', 'vest', 'pouch', 'strap', 'cap', 'helmet', 'plastic', 'metal', 'hair', 'glove', 'hand', 'tape', 'boot', 'sole', 'skin', 'white', 'eye', 'iris', 'lens', 'lip', 'bun', 'beard', 'panel', 'poltext', 'sectext', 'stripe', 'epau', 'collar', 'pistol', 'visor', 'guard'] as const;
@@ -62,12 +67,12 @@ async function load(): Promise<void> {
     const res = await fetch(`${import.meta.env.BASE_URL}models/police.bin`);
     if (!res.ok) throw new Error(`${res.status}`);
     const buf = await res.arrayBuffer();
-    const count = BODIES.length * LEVELS;
+    const count = BODIES.length * FILED;
     const sizes = new Uint32Array(buf, 0, count);
     const f = new Float32Array(buf, count * 4, (BONES + 2) * 16 + 16);
     inverses = Array.from({ length: BONES }, (_, i) => new Matrix4().fromArray(f, i * 16));
     let at = count * 4 + f.byteLength;
-    raw = Array.from(sizes, (size) => {
+    const filed: Raw[] = Array.from(sizes, (size) => {
       const [n, k] = new Uint32Array(buf, at, 2) as unknown as [number, number];
       const o = at + 8;
       at += size;
@@ -83,9 +88,73 @@ async function load(): Promise<void> {
         index: new Uint16Array(buf, o + n * 24, k),
       };
     });
+    raw = BODIES.flatMap((_, i) => {
+      const own = filed.slice(i * FILED, (i + 1) * FILED);
+      return [...own, thinned(own[FILED - 1]!, 0.05)];
+    });
   } catch (e) {
     console.warn('police models failed to load; using simple ones', e);
   }
+}
+
+/** For each corner, the one that stands for everything in its little cube of space (of side `cell` m) and part. */
+function gathered(position: ArrayLike<number>, cell: number, part: (i: number) => number): Uint32Array {
+  const first = new Map<string, number>();
+  const to = new Uint32Array(position.length / 3);
+  for (let i = 0; i < to.length; i++) {
+    const key = `${Math.round(position[i * 3]! / cell)},${Math.round(position[i * 3 + 1]! / cell)},${Math.round(position[i * 3 + 2]! / cell)},${part(i)}`;
+    let k = first.get(key);
+    if (k === undefined) first.set(key, (k = i));
+    to[i] = k;
+  }
+  return to;
+}
+
+/** The same body with far fewer triangles: corners close together become one. */
+function thinned(r: Raw, cell: number): Raw {
+  const to = gathered(r.position, cell, (i) => r.mark[i * 4 + 3]!);
+  const index: number[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < r.index.length; i += 3) {
+    const [a, b, d] = [to[r.index[i]!]!, to[r.index[i + 1]!]!, to[r.index[i + 2]!]!];
+    if (a === b || b === d || a === d) continue;
+    const key = [a, b, d].sort((p, q) => p - q).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    index.push(a, b, d);
+  }
+  return { ...r, index: new Uint16Array(index) };
+}
+
+/** A gun from across the street: the same, for a plain coloured mesh. */
+function thinnedGun(g: BufferGeometry, cell: number): BufferGeometry {
+  const p = g.getAttribute('position').array;
+  const col = g.getAttribute('color').array;
+  const to = gathered(p, cell, () => 0);
+  const pos: number[] = [];
+  const nor: number[] = [];
+  const paint: number[] = [];
+  const seen = new Set<string>();
+  const [a, b, d, u, w] = [new Vector3(), new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  for (let i = 0; i < to.length; i += 3) {
+    const t = [to[i]!, to[i + 1]!, to[i + 2]!];
+    if (t[0] === t[1] || t[1] === t[2] || t[0] === t[2]) continue;
+    const key = [...t].sort((x, y) => x - y).join();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    [a, b, d].forEach((q, k) => q.fromArray(p, t[k]! * 3));
+    u.subVectors(b, a).cross(w.subVectors(d, a)).normalize();
+    for (const [k, q] of [a, b, d].entries()) {
+      pos.push(q.x, q.y, q.z);
+      nor.push(u.x, u.y, u.z);
+      paint.push(...[0, 1, 2].map((n) => col[(i + k) * 3 + n]!));
+    }
+  }
+  const out = new BufferGeometry();
+  out.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  out.setAttribute('normal', new BufferAttribute(new Float32Array(nor), 3));
+  out.setAttribute('color', new BufferAttribute(new Float32Array(paint), 3));
+  return out;
 }
 
 const c = new Color();
@@ -232,6 +301,8 @@ class Rank {
 
 const at = new Vector3();
 const m = new Matrix4();
+/** Round a whole person, arms, gun and all. */
+const body = new Sphere(new Vector3(), 1.6);
 
 /** Everyone in the police drawn this frame. */
 export class Cops {
@@ -241,6 +312,7 @@ export class Cops {
   private readonly ranks: Rank[];
   private readonly shadows: Rank[];
   private readonly rifles: GunBatch;
+  private readonly farRifles: GunBatch;
   private readonly pistols: GunBatch;
   private readonly places = Array.from({ length: BONES }, () => new Matrix4());
   /** Whose colours are in each row, so they're only written when they change. */
@@ -252,16 +324,21 @@ export class Cops {
     const mat = whole(this.table);
     const dark = shade(this.table);
     this.ranks = raw!.map((r) => new Rank(r, mat, false));
-    this.shadows = BODIES.map((_, i) => new Rank(raw![i * LEVELS + 2]!, dark, true));
-    this.rifles = new GunBatch(rifleGeometry());
+    this.shadows = BODIES.map((_, i) => new Rank(raw![i * LEVELS + 3]!, dark, true));
+    const rifle = rifleGeometry();
+    this.rifles = new GunBatch(rifle);
+    this.farRifles = new GunBatch(thinnedGun(rifle, 0.018));
     this.pistols = new GunBatch(pistolGeometry());
-    this.group.add(...[...this.ranks, ...this.shadows].map((r) => r.mesh), this.rifles.mesh, this.pistols.mesh);
+    this.group.add(...[...this.ranks, ...this.shadows].map((r) => r.mesh), this.rifles.mesh, this.farRifles.mesh, this.pistols.mesh);
     this.group.matrixAutoUpdate = false;
   }
 
-  /** One person in this pose. `far`: too far off for a shadow. */
-  push(look: CopLook, frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, eye: Vector3, far: boolean, held: Held = 'none', gun?: Matrix4): void {
+  /** One person in this pose. `far`: too far off for a shadow. `view`: what the camera takes in, and how far it's zoomed (1 not at all). */
+  push(look: CopLook, frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, eye: Vector3, view: { sees: Frustum; zoom: number }, far: boolean, held: Held = 'none', gun?: Matrix4): void {
     if (this.n >= MOST) return;
+    body.center.setFromMatrixPosition(frames[1]!);
+    const seen = view.sees.intersectsSphere(body);
+    if (!seen && far) return;
     const row = this.n++;
     placeBones(frames, hands, how, this.places);
     const d = this.data;
@@ -280,10 +357,11 @@ export class Cops {
       d.set(rowOf(look), o);
     }
     const b = BODIES.indexOf(look.body) * LEVELS;
-    const away = at.setFromMatrixPosition(this.places[1]!).distanceTo(eye);
-    this.ranks[b + (away < NEAR ? 0 : away < MIDDLE ? 1 : 2)]!.push(row);
+    const away = at.setFromMatrixPosition(this.places[1]!).distanceTo(eye) / view.zoom;
+    if (seen) this.ranks[b + (away < NEAR ? 0 : away < MIDDLE ? 1 : away < FAR ? 2 : 3)]!.push(row);
     if (!far) this.shadows[b / LEVELS]!.push(row);
-    if (gun && held === 'rifle') this.rifles.push(gun);
+    if (!seen) return;
+    if (gun && held === 'rifle') (away < GUN_NEAR ? this.rifles : this.farRifles).push(gun);
     if (gun && held === 'pistol' && !far) this.pistols.push(gun);
   }
 
@@ -291,6 +369,7 @@ export class Cops {
     for (const r of this.ranks) r.end();
     for (const r of this.shadows) r.end();
     this.rifles.end();
+    this.farRifles.end();
     this.pistols.end();
     if (this.n) this.table.value.needsUpdate = true;
     this.n = 0;

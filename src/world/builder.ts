@@ -51,6 +51,8 @@ const FINE_THIN = 0.15;
 const FINE_THIN_MAX = 3;
 /** Beyond this distance (m) from the camera, a square's fine trim isn't drawn. */
 export const FINE_RANGE = 180;
+/** And the very smallest, thinner than a pixel beyond this: window bars, door handles, flower heads. */
+export const CLOSE_RANGE = 70;
 /** Parts under this size (m) that aren't trim (bins, benches, sheds, porches...) count as small... */
 const SMALL_MAX = 2;
 /** ...and aren't drawn beyond this distance (m), deep in the fog. */
@@ -403,7 +405,7 @@ export class StaticBuilder {
     // frames, sills, gutters, railings, fence posts, chimney pots...) that's
     // only a pixel or two across from far off. The trim is listed in
     // group.userData.fine so the map can stop drawing it beyond FINE_RANGE.
-    const cells = new Map<string, { main: BufferGeometry[]; small: BufferGeometry[]; fine: BufferGeometry[] }>();
+    const cells = new Map<string, { main: BufferGeometry[]; small: BufferGeometry[]; fine: BufferGeometry[]; close: BufferGeometry[] }>();
     const box = new Vector3();
     const size = new Vector3();
     for (const part of this.parts) {
@@ -412,20 +414,21 @@ export class StaticBuilder {
       part.boundingBox!.getSize(size);
       const [, b, c] = [size.x, size.y, size.z].sort((p, q) => p - q) as [number, number, number];
       // (Some parts say which they are.)
-      const says = part.userData.draw as 'main' | 'small' | 'fine' | undefined;
+      const says = part.userData.draw as 'main' | 'small' | 'fine' | 'close' | undefined;
       const fine = says ? says === 'fine' : c < FINE_MAX || (b < FINE_THIN && c < FINE_THIN_MAX);
       const key = `${Math.floor(box.x / cell)},${Math.floor(box.z / cell)}`;
       let entry = cells.get(key);
-      if (!entry) cells.set(key, (entry = { main: [], small: [], fine: [] }));
-      (fine ? entry.fine : (says ? says === 'small' : c < SMALL_MAX) ? entry.small : entry.main).push(part);
+      if (!entry) cells.set(key, (entry = { main: [], small: [], fine: [], close: [] }));
+      (says === 'close' ? entry.close : fine ? entry.fine : (says ? says === 'small' : c < SMALL_MAX) ? entry.small : entry.main).push(part);
     }
     // The grey parts look like concrete (see concrete.ts); trim's too small for it to show.
     const plain = new MeshLambertMaterial({ vertexColors: true });
     const material = weather(new MeshLambertMaterial({ vertexColors: true }), 'built');
     const fineMeshes: Mesh[] = [];
     const smallMeshes: Mesh[] = [];
-    for (const { main, small, fine } of cells.values()) {
-      for (const [parts, isFine, isSmall] of [[main, false, false], [small, false, true], [fine, true, false]] as const) {
+    const closeMeshes: Mesh[] = [];
+    for (const { main, small, fine, close } of cells.values()) {
+      for (const [parts, isFine, isSmall] of [[main, false, false], [small, false, true], [fine, true, false], [close, true, false]] as const) {
         if (!parts.length) continue;
         const skinned = evenKinds(parts, isFine ? -1 : 0);
         const merged = mergeGeometries(parts);
@@ -437,12 +440,13 @@ export class StaticBuilder {
         mesh.receiveShadow = true;
         mesh.matrixAutoUpdate = false;
         group.add(mesh);
-        if (isFine) fineMeshes.push(mesh);
+        if (isFine) (parts === close ? closeMeshes : fineMeshes).push(mesh);
         if (isSmall) smallMeshes.push(mesh);
       }
     }
     group.userData.fine = fineMeshes;
     group.userData.small = smallMeshes;
+    group.userData.close = closeMeshes;
     group.matrixAutoUpdate = false;
     return group;
   }

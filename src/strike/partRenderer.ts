@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Color, CylinderGeometry, Frustum, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, MeshStandardMaterial, Plane, SphereGeometry, Vector3 } from 'three';
 import { Cops, copsReady, type CopLook, type Held } from '../police/bodies';
 import { bodyShapes, softBox } from './bodyShapes';
 import { BossBody } from '../zombies/bossBody';
@@ -186,6 +186,9 @@ class PartBatch {
  * for people beyond the shadow area (set `far` before drawing them), which
  * don't, so the shadow pass only draws the ones whose shadows you can see.
  */
+/** A view that takes in everything. */
+const EVERYWHERE = new Frustum(...Array.from({ length: 6 }, () => new Plane(new Vector3(0, 1, 0), 1e6)));
+
 /** Stands in until a body is dressed. */
 const nothing = new MeshStandardMaterial();
 
@@ -207,6 +210,8 @@ export class PartRenderer {
   private cops: Cops | null = null;
   /** Where they're seen from: beyond NEAR_BODY m they're drawn from the light model. */
   readonly eye = new Vector3();
+  /** What the camera takes in, and how far it's zoomed in (1: not at all). Set by whoever draws; everything, until then. */
+  readonly view = { sees: EVERYWHERE, zoom: 1 };
   private readonly near: Batch;
   private readonly distant: Batch;
   private readonly shaped = new Map<Shape, [Batch, Batch]>();
@@ -290,7 +295,7 @@ export class PartRenderer {
   pushCop(look: CopLook, frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4], how: Manner, held?: Held, gun?: Matrix4): boolean {
     if (!copsReady()) return false;
     if (!this.cops) this.bodies.add((this.cops = new Cops()).group);
-    this.cops.push(look, frames, hands, how, this.eye, this.far, held, gun);
+    this.cops.push(look, frames, hands, how, this.eye, this.view, this.far, held, gun);
     return true;
   }
 
