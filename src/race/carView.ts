@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
+import { AdditiveBlending, CircleGeometry, Color, DoubleSide, Euler, Group, Mesh, MeshBasicMaterial, type MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, type Scene, ShaderMaterial, SphereGeometry, Vector3 } from 'three';
 import { dropTownCar } from '../strike/townCar';
 import { vehicleWithWheels } from '../strike/vehicle';
 import type { CarPose } from './racer';
@@ -16,7 +16,8 @@ class Shared {
   readonly tex = glowTexture();
   readonly under = new PlaneGeometry(2.9, 5.5).rotateX(-Math.PI / 2);
   readonly spot = new PlaneGeometry(1, 1);
-  readonly beam = beamShape();
+  readonly bore = new CircleGeometry(0.105, 18);
+  readonly soot = new MeshBasicMaterial({ color: 0x0b0a0c });
   readonly flame = new SphereGeometry(0.5, 8, 6).translate(0, 0, 0.5);
   readonly pool = new PlaneGeometry(7.5, 17).rotateX(-Math.PI / 2);
   readonly shade = new ShaderMaterial({
@@ -30,30 +31,13 @@ class Shared {
   });
   users = 0;
   dispose(): void {
-    for (const g of [this.under, this.spot, this.beam, this.flame, this.pool]) g.dispose();
+    for (const g of [this.under, this.spot, this.bore, this.flame, this.pool]) g.dispose();
     this.tex.dispose();
     this.shade.dispose();
+    this.soot.dispose();
   }
 }
 let shared: Shared | null = null;
-
-/** A headlamp's beam in the haze: a flat fan, brightest at the lamp. */
-function beamShape(): BufferGeometry {
-  const g = new BufferGeometry();
-  const pos: number[] = [];
-  const col: number[] = [];
-  for (const [a, b] of [[1, 0.12], [0.12, 1]] as const) {
-    const p = [[-0.08 * a, -0.05 * b, 0], [0.08 * a, 0.05 * b, 0], [1.5 * a, 0.45 * b, -9], [-1.5 * a, -0.75 * b, -9]];
-    for (const i of [0, 1, 2, 0, 2, 3]) {
-      pos.push(...p[i]!);
-      const k = i < 2 ? 0.16 : 0;
-      col.push(k, k, k * 1.1);
-    }
-  }
-  g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute('color', new BufferAttribute(new Float32Array(col), 3));
-  return g;
-}
 
 const char = new Color(0x55504c);
 const white = new Color(0xffffff);
@@ -99,17 +83,13 @@ export class CarView {
     };
     this.floor = new Mesh(s.under, s.shade);
     this.floor.renderOrder = 2;
-    // Headlamps: a flare on each, their beams, and the light they throw down on the road.
+    // Headlamps: a flare on each, and the light they throw down on the road.
     const lamp = glow(0xdfeaff);
-    const ray = glow(0xc8d8ff, false);
-    ray.vertexColors = true;
     for (const x of [-0.68, 0.68]) {
       const f = new Mesh(s.spot, lamp);
       f.scale.set(1.1, 0.5, 1);
       f.position.set(x, 0.63, -2.14);
-      const b = new Mesh(s.beam, ray);
-      b.position.set(x, 0.6, -2.15);
-      this.lights.add(f, b);
+      this.lights.add(f);
     }
     this.pool = new Mesh(s.pool, glow(0x6c7a98));
     this.pool.position.set(0, 0.03, -10.4);
@@ -125,9 +105,12 @@ export class CarView {
     this.fire = glow(0xffa860, false);
     for (const x of [-0.13, 0.13]) {
       const f = new Mesh(s.flame, this.fire);
-      f.position.set(x, 0.42, 2.14);
+      f.position.set(x, 0.575, 2.2);
       f.visible = false;
       this.flames.push(f);
+      const hole = new Mesh(s.bore, s.soot);
+      hole.position.set(x, 0.575, 2.31);
+      this.group.add(hole);
       this.group.add(f);
     }
     for (const o of [this.floor, this.lights]) this.group.add(o);
@@ -148,7 +131,7 @@ export class CarView {
     for (const w of this.wheels) w.mesh.rotation.set(-p.wheelTurn, w.front ? -p.steer * 0.42 : 0, 0);
     this.brake.opacity = braking ? 1 : 0.34;
     this.lights.visible = this.lamps > 0.02;
-    if (this.lights.visible) for (const i of [0, 1, 2]) this.own[i]!.opacity = this.lamps;
+    if (this.lights.visible) for (const i of [0, 1]) this.own[i]!.opacity = this.lamps;
     this.flare = Math.max(boost ? 0.75 : 0, this.flare - dt * 7);
     const f = this.flare;
     for (const m of this.flames) {

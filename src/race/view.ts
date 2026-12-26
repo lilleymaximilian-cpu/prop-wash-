@@ -140,8 +140,8 @@ export class View {
       const k = u / SHOTS.heart;
       const e = 1 - (1 - k) * (1 - k);
       const a = mix(0.62, 0.05, e);
-      const r = mix(330, 235, e);
-      eye.set(this.mid.x + Math.cos(a) * r, this.mid.y + mix(120, 62, e), this.mid.z + Math.sin(a) * r * 0.8);
+      const r = mix(300, 190, e);
+      eye.set(this.mid.x + Math.cos(a) * r, this.mid.y + mix(105, 50, e), this.mid.z + Math.sin(a) * r * 0.8);
       aim.set(this.mid.x + mix(20, -40, e), this.mid.y + 4, this.mid.z);
       this.set(mix(50, 42, e), mix(-0.09, 0, e));
       return -1;

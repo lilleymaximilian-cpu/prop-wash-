@@ -23,7 +23,7 @@ import {
 import { TERRACES } from '../world/layout';
 import { terrainHeight } from '../world/terrain';
 import { hazy, live, matt } from './dusk';
-import { type Lamps, SPAN, WALL } from './road';
+import { LAKE, type Lamps, SPAN, WALL } from './road';
 import { dice, Sculpt } from './sculpt';
 import { BLOOD, BONE, crowdTexture, css, FANS, fenceTexture, glowTexture, INK, LIFE, trace, windowsTexture } from './textures';
 import type { Track } from './track';
@@ -529,7 +529,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       taken.push([p4.x, p4.z, (s1 - s0) / 2 + 4]);
     };
     park(0, 130, -1, 25, 4);
-    park(170, 226, 1, 24, 4);
+    park(170, 226, -1, 24, 4);
     const back = start('heart') + 40;
     park(back, back + 34, -1, 27, 3);
     const m = keep(matt('parked', { vertexColors: true, side: DoubleSide }));
@@ -1038,6 +1038,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
   bunting();
   tyreStacks();
   skyline();
+  lake();
   woods();
   group.add(glows());
 
@@ -1196,6 +1197,53 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     group.add(new Mesh(g, m));
   }
 
+  /** The lake by the start straight, with the evening in it, and the fans' camp on its far shore. */
+  function lake(): void {
+    const g = new PlaneGeometry(LAKE.x1 - LAKE.x0, LAKE.z1 - LAKE.z0).rotateX(-Math.PI / 2).translate((LAKE.x0 + LAKE.x1) / 2, LAKE.y, (LAKE.z0 + LAKE.z1) / 2);
+    const water = keep(
+      hazy(new MeshBasicMaterial({ color: 0xffffff }), 'lake', {
+        colour: `
+  vec3 way = normalize(vWorldAt - cameraPosition);
+  vec2 w = vWorldAt.xz + 2.3 * vec2(sin(vWorldAt.z * 0.21 + 1.3), sin(vWorldAt.x * 0.17));
+  float rough = 0.05 / (1.0 + length(vWorldAt - cameraPosition) * 0.03);
+  vec2 tilt = rough * vec2(sin(w.x * 1.7 + w.y * 0.6 + uTime * 1.3) + sin(w.x * 0.71 - w.y * 2.3 - uTime), sin(w.y * 2.1 - w.x * 0.9 + uTime * 1.2) + sin(w.y * 0.83 + w.x * 1.9 + uTime * 0.8));
+  vec3 up = normalize(vec3(tilt.x, 1.0, tilt.y));
+  vec3 back = reflect(way, up);
+  back.y = abs(back.y);
+  float edge = 0.1 + 0.9 * pow(1.0 - max(dot(-way, up), 0.0), 3.0);
+  float glint = pow(max(dot(back, normalize(vec3(uSun.x, uSun.y * 0.9, uSun.z))), 0.0), 260.0);
+  diffuseColor.rgb = mix(vec3(0.012, 0.022, 0.040), duskSky(back), clamp(edge * 1.25, 0.0, 1.0) * (0.25 + 0.75 * smoothstep(0.05, 0.16, back.y))) + vec3(1.0, 0.6, 0.3) * glint * 1.6;`,
+      }),
+    );
+    group.add(new Mesh(g, water));
+    // Tents, lit from inside.
+    const tent = new Sculpt();
+    tent.tri([-1.5, 0, 1.6], [1.5, 0, 1.6], [0, 1.75, 1.45], 0xffffff, 1, 1, 0.45);
+    tent.tri([1.5, 0, -1.6], [-1.5, 0, -1.6], [0, 1.75, -1.45], 0xffffff, 1, 1, 0.45);
+    tent.quad([1.5, 0, 1.6], [1.5, 0, -1.6], [0, 1.75, -1.45], [0, 1.75, 1.45], 0xffffff, 0.8, 0.35);
+    tent.quad([-1.5, 0, -1.6], [-1.5, 0, 1.6], [0, 1.75, 1.45], [0, 1.75, -1.45], 0xffffff, 0.8, 0.35);
+    const lit = keep(hazy(new MeshBasicMaterial({ vertexColors: true, side: DoubleSide }), 'tent'));
+    const spots: [number, number, number][] = [];
+    for (let i = 0; i < 260 && spots.length < 64; i++) {
+      const ring = r() < 0.5;
+      const x = ring ? 20 + r() * 95 : -150 + r() * 190;
+      const z = ring ? 120 + r() * 95 : 70 + r() * 45;
+      const y = terrainHeight(x, z);
+      if (y < LAKE.y + 0.5 || spots.some((q) => Math.hypot(q[0] - x, q[2] - z) < 6.5)) continue;
+      spots.push([x, y - 0.05, z]);
+      taken.push([x, z, 5]);
+    }
+    const o = new InstancedMesh(tent.build(), lit, spots.length);
+    const shades = [0xffb45a, 0xff8a4a, 0xffd27a, 0xe8604a, 0x7fd0c0, 0xf6c66a];
+    spots.forEach((q, i) => {
+      o.setMatrixAt(i, m4.compose(p4.set(...q), q4.setFromAxisAngle(UP, r() * 6.3), s4.setScalar(0.95 + r() * 0.5)));
+      o.setColorAt(i, col.setHex(shades[i % shades.length]!));
+      halos.push({ x: q[0], y: q[1] + 1, z: q[2], size: 9, hex: i % 5 === 4 ? 0x4fb8a8 : 0xff8a3a, beat: 0 });
+    });
+    o.computeBoundingSphere();
+    group.add(o);
+  }
+
   /** Pines on the hills and in belts beside the track; broad trees among them. */
   function woods(): void {
     const pine = new Sculpt();
@@ -1245,7 +1293,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       const x = -520 + r() * 960;
       const z = -340 + r() * 900;
       const wood = Math.sin(x * 0.019 + 1.3) * Math.cos(z * 0.023) + 0.35 * Math.sin(x * 0.05 - z * 0.04);
-      if (wood < 0.28 || (x > -245 && z < 215) || !clear(x, z, 21)) continue;
+      if (wood < 0.28 || (x > -245 && z < 215 && terrainHeight(x, z) < LAKE.y + 0.6) || !clear(x, z, 21)) continue;
       spots.push({ x, z, s: 0.8 + r() * 0.9, pine: r() < 0.6 });
     }
     for (let i = 0; i < 620; i++) {

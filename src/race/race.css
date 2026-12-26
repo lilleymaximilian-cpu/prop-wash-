@@ -1,6 +1,6 @@
 /* Race to Live: its own display, in place of the usual one. One look throughout: black, bone, and a green pulse. */
 body.racing :is(.osd, .osd-centre, .minimap, .weapon-bar, .waypoint-readout, .kill-feed, .xh, .act-prompt, .hs-hud) { display: none !important; }
-.race, .rl-results { --life: #35ff8a; --blood: #ff2b3d; --bone: #f3efe4; --ink: #0b0d12; --u: clamp(8px, 1.75vmin, 20px); font-family: 'Raj', system-ui, sans-serif; font-weight: 700; color: var(--bone); letter-spacing: 0.05em; }
+.race, .rl-results { --life: #35ff8a; --blood: #ff2b3d; --bone: #f3efe4; --ink: #0b0d12; --u: clamp(8px, 2vmin, 24px); font-family: 'Raj', system-ui, sans-serif; font-weight: 700; color: var(--bone); letter-spacing: 0.05em; }
 .race { position: fixed; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; font-size: calc(var(--u) * 1.15); }
 .race div, .race p { position: relative; margin: 0; }
 .race i, .race em, .race u, .race s { font-style: normal; text-decoration: none; }

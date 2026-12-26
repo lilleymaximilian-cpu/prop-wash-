@@ -101,6 +101,9 @@ export function corner(t: Track, s: number): number {
   return t.at(t.bend, s);
 }
 
+/** The lake in the hollow by the start straight: its level, and the patch its water covers. */
+export const LAKE = { x0: -135, x1: 35, z0: 100, z1: 238, y: -4.45 };
+
 /** The road, its kerbs and barriers, and the land it stands on. */
 export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, grit: Texture, grass: Texture, sheet: Texture): { group: Group; materials: Material[] } {
   const group = new Group();
@@ -415,7 +418,9 @@ export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, g
       const g = terrainHeight(x, z);
       const a = Math.floor((x - x0) / cell) + 1;
       const b = Math.floor((z - z0) / cell) + 1;
-      let y = g;
+      // (The lake has a bank between it and the start straight.)
+      const bank = x > -140 && x < 40 ? Math.max(0, Math.min(1, (z - 226) / 10)) : 0;
+      let y = bank > 0 ? Math.max(g, LAKE.y - 1.5 + 2.4 * bank) : g;
       for (let q = -1; q <= 1; q++) for (let w = -1; w <= 1; w++) {
         for (const i of bins.get((b + q) * cols + a + w) ?? []) {
           const d = Math.hypot(t.x[i]! - x, t.z[i]! - z);

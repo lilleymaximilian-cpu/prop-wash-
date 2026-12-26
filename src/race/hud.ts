@@ -66,7 +66,7 @@ export class RaceHud {
   private onPick: ((again: boolean) => void) | null = null;
 
   constructor(track: Track) {
-    this.el.className = 'race';
+    this.el.className = 'race film';
     const zone = `left:${HANDLING.perfectFrom * 100}%;width:${(HANDLING.perfectTo - HANDLING.perfectFrom) * 100}%`;
     this.el.innerHTML = `
       <div class="rl-drive">

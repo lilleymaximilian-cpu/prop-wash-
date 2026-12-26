@@ -423,6 +423,7 @@ export class Race {
           if (this.shot >= 0 && shot < 3) this.hud.cut();
           if (shot === 3) this.sound.whoosh(0.7);
           this.shot = shot;
+          this.world.dusk.clear(shot === 0);
         }
         if (this.told === 0 && u > 0.88) {
           this.told = 1;
@@ -436,6 +437,7 @@ export class Race {
       } else if (this.shot !== 9) {
         // On the grid.
         this.shot = 9;
+        this.world.dusk.clear(false);
         this.lamps();
         this.hud.help(HELP);
       }
@@ -747,7 +749,7 @@ export class Race {
     } else if (trail.puff < 0) trail.puff = 0;
     if (!go && r.gas > 0.3 && Math.random() < dt * 16) {
       // Exhaust, shimmering on the grid.
-      fx.smoke(r.x - sin * 2.3, r.y + 0.42, r.z + cos * 2.3, -sin * 2.4, 0.5, cos * 2.4, 1.1, 0.07 + 0.08 * r.revs, 0.8, 0.8);
+      fx.smoke(r.x - sin * 2.4, r.y + 0.58, r.z + cos * 2.3, -sin * 2.4, 0.5, cos * 2.4, 1.1, 0.07 + 0.08 * r.revs, 0.8, 0.8);
     }
     if (spark && r.scraping && v > 6) fx.sparkle(r.x + cos * r.scraping + sin * (Math.random() * 3 - 1.5), r.y + 0.4, r.z + sin * r.scraping - cos * (Math.random() * 3 - 1.5), r.vx * 0.6, r.vz * 0.6, v > 25 ? 3 : 2);
     return k;

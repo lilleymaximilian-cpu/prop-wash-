@@ -46,12 +46,14 @@ export const live = {
   uBeat: { value: 0 },
   /** How wild the crowd is, 0…1. */
   uCheer: { value: 0 },
+  /** How far you can see (m) before the haze has it. */
+  uFar: { value: 620 },
 };
 
 const HAZE = /* glsl */ `
   vec3 ray = vWorldAt - cameraPosition;
   float dist = length(ray);
-  float haze = 1.0 - exp(-pow(dist / 620.0, 1.7));
+  float haze = 1.0 - exp(-pow(dist / uFar, 1.7));
   gl_FragColor.rgb = mix(gl_FragColor.rgb, duskSky(normalize(vec3(ray.x, max(ray.y, 0.0) * 0.6, ray.z))), haze);
 `;
 
@@ -84,7 +86,7 @@ export function hazy<T extends Material>(m: T, key: string, x: Extra = {}): T {
   vWorldAt = (modelMatrix * wAt).xyz;
 ${x.vertex ?? ''}`,
       )}`;
-    sh.fragmentShader = `varying vec3 vWorldAt;\nuniform float uTime;\nuniform float uBeat;\n${SKY}\n${x.top ?? ''}\n${sh.fragmentShader
+    sh.fragmentShader = `varying vec3 vWorldAt;\nuniform float uTime;\nuniform float uBeat;\nuniform float uFar;\n${SKY}\n${x.top ?? ''}\n${sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>\n${x.colour ?? ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n${x.lit ?? ''}\n${HAZE}`)}`;
   };
@@ -176,6 +178,11 @@ export class Dusk {
       (o.geometry as { dispose(): void }).dispose();
       (o.material as Material).dispose();
     });
+  }
+
+  /** Clear air for the shot from above, or the usual haze. */
+  clear(on: boolean): void {
+    live.uFar.value = on ? 1700 : 620;
   }
 
   /** The sun's shadows are only worked out round here. */
