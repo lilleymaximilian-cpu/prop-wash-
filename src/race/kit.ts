@@ -15,7 +15,9 @@ import {
   Points,
   Quaternion,
   ShaderMaterial,
+  ShapeUtils,
   SRGBColorSpace,
+  Vector2,
   Vector3,
   type Material,
   type Object3D,
@@ -26,7 +28,7 @@ import { terrainHeight } from '../world/terrain';
 import { hazy, live, matt } from './dusk';
 import { LAKE, type Lamps, SPAN, WALL } from './road';
 import { dice, Sculpt } from './sculpt';
-import { BLOOD, BONE, crowdTexture, css, FANS, fenceTexture, glowTexture, INK, LIFE, trace, windowsTexture } from './textures';
+import { BLOOD, BONE, crowdTexture, css, FANS, fenceTexture, glowTexture, INK, LIFE, trace, windowsTexture, PNKY, PNKY_W, pnky } from './textures';
 import type { Track } from './track';
 
 const STEEL = 0x3a3f47;
@@ -236,8 +238,8 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     // Front wall with its banner, seats, and the frame below.
     k.box(0, (base + low - 1) / 2, -0.15, long, base - low + 1, 0.3, DARK);
     g.box(0, base + 0.02, 0.03, long, 0.07, 0.05, [LIFE, BLOOD, LIFE, ICE][look % 4]!);
-    signs.hang(k, ['ad0', 'ad1', 'ad2', 'ad3'][look % 4]!, -long / 4, base - 0.52, 0.03, Math.min(long / 2 - 1, 7.6), 0.86);
-    signs.hang(k, ['ad2', 'ad3', 'ad0', 'ad1'][look % 4]!, long / 4, base - 0.52, 0.03, Math.min(long / 2 - 1, 7.6), 0.86);
+    signs.hang(k, ['ad0', 'pnkyK', 'ad2', 'pnkyW'][look % 4]!, -long / 4, base - 0.52, 0.03, Math.min(long / 2 - 1, 7.6), 0.86);
+    signs.hang(k, ['pnkyW', 'ad3', 'pnkyK', 'ad1'][look % 4]!, long / 4, base - 0.52, 0.03, Math.min(long / 2 - 1, 7.6), 0.86);
     const people: { x: number; y: number; z: number; yaw: number }[] = [];
     k.spot(0, 0, 1, p4);
     const fx = p4.x;
@@ -378,6 +380,24 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     taken.push([p4.x, p4.z, 9]);
   }
 
+  /** A lit hoarding for the PNKY team, on two lattice legs, facing the cars as they come. */
+  function hoarding(s: number, side: number, away: number, w: number, up: number, yaw: number, white = false): void {
+    const { k, g } = bin(s);
+    const h = w * 0.36;
+    const d = edge(s, side) + side * away;
+    const low = drop(s, d);
+    for (const q of [k, g]) q.at(t, s, d, 0, yaw);
+    for (const x of [-w * 0.34, w * 0.34]) k.truss([x, low - 1, -0.8], [x, up + h * 0.8, -0.8], 0.75, STEEL, 1.6, 0.05);
+    k.box(0, up + h / 2, -0.28, w + 0.4, h + 0.4, 0.45, white ? 0xd8d8d4 : 0x101012, '');
+    signs.hang(k, white ? 'pnkyBigW' : 'pnkyBigK', 0, up + h / 2, 0, w, h);
+    g.box(0, up - 0.32, 0.02, w + 0.4, 0.06, 0.08, 0xffffff);
+    g.box(0, up + h + 0.32, 0.02, w + 0.4, 0.06, 0.08, 0xffffff);
+    k.spot(0, 0, 6, p4);
+    lamps.add(p4.x, p4.y, p4.z, 9, 0xf4f6ff, 0.4);
+    t.point(s, d, p4);
+    taken.push([p4.x, p4.z, 9]);
+  }
+
   // ---------------------------------------------------------------- the start: THE PULSE
 
   const L = t.length;
@@ -395,7 +415,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     // Two leaning towers, a deep bridge between, and a heart's trace across it in light.
     for (const side of [-1, 1]) {
       k.box(side * (w + 0.4), -0.2, 0, 3.4, 2.6, 4.2, CONCRETE);
-      signs.hang(k, 'ad1', side * (w + 0.4), 0.4, 2.12, 3, 0.7);
+      signs.hang(k, 'pnkyS', side * (w + 0.4), 0.4, 2.12, 3, 0.8);
       k.truss([side * (w + 0.8), 1, 0], [side * (w - 0.2), 8.2, 0], 1.5, STEEL, 1.9, 0.09);
       k.plate([[side * (w - 1.0), 1.4], [side * (w - 0.9), 1.4], [side * (w - 1.7), 12.2], [side * (w - 1.95), 12.2]].map(([x, y]) => [x!, y!] as [number, number]), 0, 2.2, BLOOD);
       g.bar([side * (w - 1.05), 1.4, 1.15], [side * (w - 1.95), 12.2, 1.15], 0.07, LIFE);
@@ -488,6 +508,18 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
         k.quad(at(j / n, 0), at((j + 1) / n, 0), at((j + 1) / n, 0.42), at(j / n, 0.42), 0x2fbf72, 0.8);
       }
     }
+    // PNKY, right across the road where everyone's flat out: stretched, so it reads from a low seat.
+    const [wide, long] = [11, 15];
+    const lay = (x: number, y: number) => on(228 + ((100 - y) / 100) * long, (x / PNKY_W - 0.5) * wide);
+    for (const l of PNKY) {
+      const ring = l.edge.map(([x, y]) => new Vector2(x, y));
+      const holes = l.hole ? [l.hole.map(([x, y]) => new Vector2(x, y))] : [];
+      const all = [...ring, ...holes.flat()];
+      for (const f of ShapeUtils.triangulateShape(ring, holes)) {
+        const [a, b, c] = f.map((i) => lay(l.x + all[i]!.x, all[i]!.y));
+        k.tri(a!, c!, b!, 0xffffff);
+      }
+    }
     const m = keep(matt('paint', { vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: DoubleSide }));
     const o = new Mesh(k.build(), m);
     // (Flat on the road, whichever way round it was laid.)
@@ -553,7 +585,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
 
   /** The pit building: open garages under a glazed gallery, teams' names over the doors, a wall of timing screens. */
   function pits(from: number, to: number): void {
-    const names = ['pit0', 'pit1', 'pit2', 'pit3', 'pit4', 'pit5'];
+    const names = ['pit0', 'pit1', 'pnkyPit', 'pit2', 'pit3', 'pit4'];
     const bays = Math.round((to - from) / 13);
     const long = (to - from) / bays;
     for (let i = 0; i < bays; i++) {
@@ -983,6 +1015,10 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
   for (const s of [hair - 22, hair + 28, hair + 64, hair + 104]) mast(s, 1, 0xe8edff, 16);
   mast(hair + 46, -1);
   screen(hair + 46, -1, 13, 15, 8, 3.2, -Math.PI / 2);
+  hoarding(bendAt + 14, -1, 7, 12, 3.6, 0.35);
+  hoarding(bypass - 26, -1, 6, 10, 3.4, 0.3, true);
+  hoarding(ward + 34, 1, 8, 11, 5.4, -0.3);
+  hoarding(hair - 6, 1, 8, 13, 4.4, -0.3, true);
   vein(flat + 10, hair - 4, 1, LIFE, 0, 1.2);
   vein(flat + 10, L - 40, -1, LIFE, 0, 1.2);
 
@@ -1521,8 +1557,25 @@ function paintSigns(b: Signs, t: Track): void {
   b.paint('ad1', 640, 74, plain('#0b0d12', '#f5c518', 'KRANK  MOTOR OIL', 0.86));
   b.paint('ad2', 640, 74, plain('#f3efe4', '#6a1fd0', 'HALCYON  AUDIO', 0.86));
   b.paint('ad3', 640, 74, plain('#1746ff', '#ffffff', 'VOLTAIC  BATTERIES', 0.86));
-  const teams = [['IRON LUNG RACING', '#c0202d'], ['SECOND WIND', '#12a86b'], ['NINE LIVES GP', '#e0dccf'], ['TEAM OVERTAKER', '#ff7a1a'], ['VOLTAIC WORKS', '#3e6bff'], ['GRIPWELL', '#f5c518']] as const;
+  const teams = [['IRON LUNG RACING', '#c0202d'], ['SECOND WIND', '#12a86b'], ['TEAM OVERTAKER', '#ff7a1a'], ['VOLTAIC WORKS', '#3e6bff'], ['GRIPWELL', '#f5c518']] as const;
   teams.forEach(([n, c], i) => b.paint(`pit${i}`, 660, 56, plain('#0b0d12', c, n, 0.9)));
+  // PNKY, the esports team: black and white, nothing else.
+  const team = (back: string, front: string, size: number, wide = false, under = false) => (g: CanvasRenderingContext2D, w: number, h: number) => {
+    g.fillStyle = back;
+    g.fillRect(0, 0, w, h);
+    pnky(g, wide ? w * 0.36 : w / 2, h / 2, h * size, front, under);
+    if (!wide) return;
+    g.fillStyle = front;
+    g.fillRect(w * 0.6, h * 0.22, 2, h * 0.56);
+    g.font = `700 ${h * 0.5}px 'Raj', sans-serif`;
+    g.fillText('ESPORTS', w * 0.76, h * 0.54);
+  };
+  b.paint('pnkyK', 640, 74, team('#0a0a0b', '#f4f4f2', 0.62, true));
+  b.paint('pnkyW', 640, 74, team('#f4f4f2', '#0a0a0b', 0.62, true));
+  b.paint('pnkyPit', 660, 56, team('#f4f4f2', '#0a0a0b', 0.64, true));
+  b.paint('pnkyS', 300, 80, team('#0a0a0b', '#f4f4f2', 0.6));
+  b.paint('pnkyBigK', 1000, 360, team('#0a0a0b', '#f4f4f2', 0.52, false, true));
+  b.paint('pnkyBigW', 1000, 360, team('#f4f4f2', '#0a0a0b', 0.52, false, true));
   b.paint('heartplate', 640, 70, plain('#1a0508', '#ff4a58', 'H E A R T B R E A K', 0.9));
 }
 
@@ -1560,6 +1613,8 @@ function screenPicture(): CanvasTexture {
   g.fillText('172', 836, 474);
   g.font = "400 36px 'Bebas', 'Raj', sans-serif";
   g.fillText('BPM', 944, 510);
+  // The team's name in the corner.
+  pnky(g, 150, 516, 50, '#f4f4f2');
   g.globalCompositeOperation = 'destination-out';
   g.lineWidth = 13;
   g.lineJoin = 'round';

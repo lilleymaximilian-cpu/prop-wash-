@@ -107,15 +107,48 @@ export const STRIP_M = 32;
 const NAMES_A = [
   ['ADRENAL', '#ff2b3d', '#ffffff', 'ENERGY'],
   ['KRANK', '#0b0d12', '#f5c518', 'MOTOR OIL'],
-  ['NINE LIVES', '#f3efe4', '#0b0d12', 'INSURANCE'],
+  ['PNKY', '#f4f4f2', '#0a0a0b', 'ESPORTS'],
   ['VOLTAIC', '#1746ff', '#ffffff', 'BATTERIES'],
 ] as const;
 const NAMES_B = [
   ['GRIPWELL', '#f5c518', '#0b0d12', 'TYRES'],
   ['SECOND WIND', '#12a86b', '#ffffff', 'TURBOS'],
   ['HALCYON', '#ffffff', '#6a1fd0', 'AUDIO'],
-  ['OVERTAKER', '#0b0d12', '#ff7a1a', 'BRAKES'],
+  ['PNKY', '#0a0a0b', '#f4f4f2', 'ESPORTS'],
 ] as const;
+
+/** The PNKY esports team's name, drawn as shapes (100 tall): each letter's outline, any hole in it, and where it starts. */
+type Outline = readonly (readonly [number, number])[];
+export const PNKY: readonly { x: number; edge: Outline; hole?: Outline }[] = [
+  { x: 0, edge: [[0, 0], [62, 0], [80, 18], [80, 48], [62, 66], [26, 66], [26, 100], [0, 100]], hole: [[26, 23], [26, 43], [50, 43], [55, 38], [55, 28], [50, 23]] },
+  { x: 92, edge: [[0, 0], [28, 0], [60, 54], [60, 0], [86, 0], [86, 100], [58, 100], [26, 46], [26, 100], [0, 100]] },
+  { x: 190, edge: [[0, 0], [26, 0], [26, 37], [53, 0], [84, 0], [50, 47], [87, 100], [56, 100], [33, 66], [26, 75], [26, 100], [0, 100]] },
+  { x: 281, edge: [[0, 0], [30, 0], [46, 33], [62, 0], [92, 0], [59, 62], [59, 100], [33, 100], [33, 62]] },
+];
+export const PNKY_W = 373;
+/** Its wordmark on a canvas, the middle at (x, y), `h` tall; `under` puts ESPORTS on a line beneath, as wide as the name. */
+export function pnky(g: CanvasRenderingContext2D, x: number, y: number, h: number, colour: string, under = false): void {
+  const k = h / 100;
+  g.save();
+  g.translate(x - (PNKY_W * k) / 2, y - h / 2 - (under ? h * 0.2 : 0));
+  g.scale(k, k);
+  g.fillStyle = colour;
+  for (const l of PNKY) {
+    g.beginPath();
+    for (const ring of l.hole ? [l.edge, l.hole] : [l.edge]) {
+      ring.forEach(([a, b], i) => (i ? g.lineTo(l.x + a, b) : g.moveTo(l.x + a, b)));
+      g.closePath();
+    }
+    g.fill('evenodd');
+  }
+  if (under) {
+    g.font = "700 30px 'Raj', sans-serif";
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    [...'ESPORTS'].forEach((c, i) => g.fillText(c, 11 + (i * (PNKY_W - 22)) / 6, 131));
+  }
+  g.restore();
+}
 
 /** A heartbeat trace from (x0, y) to x1, `h` tall. */
 export function trace(g: CanvasRenderingContext2D, x0: number, x1: number, y: number, h: number): void {
@@ -172,6 +205,16 @@ export function wallSheet(): CanvasTexture {
     names.forEach(([name, back, front, what], i) => {
       g.fillStyle = back;
       g.fillRect(i * w, 0, w, row);
+      if (name === 'PNKY') {
+        // Plain and clean: just the name.
+        pnky(g, i * w + w * 0.4, row * 0.5, row * 0.62, front);
+        g.fillStyle = front;
+        g.fillRect(i * w + w * 0.68, row * 0.2, 3, row * 0.6);
+        g.textAlign = 'left';
+        g.font = `700 ${row * 0.32}px 'Raj', sans-serif`;
+        g.fillText(what, i * w + w * 0.71, row * 0.53, w * 0.24);
+        return;
+      }
       g.fillStyle = front;
       g.globalAlpha = 0.16;
       for (let k = 0; k < 7; k++) {
