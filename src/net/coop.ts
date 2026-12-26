@@ -868,6 +868,7 @@ export class Coop {
       f: Array.isArray(msg.f) ? (msg.f as unknown[]).map((v) => num(v)) : undefined,
       w: num(msg.w),
       e: num(msg.e),
+      pn: num(msg.pn),
       l: typeof msg.l === 'string' ? msg.l : undefined,
       r: Number.isInteger(msg.r) && (msg.r as number) > 0 && (msg.r as number) < 100 ? (msg.r as number) : undefined,
       st: num(msg.st),
