@@ -13,21 +13,35 @@ export const HANDLING = {
   // Engine
   /** Top speed on the flat. */
   top: 74,
-  /** Push off the line (m/s²), and how it holds up as you go faster (higher = stronger mid-range). */
-  launch: 16.5,
-  midRange: 2.3,
+  /**
+   * A real gearbox: each gear pushes by the engine's power over its top speed (GEARS below), so it
+   * shoves hard in second and has to work for it in fifth. `power` is watts per kilo of car;
+   * `launch` the most the back tyres can put down from rest (m/s²).
+   */
+  power: 400,
+  launch: 10.6,
+  /** The foot's travel: how fast the throttle and brakes build and let go (full pedals a second). */
+  gasOn: 6.5,
+  gasOff: 11,
+  biteOn: 8,
+  biteOff: 13,
+  /** Changing up: how long (s), and the share of the push that's left while it does. */
+  shiftSec: 0.17,
+  shiftPush: 0.15,
+  /** Lifting off, the engine holds it back: this much at full revs (m/s²). */
+  engineBrake: 2,
   reverseTop: 10,
   reversePush: 9,
   /** Slowing on its own: rolling, and air (× speed²). */
   rolling: 0.5,
-  air: 0.00045,
+  air: 0.0007,
   /** Hills: share of gravity you feel along the road. */
   hills: 0.7,
 
   // Brakes
   /** Full brakes (m/s²), and how much more they bite at speed (per m/s). */
-  brake: 24,
-  brakeAtSpeed: 0.1,
+  brake: 13,
+  brakeAtSpeed: 0.075,
   /** Share of the turn given up under full brakes, so the back never steps out. */
   brakeCalm: 0.06,
 
@@ -39,7 +53,7 @@ export const HANDLING = {
   /** Stick feel: 1 = straight line, more = finer near the middle. */
   stickCurve: 1.35,
   /** How fast the car takes up the turn asked for (1/s): higher = sharper. */
-  turnIn: 24,
+  turnIn: 17,
   /** Tightest circle at a crawl (m radius). */
   tightest: 5.2,
   /** Share of the tyres' grip full lock uses: at low speed, and at top speed (calmer). */
@@ -48,7 +62,7 @@ export const HANDLING = {
 
   // Grip
   /** Cornering grip (m/s²), and the extra for speed (downforce, per m/s). */
-  grip: 18.5,
+  grip: 16,
   downforce: 0.09,
   /** How quickly a small slide is caught (1/s). */
   settle: 13,
@@ -65,8 +79,8 @@ export const HANDLING = {
   driftScrub: 2.2,
   /** Pulled back straight below this angle; a held drift gives a kick of speed on the way out (m/s, for each second held, and the most). */
   driftEnds: 0.13,
-  driftKick: 2.2,
-  driftKickMost: 4.5,
+  driftKick: 1.1,
+  driftKickMost: 2.2,
 
   // Launch: revs when the lights go green (0 idle … 1 red line)
   revsUp: 0.95,
@@ -74,7 +88,7 @@ export const HANDLING = {
   perfectFrom: 0.62,
   perfectTo: 0.84,
   /** Extra push, for how long. Over the top: wheelspin, with this share of the push, for how long. */
-  perfectPush: 1.32,
+  perfectPush: 1.25,
   perfectSec: 1.5,
   spinPush: 0.42,
   spinSec: 1.25,
@@ -85,16 +99,16 @@ export const HANDLING = {
   towPush: 0.16,
 
   // The body on its springs (looks only)
-  roll: 0.0042,
-  squat: 0.0021,
-  dive: 0.0026,
-  spring: 95,
-  damp: 11,
+  roll: 0.0056,
+  squat: 0.0042,
+  dive: 0.0044,
+  spring: 62,
+  damp: 8.6,
   kerbShake: 0.018,
 } as const;
 
-/** Gears, for the engine's note and the dip as it changes up: the top speed of each. */
-export const GEARS = [15, 26, 38, 50, 62, 78] as const;
+/** The top speed of each gear (m/s). Long ones: you hear every gear wind all the way out. */
+export const GEARS = [19.5, 37, 53.5, 68, 80] as const;
 
 // ---------------------------------------------------------------------------
 // WALLS: what a barrier costs
@@ -152,7 +166,7 @@ export const VIEW = {
   back: 5.7,
   up: 2.05,
   /** How quickly it swings round after the car (1/s). */
-  follow: 13,
+  follow: 10.5,
   /** Widens with speed. */
   fov: 60,
   fovFast: 80,

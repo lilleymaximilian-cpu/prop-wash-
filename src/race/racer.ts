@@ -126,11 +126,12 @@ export class Racer {
     this.vx = Math.sin(this.heading) * speed;
     this.vz = -Math.cos(this.heading) * speed;
     this.forward = speed;
-    this.side = this.yawRate = this.steer = this.gas = this.brakeAt = 0;
+    this.side = this.yawRate = this.steer = this.gas = this.bite = this.brakeAt = this.shifted = 0;
     this.leanP = this.leanR = this.leanPv = this.leanRv = 0;
     this.hit = this.hitLoss = this.scraping = this.cut = this.drift = this.driftFor = this.boost = this.spin = this.tow = this.sore = this.steady = 0;
     this.off = 9;
     this.gear = 0;
+    while (this.gear < GEARS.length - 1 && speed > GEARS[this.gear]! * 0.97) this.gear++;
     this.braking = false;
     this.settle(1);
     this.keep();
@@ -189,21 +190,27 @@ export class Racer {
     const along = Math.cos(turn(this.heading - this.track.heading(this.s)));
 
     // Along the car: engine, brakes, air, hills.
-    this.gas = p.gas;
-    this.brakeAt = u > 0.5 ? p.brake : 0;
+    // (The pedals have travel: the push and the bite build up, they don't just appear.)
+    this.gas = towards(this.gas, p.gas, H.gasOn * dt, H.gasOff * dt);
+    this.bite = towards(this.bite, p.brake, H.biteOn * dt, H.biteOff * dt);
+    this.brakeAt = u > 0.5 ? this.bite : 0;
     this.braking = this.brakeAt > 0.1;
     let a = 0;
     if (u > -0.3) {
-      let push = p.gas * H.launch * Math.max(0, 1 - Math.pow(Math.max(0, u) / (H.top * (1 + 0.05 * this.tow)), H.midRange));
-      if (this.boost > 0) push = push * H.perfectPush + 2.5 * p.gas;
+      // The engine through the gear it's in, or what the tyres can put down if that's less.
+      const wound = Math.min(1, Math.max(0, u) / GEARS[this.gear]!);
+      const pull = (H.power / GEARS[this.gear]!) * (0.8 + 0.2 * Math.min(1, wound / 0.75));
+      let push = this.gas * Math.min(H.launch + 0.05 * u, pull) * Math.max(0, 1 - Math.pow(Math.max(0, u) / (H.top * (1 + 0.05 * this.tow)), 10));
+      if (this.shifted > 0 && this.shiftUp) push *= H.shiftPush;
+      if (this.boost > 0) push *= H.perfectPush;
       if (this.spin > 0) push *= H.spinPush;
       push *= 1 + H.towPush * this.tow;
       if (this.cut > 0) push *= 0.12;
       a += push * (1 - 0.7 * p.handbrake);
-    } else a += p.gas * H.brake;
-    if (u > 0.4) a -= p.brake * (H.brake + H.brakeAtSpeed * u);
+    } else a += this.gas * H.brake;
+    if (u > 0.4) a -= this.bite * (H.brake + H.brakeAtSpeed * u);
     else if (u > -H.reverseTop) a -= p.brake * H.reversePush;
-    a -= Math.sign(u) * (p.handbrake * 6 + H.rolling + H.air * u * u);
+    a -= Math.sign(u) * (p.handbrake * 6 + H.rolling + H.air * u * u + (Math.abs(u) > 3 ? H.engineBrake * (1 - this.gas) * this.revs : 0));
     const i = Math.floor(this.track.wrap(this.s) / this.track.step) % this.track.n;
     const slope = (this.track.y[(i + 2) % this.track.n]! - this.track.y[(i + this.track.n - 2) % this.track.n]!) / (4 * this.track.step);
     a -= 9.81 * H.hills * slope * along;
@@ -317,18 +324,27 @@ export class Racer {
   /** Gear and revs, from the speed. */
   private engine(dt: number): void {
     const u = Math.abs(this.forward);
-    if (this.gear < GEARS.length - 1 && u > GEARS[this.gear]!) {
-      this.gear++;
-      this.shifted = 0.09;
-    } else if (this.gear > 0 && u < GEARS[this.gear - 1]! * 0.86) this.gear--;
     if (this.shifted > 0) this.shifted -= dt;
-    const lo = this.gear ? GEARS[this.gear - 1]! * 0.72 : 0;
-    const at = 0.28 + 0.68 * Math.min(1, Math.max(0, (u - lo) / (GEARS[this.gear]! - lo)));
-    const to = this.spin > 0 && this.gas > 0.3 ? 1 : this.gear === 0 ? Math.max(at, 0.12 + 0.4 * this.gas) : at;
+    else if (this.gear < GEARS.length - 1 && u > GEARS[this.gear]! * 0.985) {
+      this.gear++;
+      this.shifted = H.shiftSec;
+      this.shiftUp = true;
+    } else if (this.gear > 0 && u < GEARS[this.gear - 1]! * 0.8) {
+      // Down a gear, with a blip of the throttle.
+      this.gear--;
+      this.shifted = H.shiftSec;
+      this.shiftUp = false;
+    }
+    // The engine turns with the wheels: a change up drops it by the gap between the gears.
+    const at = 0.12 + 0.86 * Math.min(1, u / GEARS[this.gear]!);
+    const to = this.spin > 0 && this.gas > 0.3 ? 1 : this.gear === 0 ? Math.max(at, 0.12 + 0.54 * this.gas) : at;
     this.revs += (to - this.revs) * Math.min(1, 16 * dt);
   }
-  /** Seconds left of the change of gear. */
+  /** Seconds left of the change of gear, and whether it's going up one. */
   shifted = 0;
+  shiftUp = true;
+  /** How hard the brakes are on by now, 0–1. */
+  private bite = 0;
 
   /**
    * Kept between the barriers. A hit costs speed by its angle and throws the
@@ -509,6 +525,11 @@ export class Racer {
     out.scuffs = this.scuffs;
     return out;
   }
+}
+
+/** From `a` towards `b`, by at most `up` rising or `down` falling. */
+function towards(a: number, b: number, up: number, down: number): number {
+  return a < b ? Math.min(b, a + up) : Math.max(b, a - down);
 }
 
 /** Share of speed a hit at `deg` degrees takes. */

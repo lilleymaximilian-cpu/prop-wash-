@@ -71,6 +71,12 @@ const TYRE_RATE = 1.3;
 const MAX_DIVE = 14;
 const ahead = new Vector3();
 const GEARS = 5;
+/**
+ * The supercar's gearbox: the top of each gear, as a share of its top speed. Long ones, so each is
+ * heard winding out; between them the push goes for a moment (s).
+ */
+const LONG_GEARS = [0.27, 0.5, 0.72, 0.9, 1.05];
+const SHIFT_SEC = 0.17;
 /** Extra deceleration with the handbrake full on, as a fraction of the car's footbrake. */
 const HANDBRAKE_STOP = 0.5;
 /** The light bar's face, off and lit. */
@@ -364,6 +370,8 @@ export class Car {
 
   /** Park it at (x, z) facing `headingDeg`, standing still, on whatever is there. */
   park(x: number, z: number, headingDeg: number, top = 400): void {
+    this.gear = 0;
+    this.shifting = 0;
     this.pos.set(x, 0, z);
     this.heading = (headingDeg * Math.PI) / 180;
     this.pos.y = this.floorAt(x, z, top);
@@ -404,15 +412,41 @@ export class Car {
     return this.airborne ? 0 : Math.min(1, Math.max(0, Math.abs(this.side) - 1.5) / 8);
   }
 
-  /** Engine revs 0–1 for the sound: rising through each of five gears. */
+  /** The supercar's gear, seconds left of changing it, and which way. */
+  private gear = 0;
+  private shifting = 0;
+  private shiftUp = true;
+
+  /** Which gear the supercar should be in, and the change into it. */
+  private gearbox(dt: number): void {
+    if (this.shifting > 0) {
+      this.shifting -= dt;
+      return;
+    }
+    const r = Math.abs(this.speed) / this.spec.topSpeed;
+    const up = this.gear < LONG_GEARS.length - 1 && r > LONG_GEARS[this.gear]! * 0.985;
+    const down = this.gear > 0 && r < LONG_GEARS[this.gear - 1]! * 0.8;
+    if (!up && !down) return;
+    this.gear += up ? 1 : -1;
+    this.shifting = SHIFT_SEC;
+    this.shiftUp = up;
+  }
+
+  /** Engine revs 0–1 for the sound: rising through each of its gears. */
   get revs(): number {
     const r = Math.min(0.999, Math.abs(this.speed) / this.spec.topSpeed);
+    if (this.spec.kind === 'supercar') {
+      const turning = Math.min(1, r / LONG_GEARS[this.gear]!);
+      return 0.15 + 0.85 * (this.gear ? turning : Math.max(turning, 0.3 * this.gas));
+    }
     const inGear = (r * GEARS) % 1;
     return 0.15 + 0.85 * (r < 1 / GEARS ? r * GEARS : 0.35 + 0.65 * inGear);
   }
 
   /** How hard the engine is working, 0–1. */
   get load(): number {
+    // Changing up, the throttle's cut; changing down, it's blipped.
+    if (this.shifting > 0) return this.shiftUp ? 0 : 0.55;
     return this.gas;
   }
 
@@ -606,6 +640,8 @@ export class Car {
     const brake = input?.brake ?? 0;
     const hb = input?.handbrake ?? 0;
     this.gas = gas;
+    if (s.kind === 'supercar') this.gearbox(dt);
+    else this.shifting = 0;
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
     right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
 
@@ -615,7 +651,7 @@ export class Car {
       if (!input) a -= Math.sign(this.speed) * s.brake * 0.8;
       else {
         // With the rear wheels locked, the engine can't push much.
-        const drive = 1 - 0.7 * hb;
+        const drive = (1 - 0.7 * hb) * (this.shifting > 0 && this.shiftUp ? 0.15 : 1);
         if (this.speed > -0.5) a += gas * drive * s.accel * Math.max(0, 1 - this.speed / s.topSpeed);
         else a += gas * s.brake;
         if (this.speed > 0.5) a -= brake * s.brake;

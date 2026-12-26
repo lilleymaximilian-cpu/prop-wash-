@@ -835,7 +835,7 @@ export class Race {
     if (this.t >= 0 && y.gear !== this.gearWas) this.sound.shift(y.gear > this.gearWas);
     this.gearWas = y.gear;
     const film = !this.skipped && this.t < -RACE.countdown;
-    const load = y.shifted > 0 ? 0 : y.gas;
+    const load = y.shifted > 0 ? (y.shiftUp ? 0 : 0.55) : y.gas;
     const show = film && this.shot === 2 ? 0.45 + 0.4 * Math.sin(this.t * 5) ** 2 : 0;
     const revs = film ? show : y.revs;
     if ((film && !show) || this.sound.real) this.deps.engine(null);
@@ -854,7 +854,7 @@ export class Race {
       const far = Math.hypot(dx, dz);
       const side = far > 0.5 ? (dx * Math.cos(y.heading) + dz * Math.sin(y.heading)) / far : 0;
       const closing = far > 0.5 ? -((o.vx - y.vx) * dx + (o.vz - y.vz) * dz) / far : 0;
-      this.sound.other(i, o.revs, o.gas, far, side, closing);
+      this.sound.other(i, o.revs, o.shifted > 0 ? (o.shiftUp ? 0 : 0.5) : o.gas, far, side, closing);
     }
   }
 

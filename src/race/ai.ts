@@ -91,7 +91,7 @@ export class RacingLine {
       v[i] = w;
     }
     for (let round = 0; round < 2; round++) {
-      for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * HANDLING.brake * brake * DS));
+      for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * (HANDLING.brake + HANDLING.brakeAtSpeed * v[i]!) * brake * DS));
     }
     return v;
   }

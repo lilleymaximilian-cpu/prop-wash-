@@ -64,6 +64,9 @@ export class V10 {
   private readonly runs: { src: AudioBufferSourceNode; gain: GainNode; at: number }[];
   private starting: { src: AudioBufferSourceNode; gain: GainNode; from: number } | null = null;
   private was = 0;
+  /** Engine speed as heard: it has a heavy flywheel, so it takes a moment to drop or be blipped up. */
+  private note = IDLE;
+  private last = 0;
 
   /** Only once `v10Ready()`. */
   constructor(
@@ -131,10 +134,14 @@ export class V10 {
       if (load > 0.3 && s > CATCH) this.cutStart(0.09);
       else up = Math.max(0, Math.min(1, (s - CATCH - 0.3) / (SETTLED - CATCH - 0.3)));
     }
-    const f = IDLE + (RED - IDLE) * Math.max(0, Math.min(1, revs));
-    // A change of gear: the drive's cut for an instant.
-    const dip = this.was - f > 5 && load > 0.3;
-    this.was = f;
+    const goal = IDLE + (RED - IDLE) * Math.max(0, Math.min(1, revs));
+    const dt = Math.min(0.1, Math.max(0, t - this.last));
+    this.last = t;
+    this.note += (goal - this.note) * (1 - Math.exp(-dt * 17));
+    const f = this.note;
+    // A sudden drop with the throttle still open (a car whose gearbox doesn't say it's changing): cut the drive for an instant.
+    const dip = this.was - goal > 5 && load > 0.3;
+    this.was = goal;
     // Coasting, the softer loops carry on further up.
     const lazy = 1 + 0.22 * (1 - load);
     let lo = 0;

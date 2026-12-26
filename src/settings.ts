@@ -308,7 +308,8 @@ export function saveBestRaceLap(t: number): void {
 }
 
 // (The circuit was rebuilt: laps of the old one don't count.)
-const RACE_KEY = 'propwash.race.best2';
+// (New name when the car's pace changes: a lap from a quicker car could never be beaten.)
+const RACE_KEY = 'propwash.race.best2.v10';
 
 export function saveBestLap(lap: number | null): void {
   try {
