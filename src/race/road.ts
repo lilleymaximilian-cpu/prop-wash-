@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Mesh, Vector3, type Material, type Texture } from 'three';
 import { terrainHeight } from '../world/terrain';
+import { BARS_SEEN, carGlints } from '../strike/townCar';
 import { matt } from './dusk';
 import type { SectionId } from './layout';
 import { STRIP, STRIP_M, STRIPS } from './textures';
@@ -183,6 +184,8 @@ export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, g
         vec3 look = normalize(vWorldAt - cameraPosition);
         vec3 rf = reflect(look, normalize(mix(vec3(0.0, 1.0, 0.0), vec3((g1.r - 0.5) * 0.45, 1.0, (g2.g - 0.5) * 0.3), 0.35)));
         float sheen = pow(max(dot(rf, uSun), 0.0), 26.0) * (0.35 + 0.9 * rub) * (1.0 - vPaint.z);
+        // The light bars under the bridge, long and soft in the tarmac.
+        gl_FragColor.rgb += vec3(0.80, 0.88, 1.0) * barsSeen(vWorldAt, reflect(look, vec3(0.0, 1.0, 0.0)), 0.55) * (0.015 + 0.34 * pow(1.0 - max(-look.y, 0.0), 6.0)) * (0.7 + 0.5 * g1.r);
         gl_FragColor.rgb += vec3(1.0, 0.5, 0.24) * sheen * 0.55 + vLamp * pow(1.0 - max(-look.y, 0.0), 6.0) * 0.10;
       `,
     },
@@ -191,11 +194,12 @@ export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, g
   const own = roadMat.onBeforeCompile;
   roadMat.onBeforeCompile = (sh, r) => {
     own.call(roadMat, sh, r);
+    Object.assign(sh.uniforms, { uBarsAt: carGlints.uBarsAt, uBarsRun: carGlints.uBarsRun });
     sh.vertexShader = sh.vertexShader
       .replace('attribute vec4 paint;', 'attribute vec4 paint; attribute vec3 lamp; attribute vec3 kerbA; attribute vec3 kerbB; attribute vec3 vergeC; varying vec3 vLamp; varying vec3 vKerbA; varying vec3 vKerbB; varying vec3 vVerge;')
       .replace('vPaint = paint;', 'vPaint = paint; vLamp = lamp; vKerbA = kerbA; vKerbB = kerbB; vVerge = vergeC;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('varying vec4 vPaint;', 'uniform vec4 uBeams[4]; uniform vec4 uStops[4]; varying vec4 vPaint; varying vec3 vLamp; varying vec3 vKerbA; varying vec3 vKerbB; varying vec3 vVerge;')
+      .replace('varying vec4 vPaint;', `uniform vec4 uBeams[4]; uniform vec4 uStops[4]; ${BARS_SEEN} varying vec4 vPaint; varying vec3 vLamp; varying vec3 vKerbA; varying vec3 vKerbB; varying vec3 vVerge;`)
       .replaceAll('VERGE_COLOUR', 'vVerge')
       .replaceAll('KERB_A', 'vKerbA')
       .replaceAll('KERB_B', 'vKerbB')

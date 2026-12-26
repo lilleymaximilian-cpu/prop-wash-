@@ -252,7 +252,7 @@ export class Race {
 
   /** The cars' paint shines with this sky (the game puts its own back afterwards). */
   light(): void {
-    setTownCarLight(this.world.dusk.reflections as Texture, false);
+    setTownCarLight(this.world.dusk.reflections as Texture, false, 2.6, 0.5);
   }
 
   get net(): boolean {

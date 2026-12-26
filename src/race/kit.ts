@@ -26,6 +26,7 @@ import {
 import { TERRACES } from '../world/layout';
 import { terrainHeight } from '../world/terrain';
 import { hazy, live, matt } from './dusk';
+import { carGlints } from '../strike/townCar';
 import { LAKE, type Lamps, SPAN, WALL } from './road';
 import { dice, Sculpt } from './sculpt';
 import { BLOOD, BONE, crowdTexture, css, FANS, fenceTexture, glowTexture, INK, LIFE, trace, windowsTexture, PNKY, PNKY_W, esports, pnky } from './textures';
@@ -60,6 +61,9 @@ export interface Kit {
   near(x: number, z: number): void;
   dispose(): void;
 }
+
+/** The light bars under the bridge: how many, metres between them, and how wide. */
+const BARS = { many: 7, gap: 2.8, wide: 10.4 };
 
 /** Signs share one picture, so they're all drawn at once. */
 class Signs {
@@ -150,6 +154,8 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
   /** Things with a plainer version for when they're far off. */
   const swaps: { near: Object3D; far: Object3D; x: number; z: number; r: number }[] = [];
   const halos: { x: number; y: number; z: number; size: number; hex: number; beat: number }[] = [];
+  /** Lamp heads the cars' paint mirrors: where, and how far off they're still seen in it. */
+  const heads: [number, number, number, number][] = [];
   const halo = (k: Sculpt, x: number, y: number, z: number, size: number, hex: number, beat = 0) => {
     k.spot(x, y, z, p4);
     halos.push({ x: p4.x, y: p4.y, z: p4.z, size, hex, beat });
@@ -183,6 +189,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       g.box(-side * 1.9 + x, tall - 0.09, z, 0.46, 0.05, 0.52, hex, 't');
     }
     halo(k, -side * 1.9, tall - 0.2, 0, 5.4, hex);
+    heads.push([p4.x, p4.y, p4.z, 62]);
     t.point(s, d - side * 5.5, p4);
     lamps.add(p4.x, p4.y, p4.z, 13, hex, 0.95);
   }
@@ -914,8 +921,25 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       g.box(0, 1.65, 0.14, 20, 0.07, 0.07, e === side ? BLOOD : LIFE);
       g.box(0, -0.95, 0.14, 20, 0.07, 0.07, e === side ? BLOOD : LIFE);
     }
+    // White light bars slung across the road beneath the deck: they run over your car one after another.
     t.point(low, 0, p4);
-    lamps.add(p4.x, p4.y, p4.z, 9, ICE, 0.8);
+    const roof = p4.y + 5.72;
+    carGlints.uBarsAt.value.set(p4.x, roof, p4.z, BARS.wide / 2);
+    carGlints.uBarsRun.value.set(t.at(t.tx, low), t.at(t.tz, low), BARS.gap, (BARS.many / 2) * BARS.gap);
+    for (let i = 0; i < BARS.many; i++) {
+      const s = low + (i - (BARS.many - 1) / 2) * BARS.gap;
+      for (const q of [k, g]) q.at(t, s, 0);
+      t.point(s, 0, p4);
+      const up = roof - p4.y;
+      k.box(0, up + 0.13, 0, BARS.wide + 0.5, 0.2, 0.46, DARK, '');
+      for (const x of [-BARS.wide * 0.36, BARS.wide * 0.36]) k.bar([x, up + 0.2, 0], [x, up + 1.6, 0], 0.03, STEEL, 4);
+      g.box(0, up, 0, BARS.wide, 0.07, 0.34, 0xffffff, 't');
+      t.point(s, 0, p4);
+      for (const d of [-3, 3]) {
+        t.point(s, d, p4);
+        lamps.add(p4.x, p4.y, p4.z, 3.4, 0xf0f6ff, 0.62);
+      }
+    }
   }
 
   // ---------------------------------------------------------------- THE WARD
@@ -1457,6 +1481,11 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       lampGreen.forEach((l) => (l.material = go ? green : dead));
     },
     near(x, z) {
+      heads.sort((a, b) => (a[0] - x) ** 2 + (a[2] - z) ** 2 - (b[0] - x) ** 2 - (b[2] - z) ** 2);
+      carGlints.uLamps.value.forEach((l, i) => {
+        const h = heads[i];
+        if (h) l.set(h[0], h[1], h[2], Math.max(0, Math.min(1, 2 - (2 * Math.hypot(h[0] - x, h[2] - z)) / h[3])));
+      });
       for (const w of swaps) {
         const on = (w.x - x) ** 2 + (w.z - z) ** 2 < w.r * w.r;
         w.near.visible = on;
@@ -1464,6 +1493,8 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       }
     },
     dispose() {
+      carGlints.uBarsRun.value.w = 0;
+      for (const l of carGlints.uLamps.value) l.w = 0;
       group.traverse((o) => {
         if (o instanceof Mesh || o instanceof Points) (o.geometry as BufferGeometry).dispose();
         if (o instanceof InstancedMesh) o.dispose();

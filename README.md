@@ -244,7 +244,7 @@ In co-op, the other players see your pilot (with your **P** tag), and your car w
 
 ## Race to Live
 
-Supercars, three laps, on a floodlit circuit of its own. Title menu (or pause menu) → **Race to Live** → **Start race**. Everyone drives the same car, in their own Hangar paint; your own car is back afterwards.
+Supercars, three laps, on a floodlit circuit of its own. Title menu (or pause menu) → **Race to Live** → **Start race**. Everyone drives the same car, in their own Hangar paint; your own car is back afterwards. Supercars wear a clear gloss coat (`src/strike/townCar.ts`) that mirrors the sky, the nearest floodlights and the row of white light bars under the bridge (`BARS` in `src/race/kit.ts`), which sweep over the car as it passes.
 
 - **The circuit** is 2.2 km, each part with its own look and name: the start straight past the pits and stands, the big banked bend round the beating heart (Heartbreak), fast sweepers, a chicane and a technical stretch. A quick lap takes about 45 seconds.
 - **The start:** a film of the circuit and the cars (A / Enter skips it), then 3-2-1. Hold the revs in the green on GO for a boost; too many and the wheels spin.

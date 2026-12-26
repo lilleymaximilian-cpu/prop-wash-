@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, MeshStandardMaterial, Object3D, SRGBColorSpace, type Texture } from 'three';
+import { Vector4, BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, MeshStandardMaterial, Object3D, SRGBColorSpace, type Texture } from 'three';
 
 /**
  * The town's supercar: one sculpted body (public/models/towncar.bin), with
@@ -13,7 +13,7 @@ import { BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, MeshStandardM
 
 /** What each part of the car is made of: colour, roughness, metalness, glow. Number 0 is the paint. */
 const MADE_OF: readonly (readonly [number, number, number, number])[] = [
-  [0xffffff, 0.24, 0.12, 0], // paint
+  [0xffffff, 0.24, 0.12, 0], // paint (0.24 rough marks it for the lacquer, below)
   [0x3c4650, 0.05, 0.92, 0], // glass (dark, and solid)
   [0x0b0c0e, 0.18, 0.1, 0], // gloss black
   [0x17181a, 0.5, 0.15, 0], // carbon
@@ -56,9 +56,10 @@ function light(m: MeshStandardMaterial): void {
 }
 
 /** Reflections, turned down at night. */
-export function setTownCarLight(tex: Texture, night: boolean): void {
+export function setTownCarLight(tex: Texture, night: boolean, gloss = 0.7, day = 0.3): void {
   env = tex;
-  level = night ? 0.1 : 0.5;
+  carGlints.uGloss.value = gloss;
+  level = night ? 0.1 : day;
   materials.forEach(light);
 }
 
@@ -128,18 +129,76 @@ function geometry(which: number, paint: number): BufferGeometry {
   return g;
 }
 
+/**
+ * Lights the lacquer mirrors one by one, sharp and in the right place, so they
+ * slide over the bodywork as the car goes by: up to four lamps (place, and how
+ * strong), and a row of bars hung across the road (their middle and height,
+ * then which way the road runs, metres between bars, and how far the row
+ * goes either way). Only the race has them; all off elsewhere.
+ */
+export const carGlints = {
+  uLamps: { value: [new Vector4(), new Vector4(), new Vector4(), new Vector4()] },
+  /** How strong the lacquer's reflection of the sky is: the town's picture of the sky is much brighter than the race's. */
+  uGloss: { value: 0.7 },
+  uBarsAt: { value: new Vector4() },
+  uBarsRun: { value: new Vector4(0, 1, 2, 0) },
+};
+/** Bars seen in the direction `r` from `p`: how much of one (`blur`: softer), worked out rather than drawn. */
+export const BARS_SEEN = /* glsl */ `
+uniform vec4 uBarsAt; uniform vec4 uBarsRun;
+float barsSeen(vec3 p, vec3 r, float blur) {
+  vec2 q = p.xz + r.xz * ((uBarsAt.y - p.y) / max(r.y, 0.04)) - uBarsAt.xz;
+  float u = dot(q, uBarsRun.xy);
+  float v = abs(q.x * uBarsRun.y - q.y * uBarsRun.x);
+  float soft = blur + min(fwidth(u), 0.6);
+  if (uBarsRun.w < 0.5 || r.y < 0.05) return 0.0;
+  float one = abs(fract(u / uBarsRun.z) - 0.5) * uBarsRun.z;
+  return smoothstep(0.17 + soft, max(0.17 - soft, 0.0), one) * smoothstep(1.3, 0.35, fwidth(u)) * smoothstep(uBarsRun.w + soft, uBarsRun.w - soft, abs(u)) * smoothstep(uBarsAt.w + 0.3, uBarsAt.w - 0.3, v);
+}`;
+
 /** One car's own material (so it can be charred on its own); they all share one program. */
 function makeMaterial(): MeshStandardMaterial {
   const m = new MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1, metalness: 1 });
   m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, carGlints);
     sh.vertexShader = `attribute vec4 finish; varying vec4 vFinish;\n${sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFinish = finish;')}`;
-    sh.fragmentShader = `varying vec4 vFinish;\n${sh.fragmentShader
+    sh.fragmentShader = `varying vec4 vFinish; uniform vec4 uLamps[4]; uniform float uGloss;\n${BARS_SEEN}\n${sh.fragmentShader
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(0.95, vFinish.x, step(0.5, diffuse.r));')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vFinish.y * step(0.5, diffuse.r);')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vColor.rgb * vFinish.z * step(0.5, diffuse.r);')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vFinish.w; reflectedLight.indirectSpecular *= vFinish.w; reflectedLight.directDiffuse *= mix(0.55, 1.0, vFinish.w);')}`;
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= vFinish.w; reflectedLight.indirectSpecular *= vFinish.w; reflectedLight.directDiffuse *= mix(0.55, 1.0, vFinish.w);')
+      .replace('#include <opaque_fragment>', `
+        // A coat of clear lacquer over the paint (and the glass): a second, mirror-sharp reflection that's strongest at a glance.
+        float coat = max(smoothstep(0.02, 0.0, abs(vFinish.x - 0.24)), step(vFinish.x, 0.19) * 0.8) * smoothstep(0.15, 0.6, diffuse.r);
+        if (coat > 0.01) {
+          vec3 eye = normalize(vViewPosition);
+          float glance = pow(1.0 - clamp(dot(eye, normal), 0.0, 1.0), 4.0);
+          float open = smoothstep(0.15, 0.75, vFinish.w);
+          vec3 up = inverseTransformDirection(normal, viewMatrix);
+          vec3 r = inverseTransformDirection(reflect(-eye, normal), viewMatrix);
+          vec3 at = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+          #ifdef USE_ENVMAP
+            outgoingLight += getIBLRadiance(eye, normal, 0.04) * coat * open * (0.13 + 1.1 * glance) * uGloss;
+          #endif
+          float seen = barsSeen(at, r, 0.09);
+          vec3 shine = vec3(0.95, 0.98, 1.0) * seen * (0.5 + 1.0 * glance);
+          for (int i = 0; i < 4; i++) {
+            if (uLamps[i].w < 0.01) continue;
+            float near = max(dot(r, normalize(uLamps[i].xyz - at)), 0.0);
+            shine += vec3(0.92, 0.96, 1.0) * uLamps[i].w * (pow(near, 260.0) * 1.6 + pow(near, 24.0) * 0.2);
+          }
+          outgoingLight += shine * coat * open;
+        }
+        // The bars' own light falling on the car, one after another.
+        if (uBarsRun.w > 0.5) {
+          vec3 at2 = cameraPosition - (vec4(vViewPosition, 0.0) * viewMatrix).xyz;
+          float u2 = dot(at2.xz - uBarsAt.xz, uBarsRun.xy);
+          float under = smoothstep(uBarsRun.w + 5.0, uBarsRun.w - 1.0, abs(u2)) * step(at2.y, uBarsAt.y);
+          outgoingLight += diffuseColor.rgb * under * max(inverseTransformDirection(normal, viewMatrix).y * 0.75 + 0.25, 0.0) * (0.55 + 0.3 * cos(u2 / uBarsRun.z * 6.2832)) * vFinish.w * 1.5;
+        }
+        #include <opaque_fragment>`)}`;
   };
-  m.customProgramCacheKey = () => 'towncar';
+  m.customProgramCacheKey = () => 'towncar-gloss';
   materials.add(m);
   light(m);
   return m;
