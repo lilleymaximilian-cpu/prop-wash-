@@ -1224,15 +1224,23 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
       hazy(new MeshBasicMaterial({ color: 0xffffff }), 'lake', {
         colour: `
   vec3 way = normalize(vWorldAt - cameraPosition);
+  float off = length(vWorldAt - cameraPosition);
   vec2 w = vWorldAt.xz + 2.3 * vec2(sin(vWorldAt.z * 0.21 + 1.3), sin(vWorldAt.x * 0.17));
-  float rough = 0.05 / (1.0 + length(vWorldAt - cameraPosition) * 0.03);
-  vec2 tilt = rough * vec2(sin(w.x * 1.7 + w.y * 0.6 + uTime * 1.3) + sin(w.x * 0.71 - w.y * 2.3 - uTime), sin(w.y * 2.1 - w.x * 0.9 + uTime * 1.2) + sin(w.y * 0.83 + w.x * 1.9 + uTime * 0.8));
+  // Small ripples close by only (from the air they'd weave a pattern); long slow swells and wind patches at any distance.
+  float fine = 0.05 * (1.0 - smoothstep(18.0, 70.0, off));
+  vec2 tilt = fine * vec2(sin(w.x * 1.7 + w.y * 0.6 + uTime * 1.3) + sin(w.x * 0.71 - w.y * 2.3 - uTime), sin(w.y * 2.1 - w.x * 0.9 + uTime * 1.2) + sin(w.y * 0.83 + w.x * 1.9 + uTime * 0.8));
+  float wind = sin(w.x * 0.045 + 1.7 * sin(w.y * 0.031 + uTime * 0.05)) * sin(w.y * 0.063 - 1.4 * sin(w.x * 0.024)) * 0.5 + 0.5;
+  wind = smoothstep(0.25, 0.85, wind);
+  tilt += 0.022 * vec2(sin(w.x * 0.19 + w.y * 0.11 + uTime * 0.4), sin(w.y * 0.23 - w.x * 0.07 + uTime * 0.3));
   vec3 up = normalize(vec3(tilt.x, 1.0, tilt.y));
   vec3 back = reflect(way, up);
   back.y = abs(back.y);
-  float edge = 0.1 + 0.9 * pow(1.0 - max(dot(-way, up), 0.0), 3.0);
-  float glint = pow(max(dot(back, normalize(vec3(uSun.x, uSun.y * 0.9, uSun.z))), 0.0), 260.0);
-  diffuseColor.rgb = mix(vec3(0.012, 0.022, 0.040), duskSky(back), clamp(edge * 1.25, 0.0, 1.0) * (0.25 + 0.75 * smoothstep(0.05, 0.16, back.y))) + vec3(1.0, 0.6, 0.3) * glint * 1.6;`,
+  float edge = 0.05 + 0.95 * pow(1.0 - max(dot(-way, up), 0.0), 4.0);
+  // The low sun's road across the water, broken up by the swell.
+  vec2 toSun = normalize(uSun.xz);
+  float along = max(dot(normalize(back.xz), toSun), 0.0);
+  float road = pow(along, mix(90.0, 26.0, wind)) * (0.35 + 0.65 * wind) * smoothstep(0.75, 0.1, back.y);
+  diffuseColor.rgb = mix(vec3(0.010, 0.020, 0.036), duskSky(back), clamp(edge * mix(1.0, 1.9, wind), 0.0, 1.0) * (0.35 + 0.65 * smoothstep(0.03, 0.16, back.y))) + vec3(1.0, 0.52, 0.26) * road * 0.75;`,
       }),
     );
     group.add(new Mesh(g, water));
@@ -1305,6 +1313,7 @@ export function buildKit(t: Track, lamps: Lamps, clouds: Texture): Kit {
     blob(0.2, 4.2, -1.6, 1.7);
     const spots: { x: number; z: number; s: number; pine: boolean; far?: boolean }[] = [];
     const clear = (x: number, z: number, room: number) => {
+      if (x > LAKE.x0 - 4 && x < LAKE.x1 + 4 && z > LAKE.z0 - 4 && z < LAKE.z1 + 4 && terrainHeight(x, z) < LAKE.y + 1) return false;
       for (let i = 0; i < t.n; i += 5) if ((t.x[i]! - x) ** 2 + (t.z[i]! - z) ** 2 < room * room) return false;
       for (const [a, b, d] of taken) if ((a - x) ** 2 + (b - z) ** 2 < d * d) return false;
       return true;

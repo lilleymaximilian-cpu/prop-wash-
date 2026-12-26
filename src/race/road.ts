@@ -429,7 +429,8 @@ export function buildRoad(t: Track, lamps: Lamps, line: (s: number) => number, g
       const a = Math.floor((x - x0) / cell) + 1;
       const b = Math.floor((z - z0) / cell) + 1;
       // (The lake has a bank between it and the start straight.)
-      const bank = x > -140 && x < 40 ? Math.max(0, Math.min(1, (z - 226) / 10)) : 0;
+      const shore = 212 + 7 * Math.sin(x * 0.055 + 0.6) + 3.5 * Math.sin(x * 0.14) - Math.max(0, -x - 85) * 0.35;
+      const bank = x > -140 && x < 40 ? Math.max(0, Math.min(1, (z - shore) / 12)) : 0;
       let y = bank > 0 ? Math.max(g, LAKE.y - 1.5 + 2.4 * bank) : g;
       for (let q = -1; q <= 1; q++) for (let w = -1; w <= 1; w++) {
         for (const i of bins.get((b + q) * cols + a + w) ?? []) {
