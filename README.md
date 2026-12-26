@@ -160,7 +160,7 @@ How it looks: the light in the bank was worked out once, by following rays round
 
 **The military base** has a two-storey headquarters with roof aerials and a dish, two barracks huts, a gatehouse with a barrier arm at the west gate, a sandbagged bunker, a flagpole, a generator and fuel tank, stacks of drums and crates, watchtowers on all four corners and razor wire along the top of the walls. Five floodlight masts light it up at night (drive into one, or blow it up, and it goes over like a street lamp, dark until it's put back up), and there are more guards on the towers, the HQ door and roof, the gate and the bunker.
 
-The engine sound is a V8 made from real firing pulses: a lumpy, burbling idle, a deep exhaust boom with an intake roar over it as you rev, gearbox whine at speed, and pops and crackles on the overrun when you come off the throttle.
+Supercars (in town and in Race to Live) have a recorded V10: getting in turns the starter over until it catches, then five loops cut from the recording (`public/sfx/car/`, `src/audio/v10.ts`) are re-pitched and blended by revs and throttle. Every other car keeps the made-up V8, with the recorded starter. That one is a V8 made from real firing pulses: a lumpy, burbling idle, a deep exhaust boom with an intake roar over it as you rev, gearbox whine at speed, and pops and crackles on the overrun when you come off the throttle.
 
 Hit a cyclist and the bike goes to pieces and the rider is thrown off; the car takes a thump and loses some speed but keeps going. In co-op, other players see your car while you're in it or out of it on foot (and can be run over by it, see **On foot**). At night it has headlights.
 

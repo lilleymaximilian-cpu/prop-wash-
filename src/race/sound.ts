@@ -1,4 +1,5 @@
 import { mixer } from '../audio/mixer';
+import { V10, v10Ready } from '../audio/v10';
 import { type Clips, INTRO_SEC, LOOP_SEC, makeClips } from './score';
 
 const BAR = LOOP_SEC / 8;
@@ -11,6 +12,8 @@ interface Voice {
   low: BiquadFilterNode;
   gain: GainNode;
   pan: StereoPannerNode;
+  /** The recorded engine, in place of the made-up one above (if it's loaded). */
+  real: V10 | null;
 }
 
 /** The race's sound: its music, the crowd, engines, wind, tyres and knocks. Everything's made before the start. */
@@ -107,7 +110,7 @@ export class RaceSound {
       o.start();
       return o;
     };
-    return { a: osc('sawtooth'), b: osc('square'), band, low, gain, pan };
+    return { a: osc('sawtooth'), b: osc('square'), band, low, gain, pan, real: v10Ready() ? new V10(c, pan) : null };
   }
 
   private once(b: AudioBuffer, v: number, rate = 1, to: AudioNode = this.out): void {
@@ -184,7 +187,7 @@ export class RaceSound {
     this.once(this.clips.crunch, 0.35 + 0.75 * k, 1.15 - 0.35 * k);
   }
   shift(up: boolean): void {
-    this.once(this.clips.shift, up ? 0.34 : 0.2, up ? 1 : 0.86);
+    this.once(this.clips.shift, (up ? 0.34 : 0.2) * (this.real ? 0.55 : 1), up ? 1 : 0.86);
   }
   whoosh(k = 0.5): void {
     this.once(this.clips.whoosh, k);
@@ -211,13 +214,14 @@ export class RaceSound {
     } else if (!on && t < 0) this.intro(t);
     if (!on && !this.song && t < 0) this.intro(t);
     this.music.gain.setTargetAtTime(on ? this.mvol * 0.3 : this.mvol, now, 0.08);
+    if (on) for (const v of [this.you, ...this.rivals]) v.real?.set(null);
     if (on) for (const g of [this.wind, this.tyres, this.scrape, this.crowd, this.you.gain, ...this.rivals.map((r) => r.gain)]) g.gain.setTargetAtTime(0, now, 0.04);
   }
 
   /** Your car: revs 0–1, how hard it's pushed 0–1, m/s, sliding 0–1, grinding on a wall 0–1; and how near the crowd is 0–1. */
   drive(revs: number, load: number, speed: number, slide: number, grind: number, near: number, dt: number): void {
     const t = this.ctx.currentTime;
-    this.engine(this.you, revs, load, (0.05 + 0.05 * revs + 0.075 * load) * 0.9, 0, 1);
+    this.engine(this.you, revs, load, this.real ? (revs > 0 ? 0.62 : 0) : (0.05 + 0.05 * revs + 0.075 * load) * 0.9, 0, 1);
     const v = Math.min(1, speed / 74);
     this.wind.gain.setTargetAtTime(0.32 * v * v, t, 0.08);
     this.windTone.frequency.setTargetAtTime(280 + 900 * v, t, 0.1);
@@ -233,11 +237,21 @@ export class RaceSound {
     const v = this.rivals[i];
     if (!v) return;
     const k = Math.min(1, 7 / Math.max(4, far));
-    this.engine(v, revs, load, 0.13 * k * k * (0.5 + 0.5 * load), side * 0.8, 1 + Math.max(-0.2, Math.min(0.2, closing / 340)));
+    this.engine(v, revs, load, (this.real ? 0.5 : 0.13 * (0.5 + 0.5 * load)) * k * k, side * 0.8, 1 + Math.max(-0.2, Math.min(0.2, closing / 340)));
+  }
+
+  /** The cars have their recorded engine. */
+  get real(): boolean {
+    return this.you.real !== null;
   }
 
   private engine(v: Voice, revs: number, load: number, loud: number, side: number, bend: number): void {
     const t = this.ctx.currentTime;
+    if (v.real) {
+      v.real.set(loud > 0.0005 ? Math.max(0, (revs - 0.12) / 0.88) : null, load, loud, bend);
+      v.pan.pan.setTargetAtTime(side, t, 0.05);
+      return;
+    }
     const f = (52 + 268 * revs) * bend;
     v.a.frequency.setTargetAtTime(f, t, 0.02);
     v.b.frequency.setTargetAtTime(f * 1.502, t, 0.02);
@@ -254,6 +268,7 @@ export class RaceSound {
     const stop = [...this.always, this.you.a, this.you.b, ...this.rivals.flatMap((r) => [r.a, r.b])];
     if (this.song) stop.push(this.song.src);
     for (const s of stop) s.stop(t + 1);
+    for (const v of [this.you, ...this.rivals]) v.real?.dispose(1);
     window.setTimeout(() => {
       this.out.disconnect();
       this.music.disconnect();

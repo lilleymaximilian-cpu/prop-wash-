@@ -1799,8 +1799,8 @@ function frame(now: number): void {
   if (ride) {
     // Riding: you hear the car you're in, from its speed.
     const v = Math.abs(ride.forwardSpeed);
-    sound.setEngine(uiOpen() ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0);
-  } else if (!race.active) sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank, car.kind === 'bus');
+    sound.setEngine(uiOpen() ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0, false, false, ride.kind === 'supercar');
+  } else if (!race.active) sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank, car.kind === 'bus', car.kind === 'supercar');
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
   showOffroader();
 
@@ -3318,6 +3318,7 @@ function takeOffroader(): void {
   setWalking(false);
   driving = true;
   carCamReady = false;
+  startUp();
   osd.flash('OFF-ROADER IS YOURS', 2);
   sound.beep('arm');
 }
@@ -3956,6 +3957,11 @@ function robBoss(boss: NonNullable<StrikeWorld['boss']>): void {
 }
 
 /** From the drone into the car: only when it's close by. */
+/** The engine starting, as you get into a car that was standing there. */
+function startUp(): void {
+  if (!car.isTank) sound.startCar(car.kind === 'supercar', car.kind === 'bus' || car.kind === 'mrap');
+}
+
 function getInCar(): void {
   if (heliGap() < HELI_REACH) {
     if (heliSeat() === 'gunner') enterGunner();
@@ -3990,6 +3996,7 @@ function getInCar(): void {
   setWalking(false);
   driving = true;
   carCamReady = false;
+  if (Math.abs(car.speed) < 1) startUp();
 }
 
 /**

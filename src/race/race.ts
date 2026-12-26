@@ -838,7 +838,7 @@ export class Race {
     const load = y.shifted > 0 ? 0 : y.gas;
     const show = film && this.shot === 2 ? 0.45 + 0.4 * Math.sin(this.t * 5) ** 2 : 0;
     const revs = film ? show : y.revs;
-    if (film && !show) this.deps.engine(null);
+    if ((film && !show) || this.sound.real) this.deps.engine(null);
     else this.deps.engine(revs, film ? show : load, y.speed);
     const id = this.track.section(y.s).id;
     this.sound.drive(revs, film ? show * 0.5 : load, y.speed, this.finished ? 0 : this.slide, y.scraping && y.speed > 3 ? clamp(y.speed / 30, 0.3) : 0, LOUD[id] ?? 0.12, dt);

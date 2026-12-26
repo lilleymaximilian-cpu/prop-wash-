@@ -1,5 +1,6 @@
 import { config } from '../config';
 import { mixer } from './mixer';
+import { loadV10, playCrank, V10, v10Ready } from './v10';
 
 const cfg = config.audio;
 /** Smoothing time constant for continuous sound parameters (s). */
@@ -82,6 +83,7 @@ export class DroneSound {
   constructor(volume: number, motorVolume: number) {
     const ctx = this.ctx;
     this.loadTakes();
+    loadV10(ctx);
     // Gentle glue compression on the effects; the mixer's limiter catches the peaks.
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -16;
@@ -337,9 +339,13 @@ export class DroneSound {
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.
    */
-  setEngine(revs: number | null, load = 0, speed = 0, skid = 0, heavy = false, diesel = false): void {
+  setEngine(revs: number | null, load = 0, speed = 0, skid = 0, heavy = false, diesel = false, v10 = false): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
+    // A supercar has the recorded V10; everything else the made-up V8 (which then keeps only its tyres and gearbox).
+    const real = v10 && !heavy && revs !== null && v10Ready();
+    if (real) this.v10 ??= new V10(this.ctx, this.motorBus);
+    this.v10?.set(real ? Math.max(0, (revs - 0.15) / 0.85) : null, load, 0.95);
     const e = this.engine;
     this.engineMix = revs === null ? 0 : 0.6 + 0.25 * revs + 0.15 * load;
     // The tank has its own voice (a gas turbine and clanking tracks); the V8 rests.
@@ -378,7 +384,9 @@ export class DroneSound {
     e.boom.frequency.setTargetAtTime(90 + revs * 60, t, 0.1);
     e.rasp.frequency.setTargetAtTime(Math.min(1800, fire * 2.2), t, 0.05);
     e.rasp.gain.setTargetAtTime(2 + 6 * load * revs, t, 0.06);
-    e.out.gain.setTargetAtTime(0.13 + 0.06 * revs + 0.1 * load, t, 0.05);
+    // (Just started: nothing until the starter's done.)
+    const running = !real && this.ctx.currentTime >= this.crankTill;
+    e.out.gain.setTargetAtTime(running ? 0.13 + 0.06 * revs + 0.1 * load : 0, t, 0.05);
     e.exhaust.gain.setTargetAtTime(0.03 + 0.12 * load * (0.3 + revs), t, 0.05);
     e.exhaustFilter.frequency.setTargetAtTime(fire * 1.5, t, 0.04);
     // Induction roar: a breathy band that rises with revs, only really there on the throttle.
@@ -483,6 +491,18 @@ export class DroneSound {
 
   /** How hard the throttle was last frame (for the overrun pops). */
   private lastLoad = 0;
+  private v10: V10 | null = null;
+  /** When a car being started has caught (audio clock, s). */
+  private crankTill = 0;
+
+  /** Turning the key, on getting into a parked car: `v10` for a supercar, `diesel` for something big and slow to turn over. */
+  startCar(v10: boolean, diesel = false): void {
+    if (!this.started || !v10Ready()) return;
+    if (v10) {
+      this.v10 ??= new V10(this.ctx, this.motorBus);
+      this.v10.start(0.65);
+    } else this.crankTill = this.ctx.currentTime + playCrank(this.ctx, this.motorBus, diesel ? 0.4 : 0.45, diesel ? 0.78 : 1.08) - 0.05;
+  }
 
   /** Pops and crackles on the overrun: short bursts of noise with a thump, scattered over half a second. */
   private overrun(revs: number): void {
