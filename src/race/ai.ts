@@ -1,5 +1,6 @@
 import { HANDLING, SKILLS, type RaceDifficulty } from './config';
 import { type Body, gripAt, type Pedals, type Racer, turnRate } from './racer';
+import { RACE_TYRES } from '../physics/tuning';
 import { type Place, type Track, turn } from './track';
 
 const NODE = 8; // m between the points the line is worked out on
@@ -28,8 +29,8 @@ export class RacingLine {
       z[i] = track.at(track.z, s);
       nx[i] = -track.at(track.tz, s);
       nz[i] = track.at(track.tx, s);
-      lo[i] = -track.at(track.left, s) + 1.6;
-      hi[i] = track.at(track.right, s) - 1.6;
+      lo[i] = -track.at(track.left, s) + 1.85;
+      hi[i] = track.at(track.right, s) - 1.85;
     }
     const px = (i: number) => x[i]! + nx[i]! * e[i]!;
     const pz = (i: number) => z[i]! + nz[i]! * e[i]!;
@@ -87,11 +88,17 @@ export class RacingLine {
       const bend = Math.max(1e-4, Math.abs(k));
       const bank = -t.at(t.lean, (i / n) * t.length) * 9.81 * Math.sign(k);
       let w: number = HANDLING.top;
-      for (let q = 0; q < 6; q++) w = Math.min(HANDLING.top, Math.sqrt(((gripAt(w) * HANDLING.lockFast) / 0.87 * corner + bank * corner) / bend));
+      for (let q = 0; q < 6; q++) w = Math.min(HANDLING.top, Math.sqrt(((gripAt(w) * RACE_TYRES.lockFast) / 0.87 * corner + bank * corner) / bend));
       v[i] = w;
     }
+    // Braking for each point, with only the grip the bend leaves over.
     for (let round = 0; round < 2; round++) {
-      for (let i = n - 1; i >= 0; i--) v[i] = Math.min(v[i]!, Math.sqrt(v[(i + 1) % n]! ** 2 + 2 * (HANDLING.brake + HANDLING.brakeAtSpeed * v[i]!) * brake * DS));
+      for (let i = n - 1; i >= 0; i--) {
+        const next = v[(i + 1) % n]!;
+        const used = Math.min(0.94, (next * next * Math.abs(this.bend[i]!)) / gripAt(next));
+        const most = (HANDLING.brake + HANDLING.brakeAtSpeed * next) * brake * Math.sqrt(1 - used * used);
+        v[i] = Math.min(v[i]!, Math.sqrt(next * next + 2 * most * DS));
+      }
     }
     return v;
   }
@@ -282,13 +289,15 @@ export class RaceDriver {
     const off = turn(Math.atan2(aimX - car.x, -(aimZ - car.z)) - car.heading);
     const reach = Math.max(3, Math.hypot(aimX - car.x, aimZ - car.z));
     const rate = (2 * Math.max(3, v) * Math.sin(off)) / reach;
-    p.steer = Math.abs(off) > 1.6 ? Math.sign(off) : Math.max(-1, Math.min(1, rate / Math.max(0.2, turnRate(Math.max(3, v)))));
+    // (Feels how much it's actually turning, and turns the wheel more or less to match.)
+    const full = Math.max(0.2, turnRate(Math.max(3, v)));
+    p.steer = Math.abs(off) > 1.6 ? Math.sign(off) : Math.max(-1, Math.min(1, (rate + (rate - car.yawRate) * 0.9) / full));
 
     // As fast as the road just ahead allows, off the line a little slower.
     const look = v * (0.12 + this.skill.react * 0.35);
     const target = Math.min(cap, blend(this.speeds, track.wrap(car.s + look) / track.length) * pace * (1 - Math.min(0.06, Math.abs(this.shift) * 0.015)));
     const more = target - v;
-    p.gas = more > 0 ? Math.min(this.skill.gas * Math.min(1.05, pace), more * 0.6 + 0.12) : 0;
+    p.gas = more > 0 ? Math.min(this.skill.gas * Math.min(1.05, pace), more * 0.6 + 0.12) * (v > 14 ? Math.sqrt(1 - 0.55 * p.steer * p.steer) : 1) : 0;
     p.brake = more < -0.8 ? Math.min(1, -more * 0.3) : 0;
     p.handbrake = 0;
   }

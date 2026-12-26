@@ -1,5 +1,7 @@
 import { CONTACT, GEARS, HANDLING as H, RACE, WALLS } from './config';
 import { type Place, type Track, turn } from './track';
+import { RACE_TYRES } from '../physics/tuning';
+import { type TyreInput, TyreState, tyreStep } from '../physics/tyres';
 
 /** What a driver does with the pedals and the wheel: gas/brake/handbrake 0…1, steer −1 (left) … 1. */
 export interface Pedals {
@@ -32,11 +34,12 @@ export function gripAt(v: number): number {
   return H.grip + H.downforce * v;
 }
 
-/** The turn full lock asks for at speed `v` (rad/s). */
+/** The turn full lock settles to at speed `v` (rad/s). */
 export function turnRate(v: number): number {
-  const a = Math.abs(v);
-  const share = H.lockSlow + (H.lockFast - H.lockSlow) * Math.min(1, a / H.top);
-  return Math.min(a / H.tightest, (gripAt(a) * share) / Math.max(4, a), 2.6);
+  const a = Math.max(3, Math.abs(v));
+  const c = RACE_TYRES;
+  const share = c.lockSlow + (c.lockFast - c.lockSlow) * Math.min(1, a / c.topSpeed);
+  return Math.min((a * Math.tan(c.lock)) / c.wheelbase, (gripAt(a) * share) / a, 2.6);
 }
 
 /**
@@ -70,6 +73,9 @@ export class Racer {
   revs = 0.12;
   gear = 0;
   cut = 0;
+  /** What each end's tyres are doing (physics/tyres.ts). */
+  readonly tyres = new TyreState();
+  private readonly ask: TyreInput = { steer: 0, brake: 0, drive: 0, gas: 0, handbrake: 0, grip: 0, bank: 0 };
   /** Sideways and loving it: which way (−1, 0, 1), and for how long. */
   drift = 0;
   driftFor = 0;
@@ -130,6 +136,7 @@ export class Racer {
     this.leanP = this.leanR = this.leanPv = this.leanRv = 0;
     this.hit = this.hitLoss = this.scraping = this.cut = this.drift = this.driftFor = this.boost = this.spin = this.tow = this.sore = this.steady = 0;
     this.off = 9;
+    this.tyres.still();
     this.gear = 0;
     while (this.gear < GEARS.length - 1 && speed > GEARS[this.gear]! * 0.97) this.gear++;
     this.braking = false;
@@ -195,116 +202,69 @@ export class Racer {
     this.bite = towards(this.bite, p.brake, H.biteOn * dt, H.biteOff * dt);
     this.brakeAt = u > 0.5 ? this.bite : 0;
     this.braking = this.brakeAt > 0.1;
-    let a = 0;
+    let drive = 0;
     if (u > -0.3) {
       // The engine through the gear it's in, or what the tyres can put down if that's less.
       const wound = Math.min(1, Math.max(0, u) / GEARS[this.gear]!);
       const pull = (H.power / GEARS[this.gear]!) * (0.8 + 0.2 * Math.min(1, wound / 0.75));
-      let push = this.gas * Math.min(H.launch + 0.05 * u, pull) * Math.max(0, 1 - Math.pow(Math.max(0, u) / (H.top * (1 + 0.05 * this.tow)), 10));
-      if (this.shifted > 0 && this.shiftUp) push *= H.shiftPush;
-      if (this.boost > 0) push *= H.perfectPush;
-      if (this.spin > 0) push *= H.spinPush;
-      push *= 1 + H.towPush * this.tow;
-      if (this.cut > 0) push *= 0.12;
-      a += push * (1 - 0.7 * p.handbrake);
-    } else a += this.gas * H.brake;
-    if (u > 0.4) a -= this.bite * (H.brake + H.brakeAtSpeed * u);
-    else if (u > -H.reverseTop) a -= p.brake * H.reversePush;
-    a -= Math.sign(u) * (p.handbrake * 6 + H.rolling + H.air * u * u + (Math.abs(u) > 3 ? H.engineBrake * (1 - this.gas) * this.revs : 0));
+      drive = this.gas * Math.min(H.launch + 0.05 * u, pull) * Math.max(0, 1 - Math.pow(Math.max(0, u) / (H.top * (1 + 0.05 * this.tow)), 10));
+      if (this.shifted > 0 && this.shiftUp) drive *= H.shiftPush;
+      if (this.boost > 0) drive *= H.perfectPush;
+      if (this.spin > 0) drive *= H.spinPush;
+      drive *= 1 + H.towPush * this.tow;
+      if (this.cut > 0) drive *= 0.12;
+    }
+    // Everything along the car that isn't the tyres' doing: reversing, air, rolling, the engine holding back, hills.
+    let more = 0;
+    if (u <= 0.4 && u > -H.reverseTop) more -= p.brake * H.reversePush;
+    if (u <= -0.3) more += this.gas * H.brake;
+    more -= Math.sign(u) * (H.rolling + H.air * u * u + (Math.abs(u) > 3 ? H.engineBrake * (1 - this.gas) * this.revs : 0));
     const i = Math.floor(this.track.wrap(this.s) / this.track.step) % this.track.n;
     const slope = (this.track.y[(i + 2) % this.track.n]! - this.track.y[(i + this.track.n - 2) % this.track.n]!) / (4 * this.track.step);
-    a -= 9.81 * H.hills * slope * along;
-    const before = u;
-    u += a * dt;
-    if (p.gas < 0.05 && before * u < 0) u = 0;
-    if (p.gas < 0.05 && p.brake < 0.05 && Math.abs(u) < 0.02) u = 0;
-    this.vx = sin * u + cos * v;
-    this.vz = -cos * u + sin * v;
+    more -= 9.81 * H.hills * slope * along;
 
-    const speed = Math.hypot(this.vx, this.vz);
-    const grip = gripAt(speed);
+    const t = this.tyres;
+    const q = this.ask;
+    q.steer = this.steer;
+    q.brake = u > 0.4 ? this.bite * (H.brake + H.brakeAtSpeed * u) : 0;
+    q.drive = drive;
+    q.gas = this.cut > 0 ? 0 : this.gas;
+    q.handbrake = p.handbrake;
+    q.grip = gripAt(Math.hypot(u, v));
     // Leaning into the bend, gravity helps (and leaning out, it doesn't).
-    const bank = -lean * 9.81 * along;
-    if (u > 5) {
-      const course = Math.atan2(this.vx, -this.vz);
-      const slip = turn(this.heading - course);
-      // A drift starts because you ask for one, with the handbrake. (The brakes never start one: they're for slowing down in a bend.)
-      const asked = p.handbrake > 0.4;
-      if (!this.drift && asked && speed > H.driftFrom && Math.abs(this.steer) > 0.3 && this.cut <= 0) {
-        this.drift = Math.sign(this.steer);
-        this.driftFor = 0;
-      }
-      let follow: number;
-      if (this.drift) {
-        this.driftFor += dt;
-        const dir = this.drift;
-        // How far round it hangs: more with the wheel in, less on opposite lock; the nose goes there quickly.
-        // Let go of the wheel, or brake, and it comes straight again by itself.
-        const into = Math.max(p.handbrake, Math.min(1, Math.max(0, this.steer * dir * 2.5)));
-        const goal = dir * Math.max(0, H.driftAngle * into + H.driftSteer * this.steer * dir * (0.55 + 0.45 * p.gas) + 0.06 * p.handbrake) * (1 - 0.85 * p.brake);
-        // The way it's going comes round with the angle, so you steer the drift by the slide.
-        follow = Math.sign(slip) * Math.min(1, Math.abs(slip) / 0.35) * ((grip * H.driftGrip + bank * Math.sign(slip)) / speed);
-        const yaw = follow + (goal - slip) * 7;
-        this.yawRate += (yaw - this.yawRate) * Math.min(1, 15 * dt);
-        const scrub = H.driftScrub * Math.min(1.4, Math.abs(slip) / 0.4) * (1.5 - p.gas) * dt;
-        const k = Math.max(0, 1 - scrub / speed);
-        this.vx *= k;
-        this.vz *= k;
-        const out = this.driftFor > 0.25 && Math.abs(slip) < H.driftEnds;
-        if (out || speed < 8 || slip * dir < -0.05 && this.driftFor > 0.25) {
-          if (this.driftFor > 0.6 && p.gas > 0.5) {
-            const kick = Math.min(H.driftKickMost, this.driftFor * H.driftKick);
-            this.vx += Math.sin(this.heading) * kick;
-            this.vz -= Math.cos(this.heading) * kick;
-            this.boost = Math.max(this.boost, 0.35);
-          }
-          this.drift = 0;
-        }
-      } else {
-        // Turned in further than the tyres will follow: the nose washes wide instead of spinning round.
-        const wash = slip * this.steer > 0 ? Math.max(0, 1 - Math.max(0, Math.abs(slip) - 0.05) / 0.16) : 1;
-        const yaw = this.steer * turnRate(speed) * wash * (1 + (this.steer * bank > 0 ? Math.min(0.35, Math.abs(bank) / grip) : 0)) * (1 - H.brakeCalm * this.brakeAt);
-        this.yawRate += (yaw - this.yawRate) * Math.min(1, H.turnIn * dt);
-        // The tyres bring the way it's going round to the way it's pointing, as hard as they can grip.
-        const most = Math.max(4, grip + bank * Math.sign(slip)) / speed;
-        follow = Math.max(-most, Math.min(most, slip * H.settle + this.yawRate));
-        if (Math.abs(slip) > 0.05) {
-          const k = Math.max(0, 1 - (H.scrub * Math.min(1, Math.sin(Math.abs(slip)) * 1.2) * dt) / speed);
-          this.vx *= k;
-          this.vz *= k;
-        }
-      }
-      // After a knock the car helps you get it pointing the right way.
-      if (this.steady > 0) {
-        this.steady -= dt;
-        const err = turn(this.steadyTo - this.heading);
-        this.yawRate += Math.max(-9 * dt, Math.min(9 * dt, err * 3 - this.yawRate));
-      }
-      const turned = follow * dt;
-      const c = Math.cos(turned);
-      const n = Math.sin(turned);
-      const vx = this.vx * c - this.vz * n;
-      this.vz = this.vx * n + this.vz * c;
-      this.vx = vx;
-    } else {
-      // At a crawl (and backwards): rolls where the front wheels point.
-      this.drift = 0;
-      const yaw = this.steer * turnRate(u) * Math.sign(u || 1);
-      this.yawRate += (yaw - this.yawRate) * Math.min(1, H.turnIn * dt);
-      if (this.steady > 0) {
-        this.steady -= dt;
-        const err = turn(this.steadyTo - this.heading);
-        this.yawRate += (Math.max(-1.7, Math.min(1.7, err * 3)) - this.yawRate) * Math.min(1, 8 * dt);
-      }
-      v = this.vx * cos + this.vz * sin;
-      const k = grip * dt;
-      const less = Math.max(-k, Math.min(k, v * Math.min(1, 14 * dt)));
-      this.vx -= cos * less;
-      this.vz -= sin * less;
+    q.bank = -lean * 9.81 * along;
+    t.u = u;
+    t.v = v;
+    t.r = this.yawRate;
+    tyreStep(RACE_TYRES, t, q, dt, more);
+    if (p.gas < 0.05 && u * t.u < 0) t.u = 0;
+    if (p.gas < 0.05 && p.brake < 0.05 && Math.abs(t.u) < 0.02) t.u = 0;
+    this.yawRate = t.r;
+    // After a knock the car helps you get it pointing the right way.
+    if (this.steady > 0) {
+      this.steady -= dt;
+      const err = turn(this.steadyTo - this.heading);
+      const most = t.u > 5 ? 9 * dt : 12 * dt;
+      this.yawRate += Math.max(-most, Math.min(most, Math.max(-1.7, Math.min(1.7, err * 3)) - this.yawRate));
     }
     this.heading = turn(this.heading + this.yawRate * dt);
+    sin = Math.sin(this.heading);
+    cos = Math.cos(this.heading);
+    this.vx = sin * t.u + cos * t.v;
+    this.vz = -cos * t.u + sin * t.v;
     this.x += this.vx * dt;
     this.z += this.vz * dt;
+
+    // A slide that's held, on the throttle, is a drift; coming out of it straight gives a bit of a push.
+    const angle = Math.abs(t.slide);
+    if (angle > H.driftFrom && t.u > 8) {
+      if (!this.drift) this.driftFor = 0;
+      this.drift = Math.sign(t.slide);
+      this.driftFor += dt;
+    } else if (this.drift && angle < H.driftEnds) {
+      if (this.driftFor > 0.6 && p.gas > 0.5) this.boost = Math.max(this.boost, Math.min(H.driftKickMost, this.driftFor * H.driftKick));
+      this.drift = 0;
+    }
 
     const wasU = this.forward;
     this.walls(dt);
@@ -453,6 +413,8 @@ export class Racer {
     const cos = Math.cos(heading);
     this.forward = vx * sin - vz * cos;
     this.side = vx * cos + vz * sin;
+    // Its tyres slide, for marks and smoke, as far as its path shows.
+    this.tyres.slideRear = Math.max(0, Math.min(1, (Math.abs(Math.atan2(this.side - 1.4 * yawRate, Math.max(4, this.forward))) - 0.17) / 0.32)) * Math.min(1, Math.abs(this.forward) / 8);
     this.wheelTurn += (this.forward / 0.34) * dt;
     this.engine(dt);
     const h = Math.min(dt, 1 / 60);

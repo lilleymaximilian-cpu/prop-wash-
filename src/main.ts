@@ -1,3 +1,4 @@
+import { SkidMarks } from './world/skidMarks';
 import { Police, type Suspect } from './police/police';
 import { POLICE, type Crime } from './police/config';
 import { PAD_TOP, RELEASE_SPOT, ROOF_PAD } from './world/structures/policeStation';
@@ -108,6 +109,8 @@ await loadScreen.step('TERRAIN AND STRUCTURES');
 const map = buildMap(scene, renderer, collision);
 // The mini map's picture of the whole map from above, taken before anyone is out on it.
 const topView = map.topDown();
+/** Rubber left on the town's roads (the race has its own). */
+const skidMarks = new SkidMarks(scene, 1200);
 map.setNight(settings.graphics.night);
 /** If the map picture came out empty (some browsers can't take it before the game is running), try again a few times. */
 let mapRetries = blankCanvas(topView) ? 3 : 0;
@@ -1801,6 +1804,8 @@ function frame(now: number): void {
     const v = Math.abs(ride.forwardSpeed);
     sound.setEngine(uiOpen() ? null : 0.15 + 0.85 * Math.min(1, v / 45), Math.min(1, v / 30), ride.forwardSpeed, 0, false, false, ride.kind === 'supercar');
   } else if (!race.active) sound.setEngine(driving && !uiOpen() ? car.revs : null, car.load, car.speed, car.skid, car.isTank, car.kind === 'bus', car.kind === 'supercar');
+  SkidMarks.tick(dt);
+  if (driving && !race.active) car.leaveMarks(skidMarks);
   car.setHeadlights(driving && settings.graphics.night, settings.graphics.night);
   showOffroader();
 

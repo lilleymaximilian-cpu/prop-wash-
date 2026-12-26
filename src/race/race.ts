@@ -1,3 +1,4 @@
+import { WheelTrail } from '../world/skidMarks';
 import { type Texture, Vector3, type WebGLRenderer } from 'three';
 import { connectedPads } from '../input/padStyle';
 import { translateKey } from '../input/keyBinds';
@@ -73,13 +74,10 @@ interface Rival {
 
 /** Where a car's back wheels last touched the road, for its tyre marks. */
 interface Trail {
-  x: [number, number];
-  y: number;
-  z: [number, number];
-  dark: number;
+  wheels: WheelTrail;
   puff: number;
 }
-const newTrail = (): Trail => ({ x: [0, 0], y: 0, z: [0, 0], dark: -1, puff: 0 });
+const newTrail = (): Trail => ({ wheels: new WheelTrail(), puff: 0 });
 
 const STEP = 1 / RACE.hz;
 const AI_ID = 99;
@@ -681,7 +679,7 @@ export class Race {
     this.putBack(this.you, this.myRow);
     this.you.pose(1, this.pose);
     this.view.snap(this.pose);
-    this.trail.dark = -1;
+    this.trail.wheels.lift();
     this.wrongFor = this.stuckFor = 0;
     this.hud.wrongWay(false);
     this.hud.cut();
@@ -746,29 +744,25 @@ export class Race {
     const fx = this.world.fx;
     const go = this.t >= 0;
     const v = r.speed;
-    let k = go ? clamp((Math.abs(r.side) - 2.2) / 6) : 0;
-    if (go && r.spin > 0 && r.gas > 0.3) k = Math.max(k, 0.9);
-    else if (go && r.gas > 0.6 && r.gear === 0 && v < 11) k = Math.max(k, 0.55);
-    if (r.brakeAt > 0.85 && v > 14) k = Math.max(k, 0.34);
+    const t = r.tyres;
+    let back = go ? t.slideRear : 0;
+    const front = go ? t.slideFront : 0;
+    if (go && r.spin > 0 && r.gas > 0.3) back = Math.max(back, 0.9);
+    else if (go && r.gas > 0.6 && r.gear === 0 && v < 11) back = Math.max(back, 0.55);
+    const k = Math.max(back, front * 0.8);
     const sin = Math.sin(r.heading);
     const cos = Math.cos(r.heading);
-    const dark = k > 0.12 ? 0.25 + 0.5 * k : 0;
-    for (let w = 0; w < 2; w++) {
-      const o = w ? 0.86 : -0.86;
-      const x = r.x - sin * 1.4 + cos * o;
-      const z = r.z + cos * 1.4 + sin * o;
-      const was = Math.max(0, trail.dark);
-      if (trail.dark >= 0 && (dark > 0 || was > 0)) fx.mark(trail.x[w]!, trail.y, trail.z[w]!, x, r.y, z, was, dark);
-      trail.x[w] = x;
-      trail.z[w] = z;
+    for (let w = 0; w < 4; w++) {
+      const o = w & 1 ? 0.86 : -0.86;
+      const f = w < 2 ? -1.4 : 1.4;
+      trail.wheels.wheel(w, r.x + sin * f + cos * o, r.y, r.z - cos * f + sin * o, w < 2 ? back : front, fx.marks);
     }
-    trail.y = r.y;
-    trail.dark = dark;
+    trail.wheels.done();
     trail.puff -= dt * (12 + 46 * k);
     if (k > 0.3 && trail.puff <= 0) {
       trail.puff = 1;
       const w = Math.random() < 0.5 ? 0 : 1;
-      fx.smoke(trail.x[w]!, r.y + 0.2, trail.z[w]!, r.vx * 0.32 + (Math.random() - 0.5) * 2, 0.7 + Math.random(), r.vz * 0.32 + (Math.random() - 0.5) * 2, 2 + 2.6 * k, 0.12 + 0.26 * k, 0.7 + 0.6 * k);
+      fx.smoke(r.x - sin * 1.4 + cos * (w ? 0.86 : -0.86), r.y + 0.2, r.z + cos * 1.4 + sin * (w ? 0.86 : -0.86), r.vx * 0.32 + (Math.random() - 0.5) * 2, 0.7 + Math.random(), r.vz * 0.32 + (Math.random() - 0.5) * 2, 2 + 2.6 * k, 0.12 + 0.26 * k, 0.7 + 0.6 * k);
     } else if (trail.puff < 0) trail.puff = 0;
     if (!go && r.gas > 0.3 && Math.random() < dt * 16) {
       // Exhaust, shimmering on the grid.

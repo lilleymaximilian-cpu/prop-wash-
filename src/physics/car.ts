@@ -7,6 +7,10 @@ import { buildInterior } from '../world/structures/carInterior';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { dropTownCar } from '../strike/townCar';
 import { terrainHeight } from '../world/terrain';
+import { type SkidMarks, WheelTrail } from '../world/skidMarks';
+import { onTarmac } from '../world/roads';
+import { TYRES } from './tuning';
+import { type TyreInput, type TyreSpec, TyreState, tyreStep } from './tyres';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
 export type CarId = keyof typeof config.cars;
@@ -77,8 +81,13 @@ const GEARS = 5;
  */
 const LONG_GEARS = [0.27, 0.5, 0.72, 0.9, 1.05];
 const SHIFT_SEC = 0.17;
-/** Extra deceleration with the handbrake full on, as a fraction of the car's footbrake. */
-const HANDBRAKE_STOP = 0.5;
+/** How quickly the pedal builds up the brakes, and lets them off (full pedals a second): fast, not instant. */
+const BITE_ON = 9;
+const BITE_OFF = 14;
+/** How fast the wheel comes round with a key, and lets go (full locks a second), and following a stick. */
+const KEY_TURN = 7;
+const KEY_BACK = 10;
+const STICK_TURN = 26;
 /** The light bar's face, off and lit. */
 const BAR_OFF = 0x5a6068;
 const BAR_ON = 0xffffff;
@@ -240,7 +249,13 @@ export class Car {
   private readonly half = new Vector3(1, 0.6, 2.3);
   private readonly boxHalf = new Vector3();
   private wheelbase = 2.8;
+  /** The wheel, −1…1, and the brakes as they've built up, 0…1. */
   private steer = 0;
+  private bite = 0;
+  /** What its tyres are doing (tyres.ts), and how this kind of car's are set up (tuning.ts). */
+  readonly tyres = new TyreState();
+  private grips: TyreSpec = TYRES.car!;
+  private readonly ask: TyreInput = { steer: 0, brake: 0, drive: 0, gas: 0, handbrake: 0, grip: 0, bank: 0 };
   private pitch = 0;
   private roll = 0;
   private vy = 0;
@@ -334,6 +349,7 @@ export class Car {
     for (const w of built.wheels) this.model.add(w.mesh);
     this.wheelbase = backZ - frontZ;
     this.susp = SUSPENSION[this.spec.kind] ?? SUSPENSION.car!;
+    this.grips = { ...(TYRES[this.spec.kind] ?? TYRES.car!), wheelbase: this.wheelbase };
     const omega = 2 * Math.PI * this.susp.freq;
     this.stiff = omega * omega;
     this.damp = 2 * this.susp.damping * omega;
@@ -379,6 +395,9 @@ export class Car {
     this.side = 0;
     this.spin = 0;
     this.steer = 0;
+    this.bite = 0;
+    this.tyres.still();
+    this.yawRate = 0;
     this.rest();
     this.place();
   }
@@ -409,7 +428,7 @@ export class Car {
 
   /** How hard the tyres are sliding, 0 (gripping) to 1 (sideways at speed): for the screech. */
   get skid(): number {
-    return this.airborne ? 0 : Math.min(1, Math.max(0, Math.abs(this.side) - 1.5) / 8);
+    return this.airborne ? 0 : Math.max(this.tyres.slideRear, this.tyres.slideFront * 0.8);
   }
 
   /** The supercar's gear, seconds left of changing it, and which way. */
@@ -608,6 +627,24 @@ export class Car {
     this.tailGlow.color.setHex(want);
   }
 
+  private readonly trail = new WheelTrail();
+  /** Leave rubber on the road where its wheels are sliding. */
+  leaveMarks(marks: SkidMarks): void {
+    if (this.airborne || this.isTank || Math.abs(this.speed) + Math.abs(this.side) < 1) {
+      this.trail.lift();
+      return;
+    }
+    for (let i = 0; i < 4 && i < this.wheels.length; i++) {
+      const w = this.wheels[i]!;
+      const x = this.pos.x + Math.sin(this.heading) * w.f + Math.cos(this.heading) * w.x;
+      const z = this.pos.z - Math.cos(this.heading) * w.f + Math.sin(this.heading) * w.x;
+      // Rubber marks tarmac, concrete and paving; grass and earth don't take it.
+      const slide = w.contact && (onTarmac(x, z) || w.ground > terrainHeight(x, z) + 0.03) ? (w.front ? this.tyres.slideFront : this.tyres.slideRear) : 0;
+      this.trail.wheel(i, x, w.ground, z, slide, marks, 0.11);
+    }
+    this.trail.done();
+  }
+
   /** Is world point `p` inside the car's body, grown by `margin` metres all round? */
   contains(p: Vector3, margin: number): boolean {
     const l = local.copy(p).sub(this.pos).applyQuaternion(inverse.copy(this.quat).invert());
@@ -645,66 +682,59 @@ export class Car {
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
     right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
 
-    // Along the car: engine, brakes, resistance, and the slope.
-    let a = 0;
-    if (!this.airborne) {
-      if (!input) a -= Math.sign(this.speed) * s.brake * 0.8;
-      else {
-        // With the rear wheels locked, the engine can't push much.
-        const drive = (1 - 0.7 * hb) * (this.shifting > 0 && this.shiftUp ? 0.15 : 1);
-        if (this.speed > -0.5) a += gas * drive * s.accel * Math.max(0, 1 - this.speed / s.topSpeed);
-        else a += gas * s.brake;
-        if (this.speed > 0.5) a -= brake * s.brake;
-        else if (this.speed > -REVERSE_TOP) a -= brake * REVERSE_ACCEL;
-        a -= Math.sign(this.speed) * hb * s.brake * HANDBRAKE_STOP;
-      }
-      a -= Math.sign(this.speed) * (ROLLING + DRAG * this.speed * this.speed);
-      // Downhill pulls it along: the slope of the ground under the wheels, not the body's bobbing.
-      a -= G * Math.sin(this.slope);
-    }
-    const before = this.speed;
-    this.speed += a * dt;
-    // Braking and drag stop it; they don't send it backwards.
-    const coasting = !input || (gas < 0.02 && brake < 0.02);
-    if ((coasting || brake > 0.02 || hb > 0.02) && before !== 0 && Math.sign(this.speed) !== Math.sign(before) && Math.abs(Math.sin(this.slope)) < 0.1) this.speed = 0;
-    if (coasting && Math.abs(this.speed) < 0.15 && Math.abs(Math.sin(this.slope)) < 0.1) this.speed = 0;
+    // The pedals and the wheel: quick, but they have some travel.
+    this.bite += MathUtils.clamp((input ? brake : 1) - this.bite, -BITE_OFF * dt, BITE_ON * dt);
+    const want = MathUtils.clamp(input?.steer ?? 0, -1, 1);
+    const key = Math.abs(want) > 0.98 || want === 0;
+    const rate = (!key ? STICK_TURN : Math.abs(want) > Math.abs(this.steer) || want * this.steer < 0 ? KEY_TURN : KEY_BACK) * dt;
+    this.steer += MathUtils.clamp(want - this.steer, -rate, rate);
 
-    // Steering: less lock at speed, and no more turn than the tyres can hold.
-    const lock = ((s.maxSteerDeg * Math.PI) / 180) / (1 + Math.abs(this.speed) / 18);
-    this.steer += ((input?.steer ?? 0) * lock - this.steer) * Math.min(1, dt * 22);
-    // The car's actual motion, which may not be the way it's pointing.
-    vel.copy(fwd).multiplyScalar(this.speed).addScaledVector(right, this.side);
+    const before = this.speed;
+    const slope = Math.sin(this.slope);
+    const coasting = !input || (gas < 0.02 && brake < 0.02);
     if (!this.airborne) {
-      // Handbrake: the back steps out, so the car can turn much harder than the tyres would allow.
-      let w = ((this.speed * Math.tan(this.steer)) / this.wheelbase) * (1 + 0.8 * hb);
-      const maxW = (s.grip / Math.max(1, Math.abs(this.speed))) * (1 + 1.6 * hb);
-      w = Math.max(-maxW, Math.min(maxW, w));
-      // Gripping, it turns as the wheels say at once; sliding, the car's own swing
-      // carries it round and only eases into the new rate, so a handbrake turn
-      // keeps rotating smoothly instead of stopping dead once it's side-on.
-      const slip = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
-      this.yawRate += (w - this.yawRate) * Math.min(1, dt * 20 * (1 - 0.85 * slip));
-      this.heading += (this.yawRate + this.spin) * dt;
-    } else {
+      // Everything along the car that isn't the tyres': rolling, air, hills, reversing.
+      let more = -Math.sign(this.speed) * (ROLLING + DRAG * this.speed * this.speed) - G * slope;
+      const q = this.ask;
+      q.steer = this.steer;
+      q.gas = gas;
+      q.handbrake = input ? hb : 0;
+      q.grip = s.grip;
+      q.bank = 0;
+      q.drive = 0;
+      q.brake = 0;
+      if (!input) q.brake = s.grip * 0.7;
+      else {
+        if (this.speed > -0.5) q.drive = gas * (this.shifting > 0 && this.shiftUp ? 0.15 : 1) * s.accel * Math.max(0, 1 - this.speed / s.topSpeed);
+        else more += gas * s.brake;
+        // Pressed hard, the footbrake can use all the grip there is: the anti-lock keeps it there.
+        if (this.speed > 0.5) q.brake = this.bite * Math.max(s.brake, s.grip * 1.2);
+        else if (this.speed > -REVERSE_TOP) more -= brake * REVERSE_ACCEL;
+      }
+      const t = this.tyres;
+      t.u = this.speed;
+      t.v = this.side;
+      t.r = this.yawRate;
+      tyreStep(this.grips, t, q, dt, more);
+      this.speed = t.u;
+      this.side = t.v;
+      this.yawRate = t.r;
+      // Braking and drag stop it; they don't send it backwards.
+      if ((coasting || brake > 0.02 || hb > 0.02) && before !== 0 && Math.sign(this.speed) !== Math.sign(before) && Math.abs(slope) < 0.1) this.speed = 0;
+      if (coasting && Math.abs(this.speed) < 0.15 && Math.abs(slope) < 0.1) this.speed = 0;
+      this.heading += this.yawRate * dt;
+    } else this.yawRate = 0;
+    if (this.spin) {
+      // Knocked round by a crash: it turns under its own motion, and the tyres scrub that off.
+      vel.set(Math.sin(this.heading), 0, -Math.cos(this.heading)).multiplyScalar(this.speed).addScaledVector(right.set(Math.cos(this.heading), 0, Math.sin(this.heading)), this.side);
       this.heading += this.spin * dt;
-      this.yawRate = 0;
+      this.spin *= Math.exp(-(this.airborne ? SPIN_AIR : SPIN_GRIP * (1 - 0.5 * hb)) * dt);
+      if (Math.abs(this.spin) < 0.02) this.spin = 0;
+      this.speed = vel.dot(fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading)));
+      this.side = vel.dot(right.set(Math.cos(this.heading), 0, Math.sin(this.heading)));
     }
-    // A spin from a crash: the tyres scrub it off (the slide it leaves is scrubbed below).
-    this.spin *= Math.exp(-(this.airborne ? SPIN_AIR : SPIN_GRIP * (1 - 0.5 * hb)) * dt);
-    if (Math.abs(this.spin) < 0.02) this.spin = 0;
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
     right.set(Math.cos(this.heading), 0, Math.sin(this.heading));
-    // Same motion, seen from the car's new heading; then the tyres scrub off the sideways part.
-    this.speed = vel.dot(fwd);
-    this.side = vel.dot(right);
-    if (!this.airborne) {
-      // Locked rear wheels grip sideways much less, and tyres already sliding grip
-      // less than rolling ones: a big slide scrubs off steadily instead of the car
-      // snatching to a stop (or tripping over) the moment it goes sideways.
-      const sliding = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
-      const scrub = s.grip * (1 - Math.max(0.55 * hb, 0.3 * sliding)) * dt;
-      this.side = Math.abs(this.side) <= scrub ? 0 : this.side - Math.sign(this.side) * scrub;
-    }
 
     // Move, stopping at (and sliding along) anything in the way.
     move.copy(fwd).multiplyScalar(this.speed * dt).addScaledVector(right, this.side * dt);
@@ -714,8 +744,7 @@ export class Car {
 
     // Up and down: the body on its four springs.
     // Leaning out of a corner: never more than the tyres can hold, and less once they're sliding.
-    const slideNow = Math.max(hb, MathUtils.clamp((Math.abs(this.side) - 2) / 6, 0, 1));
-    const lean = s.grip * (1 - 0.45 * slideNow);
+    const lean = s.grip * (1 - 0.35 * this.skid);
     const landing = this.suspend(dt, MathUtils.clamp((this.speed - before) / dt, -MAX_DIVE, MAX_DIVE), MathUtils.clamp(this.speed * this.yawRate, -lean, lean));
     return Math.max(hit, landing);
   }
@@ -960,6 +989,8 @@ export class Car {
     this.spin = MathUtils.clamp(this.spin + spinKick, -MAX_SPIN, MAX_SPIN);
     this.speed = vel.dot(fwd);
     this.side = vel.dot(right);
+    // Its own turning is stopped short by whatever it ran into.
+    this.yawRate *= Math.max(0.2, 1 - into * 0.12);
     // Remember the hardest one for the sparks and the bang, and the shove it gave.
     if (!this.impact || into > this.impact.speed) {
       const c = this.impactStore;
@@ -1026,6 +1057,7 @@ export class Car {
     this.speed = p.speed;
     this.side = p.side;
     this.steer = p.steer;
+    this.tyres.angle = p.steer;
     // The engine note follows the pedal, without snapping.
     this.gas += (p.gas - this.gas) * Math.min(1, dt * 10);
     this.braking = p.braking;
@@ -1043,7 +1075,7 @@ export class Car {
   private place(): void {
     for (const w of this.wheels) {
       w.part.mesh.position.set(w.part.x, w.part.y + w.shown, w.part.z);
-      w.part.mesh.rotation.set(w.spin, w.front ? -this.steer : 0, 0);
+      w.part.mesh.rotation.set(w.spin, w.front ? -this.tyres.angle : 0, 0);
     }
     this.group.position.copy(this.pos).addScaledVector(UP, 0.05);
     this.group.quaternion.copy(this.quat);

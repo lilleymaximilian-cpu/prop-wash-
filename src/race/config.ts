@@ -40,47 +40,29 @@ export const HANDLING = {
 
   // Brakes
   /** Full brakes (m/s²), and how much more they bite at speed (per m/s). */
-  brake: 13,
+  brake: 14.2,
   brakeAtSpeed: 0.075,
-  /** Share of the turn given up under full brakes, so the back never steps out. */
-  brakeCalm: 0.06,
 
-  // Steering
+  // Steering (the tyres and the lock are in physics/tuning.ts: RACE_TYRES)
   /** Wheel speed on the keyboard, turning in and letting go (full locks a second). A stick is followed at `stickRate`. */
   keyTurnIn: 11,
   keyReturn: 16,
   stickRate: 34,
   /** Stick feel: 1 = straight line, more = finer near the middle. */
   stickCurve: 1.35,
-  /** How fast the car takes up the turn asked for (1/s): higher = sharper. */
-  turnIn: 17,
-  /** Tightest circle at a crawl (m radius). */
-  tightest: 5.2,
-  /** Share of the tyres' grip full lock uses: at low speed, and at top speed (calmer). */
-  lockSlow: 1.04,
-  lockFast: 0.8,
 
   // Grip
   /** Cornering grip (m/s²), and the extra for speed (downforce, per m/s). */
   grip: 16,
   downforce: 0.09,
-  /** How quickly a small slide is caught (1/s). */
-  settle: 13,
-  /** Speed scrubbed off while the tyres slide (m/s² at a full sideways slide). */
-  scrub: 12,
 
-  // Drifting: handbrake while turning
-  driftFrom: 13,
-  /** Slide angle it settles at with the wheel straight, and how much steering adds or takes away (rad). */
-  driftAngle: 0.4,
-  driftSteer: 0.22,
-  /** Grip while drifting, as a share, and speed lost (m/s²). */
-  driftGrip: 0.98,
-  driftScrub: 2.2,
-  /** Pulled back straight below this angle; a held drift gives a kick of speed on the way out (m/s, for each second held, and the most). */
-  driftEnds: 0.13,
-  driftKick: 1.1,
-  driftKickMost: 2.2,
+  // Drifting (how it slides is in physics/tuning.ts: RACE_TYRES)
+  /** Past this angle it counts as a drift, and it's over below the other (rad). */
+  driftFrom: 0.2,
+  driftEnds: 0.09,
+  /** Coming out of one held on the throttle: seconds of extra push for each second held, and the most. */
+  driftKick: 0.35,
+  driftKickMost: 0.8,
 
   // Launch: revs when the lights go green (0 idle … 1 red line)
   revsUp: 0.95,
@@ -248,6 +230,6 @@ export interface DriverSkill {
 export const SKILLS: Record<RaceDifficulty, DriverSkill> = {
   easy: { label: 'Easy', name: 'SICK NOTE', corner: 0.4, brake: 0.4, gas: 0.5, react: 0.42, wander: 0.05, mistakes: 1.4, help: 0.05, defends: false },
   medium: { label: 'Medium', name: 'BAD NEWS', corner: 0.55, brake: 0.52, gas: 0.68, react: 0.28, wander: 0.035, mistakes: 0.8, help: 0.035, defends: true },
-  hard: { label: 'Hard', name: 'WIDOWMAKER', corner: 0.71, brake: 0.68, gas: 0.86, react: 0.16, wander: 0.018, mistakes: 0.4, help: 0.02, defends: true },
-  expert: { label: 'Expert', name: 'LAST RITES', corner: 0.87, brake: 0.84, gas: 1, react: 0.08, wander: 0.007, mistakes: 0.1, help: 0, defends: true },
+  hard: { label: 'Hard', name: 'WIDOWMAKER', corner: 0.75, brake: 0.7, gas: 0.86, react: 0.16, wander: 0.018, mistakes: 0.4, help: 0.02, defends: true },
+  expert: { label: 'Expert', name: 'LAST RITES', corner: 0.94, brake: 0.88, gas: 1, react: 0.08, wander: 0.007, mistakes: 0.1, help: 0, defends: true },
 };

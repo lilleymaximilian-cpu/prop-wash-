@@ -7,7 +7,6 @@ import {
   InstancedMesh,
   LineSegments,
   Matrix4,
-  Mesh,
   MeshBasicMaterial,
   NormalBlending,
   Points,
@@ -16,6 +15,7 @@ import {
   ShaderMaterial,
   Vector3,
 } from 'three';
+import { SkidMarks } from '../world/skidMarks';
 import { live, matt } from './dusk';
 import { glowTall } from './kit';
 import { Sculpt } from './sculpt';
@@ -50,10 +50,7 @@ export class Fx {
   private readonly bits: InstancedMesh;
   private bitN = 0;
   private bitsLive = false;
-  private readonly markAt: BufferAttribute;
-  private readonly markDark: BufferAttribute;
-  private readonly marks: Mesh;
-  private markN = 0;
+  readonly marks: SkidMarks;
   private readonly lines: LineSegments;
   private readonly lineU = { uCam: { value: new Matrix4() }, uFast: { value: 0 }, uRun: { value: 0 } };
   private readonly tex = glowTexture();
@@ -102,29 +99,7 @@ export class Fx {
       this.bits.setColorAt(i, tint.setHex(0x111111));
     }
 
-    const m = new BufferGeometry();
-    this.markAt = new BufferAttribute(new Float32Array(MARKS * 12), 3).setUsage(DynamicDrawUsage);
-    this.markDark = new BufferAttribute(new Float32Array(MARKS * 4), 1).setUsage(DynamicDrawUsage);
-    m.setAttribute('position', this.markAt);
-    m.setAttribute('dark', this.markDark);
-    const idx = new Uint16Array(MARKS * 6);
-    for (let i = 0; i < MARKS; i++) idx.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2], i * 6);
-    m.setIndex(new BufferAttribute(idx, 1));
-    this.marks = new Mesh(
-      m,
-      new ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        side: 2,
-        polygonOffset: true,
-        polygonOffsetFactor: -3,
-        polygonOffsetUnits: -3,
-        vertexShader: 'attribute float dark; varying float vD; void main() { vec4 e = modelViewMatrix * vec4(position, 1.0); vD = dark * exp(e.z / 160.0); gl_Position = projectionMatrix * e; }',
-        fragmentShader: 'varying float vD; void main() { gl_FragColor = vec4(0.012, 0.011, 0.014, vD); }',
-      }),
-    );
-    this.marks.frustumCulled = false;
-    this.marks.renderOrder = 1;
+    this.marks = new SkidMarks(scene, MARKS);
 
     // Streaks of air past the camera, only seen when you're really moving.
     const at = new Float32Array(LINES * 6);
@@ -155,7 +130,7 @@ export class Fx {
     this.lines.frustumCulled = false;
     this.lines.renderOrder = 8;
     this.lines.visible = false;
-    scene.add(this.marks, this.puffs, this.sparks, this.bits, this.lines);
+    scene.add(this.puffs, this.sparks, this.bits, this.lines);
   }
 
   /** Tyre smoke (or dust): where, how it's moving, how big it gets, how thick, how long, and how light. */
@@ -187,38 +162,6 @@ export class Fx {
     }
     if (this.bits.instanceColor) this.bits.instanceColor.needsUpdate = true;
     this.bitsLive = true;
-  }
-
-  /** One length of tyre mark from one wheel's place to its next. */
-  mark(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, dark0: number, dark1: number): void {
-    const dx = x1 - x0;
-    const dz = z1 - z0;
-    const l = Math.hypot(dx, dz);
-    if (l < 0.02 || l > 4) return;
-    const nx = (-dz / l) * 0.13;
-    const nz = (dx / l) * 0.13;
-    const i = this.markN;
-    this.markN = (i + 1) % MARKS;
-    const p = this.markAt.array as Float32Array;
-    const d = this.markDark.array as Float32Array;
-    const o = i * 12;
-    p[o] = x0 - nx;
-    p[o + 1] = y0 + 0.012;
-    p[o + 2] = z0 - nz;
-    p[o + 3] = x0 + nx;
-    p[o + 4] = y0 + 0.012;
-    p[o + 5] = z0 + nz;
-    p[o + 6] = x1 - nx;
-    p[o + 7] = y1 + 0.012;
-    p[o + 8] = z1 - nz;
-    p[o + 9] = x1 + nx;
-    p[o + 10] = y1 + 0.012;
-    p[o + 11] = z1 + nz;
-    d[i * 4] = d[i * 4 + 1] = dark0;
-    d[i * 4 + 2] = d[i * 4 + 3] = dark1;
-    this.markAt.addUpdateRange(o, 12);
-    this.markDark.addUpdateRange(i * 4, 4);
-    this.markAt.needsUpdate = this.markDark.needsUpdate = true;
   }
 
   /** `fast`: how strongly the air streaks show, 0…1; `run`: metres gone this frame. */
@@ -327,13 +270,11 @@ export class Fx {
     this.bitsLive = false;
     for (let i = 0; i < BITS; i++) this.bits.setMatrixAt(i, none);
     this.bits.instanceMatrix.needsUpdate = true;
-    (this.markDark.array as Float32Array).fill(0);
-    this.markDark.clearUpdateRanges();
-    this.markDark.needsUpdate = true;
+    this.marks.clear();
   }
 
   dispose(): void {
-    for (const o of [this.puffs, this.sparks, this.bits, this.marks, this.lines]) {
+    for (const o of [this.puffs, this.sparks, this.bits, this.lines]) {
       this.scene.remove(o);
       o.geometry.dispose();
       (o.material as ShaderMaterial).dispose();
