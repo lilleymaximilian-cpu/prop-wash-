@@ -14,7 +14,7 @@ export const BINDABLE: readonly { label: string; code: string }[] = [
   { label: 'Right', code: 'KeyD' },
   { label: 'Jump / vault', code: 'KeyJ' },
   { label: 'Sprint', code: 'ShiftLeft' },
-  { label: 'Crouch / slide', code: 'KeyX' },
+  { label: 'Crouch / slide (hold: lie down)', code: 'KeyX' },
   { label: 'Punch (on foot) / handbrake', code: 'Space' },
   { label: 'Fire (as well as left click)', code: 'KeyK' },
   { label: 'Aim (as well as right click)', code: 'KeyV' },
