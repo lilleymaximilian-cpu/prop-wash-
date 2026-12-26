@@ -130,6 +130,8 @@ const BOUNCE_FAST = 0.1;
  * for a heavier vehicle).
  */
 const BREAK_SPEED = 2.5;
+/** Or leaning on it with your foot down for this long (s), however slowly. */
+const LEAN_SEC = 0.3;
 const BREAK_LOSS = 0.12;
 /** Friction scraping along whatever it's hit (of the push into it). */
 const SCRAPE_GRIP = 0.35;
@@ -686,6 +688,9 @@ export class Car {
     const brake = input?.brake ?? 0;
     const hb = input?.handbrake ?? 0;
     this.gas = gas;
+    // How long it's been held up against something with a foot down (see sweep).
+    this.lean = this.leaning && Math.max(gas, brake) > 0.4 ? this.lean + dt : 0;
+    this.leaning = false;
     if (s.kind === 'supercar') this.gearbox(dt);
     else this.shifting = 0;
     fwd.set(Math.sin(this.heading), 0, -Math.cos(this.heading));
@@ -936,6 +941,9 @@ export class Car {
     this.orient();
   }
 
+  private lean = 0;
+  private leaning = false;
+
   /** Sweep the body along `move`; returns the impact speed if it hit something. */
   private sweep(m: Vector3): number {
     this.boxCentre(from);
@@ -971,7 +979,8 @@ export class Car {
     const pz = vel.z + w * rx - (moving ? otherVel.z : 0);
     const into = -(px * n.x + pz * n.z);
     if (into <= 0) return 0;
-    if (into > BREAK_SPEED && this.breakable(hit.collider, into, px, pz, this.boxCentre(breakAt).add(contact))) {
+    this.leaning = true;
+    if ((into > BREAK_SPEED || this.lean > LEAN_SEC) && this.breakable(hit.collider, Math.max(into, BREAK_SPEED), px, pz, this.boxCentre(breakAt).add(contact))) {
       const keep = 1 - BREAK_LOSS * Math.min(1, 1500 / this.mass);
       this.speed *= keep;
       this.side *= keep;

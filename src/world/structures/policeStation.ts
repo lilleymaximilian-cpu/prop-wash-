@@ -1,4 +1,5 @@
 import { MeshBasicMaterial, MeshLambertMaterial, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
+import { addSign } from '../roadSigns';
 import { mulberry32, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { POLICE_STATION } from '../layout';
@@ -208,10 +209,7 @@ function carPark(b: StaticBuilder): void {
     b.box(x, 0.36, z, 0.16, 0.5, 0.16, 0xd8511c, nc);
     b.box(x, 0.42, z, 0.17, 0.12, 0.17, 0xf2f2ee, nc);
   }
-  for (const z of [-2, 10]) {
-    b.cylinder(-21.4, 0, z, 0.08, 6.2, FRAME);
-    b.box(-21.1, 6.15, z, 0.8, 0.12, 0.4, FRAME, nc);
-  }
+  for (const z of [-2, 10]) addSign(b, 'yardLamp', -21.4, 0, z);
 }
 
 function forecourt(b: StaticBuilder): void {

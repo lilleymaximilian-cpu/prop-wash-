@@ -1,4 +1,5 @@
 import { AdditiveBlending, BoxGeometry, BufferAttribute, ConeGeometry, CylinderGeometry, Group, MeshBasicMaterial, MeshLambertMaterial, DoubleSide, Mesh, type BufferGeometry, Quaternion, RingGeometry, SphereGeometry, TorusGeometry, Vector3, type Object3D } from 'three';
+import { addSign } from '../roadSigns';
 import { solidRects, type Hole, type StaticBuilder } from '../builder';
 import type { Doors } from '../doors';
 import { BANK } from '../layout';
@@ -576,9 +577,7 @@ function portico(b: StaticBuilder, lit: StaticBuilder, sign: SignFn): void {
     // Cheek walls with a bronze lamp on each.
     b.box(s * 8.35, 0.62, -12.6, 0.7, 1.24, 4.2, LIME);
     b.box(s * 8.35, 1.29, -12.6, 0.86, 0.12, 4.36, LIME_LIGHT, nc);
-    round(b, s * 8.35, 1.35, -14.1, 0.16, 0.3, BRONZE, 0.08);
-    round(b, s * 8.35, 1.65, -14.1, 0.05, 1.2, BRONZE);
-    put(lit, new SphereGeometry(0.24, 16, 12), s * 8.35, 3.02, -14.1, 0xffeecb);
+    addSign(b, 'globeLamp', s * 8.35, 1.35, -14.1);
     // A brass rail up the steps.
     b.rod(s * 3, F + 0.5, -13.6, 0.03, 2.0, BRASS, { collide: false, pitchDeg: 90 - 27 });
     for (const [z, y] of [[-12.75, F], [-14.45, 0.1]] as const) round(b, s * 3, y, z, 0.03, 0.95, BRASS);

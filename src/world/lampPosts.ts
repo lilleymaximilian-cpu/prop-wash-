@@ -44,8 +44,11 @@ export interface PostKind {
   paint?: number;
   /** A flat sign faces along this axis: it comes down on its face, not its edge. */
   face?: 'x' | 'z';
-  /** Its head is a glass globe that shatters by itself, and flashes. */
+  /** Its head is a glass globe that flashes (a crossing light). */
   globe?: boolean;
+  /** Lamps: how near its head a round has to pass to shatter the glass (m), and how much shooting the pole takes. */
+  glassR?: number;
+  tough?: number;
 }
 type Kind = PostKind;
 
@@ -54,6 +57,8 @@ function kinds(): Record<string, Kind> {
     street: {
       height: HEIGHT,
       radius: RADIUS,
+      glassR: 0.36,
+      tough: 8,
       head: LAMP_HEAD,
       pole: coloured(
         mergeGeometries([
@@ -68,6 +73,8 @@ function kinds(): Record<string, Kind> {
     flood: {
       height: FLOOD_HEIGHT,
       radius: FLOOD_RADIUS,
+      glassR: 0.75,
+      tough: 14,
       head: FLOOD_HEAD,
       pole: mergeGeometries([
         coloured(new CylinderGeometry(FLOOD_RADIUS * 0.8, FLOOD_RADIUS * 1.2, 9, 10).translate(0, 4.5, 0), FLOOD_STEEL),
@@ -98,6 +105,8 @@ const SIGN_SHADOW = 45;
 const FLASH_ON = 1.25;
 const FLASH_OFF = 0.5;
 const FLASH_SEC = 0.75;
+/** A round this close to a pole (m) counts as hitting it. */
+const GRAZE = 0.09;
 /** Lying down: just short of flat, so it rests on its side rather than in the ground. */
 const FLAT = Math.PI / 2 - 0.03;
 
@@ -220,7 +229,7 @@ export class LampPosts {
         landed: false,
         downFor: 0,
         headHandle,
-        left: kind.strength ?? 0,
+        left: kind.strength ?? kind.tough ?? 0,
         dark: false,
         wobble: 0,
       });
@@ -297,29 +306,80 @@ export class LampPosts {
     return !!this.posts[i]?.kind.strength;
   }
 
-  /** Shatter the globe on top of crossing light `i`, leaving the pole. False if it hasn't one. */
+  /** Shatter the glass of lamp or crossing light `i` and put it out, leaving the pole. False if it hasn't any. */
   smashGlobe(i: number): boolean {
     const s = this.posts[i];
-    if (!s?.kind.globe || s.dark || s.state !== 'up') return false;
+    if (!s?.kind.glass || s.dark || s.state !== 'up') return false;
     s.dark = true;
     s.downFor = 0;
     this.putOut(s);
+    if (s.light >= 0) this.onOut(s.light, true);
     this.active.add(i);
     return true;
   }
 
   /**
+   * The first lamp whose glass a round from `from` along `dir` goes through
+   * within `reach` m: which, and how far. (Reckoned here: the heads have no
+   * colliders, so nothing flying past catches on them.)
+   */
+  glassAlong(from: Vector3, dir: Vector3, reach: number): { i: number; dist: number } | null {
+    let best: { i: number; dist: number } | null = null;
+    for (let i = 0; i < this.posts.length; i++) {
+      const s = this.posts[i]!;
+      const r = s.kind.glassR;
+      if (!r || s.dark || s.state !== 'up') continue;
+      this.head(i, this.v).sub(from);
+      const t = this.v.dot(dir);
+      if (t < 0 || t > (best?.dist ?? reach) || this.v.lengthSq() - t * t > r * r) continue;
+      best = { i, dist: t };
+    }
+    return best;
+  }
+
+  /** The first standing pole a round from `from` along `dir` passes within a hand's width of, short of `reach` m (−1 if none): they're thin. */
+  poleAlong(from: Vector3, dir: Vector3, reach: number): number {
+    const flat = dir.x * dir.x + dir.z * dir.z;
+    let best = -1;
+    let near = reach;
+    if (flat < 1e-4) return best;
+    for (let i = 0; i < this.posts.length; i++) {
+      const s = this.posts[i]!;
+      if (s.state !== 'up') continue;
+      const dx = s.base.x - from.x;
+      const dz = s.base.z - from.z;
+      const t = (dx * dir.x + dz * dir.z) / flat;
+      if (t < 0 || t > near || Math.abs(dx * dir.z - dz * dir.x) > (s.kind.radius + GRAZE) * Math.sqrt(flat)) continue;
+      const y = from.y + dir.y * t - s.base.y;
+      if (y < 0 || y > s.kind.height) continue;
+      best = i;
+      near = t;
+    }
+    return best;
+  }
+
+  /** Where post `i` stands. */
+  base(i: number, out: Vector3): Vector3 {
+    return out.copy(this.posts[i]!.base);
+  }
+
+  /** The collider of post `i`'s pole. */
+  pole(i: number): number {
+    return this.posts[i]!.handle;
+  }
+
+  /**
    * A round of `power` into post `i` (collider `handle`): 'globe' if that's a
    * crossing light's globe to smash, 'down' if it's had enough to go over,
-   * 'dent' if it only shook, or null for one that rounds don't hurt.
+   * 'dent' if it only shook, or null if it's already down.
    */
   shot(i: number, handle: number, power: number): 'globe' | 'down' | 'dent' | null {
     const s = this.posts[i];
-    if (!s?.kind.strength || s.state !== 'up') return null;
-    if (s.kind.globe && handle === s.headHandle) return 'globe';
+    if (!s || s.state !== 'up') return null;
+    if (s.kind.glass && !s.dark && handle === s.headHandle) return 'globe';
     s.left -= power;
     if (s.left <= 0) return 'down';
-    s.wobble = 0.07;
+    s.wobble = 0.17 / s.kind.height;
     this.active.add(i);
     return 'dent';
   }
@@ -372,14 +432,13 @@ export class LampPosts {
           s.angle = 0;
           s.slide.set(0, 0, 0);
           this.collision.setColliderEnabled(s.handle, true);
-          if (s.light >= 0) this.onOut(s.light, false);
           this.mend(i, s);
         }
       } else if (s.dark && (s.downFor += dt) > RESPAWN_SEC && viewer.distanceTo(s.base) > RESPAWN_CLEAR) {
         this.mend(i, s);
       } else if (s.wobble > 0) {
         // Shaken by a round: it rings like a ruler, then stops.
-        s.wobble = s.wobble < 0.004 ? 0 : s.wobble * Math.exp(-3.5 * dt);
+        s.wobble = s.wobble < 0.002 ? 0 : s.wobble * Math.exp(-3.5 * dt);
         this.changed.add(s.kind);
         this.place(i);
       } else if (!s.dark) this.active.delete(i);
@@ -399,7 +458,8 @@ export class LampPosts {
       this.signIs!.setY(s.slot, 1);
       this.signIs!.needsUpdate = true;
     }
-    s.left = s.kind.strength ?? 0;
+    s.left = s.kind.strength ?? s.kind.tough ?? 0;
+    if (s.light >= 0) this.onOut(s.light, false);
     if (s.headHandle >= 0) this.collision.setColliderEnabled(s.headHandle, true);
     this.changed.add(s.kind);
     this.place(i);
@@ -430,7 +490,7 @@ export class LampPosts {
         if (!g) continue;
         const n = g.getAttribute('position').count;
         const part = new Float32Array(n * 2);
-        for (let v = 0; v < n; v++) part.set([k, globe], v * 2);
+        for (let v = 0; v < n; v++) part.set([k, globe && (kind.globe ? 1 : 0.8)], v * 2);
         g.setAttribute('aPart', new BufferAttribute(part, 2));
         parts.push(g);
       }
@@ -451,7 +511,7 @@ export class LampPosts {
       sh.uniforms.uFlash = this.flash;
       sh.fragmentShader = `varying float vGlobe;\nuniform float uFlash;\n${sh.fragmentShader}`.replace(
         '#include <opaque_fragment>',
-        'if (vGlobe > 0.5) outgoingLight = vColor * uFlash;\n#include <opaque_fragment>',
+        'if (vGlobe > 0.5) outgoingLight = vColor * (vGlobe > 0.9 ? uFlash : 1.0);\n#include <opaque_fragment>',
       );
     };
     const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });

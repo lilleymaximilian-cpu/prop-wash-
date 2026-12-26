@@ -30,7 +30,6 @@ const GLASS = 0x1c242c;
 const LIT_GLASS = 0xe8b860;
 const DOOR = 0x2e2018;
 const IRON = 0x1c1d20;
-const POLE = 0x8e9296;
 const PAVE = 0x9c9a92;
 const YELLOW = 0xf2c21a;
 const nc = { collide: false };
@@ -222,11 +221,7 @@ export function buildForumStreet(b: StaticBuilder): Object3D[] {
   {
     const lx = 13.0;
     const lz = KERB + 0.4;
-    b.rod(lx, PAVE_TOP + 3.3, lz, 0.07, 6.6, POLE);
-    b.rod(lx, PAVE_TOP + 0.4, lz, 0.11, 0.8, POLE, nc); // base
-    b.box(lx, PAVE_TOP + 6.55, lz - 0.45, 0.07, 0.07, 0.9, POLE, nc); // arm out over the road
-    b.box(lx, PAVE_TOP + 6.55, lz - 1.05, 0.32, 0.1, 0.62, 0x5a5e62, nc); // head
-    glow.box(lx, PAVE_TOP + 6.495, lz - 1.05, 0.26, 0.02, 0.52, 0xffffff, nc);
+    addSign(b, 'ledLamp', lx, PAVE_TOP, lz);
   }
   for (const at of [-11.9, 11.9]) {
     let sx = at;

@@ -243,6 +243,8 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
     pools.push(l.pool);
   }
   b.setFrame(POLICE_STATION.x, ground(POLICE_STATION.x, POLICE_STATION.z), POLICE_STATION.z, POLICE_STATION.headingDeg);
+  // (The second and third light the yard: they go out with their poles.)
+  SIGN_SPOTS.filter((p) => p.kind === 'yardLamp').forEach((p, k) => (p.light = heads.length + 1 + k));
   for (const l of stationLights(b)) {
     heads.push(l.head);
     floors.push(l.floor);

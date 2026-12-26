@@ -372,7 +372,7 @@ function knockLamp(handle: number, speed: number, dx: number, dz: number, at: Ve
   return true;
 }
 car.breakable = knockLamp;
-/** The orange globe on a crossing light shattering. `tell`: let the others in the room know. */
+/** A lamp's or crossing light's glass shattering, and its light going out. `tell`: let the others in the room know. */
 const signPaint = new Color();
 function smashGlobe(i: number, tell: boolean): boolean {
   if (!map.lampPosts.smashGlobe(i)) return false;
@@ -382,14 +382,31 @@ function smashGlobe(i: number, tell: boolean): boolean {
   if (tell) coop.sendGame({ t: 'wl-lamp', i, g: 1 });
   return true;
 }
+/** A round from `from` to `end` that goes through a lamp's glass smashes it and stops there (`end` is moved). */
+function shootLamp(from: Vector3, dir: Vector3, end: Vector3): boolean {
+  const lamp = map.lampPosts.glassAlong(from, dir, from.distanceTo(end) + 0.2);
+  if (!lamp) return false;
+  end.copy(from).addScaledVector(dir, lamp.dist);
+  return smashGlobe(lamp.i, true);
+}
 /** A round (or blade) of `power` going along `dir` into a road sign or crossing light: it rings, and with enough of them it goes over. */
 function shootSign(handle: number, power: number, dir: Vector3, at: Vector3): boolean {
   const i = map.lampPosts.byCollider(handle);
   const did = i < 0 ? null : map.lampPosts.shot(i, handle, power);
   if (did === 'globe') return smashGlobe(i, true);
   if (did === 'down') return knockLamp(handle, 3, dir.x, dir.z, at);
-  if (did === 'dent') sound.poleClang(0.3 / (1 + at.distanceTo(rig.camera.position) / 25));
+  if (did === 'dent') sound.poleClang(0.45 / (1 + at.distanceTo(rig.camera.position) / 25));
   return did !== null;
+}
+/** A round from `from` to `end` that only just missed a pole counts as hitting it. */
+const poleAt = new Vector3();
+function grazePole(power: number, from: Vector3, dir: Vector3, end: Vector3): void {
+  const i = map.lampPosts.poleAlong(from, dir, from.distanceTo(end));
+  if (i < 0) return;
+  map.lampPosts.base(i, poleAt).setY(from.y);
+  poleAt.y += dir.y * from.distanceTo(poleAt);
+  shootSign(map.lampPosts.pole(i), power, dir, poleAt);
+  strike.sparksAt(poleAt);
 }
 /**
  * A shop window shattering: shards spray out, glass crashes, and the hole is
@@ -3715,6 +3732,7 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
     shotEnd.copy(muzzleAt).addScaledVector(shotDir, block.toi);
   }
   shotsFired(muzzleAt, shotEnd);
+  if (shootLamp(muzzleAt, shotDir, shotEnd)) hit = null;
   if (hit && !hitPolice(hit.handle, 45, 200, muzzleAt, 'lmg', 0.05)) {
     const person = strike.personByHandle(hit.handle);
     const struck = person < 0 && coop.active ? playerStruck(hit.handle, shotEnd, shotDir) : null;
@@ -3738,7 +3756,7 @@ function chainRound(pad: Gamepad | null, from?: { ignore: number; muzzle: (out: 
       const bin = map.bins.byCollider(hit.handle);
       if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
       shootPump(hit.handle, 1.2);
-      shootSign(hit.handle, 1.5, shotDir, shotEnd);
+      if (!shootSign(hit.handle, 1.5, shotDir, shotEnd)) grazePole(1.5, muzzleAt, shotDir, shotEnd);
       strike.bulletHit(shotEnd, hit.normal);
       const machine = strike.shotAt(hit.handle, CHAIN_VEHICLE_POWER);
       if (machine) {
@@ -4792,6 +4810,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
     shotEnd.copy(shotFrom).addScaledVector(shotDir, steel);
     crosshair.hit(false);
     strike.bulletHit(shotEnd, footDir.copy(shotDir).negate());
+  } else if (!drone && shootLamp(shotFrom, shotDir, shotEnd)) {
+    // A lamp's glass: that's where the round went.
   } else if (drone) {
     shotEnd.copy(shotFrom).addScaledVector(shotDir, drone.dist);
     coop.shootDrone(drone.player);
@@ -4843,7 +4863,7 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       const bin = map.bins.byCollider(hit.handle);
       if (bin >= 0) knockBin(bin, shotDir.x, shotDir.z, 5, true);
       shootPump(hit.handle, gun.weapon.damage * gun.rounds.vehicle);
-      shootSign(hit.handle, gun.weapon.damage, shotDir, shotEnd);
+      if (!shootSign(hit.handle, gun.weapon.damage, shotDir, shotEnd)) grazePole(gun.weapon.damage, shotFrom, shotDir, shotEnd);
       strike.bulletHit(shotEnd, hit.normal);
       // A vehicle or helicopter: the round takes a little off it (see StrikeWorld.shotAt).
       const machine = strike.shotAt(hit.handle, gun.weapon.damage * gun.rounds.vehicle);
@@ -4855,6 +4875,8 @@ function fireRound(first: boolean, pad: Gamepad | null, lead = true): void {
       }
     }
   }
+
+  if (!hit && !drone && steel === null) grazePole(gun.weapon.damage, shotFrom, shotDir, shotEnd);
 
   // Flash, tracer and brass from the rifle itself.
   if (first) {

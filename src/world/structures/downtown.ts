@@ -1,3 +1,4 @@
+import { addSign } from '../roadSigns';
 import type { StaticBuilder } from '../builder';
 import { BANK, OFFICE_TOWER } from '../layout';
 import { onTarmac } from '../roads';
@@ -293,13 +294,6 @@ type Rect = [number, number, number, number];
 const free = (x: number, z: number, keep: Rect[], pad: number): boolean =>
   keep.every(([x0, x1, z0, z1]) => x < x0 - pad || x > x1 + pad || z < z0 - pad || z > z1 + pad);
 
-/** A lamp post with its head over the path. */
-function lamp(b: StaticBuilder, x: number, y: number, z: number): void {
-  b.cylinder(x, y, z, 0.08, 4.6, 0x2f3236);
-  b.box(x, y + 4.7, z, 0.5, 0.18, 0.5, 0x2f3236, { collide: false });
-  b.box(x, y + 4.58, z, 0.36, 0.06, 0.36, 0xfff1c8, { collide: false });
-}
-
 /**
  * A paved plaza (world-aligned rectangle) just above the ground: two-tone
  * paving, trees in grilles and lamps round the edge, then benches, planters,
@@ -323,7 +317,7 @@ function plaza(b: StaticBuilder, x0: number, x1: number, z0: number, z1: number,
   const edge = (x: number, z: number) => {
     if (!free(x, z, keep, 2.2) || onTarmac(x, z, 0.9)) return;
     if (k++ % 2) streetTree(b, x, y, z, k);
-    else lamp(b, x, y, z);
+    else addSign(b, 'plazaLamp', x, y, z);
   };
   for (let x = x0 + 4; x <= x1 - 4; x += 9) {
     edge(x, z0 + 1.8);
