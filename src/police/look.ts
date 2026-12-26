@@ -18,6 +18,8 @@ const STEEL = 0x2c3034;
 const GREY_KIT = 0x3b4148;
 
 const SKIN = [0xe6bf9d, 0xd9ab84, 0xc69a72, 0x9a6b4a, 0x6b4630, 0x4d3222];
+/** Police are light-skinned and clean-shaven, so they're easy to pick out at a distance. */
+const POLICE_SKIN = [0xe6bf9d, 0xeac8aa, 0xdfb591];
 const HAIR = [0x2a1d14, 0x4a3020, 0x111111, 0x8a6a3a, 0x9a9a9a, 0x7a3a1c];
 const EYES = [0x4a2f1c, 0x2e1d12, 0x3f6a8a, 0x5a7040, 0x6b5a3a];
 
@@ -49,16 +51,16 @@ export function officerLook(kind: OfficerKind, seed: number): OfficerLook {
   const r = rng(seed + 11);
   for (let i = 0; i < 4; i++) r();
   const pick = <T>(l: readonly T[]): T => l[Math.floor(r() * l.length)] ?? l[0]!;
-  const skin = pick(SKIN);
+  const skin = pick(kind === 'security' ? SKIN : POLICE_SKIN);
   // Darker skin comes with dark hair and brown eyes; greying's for anyone.
   const deep = SKIN.indexOf(skin) > 2;
   const hair = pick(deep ? [0x17110d, 0x111111, 0x1d1611, 0x8c8c8c] : HAIR);
-  const b = r();
+  r();
   const style: FaceStyle = {
     skin,
     hair,
     eyes: pick(deep ? EYES.slice(0, 2) : EYES),
-    beard: b < 0.22 ? 'stubble' : b < 0.34 ? 'full' : b < 0.42 ? 'moustache' : 'none',
+    beard: 'none',
     glasses: kind === 'patrol' && r() < 0.18,
   };
   const heavy = kind === 'armed' || kind === 'riot';
@@ -127,7 +129,6 @@ function copLook(kind: OfficerKind, face: FaceStyle, r: () => number): CopLook {
   const lip = new Color(face.skin).multiply(new Color(0xd88f86));
   const dark: Partial<CopLook['wear']> = {};
   for (const p of ['strap', 'boot', 'sole', 'plastic', 'pouch', 'glove', 'guard', 'pistol'] as CopPart[]) dark[p] = [{ strap: 0x15171b, boot: 0x101114, sole: 0x0a0a0b, plastic: 0x1b1d21, pouch: 0x1b1f26, glove: 0x15161a, guard: 0x1a1e25, pistol: 0x26282c }[p as 'strap'], p === 'boot' ? 0.42 : p === 'plastic' || p === 'pistol' ? 0.5 : 0.85];
-  const bearded = !woman && kind !== 'riot' && (face.beard === 'full' || (face.beard === 'moustache' && r() < 0.5));
   return {
     body: beat ? 'patrol' : kind === 'armed' ? 'armed' : 'riot',
     wear: {
@@ -148,7 +149,7 @@ function copLook(kind: OfficerKind, face: FaceStyle, r: () => number): CopLook {
       lens: [0x24343f, 0.08],
       lip: [lip.getHex(), 0.5],
       bun: woman ? [face.hair, 0.72] : null,
-      beard: bearded ? [new Color(face.hair).multiplyScalar(0.8).getHex(), 0.85] : null,
+      beard: null,
       panel: [0x123a7c, 0.7],
       poltext: kind === 'security' ? null : [0xf6f8fa, 0.45],
       sectext: kind === 'security' ? [0xf6f8fa, 0.45] : null,
