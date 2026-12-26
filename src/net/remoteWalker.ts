@@ -1,3 +1,4 @@
+import { terrainHeight } from '../world/terrain';
 import { BodyKatana, SWINGS } from '../strike/katana';
 import { Canopy } from '../strike/parachute';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -13,7 +14,6 @@ import { carSeats } from '../physics/carSeats';
 import { tag } from './remoteDrone';
 
 const turn = new Quaternion();
-const UP_AXIS = new Vector3(0, 1, 0);
 const low = new Vector3();
 const carFrame = new Matrix4();
 
@@ -62,6 +62,8 @@ export interface WalkerMsg {
   r?: number;
   /** In a car: which seat (0 is the driver's). */
   st?: number;
+  /** 1 while lying on their front. */
+  pn?: number;
   /** 1 while crouched. */
   c?: number;
   /** Mid-vault: how far through the climb (0–1). */
@@ -243,6 +245,7 @@ export class RemoteWalker {
     this.setBlade(msg.kt);
     this.pilot.aimPitch = Number(msg.e) || 0;
     this.pilot.crouched = msg.c === 1;
+    this.pilot.proned = msg.pn === 1;
     this.pilot.chute = msg.pc === 1;
     this.pilot.sliding = msg.sl === 1;
     this.pilot.armed = msg.na !== 1;
@@ -358,7 +361,9 @@ export class RemoteWalker {
     const speed = a ? a.pos.distanceTo(b.pos) / Math.max(0.01, b.t - a.t) : 0;
     // Mid-vault: keep the climb moving between messages (a vault lasts about 0.7 s).
     if (p.vault >= 0) p.vault = Math.min(1, p.vault + dt / 0.7);
-    p.advance(dt, p.vault >= 0 ? 0 : speed);
+    const way = a && speed > 0.1 ? Math.atan2(b.pos.x - a.pos.x, -(b.pos.z - a.pos.z)) - p.heading : 0;
+    slopeUnder(p);
+    p.advance(dt, p.vault >= 0 || p.sliding ? 0 : speed, way);
     if (p.bladeOut) p.blade.advance(dt, p.gait === 2);
     p.solve();
     if (p.bladeOut && p.vault < 0) {
@@ -372,8 +377,8 @@ export class RemoteWalker {
     this.canopy.group.rotation.y = -p.heading;
     p.placeRifle(this.rifle);
     // Crouched, the body capsule comes down with them (the head ball follows the head anyway).
-    low.copy(p.pos).y -= p.drop;
-    this.hitbox.place(low, turn.setFromAxisAngle(UP_AXIS, -p.heading), p.frames[P.head]!);
+    p.stance(low, turn);
+    this.hitbox.place(low, turn, p.frames[P.head]!);
   }
 
   /** Middle of the chest (world). */
@@ -412,6 +417,21 @@ export class RemoteWalker {
     this.strike.removeTarget(this.hitbox.headHandle);
     this.world.removeRigidBody(this.hitbox.body);
   }
+}
+
+/** How the open ground slopes under someone (level indoors and on anything built). */
+export function slopeUnder(p: Pilot): void {
+  const { x, y, z } = p.pos;
+  let f = 0;
+  let r = 0;
+  if (!p.air && Math.abs(terrainHeight(x, z) - y) < 0.2) {
+    const dx = Math.sin(p.heading) * 0.5;
+    const dz = -Math.cos(p.heading) * 0.5;
+    f = terrainHeight(x + dx, z + dz) - terrainHeight(x - dx, z - dz);
+    r = terrainHeight(x - dz, z + dx) - terrainHeight(x + dz, z - dx);
+  }
+  p.slopeF += (Math.max(-0.7, Math.min(0.7, f)) - p.slopeF) * 0.2;
+  p.slopeR += (Math.max(-0.7, Math.min(0.7, r)) - p.slopeR) * 0.2;
 }
 
 /**

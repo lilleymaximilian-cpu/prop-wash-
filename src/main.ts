@@ -820,7 +820,7 @@ const warehouse = new WarehouseSolo({
   world: collision.world,
   collision,
   placeOnFoot: (x, y, z, headingDeg) => putOnFoot(x, y, z, headingDeg),
-  player: () => ({ pos: walker.pos, crouched: walker.crouched, alive: walking && walkerDeadFor === null && !tumble, sprinting: walker.sprinting }),
+  player: () => ({ pos: walker.pos, crouched: walker.crouched, prone: walker.proned, alive: walking && walkerDeadFor === null && !tumble, sprinting: walker.sprinting }),
   hurtPlayer: (damage, from) => shotBySoldier(damage, from),
   shotFx: (muzzle, end) => gunFx.shot(muzzle, end, 1, true),
   shotSound: (distance, heavy) => sound.rifleShot(distance, false, heavy, 0.9),
@@ -1152,7 +1152,7 @@ const heist = new Heist({
     if (!zDowned) return;
     zDowned = false;
     walkerHp = HEIST.crew.reviveHp;
-    walker.pilot.crouched = false;
+    walker.pilot.crouched = walker.pilot.proned = false;
     if (saved) {
       osd.flash('BACK ON YOUR FEET', 2);
       sound.beep('gate');
@@ -1295,7 +1295,7 @@ const horde = new Horde({
     if (!zDowned) return;
     zDowned = false;
     walkerHp = ECONOMY.reviveHp;
-    walker.pilot.crouched = false;
+    walker.pilot.crouched = walker.pilot.proned = false;
     osd.flash('REVIVED!', 2);
   },
   help: (at) => {
@@ -1811,6 +1811,8 @@ function frame(now: number): void {
       // A magnifying scope takes the view to your eye as it comes up, in either view.
       walker.scoping = gun.scoped && gun.ads > 0.35 && gun.reloading === 0;
       gun.crouched = walker.crouched;
+      gun.prone = walker.proned && walker.pilot.prone > 0.8;
+      walker.canLie = !zDowned;
       walker.zoom = aimFov(walker.firstPerson) / FOV;
       walker.shooting = bladeOut() ? walker.pilot.blade.swinging : gun.sinceShot < 0.5;
       if (zDowned) {
@@ -2919,7 +2921,7 @@ function switchPanel(): OsdInfo['switches'] {
   const F = 'D-PAD ↑ / F';
   const G = 'D-PAD → / G';
   const Y = 'Y / C';
-  const crouchRow = { keys: 'B / X', label: walker.crouched ? 'STAND UP' : 'CROUCH', ok: true };
+  const crouchRow = { keys: 'B / X', label: walker.proned ? 'CROUCH · HOLD: STAND UP' : walker.crouched ? 'STAND UP · HOLD: PRONE' : 'CROUCH · HOLD: PRONE', ok: true };
   if (sniper.fighting) {
     return { now: 'SNIPER', rows: [{ keys: Y, label: walker.view === 'first' ? 'THIRD PERSON' : 'FIRST PERSON', ok: true }, crouchRow, { keys: 'R', label: 'BACK TO YOUR POD', ok: true }, { keys: '—', label: 'NO SWITCHING IN SNIPER BATTLE', ok: false }] };
   }

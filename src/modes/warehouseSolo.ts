@@ -31,7 +31,7 @@ export interface WarehouseHooks {
   /** Put the player on foot here (world), facing `headingDeg`. */
   placeOnFoot: (x: number, y: number, z: number, headingDeg: number) => void;
   /** The player: feet position, crouched, still alive. */
-  player: () => { pos: Vector3; crouched: boolean; alive: boolean; sprinting: boolean };
+  player: () => { pos: Vector3; crouched: boolean; prone: boolean; alive: boolean; sprinting: boolean };
   /** A round hit the player. */
   hurtPlayer: (damage: number, from: Vector3, head: boolean) => void;
   /** Muzzle flash and tracer from a muzzle to where the round ended. */
@@ -106,7 +106,6 @@ interface Bot {
   side: number;
 }
 
-const UP = new Vector3(0, 1, 0);
 const turn = new Quaternion();
 const eye = new Vector3();
 const aim = new Vector3();
@@ -465,7 +464,7 @@ export class WarehouseSolo {
   // ---------------------------------------------------------------- senses
 
   /** Can this soldier see you? (In front of it, in range, nothing solid in between.) */
-  private canSee(b: Bot, me: { pos: Vector3; crouched: boolean }): boolean {
+  private canSee(b: Bot, me: { pos: Vector3; crouched: boolean; prone: boolean }): boolean {
     const p = b.pilot.pos;
     const d = p.distanceTo(me.pos);
     if (d > 42) return false;
@@ -479,13 +478,13 @@ export class WarehouseSolo {
     if (ahead < (alert ? -0.2 : 0.35) && d > 3) return false;
     eye.copy(p).setY(p.y + (b.low ? 1.05 : 1.6));
     const nav = this.nav!;
-    aim.copy(me.pos).setY(me.pos.y + (me.crouched ? 1.0 : 1.45));
+    aim.copy(me.pos).setY(me.pos.y + (me.prone ? 0.42 : me.crouched ? 1.0 : 1.45));
     if (nav.clearLine(eye, aim)) return true;
-    aim.y = me.pos.y + (me.crouched ? 0.6 : 0.9);
+    aim.y = me.pos.y + (me.prone ? 0.25 : me.crouched ? 0.6 : 0.9);
     return nav.clearLine(eye, aim);
   }
 
-  private sense(b: Bot, me: { pos: Vector3; crouched: boolean; alive: boolean; sprinting: boolean }, dt: number): void {
+  private sense(b: Bot, me: { pos: Vector3; crouched: boolean; prone: boolean; alive: boolean; sprinting: boolean }, dt: number): void {
     const sees = me.alive && this.canSee(b, me);
     if (sees) {
       if (b.unseen > 0.5) {
@@ -849,13 +848,13 @@ export class WarehouseSolo {
     pl.advance(dt, speed);
     pl.solve();
     pl.placeRifle(b.rifle);
-    low.copy(pl.pos).y -= pl.drop;
-    b.hitbox.place(low, turn.setFromAxisAngle(UP, -pl.heading), pl.frames[P.head]!);
+    pl.stance(low, turn);
+    b.hitbox.place(low, turn, pl.frames[P.head]!);
   }
 
   // ---------------------------------------------------------------- shooting
 
-  private shootAt(b: Bot, me: { pos: Vector3; crouched: boolean; alive: boolean }, dt: number): void {
+  private shootAt(b: Bot, me: { pos: Vector3; crouched: boolean; prone: boolean; alive: boolean }, dt: number): void {
     const spec = ENEMIES[b.kind];
     if (b.reload > 0) {
       b.reload -= dt;
@@ -878,10 +877,10 @@ export class WarehouseSolo {
     const settle = Math.min(1, b.seen / 1.6);
     let err = diff.error * spec.aim * (1 + (diff.firstShots - 1) * (1 - settle));
     if (b.pilot.gait > 0) err *= 1.6;
-    if (me.crouched) err *= 0.85;
+    if (me.crouched) err *= me.prone ? 1.25 : 0.85;
     const muzzle = b.pilot.chest(eye).add(tmp.set(Math.sin(b.pilot.heading) * 0.55, 0.12, -Math.cos(b.pilot.heading) * 0.55));
     // Aim at the chest, scattered by the error.
-    aim.copy(me.pos).setY(me.pos.y + (me.crouched ? 0.85 : 1.25));
+    aim.copy(me.pos).setY(me.pos.y + (me.prone ? 0.28 : me.crouched ? 0.85 : 1.25));
     const d = aim.distanceTo(muzzle);
     aim.x += gauss() * err * d;
     aim.y += gauss() * err * d * 0.8;
@@ -899,8 +898,8 @@ export class WarehouseSolo {
     else if (wall !== null) this.hooks.impact(end, tmp.copy(dir).negate());
   }
 
-  private hitsPlayer(from: Vector3, dir: Vector3, max: number, me: { pos: Vector3; crouched: boolean }): { dist: number; head: boolean } | null {
-    const headY = me.pos.y + (me.crouched ? 1.15 : 1.62);
+  private hitsPlayer(from: Vector3, dir: Vector3, max: number, me: { pos: Vector3; crouched: boolean; prone: boolean }): { dist: number; head: boolean } | null {
+    const headY = me.pos.y + (me.prone ? 0.42 : me.crouched ? 1.15 : 1.62);
     const head = tmp.copy(me.pos).setY(headY);
     const th = head.clone().sub(from).dot(dir);
     if (th > 0 && th < max) {

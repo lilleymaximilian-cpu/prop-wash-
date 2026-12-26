@@ -404,6 +404,8 @@ export interface Manner {
   limp?: boolean;
   /** Sat in a vehicle: any rucksack is off his back, or it would be through the seat. */
   seated?: boolean;
+  /** How each foot is tipped (rad, toe down is minus); left out, the soles are kept level. */
+  toes?: readonly [number, number] | null;
   /** The enlargement to draw him with (see enlarge); left out, it's worked out from where the lowest part of him is. */
   grown?: Matrix4;
 }
@@ -432,7 +434,7 @@ function bonesOf(frames: readonly Matrix4[], hands: readonly [Matrix4, Matrix4],
     const y = e[5]!;
     const level = Math.max(-0.7, Math.min(0.5, Math.atan2(e[9]!, y)));
     const k = Math.max(0, Math.min(1, (y - 0.1) / 0.45));
-    const bend = how.limp ? -0.35 : -0.75 * (1 - k) + level * k;
+    const bend = how.limp ? -0.35 : how.toes ? Math.max(-0.95, Math.min(0.6, Math.atan2(e[9]!, y) + how.toes[i]!)) : -0.75 * (1 - k) + level * k;
     out[FEET + i]!.copy(shin).multiply(foot).multiply(m.makeRotationX(bend));
   });
   const grown = how.grown ?? grownFrom(frames);

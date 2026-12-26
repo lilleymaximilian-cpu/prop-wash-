@@ -248,7 +248,7 @@ export class Osd {
         ? ''
         : i.foot.blade
         ? 'RT / L-CLICK: SWING (HOLD TO CHAIN CUTS)\nRB / 1–8 / WHEEL: BACK TO A GUN\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH\nY / C: VIEW · D-PAD → / G: BACK TO DRONE'
-        : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · HOLD X / H: LIGHT\nRB / 1–8 / WHEEL: SWITCH WEAPON · R3 / SPACE: PUNCH\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE';
+        : 'RT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD · HOLD X / H: LIGHT\nRB / 1–8 / WHEEL: SWITCH WEAPON · R3 / SPACE: PUNCH\nA / J: JUMP / VAULT · L3 / SHIFT: SPRINT · B / X: CROUCH (HOLD: PRONE) · AIM + L3/R3: LEAN\nY / C: VIEW · D-PAD → / G: BACK TO DRONE';
       // "AR-15  30 / 90" or "AR-15  RELOADING".
       const m = /^(.*?)\s{2,}(\d+) \/ (.+)$/.exec(i.foot.ammo);
       if (m) this.setWeapon(m[1]!, String(Number(m[2])), `/ ${m[3]}`, '', i.foot.magSize ? [Number(m[2]), i.foot.magSize] : null);

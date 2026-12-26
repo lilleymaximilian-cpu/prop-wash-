@@ -17,6 +17,12 @@ const SLIDE_SPEED = 11;
 const SLIDE_MAX = 1.6;
 /** Crouched, you move at this much of walking pace. */
 const CROUCH_PACE = 0.55;
+/** Crawling, and crawling with the gun aimed (m/s). */
+const CRAWL = 0.85;
+const CRAWL_AIM = 0.4;
+/** Lying down: how far his head reaches ahead of the middle of him, and his boots behind (m). */
+const LIE_AHEAD = 0.75;
+const LIE_BEHIND = 1.15;
 /** Take-off speed of a jump (m/s): about 0.8 m up. */
 const JUMP = 4.0;
 /** Highest kerb or step you walk straight up (m). */
@@ -27,6 +33,10 @@ const PITCH = 1.9;
 /** The body for bumping into things: a box from just above step height to the top of the head. */
 const HALF = new Vector3(0.24, 0.66, 0.24);
 const BODY_Y = STEP + 0.02 + HALF.y;
+/** The same, lying down: he fits under anything 0.8 m up. */
+const LOW = new Vector3(0.24, 0.16, 0.24);
+const LOW_Y = STEP + 0.02 + LOW.y;
+const UPWARD = new Vector3(0, 1, 0);
 /** Third-person camera: behind, above, and over the right shoulder (m). */
 const BACK = 3.0;
 const SHOULDER = 0.5;
@@ -122,6 +132,10 @@ export class Walker {
     this.pilot.chute = false;
     this.pilot.crouched = false;
     this.pilot.crouch = 0;
+    this.pilot.proned = false;
+    this.pilot.prone = 0;
+    this.pilot.slopeF = this.pilot.slopeR = 0;
+    this.pressed = 'up';
     this.vaultT = -1;
     this.pilot.vault = -1;
     this.pilot.solve();
@@ -135,6 +149,48 @@ export class Walker {
   get crouched(): boolean {
     return this.pilot.crouched;
   }
+
+  /** Lying on your front (or going down to it). */
+  get proned(): boolean {
+    return this.pilot.proned;
+  }
+
+  /** How he was when crouch was last pressed: what letting go, or holding it, then does. */
+  private pressed: 'up' | 'low' | 'flat' = 'up';
+
+  /** Get up: right up, or only to a crouch. Not under something too low (returns false). */
+  private rise(crouched: boolean): boolean {
+    const p = this.pilot;
+    if (p.proned) {
+      for (const [x, z] of [[0, 0], [0.2, 0.2], [-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2]] as const) {
+        from.set(p.pos.x + x, p.pos.y + 0.55, p.pos.z + z);
+        if (this.collision.raySolid(from, UPWARD, 1.25) !== null) return false;
+      }
+    }
+    p.proned = false;
+    p.crouched = crouched;
+    return true;
+  }
+
+  /** Crouch pressed, tapped (let go quickly) or held: down on a knee, back up, or flat on your front. */
+  private posture(f: ControlState['foot']): void {
+    const p = this.pilot;
+    if (f.crouch) {
+      this.pressed = p.proned ? 'flat' : p.crouched ? 'low' : 'up';
+      // From standing it's at once: it's on the way down to lying as well.
+      if (this.pressed === 'up') p.crouched = true;
+    }
+    if (f.crouchTap && this.pressed !== 'up') this.rise(this.pressed === 'flat');
+    if (!f.prone || !this.canLie) return;
+    if (this.pressed === 'flat') this.rise(false);
+    else if (this.vy === 0 && this.stagger <= 0 && !this.chute && !p.bladeOut && p.punch < 0) {
+      this.slideLeft = 0;
+      p.crouched = p.proned = true;
+    }
+  }
+
+  /** Allowed to lie down (not while you're down and waiting for a revive). */
+  canLie = true;
 
   /** Seconds left of being knocked about (no control). */
   private stagger = 0;
@@ -340,21 +396,25 @@ export class Walker {
       this.slideTotal = 0;
       this.slideDir.set(this.vel.x, 0, this.vel.z).normalize();
       p.crouched = true;
-    } else if (f.crouch) p.crouched = !p.crouched;
-    if (running && this.slideLeft <= 0) p.crouched = false;
+      this.pressed = 'up';
+    } else this.posture(f);
+    if (running && this.slideLeft <= 0) this.rise(false);
+    if (p.proned && (this.stagger > 0 || p.bladeOut || !this.canLie)) this.rise(true);
     let jump = f.jump;
     if (jump && this.slideLeft > 0) {
       // Jump out of a slide: up and away at speed.
       this.slideLeft = 0;
       p.crouched = false;
     } else if (jump && p.crouched) {
-      p.crouched = false;
+      this.rise(false);
       jump = false;
     }
     // Punching plants your feet: you can shuffle, not run, mid-punch. Aiming beats sprinting.
     const gunUp = this.ads > 0.3 || this.shooting;
     const pace = p.crouched ? CROUCH_PACE : 1;
-    const top = this.load * (running && !gunUp ? SPRINT : WALK * pace * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1);
+    const top = p.proned
+      ? this.load * (gunUp ? CRAWL_AIM : CRAWL)
+      : this.load * (running && !gunUp ? SPRINT : WALK * pace * (1 - 0.4 * this.ads)) * (p.punch >= 0 ? 0.35 : 1) * (p.prone > 0.05 ? 0.4 : 1);
     wish.multiplyScalar(amount * top);
     // Under the canopy it glides forward the way you're looking (faster with the stick forward, a crawl
     // with it back) and slips sideways; falling before it opens you can only lean a little.
@@ -368,7 +428,7 @@ export class Walker {
       }
     }
     if (this.chute) {
-      p.crouched = false;
+      p.crouched = p.proned = false;
       jump = false;
     }
     const grounded = this.vy === 0;
@@ -406,6 +466,7 @@ export class Walker {
     }
 
     this.move(dt);
+    this.lie(dt);
 
     const sliding = this.slideLeft > 0;
     const speed = this.speed;
@@ -413,19 +474,46 @@ export class Walker {
     p.gait = sliding || speed < 0.25 ? 0 : speed > 4 ? 2 : 1;
     p.sliding = sliding;
     p.air = this.vy !== 0;
-    if (f.punch && p.throwPunch()) p.heading = this.yaw;
+    if (f.punch && !p.proned && p.throwPunch()) p.heading = this.yaw;
     // Turn the body: in first person with your view, in third person towards where you're walking.
-    const square = this.firstPerson || p.punch >= 0 || gunUp;
+    const square = this.firstPerson || p.punch >= 0 || gunUp || p.proned;
     const face = square || speed < 0.25 ? this.yaw : Math.atan2(this.vel.x, -this.vel.z);
-    if (square) p.heading = face;
+    if (p.proned) p.heading += wrap(face - p.heading) * Math.min(1, dt * 9);
+    else if (square) p.heading = face;
     else if (speed >= 0.25) p.heading += wrap(face - p.heading) * Math.min(1, dt * 10);
     p.look = this.firstPerson ? this.pitch : this.pitch * 0.5;
     p.armed = !this.concealed;
     p.aiming = gunUp;
     p.aimPitch = this.pitch;
-    const hit = p.advance(dt, sliding ? 0 : speed);
+    const hit = p.advance(dt, sliding ? 0 : speed, speed > 0.1 ? wrap(Math.atan2(this.vel.x, -this.vel.z) - p.heading) : 0);
     p.solve();
     return hit;
+  }
+
+  /** Feel how the ground slopes under him, and lying down keep his head and boots out of the walls. */
+  private lie(dt: number): void {
+    const p = this.pilot;
+    const pos = p.pos;
+    if (this.vy !== 0) return;
+    fwd.set(Math.sin(p.heading), 0, -Math.cos(p.heading));
+    const flat = p.prone > 0;
+    if (flat) {
+      from.copy(pos).y += 0.35;
+      const ahead = this.collision.raySolid(from, fwd, LIE_AHEAD);
+      const behind = this.collision.raySolid(from, offset.copy(fwd).negate(), LIE_BEHIND);
+      const push = (behind === null ? 0 : LIE_BEHIND - behind) - (ahead === null ? 0 : LIE_AHEAD - ahead);
+      if (push !== 0 && (ahead === null || behind === null)) pos.addScaledVector(fwd, push * Math.min(1, dt * 12));
+    }
+    const reach = flat ? 0.7 : 0.4;
+    const feel = (dx: number, dz: number) => {
+      const y = this.ground(pos.x + dx * reach, pos.z + dz * reach, pos.y) - pos.y;
+      return Math.abs(y) > reach * 0.9 ? 0 : y;
+    };
+    const f = (feel(fwd.x, fwd.z) - feel(-fwd.x, -fwd.z)) / (2 * reach);
+    const r = (feel(-fwd.z, fwd.x) - feel(fwd.z, -fwd.x)) / (2 * reach);
+    const k = 1 - Math.exp(-dt * 10);
+    p.slopeF += (f - p.slopeF) * k;
+    p.slopeR += (r - p.slopeR) * k;
   }
 
   /** Move by the velocity, sliding along anything in the way, then stand on the ground (or fall). */
@@ -433,9 +521,10 @@ export class Walker {
     const pos = this.pilot.pos;
     step.copy(this.vel).multiplyScalar(dt);
     for (let i = 0; i < 3 && step.lengthSq() > 1e-8; i++) {
-      from.copy(pos).y += BODY_Y;
+      const flat = this.pilot.proned;
+      from.copy(pos).y += flat ? LOW_Y : BODY_Y;
       to.copy(from).add(step);
-      const hit = this.collision.sweepWalker(HALF, from, to);
+      const hit = this.collision.sweepWalker(flat ? LOW : HALF, from, to);
       if (!hit) {
         pos.add(step);
         break;

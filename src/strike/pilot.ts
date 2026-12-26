@@ -1,7 +1,8 @@
+import { cadence, gait, type Footing, type Moving } from './gait';
 import { Box3, Color, Euler, MathUtils, Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import { extraMatrix, face, type Extra, type Figure } from './figure';
 import { HIP, KNEEL_DROP, P, PARTS, newAngles, partMatrix, pose, solve, type Angles, type PoseKind } from './humanoid';
-import { enlarge, WRIST, gunHand, handleHand, joinHand, operatorReady, restHand, wristFor } from './operatorModel';
+import { enlarge, OPERATOR_SIZE, WRIST, gunHand, handleHand, joinHand, operatorReady, restHand, wristFor } from './operatorModel';
 import type { PartRenderer, Shape } from './partRenderer';
 import { parseLoadoutKey } from './loadout';
 import { leftGrip, RIGHT_GRIP } from './rifle';
@@ -29,6 +30,12 @@ export type PlayerLook = 'soldier' | 'scientist' | OperatorKit;
 
 /** What the legs are doing: standing, walking or running. */
 export type Gait = 0 | 1 | 2;
+/** Lying down: how far the hips are below standing, and how far behind the point he's lying on (m). */
+const PRONE_DROP = 0.825;
+const PRONE_BACK = 0.34;
+/** How long it takes to get down onto his front, and back up (s). */
+const PRONE_DOWN = 0.5;
+const PRONE_UP = 0.6;
 
 /** How long a punch takes from wind-up to the arm back at the side (s). */
 export const PUNCH_SEC = 0.42;
@@ -196,7 +203,7 @@ const ARM_PARTS: ReadonlySet<number> = new Set([P.armUL, P.armLL, P.armUR, P.arm
 /** Arm and rifle joints copied over the gait pose when carrying or aiming the rifle. */
 const GUN_JOINTS = [P.armUL, P.armLL, P.armUR, P.armLR, P.rifle];
 /** The rifle model (trigger at its origin) in the humanoid's rifle-part frame: carried, and up at the shoulder. */
-const RIFLE_CARRY = new Matrix4().makeTranslation(-0.02, -0.17, 0.03);
+const RIFLE_CARRY = new Matrix4().makeTranslation(-0.02, -0.12, 0.05);
 const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
 /**
  * The special forces soldier carries it higher, across the front of his vest with the butt clear of his
@@ -208,11 +215,12 @@ const OP_CARRY = new Matrix4().makeTranslation(new Vector3(0.02, -0.06, -0.01).a
 /** Aiming: turned side-on by this much (rad), the butt against the front of his shoulder. */
 const OP_BLADED = -0.55;
 const OP_AIM = new Matrix4().makeTranslation(-0.05, 0.16, -0.1);
-/** How far apart his feet are planted when standing (rad out from the hip). */
-const OP_STANCE = 0.075;
 const tmpAngles = newAngles();
+const carried = new Matrix4();
+const laid = new Matrix4();
+const wrapped = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** How far the hips come down crouch-walking (m); kneeling (still) they come down by KNEEL_DROP. */
-const SQUAT_DROP = 0.3;
+const SQUAT_DROP = 0.26;
 const wristL = new Vector3();
 const wristR = new Vector3();
 const gripH = new Vector3();
@@ -234,8 +242,12 @@ const POLE_L = new Vector3(-0.45, -1, 0.05).normalize();
 /** Aimed: the trigger elbow comes up and out to the side, the support elbow under the handguard. */
 const AIM_POLE_R = new Vector3(0.8, -0.55, 0.15).normalize();
 const AIM_POLE_L = new Vector3(-0.25, -1, 0).normalize();
+/** Lying down: both elbows out and on the ground. */
+const LIE_POLE_R = new Vector3(0.7, 0.1, -1).normalize();
+const LIE_POLE_L = new Vector3(-0.7, 0.1, -1).normalize();
 const SHOULDER_R = new Vector3(...PARTS[P.armUR]!.pivot);
 const SHOULDER_L = new Vector3(...PARTS[P.armUL]!.pivot);
+const elbowTo = new Vector3();
 const ikRifle = new Matrix4();
 const ikInv = new Matrix4();
 const ikT = new Vector3();
@@ -321,6 +333,8 @@ function buttOf(o: Object3D): number {
 }
 const set = (a: Angles, part: number, x: number, y = 0, z = 0) => a.set([x, y, z], part * 3);
 const ease = (t: number) => t * t * (3 - 2 * t);
+const OUT = new Vector3(0, 0, 1);
+const moves: Moving = { phase: 0, speed: 0, way: 0, moving: 0, low: 0, shuffle: 0, push: 0, bank: 0, slopeF: 0, slopeR: 0, size: 1 };
 
 export class Pilot {
   /** Feet position. */
@@ -363,6 +377,33 @@ export class Pilot {
   vault = -1;
   /** Sliding: the crouch is the one-knee slide pose rather than a squat. */
   sliding = false;
+  /** Lying on his front (wanted): the pose goes down into it (see `prone`). */
+  proned = false;
+  /** How far down onto his front (0 up .. 1 flat). */
+  prone = 0;
+  /** Over the ground (m/s, eased), and which way: rad from the way he faces, + = right. */
+  pace = 0;
+  private way = 0;
+  /** How the ground slopes ahead and to the right of him (rise over run). */
+  slopeF = 0;
+  slopeR = 0;
+  /** How much he's moving at all, off the ground, leaning into a change of speed and a turn, stepping round on the spot: all eased. */
+  private moving = 0;
+  private aloft = 0;
+  private push = 0;
+  private bank = 0;
+  private shuffle = 0;
+  /** Running hard enough to carry the gun up across his chest (0..1). */
+  private hard = 0;
+  /** Knees giving as he lands (m), and what he was falling at. */
+  private give = 0;
+  private fell = 0;
+  private lastY = 0;
+  private faced = 0;
+  private wasAir = false;
+  private readonly footing: Footing = { drop: 0, toes: [0, 0] };
+  /** How each foot is tipped, for the sculpted body (null: it works them out). */
+  toes: readonly [number, number] | null = null;
   /** Weapon light switched on (shown to other players). */
   torch = false;
   /** Crouched and still: down on one knee (1); crouched and moving: a low squat walk (0). Eased. */
@@ -393,13 +434,38 @@ export class Pilot {
   private shoved = 0;
   private readonly angles = newAngles();
   private readonly root = new Matrix4();
+  private readonly lay = new Matrix4();
 
-  /** Move the walk cycle on for `speed` (m/s) and the punch for `dt`. Returns true on the frame the fist lands. */
-  advance(dt: number, speed: number): boolean {
-    // About one stride per 1.5 m walking, longer strides running (short quick ones crouched).
-    this.phase += dt * speed * (this.gait === 2 ? 2.4 : 3.6 + 2 * this.crouch);
-    this.crouch += ((this.crouched ? 1 : 0) - this.crouch) * Math.min(1, dt * 10);
-    this.kneel += ((this.gait === 0 ? 1 : 0) - this.kneel) * Math.min(1, dt * 8);
+  /**
+   * Move everything on by `dt`, going `speed` m/s over the ground, `way`
+   * (rad) from the way he faces. Returns true on the frame a punch lands.
+   */
+  advance(dt: number, speed: number, way = 0): boolean {
+    const k = (rate: number) => 1 - Math.exp(-dt * rate);
+    const turned = dt > 0 ? wrapped(this.heading - this.faced) / dt : 0;
+    this.faced = this.heading;
+    const was = this.pace;
+    this.pace += (speed - this.pace) * k(14);
+    if (dt > 0) this.push += (MathUtils.clamp((this.pace - was) / dt, -14, 14) - this.push) * k(9);
+    if (this.pace > 0.3) this.way += wrapped(way - this.way) * k(this.moving < 0.2 ? 60 : 11);
+    this.moving += ((speed > 0.15 ? 1 : 0) - this.moving) * k(speed > 0.15 ? 13 : 9);
+    this.bank += (MathUtils.clamp(turned * this.pace * 0.012, -0.17, 0.17) - this.bank) * k(8);
+    const round = speed < 0.3 && !this.air && this.prone < 0.1 ? MathUtils.clamp((Math.abs(turned) - 0.5) / 2, 0, 1) : 0;
+    this.shuffle += (round - this.shuffle) * k(round > this.shuffle ? 14 : 5);
+    this.hard += ((this.gait === 2 && !this.aiming && !this.air && this.crouch < 0.5 ? 1 : 0) - this.hard) * k(9);
+    // Coming down from a jump or a fall, the knees take it.
+    if (dt > 0 && this.air) this.fell = Math.min(0, (this.pos.y - this.lastY) / dt);
+    if (this.wasAir && !this.air) this.give = Math.min(0.26, -this.fell * 0.045);
+    this.lastY = this.pos.y;
+    this.wasAir = this.air;
+    this.give *= Math.exp(-dt * 7.5);
+    this.aloft += ((this.air ? 1 : 0) - this.aloft) * k(this.air ? 11 : 16);
+    // The stride keeps time with the ground: see gait.ts. Turning on the spot he picks his feet up and puts them down.
+    const stride = this.prone > 0.5 ? this.pace * 0.95 : this.pace > 0.15 ? cadence(this.pace) : this.shuffle * 1.5;
+    this.phase += dt * stride * Math.PI * 2;
+    this.crouch += ((this.crouched || this.proned ? 1 : 0) - this.crouch) * k(10);
+    this.kneel += ((this.gait === 0 ? 1 : 0) - this.kneel) * k(8);
+    this.prone = MathUtils.clamp(this.prone + (this.proned && !this.air ? dt / PRONE_DOWN : -dt / PRONE_UP), 0, 1);
     if (this.punch < 0) return false;
     const before = this.punch;
     this.punch += dt;
@@ -422,7 +488,12 @@ export class Pilot {
   /** The rifle model in the rifle joint's frame, as it's being held. */
   private get gunOffset(): Matrix4 {
     if (!this.sculpted) return this.aiming ? RIFLE_AIM : RIFLE_CARRY;
-    return this.seated ? (this.aiming ? RIFLE_AIM : RIFLE_CARRY) : this.aiming ? OP_AIM : this.gait === 2 && this.crouch < 0.5 ? RIFLE_CARRY : OP_CARRY;
+    if (this.seated) return this.aiming ? RIFLE_AIM : RIFLE_CARRY;
+    if (this.aiming) return OP_AIM;
+    const c = OP_CARRY.elements;
+    const r = RIFLE_CARRY.elements;
+    const k = this.hard;
+    return carried.makeTranslation(c[12]! + (r[12]! - c[12]!) * k, c[13]! + (r[13]! - c[13]!) * k, c[14]! + (r[14]! - c[14]!) * k);
   }
 
   /**
@@ -463,9 +534,10 @@ export class Pilot {
       wristFor(1, right, gripL.copy(BLADE_GRIP_R).applyMatrix4(this.bladeHeld).applyMatrix4(torso), wristR).applyMatrix4(ikInv);
     }
     const aimed = on === 'gun' && this.aiming;
-    reach(a, P.armUR, P.armLR, SHOULDER_R, wristR, aimed ? AIM_POLE_R : POLE_R, WRIST);
-    reach(a, P.armUL, P.armLL, SHOULDER_L, wristL, aimed ? AIM_POLE_L : POLE_L, WRIST);
+    reach(a, P.armUR, P.armLR, SHOULDER_R, wristR, this.elbow(aimed ? AIM_POLE_R : POLE_R, LIE_POLE_R), WRIST);
+    reach(a, P.armUL, P.armLL, SHOULDER_L, wristL, this.elbow(aimed ? AIM_POLE_L : POLE_L, LIE_POLE_L), WRIST);
     solve(this.root, a, this.frames);
+    if (on === 'gun') this.layGun();
     joinHand(0, arms[0], left);
     joinHand(1, arms[1], right);
   }
@@ -474,60 +546,72 @@ export class Pilot {
   solve(): void {
     const a = this.angles;
     this.seated = false;
-    if (this.gait === 2) this.sprintPose(a);
-    else {
-      pose(a, this.gait === 1 ? 'stroll' : 'idle', this.phase, 0);
-    }
+    const flat = ease(this.prone);
+    const c = this.vault >= 0 ? 0 : this.crouch * (1 - this.aloft);
+    // Down on one knee when still (or sliding); the rest of the way it's the same walk with the hips lower.
+    const down = c * (this.sliding ? 1 : this.kneel);
+    const m = moves;
+    m.phase = this.phase;
+    m.speed = this.pace;
+    m.way = this.way;
+    m.moving = this.moving * (1 - this.aloft);
+    m.low = c * SQUAT_DROP + this.give;
+    m.shuffle = this.shuffle;
+    m.push = this.push * (1 - this.aloft);
+    m.bank = this.bank;
+    m.slopeF = this.air ? 0 : this.slopeF;
+    m.slopeR = this.air ? 0 : this.slopeR;
+    m.size = this.sculpted ? OPERATOR_SIZE : 1;
+    gait(a, m, this.footing);
     const sword = this.bladeOut && this.vault < 0;
     const gun = this.armed && !sword && !this.bladeOut && this.punch < 0 && this.vault < 0;
     if (gun) {
       pose(tmpAngles, this.aiming ? 'aim' : 'stand', 0, 0, this.aimPitch);
       for (const j of GUN_JOINTS) for (let k = 0; k < 3; k++) a[j * 3 + k] = tmpAngles[j * 3 + k]!;
       if (this.aiming) {
-        a[P.torso * 3] = (a[P.torso * 3] ?? 0) + tmpAngles[P.torso * 3]!;
-        a[P.head * 3] = (a[P.head * 3] ?? 0) + tmpAngles[P.head * 3]!;
+        // Aimed, the legs do the work and the chest stays quiet over them.
+        a[P.torso * 3] = (a[P.torso * 3] ?? 0) * 0.5 + tmpAngles[P.torso * 3]!;
+        a[P.torso * 3 + 1] = -a[P.pelvis * 3 + 1]!;
+        a[P.torso * 3 + 2] = -a[P.pelvis * 3 + 2]!;
+        a[P.head * 3] = (a[P.head * 3] ?? 0) * 0.5 + tmpAngles[P.head * 3]!;
+        a[P.head * 3 + 1] = a[P.head * 3 + 2] = 0;
       }
     }
-    if (this.air) {
-      set(a, P.legUL, 0.75, 0, 0.06);
-      set(a, P.legUR, 0.35, 0, -0.06);
-      set(a, P.legLL, -1.2);
-      set(a, P.legLR, -0.85);
+    if (this.aloft > 0.01) {
+      // Off the ground: the leading knee up, the other trailing, reaching for the floor on the way down.
+      const w = this.aloft;
+      const fall = MathUtils.clamp(-this.fell / 6, 0, 1);
+      const to = (part: number, x: number, z: number) => {
+        for (const [i, v] of [[0, x], [1, 0], [2, z]] as const) a[part * 3 + i] = (a[part * 3 + i] ?? 0) * (1 - w) + v * w;
+      };
+      to(P.legUL, 0.95 - 0.55 * fall, -0.05);
+      to(P.legLL, -1.35 + 0.85 * fall, 0);
+      to(P.legUR, 0.05 + 0.15 * fall, 0.05);
+      to(P.legLR, -0.9 + 0.45 * fall, 0);
       if (!gun && !sword) {
-        const out = this.sculpted ? -0.55 : 0.55;
-        set(a, P.armUL, 0.45, 0, out);
-        set(a, P.armUR, 0.45, 0, -out);
-        set(a, P.armLL, 0.5);
-        set(a, P.armLR, 0.5);
+        const out = this.sculpted ? -0.55 : -0.45;
+        to(P.armUL, 0.35, out);
+        to(P.armUR, 0.35, -out);
+        to(P.armLL, 0.55, 0);
+        to(P.armLR, 0.55, 0);
       }
     }
-    if (this.sculpted && !this.air) {
-      const c = 1 - this.crouch;
-      if (this.gait === 0) {
-        // Feet apart, the left a little in front.
-        a[P.legUL * 3] = (a[P.legUL * 3] ?? 0) + 0.12 * c;
-        a[P.legUR * 3] = (a[P.legUR * 3] ?? 0) - 0.08 * c;
-        a[P.legLL * 3] = (a[P.legLL * 3] ?? 0) - 0.1 * c;
-        a[P.legLR * 3] = (a[P.legLR * 3] ?? 0) - 0.06 * c;
-        a[P.legUL * 3 + 2] = (a[P.legUL * 3 + 2] ?? 0) - OP_STANCE * c;
-        a[P.legUR * 3 + 2] = (a[P.legUR * 3 + 2] ?? 0) + OP_STANCE * c;
-      }
+    if (this.sculpted) {
       if (!gun && !sword) {
         // Empty arms hang clear of the pouches on his sides.
-        a[P.armUL * 3 + 2] = (a[P.armUL * 3 + 2] ?? 0) - 0.16;
-        a[P.armUR * 3 + 2] = (a[P.armUR * 3 + 2] ?? 0) + 0.16;
+        a[P.armUL * 3 + 2] = (a[P.armUL * 3 + 2] ?? 0) - 0.12;
+        a[P.armUR * 3 + 2] = (a[P.armUR * 3 + 2] ?? 0) + 0.12;
       } else if (gun && this.aiming) {
-        a[P.torso * 3 + 1] = (a[P.torso * 3 + 1] ?? 0) + OP_BLADED;
-        a[P.head * 3 + 1] = (a[P.head * 3 + 1] ?? 0) - OP_BLADED;
+        a[P.torso * 3 + 1] = (a[P.torso * 3 + 1] ?? 0) + OP_BLADED * (1 - flat);
+        a[P.head * 3 + 1] = (a[P.head * 3 + 1] ?? 0) - OP_BLADED * (1 - flat);
       }
     }
     if (this.punch >= 0) this.punchPose(a, this.punch);
     if (this.vault >= 0) this.vaultPose(a, this.vault);
-    const c = this.air || this.vault >= 0 ? 0 : this.crouch;
-    if (c > 0.001) this.crouchPose(a, c, gun && this.aiming);
+    if (c > 0.001) this.crouchPose(a, c, down, gun && this.aiming);
     if (sword) this.bladeBody(a);
     // Look up and down with the head (and a little with the chest).
-    const look = Math.max(-0.7, Math.min(0.7, this.look));
+    const look = Math.max(-0.7, Math.min(0.7, this.look)) * (1 - flat);
     a[P.head * 3] = (a[P.head * 3] ?? 0) - look * 0.7;
     if (!(gun && this.aiming)) a[P.torso * 3] = (a[P.torso * 3] ?? 0) - look * 0.25;
     if (gun) {
@@ -535,28 +619,37 @@ export class Pilot {
       const torsoX = (a[P.pelvis * 3] ?? 0) + (a[P.torso * 3] ?? 0);
       const torsoY = (a[P.pelvis * 3 + 1] ?? 0) + (a[P.torso * 3 + 1] ?? 0);
       // Sprinting: the rifle comes up across the chest, muzzle high, and swings with the stride.
-      const run = this.gait === 2 && !this.aiming && this.crouch < 0.5 ? 1 : 0;
+      const run = this.hard;
       const sw = Math.sin(this.phase);
       const pitch = this.sculpted ? OP_PITCH : CARRY_PITCH;
       const yaw = this.sculpted ? OP_YAW : CARRY_YAW;
-      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (SPRINT_PITCH - pitch + 0.07 * sw)) - torsoX;
-      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (SPRINT_YAW - yaw + 0.12 * sw)) - torsoY;
+      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (SPRINT_PITCH - pitch + 0.05 * sw)) - torsoX;
+      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (SPRINT_YAW - yaw + 0.09 * sw)) - torsoY;
       a[P.rifle * 3 + 2] = run * SPRINT_ROLL;
     }
-    lowered.copy(this.pos).y -= this.drop;
-    // Running bounce: lowest as the legs pass under the body, highest in the stride's flight.
-    if (this.gait === 2 && !this.air) lowered.y += (1 - this.crouch) * (0.055 * Math.abs(Math.sin(this.phase)) - 0.035);
+    if (flat > 0) this.pronePose(a, flat, gun);
+    const rise = this.vault >= 0 ? 0 : this.footing.drop * (1 - down) * (1 - this.aloft) + down * KNEEL_DROP;
+    lowered.copy(this.pos).y -= rise * (1 - flat);
     this.root.compose(lowered, q.setFromAxisAngle(UP, -this.heading), ONE);
+    if (flat > 0) {
+      // Lying along the ground, however it slopes, with his chest over the point he's at.
+      const e = ikEuler.set(Math.atan(this.slopeF) * flat, 0, Math.atan(this.slopeR) * flat, 'XYZ');
+      this.root.multiply(this.lay.makeRotationFromEuler(e)).multiply(this.lay.makeTranslation(0, -PRONE_DROP * flat, PRONE_BACK * flat));
+    }
+    this.toes = this.air || flat > 0.3 || this.vault >= 0 ? null : this.footing.toes;
+    if (down > 0.5 && this.toes) this.toes = null;
     solve(this.root, a, this.frames);
     if (gun) {
+      this.layGun();
       this.holdRifle(a);
       solve(this.root, a, this.frames);
+      this.layGun();
     } else if (sword) {
       this.holdBlade(a);
       solve(this.root, a, this.frames);
     }
-    if (this.sculpted && c > 0.001) {
-      // Crouched: neither boot goes into the ground.
+    if (down > 0.001 && flat < 0.01) {
+      // On one knee: neither boot goes into the ground.
       const low = Math.min(...[P.legLL, P.legLR].map((l) => gripL.set(0, -0.405, 0).applyMatrix4(this.frames[l]!).y)) - 0.065;
       const up = Math.min(0.12, this.pos.y - low);
       if (up > 0) {
@@ -569,36 +662,55 @@ export class Pilot {
     if (this.sculpted) enlarge(gripL.copy(this.pos), this.grown);
   }
 
+  /** Which way an elbow points, on his feet and lying down. */
+  private elbow(up: Vector3, lying: Vector3): Vector3 {
+    return elbowTo.copy(up).lerp(lying, this.prone);
+  }
+
+  /** Prone: the gun out in front of his face on the ground he's lying on, pointing where he aims (or across his forearms, crawling). */
+  private layGun(): void {
+    const w = ease(this.prone);
+    if (w <= 0.001) return;
+    const f = this.frames[P.rifle]!;
+    this.eye(gripL);
+    const crawl = this.moving * (this.aiming ? 0 : 1);
+    const s = Math.sin(this.phase);
+    const e = ikEuler.set(this.aiming ? MathUtils.clamp(this.aimPitch, -0.6, 0.8) : Math.atan(this.slopeF) + 0.05 + 0.12 * crawl, -this.heading + (this.aiming ? 0 : 0.12 + 0.75 * crawl + 0.12 * s * crawl), 0, 'YXZ');
+    q.setFromEuler(e);
+    // From his eye: ahead along the gun, and down to the sights.
+    gripH.set(this.aiming ? 0.05 : 0.09, (this.aiming ? -0.1 : -0.17) - 0.02 * crawl, (this.aiming ? -0.1 : -0.12) + 0.06 * s * crawl).applyQuaternion(q);
+    laid.compose(gripL.add(gripH), q, ONE).multiply(this.lay.copy(this.gunOffset).invert());
+    // Going down or getting up: from where it was to there.
+    if (w < 1) for (let i = 0; i < 16; i++) f.elements[i] = f.elements[i]! + (laid.elements[i]! - f.elements[i]!) * w;
+    else f.copy(laid);
+  }
+
   /**
-   * A proper run: leaning into it, thighs driving up in front and pushing off
-   * behind, the trailing knee folding high under the hips before reaching
-   * out for the next stride, hips and shoulders twisting against each other,
-   * the head steady and arms pumping (the rifle's joints replace them when armed).
+   * Flat on his front, up on his elbows, legs spread; crawling, the knees
+   * come up beside him in turn and the shoulders rock over the elbows.
    */
-  private sprintPose(a: Angles): void {
-    a.fill(0);
-    const ph = this.phase;
-    const s = Math.sin(ph);
-    const leg = (p: number) => {
-      const thigh = 0.2 + 0.8 * Math.sin(p);
-      const knee = -0.22 - 0.3 * Math.max(0, -Math.cos(p)) - 1.75 * Math.max(0, Math.cos(p + 0.25)) ** 1.3;
-      return [thigh, knee] as const;
-    };
-    const [tl, kl] = leg(ph);
-    const [tr, kr] = leg(ph + Math.PI);
-    set(a, P.pelvis, 0, 0.16 * s);
-    set(a, P.legUL, tl, 0, 0.04);
-    set(a, P.legUR, tr, 0, -0.04);
-    set(a, P.legLL, kl);
-    set(a, P.legLR, kr);
-    // Lean forward (−X), shoulders twisting the other way from the hips.
-    set(a, P.torso, -0.3 - 0.04 * Math.abs(s), -0.3 * s);
-    set(a, P.head, 0.24, 0.14 * s);
-    // Arms pump against the legs, elbows bent near a right angle.
-    set(a, P.armUL, -0.95 * s + 0.15, 0, 0.1);
-    set(a, P.armUR, 0.95 * s + 0.15, 0, -0.1);
-    set(a, P.armLL, 1.45 + 0.35 * Math.max(0, s));
-    set(a, P.armLR, 1.45 + 0.35 * Math.max(0, -s));
+  private pronePose(a: Angles, w: number, gun: boolean): void {
+    const t = tmpAngles;
+    t.fill(0);
+    const s = Math.sin(this.phase) * this.moving;
+    const up = this.aiming ? MathUtils.clamp(this.aimPitch, -0.3, 0.6) * 0.4 : 0;
+    set(t, P.pelvis, -Math.PI / 2, 0, 0.1 * s);
+    set(t, P.torso, 0.3 + up, 0.07 * s, -0.16 * s);
+    set(t, P.head, 1.2 + up * 0.8 + (this.look - up) * 0.3, 0, 0.06 * s - (this.aiming ? 0.2 : 0));
+    for (let i = 0; i < 2; i++) {
+      const o = i ? 1 : -1;
+      // Drawn up out to the side, then pushed back.
+      const k = this.moving * (0.5 + 0.5 * Math.sin(this.phase + (i ? Math.PI : 0)));
+      q.setFromAxisAngle(OUT, o * (0.2 + 0.85 * k)).multiply(ikS.setFromAxisAngle(UP, -o * (0.6 + 0.9 * Math.min(1, k * 3))));
+      ikEuler.setFromQuaternion(q, 'XYZ');
+      set(t, i ? P.legUR : P.legUL, ikEuler.x, ikEuler.y, ikEuler.z);
+      set(t, i ? P.legLR : P.legLL, -0.12 - 1.45 * k);
+      if (!gun) {
+        set(t, i ? P.armUR : P.armUL, 1.5 + 0.3 * s * o, 0, o * 0.2);
+        set(t, i ? P.armLR : P.armLL, 1.45);
+      }
+    }
+    for (let i = 0; i < a.length; i++) if (!gun || i < P.armUL * 3 || (i >= P.legUL * 3 && i < P.rifle * 3)) a[i] = a[i]! * (1 - w) + t[i]! * w;
   }
 
   /** Swinging the katana: the shoulders and hips wind up and turn through the cut, stepping into it. */
@@ -645,10 +757,10 @@ export class Pilot {
     if (this.sculpted && this.shoved > 0) ikRifle.multiply(shove.makeTranslation(0, 0, -this.shoved));
     ikInv.copy(this.frames[P.torso]!).invert();
     gripL.copy(RIGHT_GRIP).applyMatrix4(ikRifle).applyMatrix4(ikInv);
-    reach(a, P.armUR, P.armLR, SHOULDER_R, gripL, this.aiming ? AIM_POLE_R : POLE_R);
+    reach(a, P.armUR, P.armLR, SHOULDER_R, gripL, this.elbow(this.aiming ? AIM_POLE_R : POLE_R, LIE_POLE_R));
     gripL.copy(leftGripFor(this.rifleKey));
     gripL.applyMatrix4(ikRifle).applyMatrix4(ikInv);
-    reach(a, P.armUL, P.armLL, SHOULDER_L, gripL, this.aiming ? AIM_POLE_L : POLE_L);
+    reach(a, P.armUL, P.armLL, SHOULDER_L, gripL, this.elbow(this.aiming ? AIM_POLE_L : POLE_L, LIE_POLE_L));
   }
 
   /**
@@ -679,41 +791,32 @@ export class Pilot {
     if (this.sculpted) enlarge(gripL.setFromMatrixPosition(this.frames[P.pelvis]!), this.grown);
   }
 
-  /** How far the hips are down from standing now (m): the body is drawn that much lower. */
+  /** How far the hips are down from standing now (m), without the bob of the stride. */
   get drop(): number {
-    const c = this.air ? 0 : this.crouch;
-    return c * (SQUAT_DROP + (KNEEL_DROP - SQUAT_DROP) * this.kneel);
+    const c = this.crouch * (1 - this.aloft);
+    const up = c * (SQUAT_DROP + (KNEEL_DROP - SQUAT_DROP) * (this.sliding ? 1 : this.kneel)) + this.give;
+    return up + (PRONE_DROP - up) * ease(this.prone);
   }
 
   /**
-   * Blend the legs (and a forward lean) towards crouching by `c`: still, down
-   * on the right knee with the left foot planted; moving, a low squat walk
-   * with short steps. Aimed, the chest stays square so the rifle still points
-   * where you look.
+   * Crouched by `c`: hunched forward over the knees with the head up. Still,
+   * `down` puts him on his right knee with the left foot planted in front
+   * (sliding, the left leg's out ahead). Aimed, the chest stays square so
+   * the rifle still points where you look.
    */
-  private crouchPose(a: Angles, c: number, aimed: boolean): void {
-    const s = Math.sin(this.phase);
-    const k = this.kneel;
-    const mix = (squat: number, still: number) => squat + (still - squat) * k;
-    tmpAngles.fill(0);
-    if (this.sliding) {
-      // Sliding: down on the right knee, the left leg out in front.
-      set(tmpAngles, P.legUL, 1.05 + (1.45 - 1.05) * k, 0, 0.12 * k + 0.05 * (1 - k));
-      set(tmpAngles, P.legUR, 1.05 + (0.2 - 1.05) * k, 0, -0.08);
-      set(tmpAngles, P.legLL, -1.45);
-      set(tmpAngles, P.legLR, -1.75);
-    } else {
-      // Still: down on the right knee, the left foot planted in front. Moving: a low squat
-      // walk with short steps, thighs well up and both feet flat under the knees.
-      set(tmpAngles, P.legUL, mix(1.1 + 0.32 * s, 1.45), 0, mix(0.08, 0.12));
-      set(tmpAngles, P.legUR, mix(1.1 - 0.32 * s, 0.2), 0, -0.08);
-      set(tmpAngles, P.legLL, mix(-1.62 + 0.35 * Math.max(0, s), -1.45));
-      set(tmpAngles, P.legLR, mix(-1.62 + 0.35 * Math.max(0, -s), -1.75));
+  private crouchPose(a: Angles, c: number, down: number, aimed: boolean): void {
+    if (down > 0.001) {
+      const t = tmpAngles;
+      t.fill(0);
+      set(t, P.legUL, 1.45, 0, -0.06);
+      set(t, P.legUR, 0.2, 0, 0.06);
+      set(t, P.legLL, this.sliding ? -0.85 : -1.45);
+      set(t, P.legLR, -1.75);
+      for (const j of LEG_JOINTS) for (let i = 0; i < 3; i++) a[j * 3 + i] = (a[j * 3 + i] ?? 0) * (1 - down) + t[j * 3 + i]! * down;
+      for (let i = 0; i < 3; i++) a[P.pelvis * 3 + i] = (a[P.pelvis * 3 + i] ?? 0) * (1 - down);
     }
-    for (const j of LEG_JOINTS) for (let i = 0; i < 3; i++) a[j * 3 + i] = (a[j * 3 + i] ?? 0) * (1 - c) + tmpAngles[j * 3 + i]! * c;
-    // Weight forward over the knees, head up; aimed, the chest stays square so the rifle points where you look.
     // Negative torso pitch tips the chest forward.
-    const lean = -(this.sliding ? 0.15 : mix(0.5, 0.3));
+    const lean = -(this.sliding ? -0.12 : 0.5 - 0.2 * this.kneel);
     if (!aimed) {
       a[P.torso * 3] = (a[P.torso * 3] ?? 0) + lean * c;
       a[P.head * 3] = (a[P.head * 3] ?? 0) - lean * 0.6 * c;
@@ -757,6 +860,21 @@ export class Pilot {
     set(a, P.armUR, k(upper) + (a[P.armUR * 3] ?? 0) * back, 0, k(0.12 * strike));
     set(a, P.armLR, k(elbow) + (a[P.armLR * 3] ?? 0) * back);
     set(a, P.torso, a[P.torso * 3] ?? 0, k(-0.18 * wind * (1 - strike) + 0.38 * strike));
+  }
+
+  /** Where a hit box from his feet up goes: stood where he is (lower, crouched), or laid along the ground. */
+  stance(feet: Vector3, turn: Quaternion): void {
+    const w = ease(this.prone);
+    turn.setFromAxisAngle(UP, -this.heading);
+    feet.copy(this.pos);
+    if (w <= 0) {
+      feet.y -= this.drop;
+      return;
+    }
+    turn.multiply(ikQ.setFromEuler(ikEuler.set((Math.atan(this.slopeF) - Math.PI / 2) * w, 0, 0, 'XYZ')));
+    gripL.set(0, 0, 1.25 * w).applyAxisAngle(UP, -this.heading);
+    feet.add(gripL);
+    feet.y += 0.2 * w - this.slopeF * 1.25 * w - this.crouch * SQUAT_DROP * (1 - w);
   }
 
   /** Where the right fist is (world). */

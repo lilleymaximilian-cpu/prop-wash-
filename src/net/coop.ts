@@ -969,6 +969,7 @@ function walkerMsg(p: Pilot | null, dead: 0 | 1 | 2, from: Vector3 | null, by: n
   if (p.aimPitch) msg.e = r3(p.aimPitch);
   if (p.rifleKey) msg.l = p.rifleKey;
   if (p.crouched) msg.c = 1;
+  if (p.proned) msg.pn = 1;
   if (p.chute) msg.pc = 1;
   if (p.vault >= 0) msg.v = r3(p.vault);
   if (p.sliding) msg.sl = 1;

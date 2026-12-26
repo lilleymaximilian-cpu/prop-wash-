@@ -52,6 +52,7 @@ const TIPS = [
   'Headshots on the Brute only count from behind',
   'Pull the right stick down while driving for a top-down view',
   'Crouch while sprinting to slide',
+  'Hold crouch to lie down: a smaller target and a steadier aim',
   'Aim and click a stick to lean round cover',
 ];
 

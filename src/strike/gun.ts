@@ -20,6 +20,9 @@ const BLOOM_PER_SHOT = 0.004;
 const MAX_BLOOM = 0.03;
 /** Crouched: a steadier stance, so a tighter cone. */
 const CROUCH_SPREAD = 0.7;
+/** Lying down: spread, and kick. */
+const PRONE_SPREAD = 0.45;
+const PRONE_KICK = 0.6;
 /** View climb per round (rad), aimed and from the hip. */
 const KICK_ADS = 0.009;
 const KICK_HIP = 0.014;
@@ -172,6 +175,8 @@ export class Gun {
   private bloom = 0;
   /** Crouched down (set by the game each frame): steadier aim. */
   crouched = false;
+  /** Fired lying down: steadier still. */
+  prone = false;
   private kick = 0;
   private wasFiring = false;
   private swayT = 0;
@@ -314,7 +319,7 @@ export class Gun {
     const bloom = this.scoped ? this.bloom * (1 - settled) : this.bloom;
     const base = MathUtils.lerp(HIP_SPREAD * w.hip, ADS_SPREAD * w.ads, settled) + MOVE_SPREAD * move + bloom;
     const l = this.loadout;
-    return Math.max(w.cone, base * GRIPS[l.grip].spread * this.parts.spread * (this.crouched ? CROUCH_SPREAD : 1));
+    return Math.max(w.cone, base * GRIPS[l.grip].spread * this.parts.spread * (this.prone ? PRONE_SPREAD : this.crouched ? CROUCH_SPREAD : 1));
   }
 
   /**
@@ -398,7 +403,7 @@ export class Gun {
       return 0;
     }
     this.wasFiring = true;
-    const kickScale = MUZZLES[l.muzzle].recoil * GRIPS[l.grip].recoil * this.parts.recoil * w.kick;
+    const kickScale = MUZZLES[l.muzzle].recoil * GRIPS[l.grip].recoil * this.parts.recoil * w.kick * (this.prone ? PRONE_KICK : 1);
     let shots = 0;
     while (this.cool <= 0 && this.mag > 0 && shots < (w.auto ? 2 : 1)) {
       this.cool = (w.auto ? this.cool : 0) + w.rate;

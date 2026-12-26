@@ -74,8 +74,7 @@ export interface ControlState {
    * arrow keys, + = right / up), sprint (click the left stick, hold LB, or
    * Shift), punch (B / Space), jump (A / J), fire the rifle (right trigger /
    * left mouse / K, held), aim down the sights (left trigger / right mouse / V,
-   * held), reload (X / Q) and crouch (click the right stick / X key, a
-   * toggle); punch, jump, reload and crouch are true only on the frame
+   * held), reload (X / Q) and crouch (B / X key: a tap; held, prone); punch, jump, reload and crouch are true only on the frame
    * they're pressed. Switching guns: `gunStep` +1 for the next gun (RB, or the
    * mouse wheel down) or -1 for the one before (wheel up), and `gunPick` the
    * gun the number keys 1–7 picked (0-based, -1 for none), both for one frame.
@@ -104,6 +103,9 @@ export interface ControlState {
     /** Lean while aiming: -1 left, 1 right, 0 upright. */
     lean?: number;
     crouch: boolean;
+    /** Crouch let go again quickly (one frame), and held long enough to go prone (one frame). */
+    crouchTap?: boolean;
+    prone?: boolean;
     gunStep: number;
     gunPick: number;
   };
@@ -142,6 +144,9 @@ export function radialDeadzone(x: number, y: number, dz: number): Stick {
 }
 
 const clampUnit = (v: number) => Math.min(1, Math.max(-1, v));
+
+/** How long crouch is held to go prone (ms). */
+const PRONE_HOLD_MS = 350;
 
 export class Controls {
   private readonly gamepads = new GamepadReader();
@@ -216,6 +221,22 @@ export class Controls {
     pressed: actionRecord(),
     nav: this.menuNav.fired,
   };
+
+  /** When crouch went down (ms), and whether holding it has already done its job. */
+  private crouchAt = 0;
+  private lain = false;
+  private crouching(f: ControlState['foot'], down: boolean): void {
+    const now = performance.now();
+    f.crouch = down && !this.prevCrouch;
+    if (f.crouch) {
+      this.crouchAt = now;
+      this.lain = false;
+    }
+    f.prone = down && !this.lain && now - this.crouchAt > PRONE_HOLD_MS;
+    if (f.prone) this.lain = true;
+    f.crouchTap = !down && this.prevCrouch && !this.lain;
+    this.prevCrouch = down;
+  }
 
   /** Call exactly once per rendered frame. */
   update(dt: number): ControlState {
@@ -298,8 +319,7 @@ export class Controls {
       if (!reload) this.xLit = false;
       this.prevReload = reload;
       const crouch = pad.buttons[PadButton.B]?.pressed ?? false;
-      f.crouch = crouch && !this.prevCrouch;
-      this.prevCrouch = crouch;
+      this.crouching(f, crouch);
       s.heli.gun = pad.buttons[PadButton.RB]?.pressed ?? false;
       s.heli.rockets = pad.buttons[PadButton.LB]?.pressed ?? false;
       s.heli.aim = s.right.y;
@@ -346,8 +366,7 @@ export class Controls {
       f.inspect = inspect && !this.prevInspect;
       this.prevInspect = inspect;
       const crouch = key('KeyX') > 0;
-      f.crouch = crouch && !this.prevCrouch;
-      this.prevCrouch = crouch;
+      this.crouching(f, crouch);
       f.gunStep = 0;
       s.heli.gun = f.fire;
       s.heli.rockets = f.aim;
