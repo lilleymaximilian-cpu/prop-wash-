@@ -147,6 +147,13 @@ export class RaceSound {
     this.play(this.clips.intro, 0, INTRO_SEC + t, false, 1.1);
   }
 
+  /** The film's music and the countdown's hits are one recording: if slow frames have put the picture behind it, line it up again. */
+  keepTime(t: number): void {
+    const s = this.song;
+    if (!s || s.loop || this.ctx.state !== 'running') return;
+    if (Math.abs(this.ctx.currentTime - s.from - (INTRO_SEC + t)) > 0.12) this.intro(t);
+  }
+
   /** GO. */
   go(): void {
     this.once(this.clips.drop, 0.9, 1, this.music);

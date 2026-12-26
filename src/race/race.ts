@@ -190,6 +190,8 @@ export class Race {
   private rosterWait = 0;
   private padsWere: boolean[] = [true, true];
   private asked = false;
+  /** A menu's up: the keys are its. */
+  private menu = false;
 
   /** Everything's built, and every shader and sound made, behind the loading card: nothing's left to load once it's gone. */
   static async load(deps: RaceDeps, setup: RaceSetup, wanted: () => boolean): Promise<Race | null> {
@@ -388,8 +390,10 @@ export class Race {
   update(dt: number, input: ControlState, open: boolean): void {
     const vol = this.deps.volumes();
     this.sound.volume(vol.sfx, vol.music);
+    this.menu = open;
     const paused = dt === 0 && open;
     this.sound.hold(paused, this.t);
+    if (!paused && this.t < 0) this.sound.keepTime(this.t);
     if (paused) {
       this.deps.engine(null);
       return;
@@ -527,7 +531,13 @@ export class Race {
     if (!this.started) this.green();
     let bump = 0;
     const y = this.you;
-    if (this.auto) this.auto.update(STEP, null, 0);
+    if (this.auto) {
+      this.auto.update(STEP, null, 0);
+      if (this.auto.wantsReset) {
+        this.putBack(this.you, this.myRow);
+        this.auto.cleared();
+      }
+    }
     y.tow = 0;
     for (const r of this.rivals) {
       const o = r.ai?.racer ?? r.net!.racer;
@@ -949,7 +959,7 @@ export class Race {
   }
 
   private key = (e: KeyboardEvent): void => {
-    if (e.repeat) return;
+    if (e.repeat || this.menu) return;
     if (e.code === 'Enter') this.choose(true);
     else if (e.code === 'Escape' || e.code === 'Backspace') {
       e.stopImmediatePropagation();
@@ -964,6 +974,12 @@ export class Race {
     // (Not from inside this frame's update: the race may be about to be taken down.)
     queueMicrotask(() => (again ? this.deps.again() : this.deps.leave()));
   };
+
+  /** The tab's hidden: quiet till the next frame. */
+  hush(): void {
+    this.sound.hold(true, this.t);
+    this.deps.engine(null);
+  }
 
   /** Draw it. */
   render(): void {

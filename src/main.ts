@@ -737,6 +737,7 @@ const laserEnd = new Vector3();
 const race = new RaceToLive({
   renderer,
   enter: () => {
+    if (bigMap.isOpen) bigMap.toggle(mapYou(), mapMarks());
     clearFeed();
     if (riding) leaveRide();
     if (flying || gunner) {
@@ -1590,7 +1591,8 @@ function frame(now: number): void {
     if (bigMap.handle(input.left, dt) || input.pressed.map || input.pressed.menu) bigMap.toggle(mapYou(), mapMarks());
     else bigMap.refresh(mapYou(), mapMarks());
   } else if (menu.isOpen) menu.handle(input.nav);
-  else if (input.pressed.map && !(menu.root?.layout === 'title')) bigMap.toggle(mapYou(), mapMarks());
+  // (Not in a race: it's a map of the town, and it would take your hands off the wheel.)
+  else if (input.pressed.map && !(menu.root?.layout === 'title') && !race.active) bigMap.toggle(mapYou(), mapMarks());
   else {
     handleActions(input.pressed, input.throttle, input.foot.jump);
     if (aftermath) {
@@ -2068,6 +2070,13 @@ function quietWorld(): void {
   sound.setDrill(null);
   sound.pubAmbience(0, false);
 }
+
+// In another tab nothing runs, so whatever was sounding would be stuck on one note: hush until you're back.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) return;
+  quietWorld();
+  race.on?.hush();
+});
 
 let raceStill = false;
 /** One frame of a race: its cars, its circuit, its display, and nothing else in the game. */
