@@ -67,6 +67,17 @@ const RUN: Motion = {
   elbow: [1.719, 1.76, 1.786, 1.86, 1.963, 2.037, 2.072, 2.024, 1.899, 1.734, 1.599, 1.575, 1.611, 1.646, 1.686, 1.709],
 };
 
+/**
+ * Flat out, a foot in the air goes further than the captured (steady) run: the
+ * heel whips up behind, the knee drives up level with the hip as the other foot
+ * pushes off, then the shin swings through and claws back down to land.
+ */
+const SPRINT: Motion['swing'] = {
+  fore: [0, -0.133, -0.133, 0.089, 0.406, 0.756, 1.073, 1.295, 1.359, 1.232, 1],
+  up: [0.115, 0.284, 0.473, 0.592, 0.615, 0.544, 0.438, 0.331, 0.213, 0.1, 0.036],
+  pitch: [-0.711, -1.2, -1.65, -1.85, -1.7, -1.2, -0.6, -0.15, 0.1, 0.12, 0.014],
+};
+
 /** Hip to knee, knee to ankle, and the ankle's height with the sole flat (m). */
 const THIGH = 0.44;
 const SHIN = 0.405;
@@ -215,13 +226,13 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
 
   // Hips turn part of the way towards a sidestep.
   const side = clamp(way, -0.9, 0.9) * 0.5 * m;
-  const bob = (mix('hip', u) - (0.957 + 0.013 * run)) * LEG * (1 - 0.25 * run - 0.15 * sprint);
+  const bob = (mix('hip', u) - (0.957 + 0.013 * run)) * LEG * (1 - 0.25 * run + 0.1 * sprint);
   const sit = m * (0.018 + 0.022 * run) + g.low;
   const hy = HIP_UP + bob * big - sit;
   const py = mix('hipYaw', u) * big - side;
   const pr = -mix('hipRoll', u) * big * 0.8 - g.bank * 0.5;
   // Running, he leans into it from the hips down, not just with his chest.
-  const px = -(0.03 + 0.07 * run + 0.07 * sprint) * m * (back ? -0.4 : cw) - clamp(g.push * 0.008, -0.07, 0.07);
+  const px = -(0.03 + 0.07 * run + 0.1 * sprint) * m * (back ? -0.4 : cw) - clamp(g.push * 0.008, -0.07, 0.07);
   a[P.pelvis * 3] = px;
   a[P.pelvis * 3 + 1] = py;
   a[P.pelvis * 3 + 2] = pr;
@@ -253,16 +264,15 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
       const w = along(WALK.swing.fore, k);
       // (The heel comes up under him rather than trailing out behind.)
       const r = along(RUN.swing.fore, k);
-      const f = w + ((r < 0 ? r * 0.45 : r) - w) * run;
+      let f = w + ((r < 0 ? r * 0.45 : r) - w) * run;
+      f += (along(SPRINT.fore, k) - f) * sprint;
       fore = lead - travel * (1 - f);
       const wu = along(WALK.swing.up, k);
-      up = wu + (along(RUN.swing.up, k) * (0.86 + 0.14 * sprint) - wu) * run;
+      up = wu + (along(RUN.swing.up, k) * 0.86 - wu) * run;
+      up += (along(SPRINT.up, k) - up) * sprint;
       const wt = along(WALK.swing.pitch, k);
       tip = wt + (along(RUN.swing.pitch, k) - wt) * run;
-      // At a sprint the knee drives up in front as the leg comes through.
-      const drive = Math.sin(Math.PI * smooth(0.42, 1, k)) * sprint;
-      fore += 0.05 * drive;
-      up += 0.06 * drive;
+      tip += (along(SPRINT.pitch, k) - tip) * sprint;
     }
     // Low down there's less room to lift them.
     up *= big * LEG * (1 - 0.45 * smooth(0.1, 0.35, g.low));
@@ -286,9 +296,9 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
   }
 
   // The chest turns against the hips; the head stays level, looking where you're going.
-  const lean = -(mix('lean', u) - 0.07 * (1 - run)) * m * (1 + 0.45 * sprint) * (back ? -0.3 : cw) - clamp(g.push * 0.018, -0.16, 0.16);
-  const ty = mix('chestYaw', u) * big * (1 + 0.35 * sprint) - side * 0.15;
-  const tr = -mix('chestRoll', u) * big - g.bank;
+  const lean = -(mix('lean', u) - 0.07 * (1 - run)) * m * (1 + 1.1 * sprint) * (back ? -0.3 : cw) - clamp(g.push * 0.018, -0.16, 0.16);
+  const ty = mix('chestYaw', u) * big * (1 + 1.5 * sprint) - side * 0.15;
+  const tr = -mix('chestRoll', u) * big * (1 + 1.3 * sprint) - g.bank;
   a[P.torso * 3] = lean - px * 0.35;
   a[P.torso * 3 + 1] = ty - py;
   a[P.torso * 3 + 2] = tr - pr;

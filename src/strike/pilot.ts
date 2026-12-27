@@ -623,11 +623,13 @@ export class Pilot {
       // Sprinting: the rifle comes up across the chest, muzzle high, and swings with the stride.
       const run = this.hard;
       const sw = Math.sin(this.phase);
+      // Twice a stride: it drops as each foot lands.
+      const jolt = Math.cos(this.phase * 2);
       const pitch = this.sculpted ? OP_PITCH : CARRY_PITCH;
       const yaw = this.sculpted ? OP_YAW : CARRY_YAW;
-      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (SPRINT_PITCH - pitch + 0.05 * sw)) - torsoX;
-      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (SPRINT_YAW - yaw + 0.09 * sw)) - torsoY;
-      a[P.rifle * 3 + 2] = run * SPRINT_ROLL;
+      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (SPRINT_PITCH - pitch + 0.07 * sw - 0.06 * jolt)) - torsoX;
+      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (SPRINT_YAW - yaw)) - torsoY * (1 - 1.25 * run);
+      a[P.rifle * 3 + 2] = run * (SPRINT_ROLL + 0.12 * sw);
     }
     if (flat > 0) this.pronePose(a, flat, gun);
     const rise = this.vault >= 0 ? 0 : this.footing.drop * (1 - down) * (1 - this.aloft) + down * KNEEL_DROP;
