@@ -54,6 +54,10 @@ export interface TyreSpec {
   handOff: number;
   /** The flick a pull of it gives the back, the way you're steering (1/s²). */
   handKick: number;
+  /** Handbrake turn: how hard the whole car is pulled round into the corner with it (share of its grip), so it goes where the nose does. */
+  handPull: number;
+  /** The angle (rad) the flick stops at. */
+  handSwing: number;
   /** How fast the front wheels turn (rad/s), how firmly they correct a car that isn't turning as asked, and the most they're turned past their best. */
   rack: number;
   steerHelp: number;
@@ -165,7 +169,11 @@ export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, mo
   s.angle += clamp(clamp(wanted, -c.lock, c.lock) - s.angle, -c.rack * dt, c.rack * dt);
   const into = s.slide === 0 ? Math.abs(p.steer) : clamp(p.steer * Math.sign(s.slide), 0, 1);
   if (speed > 6 && (s.held > 0.2 || (angled > 0.2 && p.gas > 0.6 && into > 0.5))) s.sideways = true;
-  else if (s.held < 0.05 && ((angled < 0.07 && Math.abs(s.r - goal) < 0.25) || speed < 5)) s.sideways = false;
+  else if (s.held < 0.05) {
+    // It's over when it's straight again; sooner if you've stopped steering into it.
+    const done = into < 0.2 && p.gas < 0.9;
+    if ((angled < (done ? 0.2 : 0.07) && Math.abs(s.r - goal) < (done ? 0.9 : 0.25)) || speed < 5) s.sideways = false;
+  }
   const loose = s.sideways ? clamp((angled - 0.09) / 0.12, 0, 1) : 0;
 
   if (s.u < 0 ? Math.abs(s.v) < 3 : s.u < 5 && Math.abs(s.v) < 1.6) {
@@ -239,19 +247,23 @@ export function tyreStep(c: TyreSpec, s: TyreState, p: TyreInput, dt: number, mo
     acrossR += (-r * vr - acrossR) * skid;
   }
   along += more;
-  const across = acrossF + acrossR;
+  // A handbrake turn bends the way it's going, not just the way it's pointing.
+  // (Square to its travel, so it turns the car without speeding it up.)
+  const pull = s.sideways && s.slide * p.steer >= 0 ? (p.steer * s.held * c.handPull * p.grip * clamp((speed - 4) / 6, 0, 1) * smooth(0, 0.3, angled) * (1 - skid)) / Math.max(1, speed) : 0;
+  along -= pull * s.v;
+  const across = acrossF + acrossR + pull * s.u;
 
   // Turning: the front pulls the nose round, the back pulls it straight.
   const inertia = half * half * c.turnInertia;
   let twist = (half * (acrossF - acrossR)) / inertia;
   const path = across / Math.max(6, speed);
   if (s.sideways) {
-    twist += p.steer * s.held * c.handKick * clamp((speed - 5) / 6, 0, 1) * clamp((0.4 - s.slide * Math.sign(p.steer)) / 0.3, 0, 1);
+    twist += p.steer * s.held * c.handKick * clamp((speed - 5) / 6, 0, 1) * clamp((c.handSwing - s.slide * Math.sign(p.steer)) / 0.3, 0, 1);
     twist -= (s.r - path) * c.calm * (0.25 + 0.75 * loose) * (1 - skid);
     // Helped back, a little, from too big an angle: as big as the wheel and the throttle ask for.
     const enough = c.softLimit * (0.3 + 0.7 * into) * (0.55 + 0.45 * Math.max(p.gas, s.held));
     const over = angled - enough;
-    if (over > 0) twist -= Math.sign(s.slide) * Math.min(1, over * 3) * c.softHelp * (1 - 0.75 * s.held) * (1 - skid);
+    if (over > 0) twist -= Math.sign(s.slide) * Math.min(1, over * 3) * c.softHelp * (1 - 0.2 * s.held) * (1 - skid);
   } else {
     // Not asked for: held to the turn the wheel asks for, and pulled back into line.
     const extra = s.r - clamp(s.r, Math.min(0, goal) - 0.06, Math.max(0, goal) + 0.06);

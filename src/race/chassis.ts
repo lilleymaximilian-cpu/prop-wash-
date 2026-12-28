@@ -193,7 +193,11 @@ export class Chassis {
       acrossF += (-f * vf - acrossF) * skid;
       acrossR += (-r * vr - acrossR) * skid;
     }
-    const across = acrossF + acrossR;
+    // A handbrake turn bends the way it's going, not just the way it's pointing.
+    // (Square to its travel, so it turns the car without speeding it up.)
+    const pull = this.sideways && this.slide * p.steer >= 0 ? (p.steer * this.held * C.handPull * grip * clamp((speed - 4) / 6, 0, 1) * smooth(0, 0.3, angled) * (1 - skid)) / Math.max(1, speed) : 0;
+    along -= pull * this.v;
+    const across = acrossF + acrossR + pull * this.u;
 
     // (Mid-skid the pull's shared evenly; which end is heavier doesn't swing it.)
     let twist = ((C.front * acrossF - C.back * acrossR) / C.turnInertia) * (1 - 0.8 * skid);
@@ -201,10 +205,11 @@ export class Chassis {
     const path = across / Math.max(6, speed);
     if (this.sideways) {
       // Your slide: calmed enough to hold, and helped back from too big an angle.
+      twist += p.steer * this.held * C.handKick * clamp((speed - 5) / 6, 0, 1) * clamp((C.handSwing - this.slide * Math.sign(p.steer)) / 0.3, 0, 1) * aids;
       twist -= (this.r - path) * C.slideCalm * aids;
       const enough = C.slideMost * (0.3 + 0.7 * into) * (0.55 + 0.45 * Math.max(p.gas, this.held));
       const past = angled - enough;
-      if (past > 0) twist -= Math.sign(this.slide) * Math.min(1, past * 3) * C.slideHelp * (1 - 0.75 * this.held) * aids;
+      if (past > 0) twist -= Math.sign(this.slide) * Math.min(1, past * 3) * C.slideHelp * (1 - 0.2 * this.held) * aids;
     } else {
       // Stability control: brakes a wheel to pull it back into line if it turns more than you asked.
       const extra = this.r - clamp(this.r, Math.min(0, goal) - 0.06, Math.max(0, goal) + 0.06);

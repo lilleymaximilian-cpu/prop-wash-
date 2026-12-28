@@ -169,8 +169,12 @@ export const CHASSIS = {
 
   // Handbrake, and the slide it starts
   handGrip: 0.26,
-  handDrag: 0.26,
-  handOn: 0.12,
+  handDrag: 0.32,
+  /** The flick round (1/s²), the angle it takes you to (rad), and how hard the car is pulled into the corner with it (share of its grip). */
+  handKick: 6,
+  handSwing: 0.6,
+  handPull: 0.95,
+  handOn: 0.09,
   handOff: 0.4,
   slideGas: 0.4,
   slideCalm: 2.6,
