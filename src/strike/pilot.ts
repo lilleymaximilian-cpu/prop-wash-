@@ -212,8 +212,9 @@ const RIFLE_AIM = new Matrix4().makeTranslation(0, 0.16, 0.08);
 const OP_PITCH = -0.16;
 const OP_YAW = 0.85;
 const OP_CARRY = new Matrix4().makeTranslation(new Vector3(0.02, -0.06, -0.01).applyQuaternion(new Quaternion().setFromEuler(new Euler(OP_PITCH, OP_YAW, 0)).invert()));
-/** Sprinting: tucked in high against the vest. */
-const OP_SPRINT = new Vector3(0.03, 0.01, 0.0).applyQuaternion(new Quaternion().setFromEuler(new Euler(0.55, 0.95, 0.35)).invert());
+/** Sprinting: up across the vest, muzzle over the left shoulder, the butt in front of his ribs so nothing sticks out past his elbow. */
+const OP_RUN = [0.75, 0.7, 0.25] as const;
+const OP_SPRINT = new Vector3(-0.15, 0.03, -0.09).applyQuaternion(new Quaternion().setFromEuler(new Euler(...OP_RUN)).invert());
 /** Aiming: turned side-on by this much (rad), the butt against the front of his shoulder. */
 const OP_BLADED = -0.55;
 const OP_AIM = new Matrix4().makeTranslation(-0.05, 0.16, -0.1);
@@ -232,9 +233,7 @@ const lowered = new Vector3();
 const CARRY_PITCH = -0.42;
 const CARRY_YAW = 0.42;
 /** Sprinting: the rifle held up across the chest, muzzle high to the left (rad). */
-const SPRINT_PITCH = 0.55;
-const SPRINT_YAW = 0.95;
-const SPRINT_ROLL = 0.35;
+const LIGHT_RUN = [0.55, 0.95, 0.35] as const;
 /** Arm lengths for reaching the rifle: shoulder to elbow, elbow to the middle of the fist (m). */
 const UPPER = 0.31;
 const FORE = 0.33;
@@ -567,9 +566,10 @@ export class Pilot {
     m.slopeF = this.air ? 0 : this.slopeF;
     m.slopeR = this.air ? 0 : this.slopeR;
     m.size = this.sculpted ? OPERATOR_SIZE : 1;
-    gait(a, m, this.footing);
     const sword = this.bladeOut && this.vault < 0;
     const gun = this.armed && !sword && !this.bladeOut && this.punch < 0 && this.vault < 0;
+    m.carry = gun ? 1 : 0;
+    gait(a, m, this.footing);
     if (gun) {
       pose(tmpAngles, this.aiming ? 'aim' : 'stand', 0, 0, this.aimPitch);
       for (const j of GUN_JOINTS) for (let k = 0; k < 3; k++) a[j * 3 + k] = tmpAngles[j * 3 + k]!;
@@ -623,16 +623,17 @@ export class Pilot {
       // The rifle points exactly where you aim (whatever the chest is doing), or sits at the low ready.
       const torsoX = (a[P.pelvis * 3] ?? 0) + (a[P.torso * 3] ?? 0);
       const torsoY = (a[P.pelvis * 3 + 1] ?? 0) + (a[P.torso * 3 + 1] ?? 0);
-      // Sprinting: the rifle comes up across the chest, muzzle high, and swings with the stride.
+      // Sprinting: the rifle comes up across the chest, muzzle high, and rides there with the shoulders.
       const run = this.hard;
       const sw = Math.sin(this.phase);
       // Twice a stride: it drops as each foot lands.
       const jolt = Math.cos(this.phase * 2);
       const pitch = this.sculpted ? OP_PITCH : CARRY_PITCH;
       const yaw = this.sculpted ? OP_YAW : CARRY_YAW;
-      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (SPRINT_PITCH - pitch + 0.07 * sw - 0.06 * jolt)) - torsoX;
-      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (SPRINT_YAW - yaw)) - torsoY * (1 - 1.25 * run);
-      a[P.rifle * 3 + 2] = run * (SPRINT_ROLL + 0.12 * sw);
+      const [upTo, across, roll] = this.sculpted ? OP_RUN : LIGHT_RUN;
+      a[P.rifle * 3] = (this.aiming ? MathUtils.clamp(this.aimPitch, -1.2, 1.2) : pitch + run * (upTo - pitch + 0.02 * sw - 0.035 * jolt)) - torsoX;
+      a[P.rifle * 3 + 1] = (this.aiming ? 0 : yaw + run * (across - yaw)) - torsoY * (1 - 0.6 * run);
+      a[P.rifle * 3 + 2] = run * (roll + 0.04 * sw);
     }
     if (flat > 0) this.pronePose(a, flat, gun);
     const rise = this.vault >= 0 ? 0 : this.footing.drop * (1 - down) * (1 - this.aloft) + down * KNEEL_DROP;

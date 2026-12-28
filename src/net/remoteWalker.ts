@@ -238,7 +238,13 @@ export class RemoteWalker {
     }
     this.pilot.gait = (msg.k === 2 ? 2 : msg.k === 1 ? 1 : 0) as Gait;
     this.pilot.air = msg.k === 3;
-    this.pilot.phase = msg.ph;
+    // Their stride plays on here between messages: ease it back in step with theirs, so the legs never jump.
+    const off = msg.ph - this.pilot.phase;
+    this.phaseOff = Math.atan2(Math.sin(off), Math.cos(off));
+    if (Math.abs(this.phaseOff) > 1.5 || this.pilot.pace < 0.3) {
+      this.pilot.phase = msg.ph;
+      this.phaseOff = 0;
+    }
     this.pilot.punch = msg.pu;
     this.pilot.aiming = msg.w === 1;
     this.setRifle(msg.l);
@@ -273,6 +279,9 @@ export class RemoteWalker {
       this.swung = true;
     }
   }
+
+  /** How far their stride is ahead of the one playing here (rad), still to be made up. */
+  private phaseOff = 0;
 
   /** Just started a cut (read once, for the sound). */
   private swung = false;
@@ -364,6 +373,9 @@ export class RemoteWalker {
     const way = a && speed > 0.1 ? Math.atan2(b.pos.x - a.pos.x, -(b.pos.z - a.pos.z)) - p.heading : 0;
     slopeUnder(p);
     p.advance(dt, p.vault >= 0 || p.sliding ? 0 : speed, way);
+    const ease = this.phaseOff * (1 - Math.exp(-5 * dt));
+    p.phase += ease;
+    this.phaseOff -= ease;
     if (p.bladeOut) p.blade.advance(dt, p.gait === 2);
     p.solve();
     if (p.bladeOut && p.vault < 0) {

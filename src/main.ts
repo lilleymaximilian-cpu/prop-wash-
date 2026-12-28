@@ -5118,12 +5118,12 @@ function arenaTick(dt: number): void {
   const moved = Math.hypot(walker.pos.x - lastStep.x, walker.pos.z - lastStep.z);
   lastStep.copy(walker.pos);
   if (!walker.onGround || moved > 2) return;
-  stepAcc += moved;
-  const stride = walker.sprinting ? 1.05 : 0.75;
-  if (stepAcc >= stride) {
-    stepAcc = 0;
+  // On the beat of his feet: one lands every half turn of his stride.
+  const step = Math.floor(walker.pilot.phase / Math.PI);
+  if (step !== stepAcc && walker.speed > 0.4) {
     sound.footstep(walker.pos.y - rifleFloorY() > 0.35, 0, 0, walker.sprinting ? 0.75 : 0.45);
   }
+  stepAcc = step;
   void dt;
 }
 

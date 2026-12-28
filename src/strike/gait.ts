@@ -90,13 +90,13 @@ const HIP_UP = 0.91;
 /** At each speed (m/s): how long a stride takes (s), how much of it a foot is down for, and how far ahead of the hip it lands (share of its ground travel). */
 const PACE: readonly (readonly [number, number, number, number])[] = [
   [0, 1.4, 0.64, 0.5],
-  [0.7, 1.16, 0.6, 0.47],
-  [1.4, 0.9, 0.56, 0.46],
-  [2.4, 0.61, 0.44, 0.44],
-  [3.6, 0.56, 0.33, 0.38],
-  [5, 0.51, 0.265, 0.35],
-  [6.8, 0.46, 0.22, 0.34],
-  [9, 0.42, 0.19, 0.3],
+  [0.7, 1.2, 0.58, 0.47],
+  [1.4, 0.97, 0.53, 0.46],
+  [2.4, 0.71, 0.41, 0.44],
+  [3.6, 0.68, 0.3, 0.38],
+  [5, 0.65, 0.23, 0.35],
+  [6.8, 0.59, 0.185, 0.36],
+  [9, 0.5, 0.165, 0.33],
 ];
 
 function pace(v: number, k: 1 | 2 | 3): number {
@@ -151,6 +151,8 @@ export interface Moving {
   /** The ground's slope ahead and to the right (rise over run). */
   slopeF: number;
   slopeR: number;
+  /** Both hands on a gun, 0..1: the shoulders turn less, as one with it. */
+  carry?: number;
   /** Drawn this much bigger than its joints. */
   size: number;
 }
@@ -282,7 +284,7 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
     const sd = STAND[i]!;
     const outward = i ? 1 : -1;
     // Feet land closer to the middle the faster you go.
-    const narrow = -outward * (0.02 + 0.05 * run) * m;
+    const narrow = -outward * (0.02 + 0.025 * run) * m;
     const sx = sd[0] * (1 - m) + (g.low > 0.1 ? outward * 0.04 * m : 0);
     const x = outward * HIP_OUT + sx + narrow * Math.abs(cw) + sw * fore * m;
     const f = sd[1] * (1 - m) + cw * fore * m;
@@ -297,8 +299,9 @@ export function gait(a: Angles, g: Moving, out: Footing): void {
 
   // The chest turns against the hips; the head stays level, looking where you're going.
   const lean = -(mix('lean', u) - 0.07 * (1 - run)) * m * (1 + 1.1 * sprint) * (back ? -0.3 : cw) - clamp(g.push * 0.018, -0.16, 0.16);
-  const ty = mix('chestYaw', u) * big * (1 + 1.5 * sprint) - side * 0.15;
-  const tr = -mix('chestRoll', u) * big * (1 + 1.3 * sprint) - g.bank;
+  const loose = 1 - 0.4 * (g.carry ?? 0);
+  const ty = mix('chestYaw', u) * big * (1 + 0.35 * sprint) * loose - side * 0.15;
+  const tr = -mix('chestRoll', u) * big * (1 + 0.6 * sprint) * loose - g.bank;
   a[P.torso * 3] = lean - px * 0.35;
   a[P.torso * 3 + 1] = ty - py;
   a[P.torso * 3 + 2] = tr - pr;

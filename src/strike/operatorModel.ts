@@ -80,8 +80,8 @@ const ARCTIC: Look = [
 const RECON_KIT: Record<number, Look[number]> = {
   0: [0xa39270, 0xc0b190, 0.95, 0, 0.15, 'camo'], // shirt
   1: [0x9a8a69, 0xbcad8c, 0.95, 0, 0.15, 'camo'], // trousers
-  2: [0x54452f, 0x94825f, 0.9, 0, 0.45, 'weave'], // plate carrier
-  3: [0x67573c, 0xa39069, 0.9, 0, 0.45, 'weave'], // pouches
+  2: [0x564b38, 0x8f8265, 0.9, 0, 0.45, 'weave'], // plate carrier
+  3: [0x6c6048, 0xa1916f, 0.9, 0, 0.45, 'weave'], // pouches
   4: [0x2c261c, 0x6c5f47, 0.85, 0, 0.35, 'weave'], // straps
   5: [0xa39270, 0xc0b190, 0.95, 0, 0.15, 'camo'], // helmet cover
   6: [0x0b0c0e, 0x3c4045, 0.45, 0, 0.35, 'plain'], // plastic
