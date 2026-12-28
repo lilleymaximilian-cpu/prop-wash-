@@ -36,7 +36,7 @@ export class ViewModelPass {
   /** The world's sky lights and their copies here, matched every frame. */
   private readonly lights: { from: Light; to: Light }[] = [];
   private readonly key = new DirectionalLight(0xfff2e0, 1.6);
-  private readonly rim = new DirectionalLight(0xbfd6ff, 1.4);
+  private readonly rim = new DirectionalLight(0xbfd6ff, 0.9);
   /** Brightness of the gun lights (lower at night). */
   lightLevel = 1;
 
@@ -77,11 +77,11 @@ export class ViewModelPass {
     this.camera.updateMatrixWorld();
     this.holder.updateMatrixWorld(true);
     this.key.intensity = 1.6 * this.lightLevel;
-    this.rim.intensity = 1.4 * this.lightLevel;
+    this.rim.intensity = 0.9 * this.lightLevel;
     for (const { from, to } of this.lights) {
       to.color.copy(from.color);
       // The world's flat sky fill is turned down: it greys the metal out.
-      const fill = from instanceof DirectionalLight ? 0.6 : 0.45;
+      const fill = from instanceof DirectionalLight ? 0.5 : 0.16;
       to.intensity = from.visible ? from.intensity * fill : 0;
       if (from instanceof HemisphereLight) (to as HemisphereLight).groundColor.copy(from.groundColor);
       if (from instanceof DirectionalLight) {

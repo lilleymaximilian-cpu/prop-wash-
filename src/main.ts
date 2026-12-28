@@ -59,7 +59,7 @@ import { GunFx } from './strike/gunFx';
 import { Crosshair, LockBox, ScopeView } from './ui/crosshair';
 import { Missiles, type MissileTarget } from './strike/missile';
 import { flashLight } from './strike/flashLight';
-import { buildRifle } from './strike/rifle';
+import { showRifle } from './strike/rifle';
 import { packShot, type Ragdoll, type Shot } from './strike/ragdoll';
 import { type PerfCut, PerfMonitor, type PerfScene } from './dev/perf';
 import { RagdollTest } from './dev/ragdollTest';
@@ -5177,7 +5177,7 @@ function previewVehicle(): void {
   const want = rifle ? `rifle:${loadoutKey(myLoadout())}` : group === 'car' || (group === 'vehicle' && settings.car.startInCar) ? 'car' : 'drone';
   if (want === hangarShows) return;
   hangarShows = want;
-  if (rifle) hangar.setModel(buildRifle(myLoadout()).group, false, true);
+  if (rifle) hangar.setModel(showRifle(myLoadout()), false, true);
   else if (want === 'car') hangar.setModel(vehicleModel(config.cars[carId()].kind, paint(settings.car.colour)), true);
   else hangar.setModel(createDroneModel({ ...currentLook(), spin: false }));
 }

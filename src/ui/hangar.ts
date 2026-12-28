@@ -1,5 +1,7 @@
 import { dropHatchback } from '../strike/hatchback';
 import { dropTownCar } from '../strike/townCar';
+import { DEFAULT_LOADOUT, type FinishId, type Loadout, type OpticId, type WeaponId } from '../strike/loadout';
+import { bakedRifle, lit, looseMag, mergeByMaterial } from '../strike/rifle';
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -20,11 +22,13 @@ import {
   HemisphereLight,
   Mesh,
   MeshLambertMaterial,
+  MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
   Vector3,
   Group as GroupClass,
   type Group,
+  type Material,
   type WebGLRenderer,
 } from 'three';
 
@@ -55,11 +59,11 @@ export class Hangar {
   private readonly dust: Points;
   private readonly armoury = new GroupClass();
   private readonly bay = new GroupClass();
+  private readonly plinth: Mesh;
+  private readonly shaft: Mesh;
 
   constructor() {
-    // A serious, dark armoury: concrete floor, gun-metal walls with racked rifles,
-    // cold overhead strip lights running off into the gloom, and one hard white
-    // light on the bench.
+    // The room both pages share: a dark concrete floor and one hard white light from above.
     const BG = 0x090a0c;
     this.scene.background = new Color(BG);
     this.scene.fog = new Fog(BG, 5, 17);
@@ -68,54 +72,12 @@ export class Hangar {
     const floor = new Mesh(new PlaneGeometry(40, 60), new MeshLambertMaterial({ color: 0x1a1c1f }));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(0, floorY, -12);
-    this.scene.add(floor);
+    this.bay.add(floor);
     const COLD = 0xcfe0ee;
     const lamp = new MeshBasicMaterial({ color: COLD });
     const metal = new MeshLambertMaterial({ color: 0x24272b });
     const dark = new MeshLambertMaterial({ color: 0x15171a });
-    const gunMat = new MeshLambertMaterial({ color: 0x0e0f11 });
     const armoury = this.armoury;
-    // Overhead strip lights receding down the room.
-    const tube = new BoxGeometry(0.05, 0.03, 1.6);
-    for (let k = 0; k < 8; k++) for (const sx of [-1.6, 1.6]) {
-      const t = new Mesh(tube, lamp);
-      t.position.set(sx, floorY + 3.6, 1 - k * 3);
-      armoury.add(t);
-    }
-    // Side walls of gun lockers: tall steel cabinets with rifles racked upright.
-    const cab = new BoxGeometry(0.5, 2.6, 1.2);
-    const rifle = new BoxGeometry(0.05, 1.0, 0.08);
-    for (let k = 0; k < 8; k++) for (const sx of [-1, 1]) {
-      const z = 0.5 - k * 1.35;
-      const c = new Mesh(cab, k % 3 ? metal : dark);
-      c.position.set(sx * 3.4, floorY + 1.3, z);
-      armoury.add(c);
-      for (let r = 0; r < 4; r++) {
-        const g = new Mesh(rifle, gunMat);
-        g.position.set(sx * 3.12, floorY + 1.35, z - 0.42 + r * 0.28);
-        g.rotation.z = sx * 0.06;
-        armoury.add(g);
-      }
-    }
-    // The back wall: a steel panel with rifles hung in rows, lit from above.
-    const wall = new Mesh(new BoxGeometry(6, 3.2, 0.1), metal);
-    wall.position.set(0, floorY + 1.6, -5.5);
-    armoury.add(wall);
-    const hung = new BoxGeometry(1.1, 0.07, 0.05);
-    for (let row = 0; row < 3; row++) for (let i = 0; i < 4; i++) {
-      const g = new Mesh(hung, gunMat);
-      g.position.set(-2.1 + i * 1.4, floorY + 1.0 + row * 0.65, -5.42);
-      armoury.add(g);
-    }
-    const wallLamp = new Mesh(new BoxGeometry(5.6, 0.03, 0.04), lamp);
-    wallLamp.position.set(0, floorY + 3.05, -5.4);
-    armoury.add(wallLamp);
-    // Hazard stripe on the floor in front of the lockers.
-    for (const sx of [-1, 1]) {
-      const stripe = new Mesh(new BoxGeometry(0.08, 0.005, 14), new MeshBasicMaterial({ color: 0x6b5a1e }));
-      stripe.position.set(sx * 2.95, floorY + 0.005, -5);
-      armoury.add(stripe);
-    }
     // The Hangar: a big aircraft hangar instead, with arched roof ribs, high-bay
     // lamps, a painted pad under the turntable, tool chests along the walls and
     // the bay door open on the night airfield.
@@ -169,7 +131,7 @@ export class Hangar {
     }
     this.scene.add(armoury, bay);
     // A hard white light from above on the bench, with a faint shaft and pool.
-    const shaft = new Mesh(
+    const shaft = this.shaft = new Mesh(
       new ConeGeometry(1.4, 5, 48, 1, true),
       new MeshBasicMaterial({ color: 0xdfe9f2, transparent: true, opacity: 0.035, blending: AdditiveBlending, depthWrite: false, side: DoubleSide, fog: false }),
     );
@@ -194,11 +156,138 @@ export class Hangar {
     const rim = new DirectionalLight(0x9fb8cc, 1.2);
     rim.position.set(2, 1.5, -3);
     this.scene.add(key, rim);
-    const plinth = new Mesh(new CylinderGeometry(1.25, 1.35, 0.08, 64), new MeshLambertMaterial({ color: 0x1d1f22 }));
-    plinth.position.y = PLINTH_TOP - 0.04;
-    this.scene.add(plinth);
+    this.plinth = new Mesh(new CylinderGeometry(1.25, 1.35, 0.08, 64), new MeshLambertMaterial({ color: 0x1d1f22 }));
+    this.plinth.position.y = PLINTH_TOP - 0.04;
+    this.scene.add(this.plinth);
     this.camera.position.set(0, 0.85, 4.2);
     this.camera.lookAt(0, -0.1, 0);
+  }
+
+  /**
+   * Fit out the armoury, the first time it's opened: a strongroom with the
+   * game's own guns hung on a slatted steel wall and standing in lit racks
+   * down both sides, and a steel bench under the gun you're working on with
+   * magazines and rounds laid out on it. Merged into a few pieces.
+   */
+  private fitArmoury(): void {
+    const room = new GroupClass();
+    const floorY = PLINTH_TOP - 0.95;
+    const paint = (color: number, roughness: number, metalness: number): MeshStandardMaterial => {
+      const m = new MeshStandardMaterial({ color, roughness, metalness });
+      lit(m);
+      return m;
+    };
+    const steel = paint(0x191b1f, 0.46, 0.6), black = paint(0x0e0f12, 0.6, 0.4), bare = paint(0x5b5f64, 0.36, 0.85);
+    const mat = paint(0x17191b, 0.9, 0), olive = paint(0x3a3f2c, 0.75, 0);
+    const lamp = new MeshBasicMaterial({ color: 0xe4eefa, toneMapped: false });
+    const box = (m: Material, w: number, h: number, d: number, x: number, y: number, z: number): Mesh => {
+      const b = new Mesh(new BoxGeometry(w, h, d), m);
+      b.position.set(x, y, z);
+      room.add(b);
+      return b;
+    };
+    // Light falling away below a strip: brightest at its top edge, gone by the bottom.
+    const glows: { w: number; h: number; x: number; y: number; z: number; ry: number }[] = [];
+    const KINDS: [WeaponId, OpticId][] = [['carbine', 'holo'], ['sniper', 'sniper'], ['battle', 'acog'], ['smg', 'reddot'], ['lmg', 'holo'], ['shotgun', 'reddot']];
+    const FINISH: FinishId[] = ['black', 'silver', 'black', 'fde', 'black', 'od'];
+    const gun = (n: number, x: number, y: number, z: number, scale: number, upright: number): void => {
+      const [kind, sight] = KINDS[n % KINDS.length]!;
+      const g = bakedRifle({ ...DEFAULT_LOADOUT, gun: kind, optic: sight, finish: FINISH[(n * 5 + (n >> 2)) % FINISH.length]!, muzzle: n % 3 ? 'brake' : 'suppressor', torch: 'none' }).group;
+      for (const c of [...g.children]) if (c instanceof Mesh && c.castShadow) g.remove(c); // the plain copy that only casts a shadow
+      const hold = new GroupClass();
+      g.position.z = kind === 'smg' ? -0.02 : 0.22;
+      hold.add(g);
+      hold.scale.setScalar(scale);
+      if (upright) hold.rotation.set(Math.PI / 2, 0, (upright * Math.PI) / 2, 'YXZ');
+      else hold.rotation.y = Math.PI / 2;
+      hold.position.set(x, y, z);
+      room.add(hold);
+    };
+    // Back wall: slats with a shadow gap between, three rows of guns on pegs, a strip light over each.
+    const back = -4.6;
+    box(black, 11, 5.6, 0.1, 0, floorY + 2.8, back - 0.12);
+    for (let k = 0; k < 15; k++) box(steel, 10.6, 0.31, 0.06, 0, floorY + 0.35 + k * 0.345, back);
+    for (let row = 0; row < 3; row++) {
+      const y = floorY + 1.3 + row * 0.98;
+      box(black, 9.6, 0.05, 0.2, 0, y + 0.5, back + 0.12);
+      box(lamp, 9.5, 0.014, 0.05, 0, y + 0.47, back + 0.17);
+      glows.push({ w: 9.6, h: 0.86, x: 0, y: y + 0.03, z: back + 0.035, ry: 0 });
+      for (let i = 0; i < 4; i++) {
+        const x = -3.55 + i * 2.35;
+        gun(row * 4 + i + row, x, y, back + 0.22, 1.5, 0);
+        for (const s of [-0.3, 0.26]) box(bare, 0.025, 0.025, 0.2, x + s, y + 0.03, back + 0.12);
+      }
+    }
+    // Down each side: open steel racks, a strip light up each post, rifles standing in them, drawers below and cases on top.
+    for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) {
+      const z = -3.6 + k * 1.62, x = sx * 3.9;
+      box(black, 0.1, 3.5, 1.5, x + sx * 0.35, floorY + 1.75, z);
+      for (const dz of [-0.77, 0.77]) box(steel, 0.75, 3.5, 0.07, x, floorY + 1.75, z + dz);
+      for (const h of [0.9, 3.45]) box(steel, 0.75, 0.07, 1.5, x, floorY + h, z);
+      for (let d = 0; d < 3; d++) {
+        box(steel, 0.05, 0.25, 1.4, x - sx * 0.36, floorY + 0.16 + d * 0.27, z);
+        box(bare, 0.03, 0.025, 0.36, x - sx * 0.4, floorY + 0.2 + d * 0.27, z);
+      }
+      box(mat, 0.12, 0.09, 1.4, x + sx * 0.12, floorY + 2.2, z);
+      box(lamp, 0.03, 0.014, 1.36, x - sx * 0.28, floorY + 3.4, z);
+      glows.push({ w: 1.45, h: 2.4, x: x + sx * 0.29, y: floorY + 2.2, z, ry: (-sx * Math.PI) / 2 });
+      for (let r = 0; r < 4; r++) gun(k * 4 + r + (sx > 0 ? 3 : 0), x + sx * 0.02, floorY + 1.75, z - 0.54 + r * 0.36, 1.75, -sx);
+      box(k % 2 ? olive : black, 0.6, 0.34, 1.1, x, floorY + 3.66, z);
+    }
+    // Ceiling: beams across, a duct, and two runs of strip lights.
+    box(black, 11, 0.1, 12, 0, floorY + 5.15, 0);
+    for (let k = 0; k < 6; k++) box(steel, 11, 0.2, 0.14, 0, floorY + 5.0, back + 0.6 + k * 1.3);
+    for (const sx of [-2.2, 2.2]) for (let k = 0; k < 3; k++) {
+      box(black, 0.24, 0.08, 1.7, sx, floorY + 4.84, back + 1.3 + k * 2.2);
+      box(lamp, 0.12, 0.02, 1.6, sx, floorY + 4.795, back + 1.3 + k * 2.2);
+    }
+    // Floor plates with a seam between.
+    const floor = paint(0x121316, 0.36, 0.3);
+    for (let i = -3; i < 3; i++) for (let k = 0; k < 5; k++) box(floor, 1.86, 0.02, 1.86, i * 1.9 + 0.95, floorY + 0.004, back + 1 + k * 1.9);
+    // The bench: a bare steel top on a frame, a rubber mat, and what you'd have out on it.
+    const top = PLINTH_TOP - 0.06;
+    box(bare, 3.7, 0.06, 1.5, 0, top - 0.03, 0);
+    box(steel, 3.6, 0.2, 1.4, 0, top - 0.16, 0);
+    for (let i = 0; i < 4; i++) {
+      box(black, 0.84, 0.15, 0.02, -1.32 + i * 0.88, top - 0.155, 0.705);
+      box(bare, 0.3, 0.018, 0.03, -1.32 + i * 0.88, top - 0.125, 0.725);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(steel, 0.1, 0.86, 0.1, sx * 1.72, top - 0.49, sz * 0.62);
+    box(lamp, 3.5, 0.008, 0.012, 0, top - 0.064, 0.735);
+    box(mat, 2.9, 0.014, 1.06, 0.1, top + 0.007, 0.02);
+    const flat = (l: Loadout, x: number, z: number, turn: number): void => {
+      const m = looseMag(l), h = new GroupClass();
+      m.rotation.z = Math.PI / 2;
+      h.add(m);
+      h.scale.setScalar(2.1);
+      h.rotation.y = turn;
+      h.position.set(x, top + 0.052, z);
+      room.add(h);
+    };
+    flat({ ...DEFAULT_LOADOUT, gun: 'carbine', finish: 'black', mag: 'std' }, -1.1, 0.2, 0.2);
+    flat({ ...DEFAULT_LOADOUT, gun: 'carbine', finish: 'fde', mag: 'std' }, -0.68, 0.46, 0.3);
+    flat({ ...DEFAULT_LOADOUT, gun: 'battle', finish: 'black', mag: 'std' }, 1.35, 0.3, -0.5);
+    const brass = paint(0x8a6f3a, 0.34, 0.85), copper = paint(0x6b4632, 0.36, 0.8);
+    for (let i = 0; i < 9; i++) {
+      const x = 0.62 + (i % 5) * 0.036, z = 0.4 + (i > 4 ? 0.05 : 0) + (i % 2) * 0.004;
+      const c = new Mesh(new CylinderGeometry(0.0125, 0.0135, 0.09, 12), brass), b = new Mesh(new CylinderGeometry(0.003, 0.0118, 0.05, 12), copper);
+      c.position.set(x, top + 0.059, z);
+      b.position.set(x, top + 0.129, z);
+      room.add(c, b);
+    }
+    mergeByMaterial(room);
+    this.armoury.add(room);
+    const wash = new MeshBasicMaterial({ color: 0x9fb6d2, vertexColors: true, transparent: true, opacity: 0.4, blending: AdditiveBlending, depthWrite: false });
+    for (const g of glows) {
+      const p = new PlaneGeometry(g.w, g.h, 1, 6);
+      const col = new Float32Array(p.getAttribute('position').count * 3);
+      for (let i = 0; i < col.length / 3; i++) col.fill(Math.pow(0.5 + p.getAttribute('position').getY(i) / g.h, 2.2), i * 3, i * 3 + 3);
+      p.setAttribute('color', new BufferAttribute(col, 3));
+      const m = new Mesh(p, wash);
+      m.position.set(g.x, g.y, g.z);
+      m.rotation.y = g.ry;
+      this.armoury.add(m);
+    }
   }
 
   /**
@@ -219,8 +308,12 @@ export class Hangar {
     const bounds = new Box3().setFromObject(model);
     bounds.getSize(this.size);
     this.rifle = rifle;
+    if (rifle && !this.armoury.children.length) this.fitArmoury();
     this.armoury.visible = rifle;
-    this.bay.visible = !rifle;
+    this.bay.visible = this.plinth.visible = this.shaft.visible = !rifle;
+    // The Armoury is seen from bench height, level with the gun, so its racks stand behind it.
+    this.camera.position.set(0, rifle ? 0.42 : 0.85, rifle ? 4.4 : 4.2);
+    this.camera.lookAt(0, rifle ? 0.2 : -0.1, 0);
     const scale = (parked ? PARKED_SIZE : rifle ? RIFLE_SIZE : SHOW_SIZE) / Math.max(this.size.x, this.size.z);
     model.scale.setScalar(scale);
     this.parkedY = parked ? PLINTH_TOP - bounds.min.y * scale : null;

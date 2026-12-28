@@ -188,7 +188,9 @@ Get out of the car with **D-pad right** (keyboard **G**) and you're a special-op
 | Homing launcher | A shoulder-fired missile tube with a seeker and a guidance unit. Aim at a helicopter or a vehicle and hold aim: a box locks onto it, with a rising tone, and goes red with a solid tone when LOCKED (about a second). Fire and the missile chases it, leaving a smoke trail; fired without a lock it flies straight. One missile, then a 2 s reload |
 | Bolt-action rifle | Long fluted barrel on a chassis stock: one round per pull, then you work the bolt by hand (the rifle cants over, with the clack of the bolt and the case tinkling away); one body hit kills another player. Pinpoint aimed, wild from the hip. Comes with the 8× scope. 5 / 10 / 15 rounds |
 
-Each gun has its own model (receiver, stock, handguard, barrel and magazine), handling and sound (from the SMG's snap to the shotgun's and bolt rifle's boom), and picking one fits the sight that suits it (change it after if you like). Then set it up:
+The Armoury page is a gun room: your gun turns above a steel workbench, in front of a lit wall and racks holding the other guns.
+
+Each gun has its own detailed model (receiver, bolt, controls, stock, handguard, barrel and magazine, with shading in the corners, worn edges and textured grips; `src/strike/rifle.ts`, `src/strike/gunShade.ts`), handling and sound (from the SMG's snap to the shotgun's and bolt rifle's boom), and picking one fits the sight that suits it (change it after if you like). Then set it up:
 
 | Part | Choices |
 | --- | --- |
