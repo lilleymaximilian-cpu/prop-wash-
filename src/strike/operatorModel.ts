@@ -83,7 +83,7 @@ const RECON_KIT: Record<number, Look[number]> = {
   2: [0x54452f, 0x94825f, 0.9, 0, 0.45, 'weave'], // plate carrier
   3: [0x67573c, 0xa39069, 0.9, 0, 0.45, 'weave'], // pouches
   4: [0x2c261c, 0x6c5f47, 0.85, 0, 0.35, 'weave'], // straps
-  5: [0x75674a, 0xb3a37d, 0.6, 0, 0.6, 'plain'], // helmet
+  5: [0xa39270, 0xc0b190, 0.95, 0, 0.15, 'camo'], // helmet cover
   6: [0x0b0c0e, 0x3c4045, 0.45, 0, 0.35, 'plain'], // plastic
   8: [0x2f2c26, 0x5e584b, 0.93, 0, 0.3, 'weave'], // mask
   9: [0x2b261f, 0x6e6350, 0.65, 0, 0.45, 'plain'], // gloves

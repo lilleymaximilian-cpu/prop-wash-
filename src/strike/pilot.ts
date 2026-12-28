@@ -521,11 +521,14 @@ export class Pilot {
       gunHand(ikRifle, false, right);
       wristFor(1, right, gripL.copy(RIGHT_GRIP).applyMatrix4(ikRifle), wristR).applyMatrix4(ikInv);
       const at = gripH.copy(leftGripFor(this.rifleKey));
-      let under = parseLoadoutKey(this.rifleKey).grip !== 'vertical';
+      const { grip } = parseLoadoutKey(this.rifleKey);
+      let under = grip !== 'vertical';
       const reachTo = () => wristFor(0, gunHand(ikRifle, under, left), gripL.copy(at).applyMatrix4(ikRifle), wristL).applyMatrix4(ikInv).distanceTo(SHOULDER_L);
       // Further than his arm goes: hold the handguard nearer to him instead.
       if (reachTo() > UPPER + WRIST - 0.004) {
         under = true;
+        // (Up at the handguard itself, not hanging at the height of the grip he's let go of.)
+        at.y += grip === 'vertical' ? 0.033 : grip === 'angled' ? 0.018 : 0;
         for (let i = 0; i < 12 && reachTo() > UPPER + WRIST - 0.004; i++) at.z += 0.025;
       }
     } else {
