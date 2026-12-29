@@ -15,7 +15,9 @@ def figure(M, woman):
     if not woman: T([(0, 1.02, .17), (0, 1.2, .20), (0, 1.38, .17)], [.10, .13, .09], C(5), 10)
 for n, w in (('person_a', False), ('person_b', True)): M = Mesh(); figure(M, w); M.save(n, None, False)
 def main():
-    rnd = random.Random(5); W = load('segment', ALL); ground.seg = W; road = unary_union([g.buffer(w / 2 + .8) for _, g, w in ground.roads()]); B = unary_union([p.buffer(.9) for b in load('building', ALL) if b.get('class') != 'roof' for p in polys(b['g'])]); keep = unary_union([Point(-741, -478).buffer(8.2), Point(-792, -919).buffer(6), Point(-733.5, -455).buffer(6.5), Point(-729, -487).buffer(1.6), Point(-734, -489.5).buffer(1.6)]); bad = unary_union([road, B, keep, river.buffer(3)]); L = []
+    rnd = random.Random(5); W = load('segment', ALL); ground.seg = W; road = unary_union([g.buffer(w / 2 + .8) for _, g, w in ground.roads()]); B = unary_union([p.buffer(.9) for b in load('building', ALL) if b.get('class') != 'roof' for p in polys(b['g'])])
+    posts = [Point(*p).buffer(1.1) for p in json.load(open(f'{HERE}/data/walk_blocks.json'))]      # lamp posts and the like, as found by the drive test
+    keep = unary_union(posts + [Point(-741, -478).buffer(8.2), Point(-792, -919).buffer(6), Point(-733.5, -455).buffer(6.5), Point(-729, -487).buffer(1.6), Point(-734, -489.5).buffer(1.6)]); bad = unary_union([road, B, keep, river.buffer(3)]); L = []
     def add(a, b, n):
         for _ in range(n):
             o = rnd.uniform(-1, 1); q = LineString([a, b]).parallel_offset(abs(o) * 2.6, 'left' if o > 0 else 'right') if abs(o) > .05 else LineString([a, b]); g = q.difference(bad)
@@ -32,8 +34,8 @@ def main():
                 q = g.parallel_offset(w / 2 + 2.0, 'left' if sg > 0 else 'right').simplify(1.); q = max(getattr(q, 'geoms', [q]), key=lambda z: z.length)
                 for a, b in zip(q.coords, list(q.coords)[1:]):
                     if math.dist(a, b) > 12: add(a, b, 1)
-    # Station concourse.
+    # Station concourse, between the kiosks.
     C = (-985., 430.)
-    for r in (333.5, 336, 339, 341, 345, 349): t = np.radians(np.linspace(-97 if r > 335 else -100, -80, 14)); L.append([[round(C[0] + r * math.cos(k), 2), 36.2, round(C[1] + r * math.sin(k), 2)] for k in t]); L.append(L[-1][3:9][::-1])
+    for r in (333, 339.7, 340.5, 341.3, 347.3, 349): t = np.radians(np.linspace(-97 if r > 335 else -95, -80 if r > 335 else -86, 14)); L.append([[round(C[0] + r * math.cos(k), 2), 36.2, round(C[1] + r * math.sin(k), 2)] for k in t]); L.append(L[-1][3:9][::-1])
     json.dump(L, open(f'{HERE}/../assets/walks.json', 'w')); print(len(L), 'walks')
 main()

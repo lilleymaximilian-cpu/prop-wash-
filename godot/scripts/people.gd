@@ -49,12 +49,26 @@ func _process(dt: float) -> void:
 		d = d.normalized()
 		# Keep clear of the car, and of where it will be in a moment.
 		var at: Vector3 = here + p.side
-		var close: Vector3 = Geometry3D.get_closest_point_to_segment(at, car, car + v * 0.9)
+		var fwd: Vector3 = -game.car.global_basis.z
+		var course: Vector3 = Vector3(v.x, 0, v.z) if v.length_squared() > 4.0 else Vector3(fwd.x, 0, fwd.z)
+		course = course.normalized()
+		var close: Vector3 = Geometry3D.get_closest_point_to_segment(at, car, car + v * 1.2)
 		var away: Vector3 = at - close
+		var level: bool = absf(away.y) < 3.0
 		away.y = 0.0
 		var gap: float = away.length()
-		if gap < 4.0:
-			p.side += (away / maxf(gap, 0.05) if gap > 0.05 else Vector3(d.z, 0, -d.x)) * minf(4.0 - gap, dt * 7.0)
+		if gap < 4.0 and level:
+			# Step across the car's path to the nearer side, never along it.
+			var across := Vector3(-course.z, 0, course.x)
+			if across.dot(at - car) < 0.0: across = -across
+			p.side += across * minf(4.0 - gap, dt * (7.0 + v.length() * 0.3))
+			# However the car got here, nobody is ever inside it.
+			var q: Vector3 = game.car.to_local(here + p.side)
+			if absf(q.x) < 1.5 and absf(q.z) < 2.9:
+				var out: Vector3 = game.car.global_basis.x
+				out.y = 0.0
+				p.side += out.normalized() * ((1.5 if q.x >= 0.0 else -1.5) - q.x)
+			at = here + p.side
 			p.go = move_toward(p.go, 0.0, dt * 4.0)
 		else:
 			var home: float = minf(1.0, dt * 0.8) if gap > 6.0 else 0.0
