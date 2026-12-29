@@ -15,7 +15,7 @@ from common import *
 import terrain
 
 STEP = 4.0
-CLEAR = 6.15          # road surface to road surface where one passes over another (m): 5.0 m headroom + 0.8 m deck
+CLEAR = 6.3           # road surface to road surface where one passes over another (m): 5.0 m headroom + 0.8 m deck + 0.5 m to spare
 MAIN = {'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'}
 DRIVE = MAIN | {'service', 'pedestrian'}
 # Deck levels we know better than the LIDAR does: (how far along the way, height of the road in m ODN).
@@ -303,6 +303,7 @@ def solve(ws, log=print):
     for i in np.flatnonzero((kind == 1) & (lay[ew] == 0) & (ze - ge < 3.0)):
         q = [j for j in lowk.query_ball_point(mid[i], 16) if ew[j] != ew[i] and ze[j] < ze[i] - 2.4 and np.hypot(*(mid[i] - mid[j])) < half[ew[i]] + half[ew[j]] + 6 and (kind[j] != -1 or ze[i] - ge[i] > .8)]
         if not q: kind[i] = 0
+    hi_ = (kind == 0) & (ze - ge > 4.0) & (lay[ew] >= 0); log(f'{hi_.sum()} pieces stand well clear of the ground: carried on decks', sorted({str(ws[i]['name']) for i in ew[hi_]})); kind[hi_] = 1
     for i, ks in byway.items():      # and no odd gaps left between pieces
         v = kind[ks]
         for a in (1, -1):

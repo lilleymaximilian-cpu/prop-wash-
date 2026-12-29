@@ -101,7 +101,7 @@ for i, k, idx in runs:
     ln = line(idx); q = bt.query(ln)
     inside = unary_union([ln.intersection(solid[j]) for j in q]) if len(q) else None
     if inside is not None and inside.length > 1.0:
-        throughs.append(inside.buffer(min(w['w'], 6.4) / 2 + 0.3, cap_style='flat').union(inside.buffer(1.5)))
+        throughs.append(inside.buffer((w['w'] + .8 if main(w) else min(w['w'], 6.4)) / 2 + 0.3, cap_style='flat').union(inside.buffer(1.5)))
 passage = unary_union(throughs) if throughs else shapely.Polygon()
 near = near.difference(passage)
 car, svc, ped = car.difference(near), svc.difference(near), ped.difference(near)
@@ -161,7 +161,7 @@ for i, k, idx in runs:
             d = 0
             for a, b in zip(r, r[1:]):
                 d += float(np.hypot(*(P[a] - P[b])))
-                if d > 9: break
+                if d > 4: break
                 pts.append(P[b]); pz.append(Z[b] - 0.06 * d); ph.append(w['w'] / 2)
 pts, pz, ph = np.array(pts), np.array(pz), np.array(ph)
 q = np.column_stack([gx.ravel(), gy.ravel()])
@@ -193,8 +193,17 @@ def fit(H):
         for a, b in ((0, 1), (-1, -2)):
             if ends[a]:
                 for e_ in (1.5, 3.0):
-                    d_ = q[a] - q[b]; d_ = d_ / max(np.hypot(*d_), .3); g_ = (h[a] - h[b]) / max(np.hypot(*(q[a] - q[b])), .3)
+                    d_ = q[a] - q[b]; d_ = d_ / max(np.hypot(*d_), .3); far = min(3, len(idx) - 1) * (1 if a == 0 else -1) + a; g_ = np.clip((h[a] - h[far]) / max(np.hypot(*(q[a] - q[far])), 1.0), -.15, .15)
                     for o in (-.33, 0, .33): p.append((q[a] + d_ * e_ + nr[a] * ws[i]['w'] * o)[None]); z.append(np.array([h[a] + g_ * e_])); w.append(np.array([3.0]))
+    # Over a tunnel the ground stays above its roof.
+    for i, k, idx in runs:
+        if k != -1 or ws[i]['rail']: continue
+        q = P[idx]; s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(q, axis=0).T))]; in_ = np.ones(len(idx), bool)
+        if G in deg[idx[0]]: in_ &= s_ > 8.5
+        if G in deg[idx[-1]]: in_ &= s_ < s_[-1] - 8.5
+        for o in (-.6, 0, .6):
+            t = np.gradient(q, axis=0); t /= np.maximum(np.hypot(*t.T), 1e-6)[:, None]; r = (q + np.column_stack([-t[:, 1], t[:, 0]]) * ws[i]['w'] * o)[in_]
+            if len(r): cc, vv = corners(np.clip(r, [X0, Y0], [X1 - .01, Y1 - .01])); p.append(r); z.append(np.maximum((H.ravel()[cc] * vv).sum(1), Z[idx][in_] + 5.6)); w.append(np.full(len(r), 3.0))
     p, z, w = np.concatenate(p), np.concatenate(z), np.concatenate(w); ok = (p[:, 0] > X0) & (p[:, 0] < X1) & (p[:, 1] > Y0) & (p[:, 1] < Y1); p, z, w = p[ok], z[ok], w[ok]
     c, v = corners(p); A = sp.csr_matrix((v.ravel(), (np.repeat(np.arange(len(p)), 4), c.ravel())), (len(p), H.size)); n = H.size; g = np.arange(n).reshape(H.shape); I = []
     for a, b in ((g[:, :-1], g[:, 1:]), (g[:-1], g[1:])): I.append(sp.csr_matrix((np.r_[np.ones(a.size), -np.ones(a.size)], (np.r_[np.arange(a.size)] .tolist() * 2, np.r_[a.ravel(), b.ravel()])), (a.size, n)))
@@ -362,15 +371,38 @@ if __name__ == '__main__':
         if k == 1:
             for s in (idx[0], idx[-1]): at[s, ws[i]['rail']].append(r)
             for s in idx[1:-1]: at[s, ws[i]['rail']].append(r)
-    for l in at.values():
-        for a in l[1:]: parent[find(a)] = find(l[0])
+    # Decks that cross over each other stay separate even when they are joined further along.
+    rgeo = {r: line(idx) for r, (i, k, idx) in enumerate(runs) if k == 1}; rkeys = list(rgeo); rtree = shapely.STRtree([rgeo[r] for r in rkeys]); clash = set()
+    for r in rkeys:
+        A_ = runs[r][2]; wa = ws[runs[r][0]]['w'] / 2
+        for u in rtree.query(rgeo[r].buffer(wa + 9)):
+            o = rkeys[u]
+            if o <= r: continue
+            B_ = runs[o][2]; dd, jj = cKDTree(P[B_]).query(P[A_])
+            if ((dd < wa + ws[runs[o][0]]['w'] / 2 + 5) & (np.abs(Z[A_] - Z[np.array(B_)[jj]]) > 2.5)).any(): clash.add((r, o))
+    members = {r: {r} for r in rkeys}
+    def bad_(a, b): return any((min(x, y), max(x, y)) in clash for x in members[a] for y in members[b])
+    shared = [np.empty((0, 2))]
+    for (s_, _), l in at.items():
+        for a in l[1:]:
+            u, v = find(a), find(l[0])
+            if u == v: continue
+            if bad_(u, v): shared.append(P[s_][None]); continue
+            parent[u] = v; members[v] |= members.pop(u)
+    shared = cKDTree(np.concatenate(shared)) if len(shared) > 1 else None
     groups = collections.defaultdict(list)
     for r, (i, k, idx) in enumerate(runs):
         if k == 1: groups[find(r)].append(r)
     carU = unary_union([car, svc]).buffer(0.4); shapely.prepare(carU)
     wayU = unary_union([car, svc, ped]); shapely.prepare(wayU)
     piers = []; decks_info = []
-    for g in groups.values():
+    # Where one deck runs alongside or into another, no parapet stands in the other's road.
+    dk_ = [(k_, line(runs[r][2]).buffer(ws[runs[r][0]]['w'] / 2), P[runs[r][2]], ZD[r]) for k_, g in groups.items() for r in g if not ws[runs[r][0]]['rail']]; dkt = shapely.STRtree([q[1] for q in dk_])
+    def inroad(own, mm, za):
+        for j_ in dkt.query(shapely.Point(mm), predicate='intersects'):
+            if dk_[j_][0] != own and abs(dk_[j_][3][np.hypot(*(dk_[j_][2] - mm).T).argmin()] - za) < 1.5: return True
+        return False
+    for gk, g in groups.items():
         rl = ws[runs[g[0]][0]]['rail']
         name = next((ws[runs[r][0]]['name'] for r in g if ws[runs[r][0]]['name']), None)
         smp = np.array(sorted({s for r in g for s in runs[r][2]})); tree = cKDTree(P[smp]); zz = Z[smp]
@@ -390,7 +422,7 @@ if __name__ == '__main__':
                         if X0 < c_[0] < X1 and Y0 < c_[1] < Y1 and abs(hat(*c_[:, None])[0] - Z[s_]) < 1.2: fp.append(c_); fz.append(hat(*c_[:, None])[0] + .004)
         fp, fz = np.array(fp), np.array(fz); ft = cKDTree(fp)
         def dz(v):
-            d, j = ft.query(v, k=min(6, len(fp))); w = 1 / (0.2 + d) ** 5
+            d, j = ft.query(v, k=min(6, len(fp))); w = 1 / (0.2 + d) ** 5; w = np.where(np.abs(fz[j] - np.median(fz[j[:, :3]], 1)[:, None]) > 1.5, 0, w)
             return (w * fz[j]).sum(1) / w.sum(1)
         def side(w):
             if w['rail']: return 0.8
@@ -433,6 +465,8 @@ if __name__ == '__main__':
                         za, zb = dz(np.array([A, B]))
                         # Open where the road runs off the end of the bridge, or on to another one.
                         joint = shapely.distance(wayU, shapely.Point(mm)) < 0.1 and abs(hat(*mm[:, None])[0] - za) < 0.7 and not rl
+                        if shared is not None and shared.query(mm)[0] < 5: joint = True
+                        if not rl and not joint and inroad(gk, mm, za): joint = True
                         fm = BRICK if rl else CONCRETE
                         def quad(m3, p0, p1, z0a, z0b, z1a, z1b, n2, both=False):
                             vv = np.array([[*p0, z0a], [*p1, z0b], [*p1, z1b], [*p0, z1a]]); tt = np.array([[0, 1, 2], [0, 2, 3]])

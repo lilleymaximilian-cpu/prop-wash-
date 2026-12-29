@@ -57,6 +57,7 @@ decked = {i: {n for k, a, b in v if k for n in (a, b)} for i, v in bykind.items(
 st = Store(); keyok = lambda k: 0 <= k[0] < (X1 - X0) // CHUNK and 0 <= k[1] < (Y1 - Y0) // CHUNK
 MK = collections.defaultdict(lambda: ([], [], [])); DC = collections.defaultdict(lambda: ([], [], []))
 WHITE, YELLOW, RED = 0, 1, 2
+def bays(w): return w['cls'] in ('unclassified', 'residential') and w['w'] >= 6.1 and int(w['id'][1:]) % 3 == 0      # some side streets have parking on the left in place of yellow lines
 onroad = lambda x, y, z: np.where(np.abs(hat(x, y) - z) < .45, hat(x, y), z)
 def strip(p, d0, d1, off, width, col):
     """A painted line along a road, following its surface."""
@@ -156,6 +157,7 @@ def main_marks():
             if mway: strip(p, d0, d1, wd / 2 - .35, .15, WHITE); strip(p, d0, d1, -wd / 2 + .35, .15, WHITE)
             elif zone(*p.p[len(p.p) // 2]) in ('grainger', 'centre', 'quay', 'uni', 'west') and (busy(w) or w['cls'] in ('unclassified', 'residential')):
                 for sd in (1, -1):
+                    if sd == 1 and bays(w): continue
                     for o in (.28, .48): strip(p, d0 + .6, d1 - .6, sd * (wd / 2 - o), .07, YELLOW)
         # Bus lanes: a solid line and the words, on the left.
         t = w['tags']; bl = t.get('bus:lanes') or t.get('psv:lanes') or ''; has = 'designated|' in bl or t.get('lanes:psv') or t.get('lanes:bus') or t.get('busway:left') or t.get('busway') in ('lane',) or t.get('lanes:psv:forward') or t.get('lanes:bus:forward')
@@ -313,18 +315,22 @@ def furniture():
             if u.length > 2: v = np.array(shapely.segmentize(u.simplify(.15), 5).coords); walls.append(dict(k='quay', h=1.1, p=np.round(np.column_stack([v, hat(*v.T) + .1]), 2).ravel().tolist()))
     json.dump(walls, open(OUT / 'walls.json', 'w'), separators=(',', ':'))
     # Parked cars: along quieter streets, and in the car parks.
-    pk = []
+    pk = []; mt_ = shapely.STRtree([ws[i]['line'] for i in main])
+    def clear_of(i, x, y):       # not across the mouth of another street
+        q_ = shapely.Point(x, y); return not any(main[j] != i and ws[main[j]]['line'].distance(q_) < ws[main[j]]['w'] / 2 + 5.5 for j in mt_.query(q_.buffer(16)))
     for i in main:
         w, p = ws[i], paths[i]
         if w['cls'] not in ('residential', 'unclassified', 'living_street') or w['access'] != 'all' or w['w'] < 4.7 or p.L < 24: continue
-        z_ = zone(*p.p[len(p.p) // 2]); pr = .62 if z_ in ('east', 'gateshead', 'west') else .30
-        for sd in ((1,) if w['w'] < 6.6 else (1, -1)):
+        z_ = zone(*p.p[len(p.p) // 2])
+        if z_ in ('grainger', 'centre', 'quay', 'uni', 'west') and not bays(w): continue
+        pr = .62 if z_ in ('east', 'gateshead', 'west') else .30
+        for sd in ((1,) if w['w'] < 6.6 or bays(w) else (1, -1)):
             for d0, d1 in w.get('spans', []):
                 s = d0 + 9
                 while s < d1 - 9:
                     if rng.random() < pr:
                         x, y, z, tx, ty = (float(v) for v in p.at(s, (w['w'] / 2 - .55) * sd))
-                        if abs(z - hat(x, y)) < .3 and not ps.near(x, y, 5.2): ps.add(x, y); put('car', x, y, float(hat(x, y)), math.atan2(ty, tx) + (math.pi if sd < 0 else 0) , rng.integers(0, 1000))
+                        if abs(z - hat(x, y)) < .3 and not ps.near(x, y, 5.2) and clear_of(i, x, y): ps.add(x, y); put('car', x, y, float(hat(x, y)), math.atan2(ty, tx) + (math.pi if sd < 0 else 0) , rng.integers(0, 1000))
                     s += 5.8
     for r in infra:
         if r['class'] != 'parking' or 'Polygon' not in r['g'].geom_type or r['tags'].get('parking') not in (None, 'surface', 'street_side'): continue
@@ -419,8 +425,10 @@ if __name__ == '__main__':
         if w['rail']: 
             roads.append(dict(c='rail', p=np.round(np.array(w['line'].simplify(.5).coords), 1).ravel().tolist())); continue
         p = paths[i]; keep = [0]; 
-        for k in range(1, len(p.p) - 1):
-            if p.s[k] - p.s[keep[-1]] > 7 or w['idx'][k] in nodes: keep.append(k)
+        full = np.column_stack([p.p, p.z])
+        for k in range(1, len(p.p) - 1):       # leave out only points that sit within 10 cm of a straight line
+            a, b, m = full[keep[-1]], full[k + 1], full[keep[-1] + 1:k + 1]; u = np.clip(((m - a) @ (b - a)) / max((b - a) @ (b - a), 1e-9), 0, 1)
+            if w['idx'][k] in nodes or p.s[k + 1] - p.s[keep[-1]] > 14 or np.linalg.norm(m - a - u[:, None] * (b - a), axis=1).max() > .1: keep.append(k)
         keep.append(len(p.p) - 1); q = np.column_stack([p.p[keep], p.z[keep]])
         roads.append(dict(n=w['name'], c=w['cls'], w=round(w['w'], 1), l=w['lanes'], o=w['oneway'], a=w['access'], v=num(w['tags'].get('maxspeed'), 30 if w['cls'] in MAIN else 10), k=[int(w['idx'][k]) for k in keep], p=np.round(q, 2).ravel().tolist()))
     sg = [dict(r=i, s=round(float(s), 1), f=f) for i, s, f in signal_nodes]

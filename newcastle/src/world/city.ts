@@ -90,7 +90,7 @@ export class City {
       if (wall !== null) { const p = new Float32Array(pos.length); for (let k = 0; k < pos.length; k += 3) { p[k] = pos[k]! / 128 + x0; p[k + 1] = pos[k + 1]! / 128; p[k + 2] = pos[k + 2]! / 128 + z0; } c.raw.push({ pos: p, idx: new Uint32Array(idx), wall }); }
     };
     const kind = (geo: BufferGeometry, m: RawMesh) => { const n = (m.pos as Int16Array).length / 3, a = new Uint8Array(n), ix = m.idx as Uint16Array; for (const [mt, st, ct] of m.groups as [number, number, number][]) for (let k = st; k < st + ct; k++) a[ix[k]!] = mt; geo.setAttribute('mat', new BufferAttribute(a, 1)); };
-    if (g?.ground) add(g.ground, this.mats.ground!, c.group, false, false, kind); if (g?.deck) add(g.deck, this.mats.ground!, c.group, true, false, kind);
+    if (g?.ground) add(g.ground, this.mats.ground!, c.group, false, false, kind); if (g?.deck) add(g.deck, this.mats.ground!, c.group, true, false, kind); for (const k of ['pad', 'pad2']) if (g?.[k]) add(g[k], this.mats.ground!, c.group, false, false, kind);
     if (b?.bld) add(b.bld, this.mats.bld!, c.group, true, true, (geo, m) => { geo.setAttribute('uv', new BufferAttribute(m.uv as Uint16Array, 2)); geo.setAttribute('mat', new BufferAttribute(m.mat as Uint8Array, 2)); geo.setAttribute('tint', new BufferAttribute(m.col as Uint8Array, 4)); });
     if (b?.sign) add(b.sign, this.mats.sign!, c.detail, false, null, (geo, m) => geo.setAttribute('uv', new BufferAttribute(m.uv as Uint16Array, 2, true)));
     if (s?.mark) add(s.mark, this.mats.mark!, c.detail, false, null, (geo, m) => geo.setAttribute('paint', new BufferAttribute(m.col as Uint8Array, 4)));

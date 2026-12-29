@@ -19,6 +19,7 @@ for r in roads['roads']:
     if r['c'] == 'rail': continue
     q = shapely.LineString(np.array(r['p']).reshape(-1, 3)[:, :2]); pts += [q.interpolate(s) for s in np.arange(0, q.length, 2)]
 d = np.array([raw[i].distance(p) for i, p in zip(tree.nearest(pts), pts)])
+k = int(d.argmax()); print('worst at', pts[k].coords[0], (d > 1.5).sum())
 row('Road centrelines against OSM, worst of %s points' % f'{len(d):,}', f'{d.max():.2f} m', 'under 2 m', d.max() < 2)
 row('Road centrelines, typical (median)', f'{np.median(d):.2f} m', '', True)
 # Coordinates.

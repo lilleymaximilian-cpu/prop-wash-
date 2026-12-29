@@ -236,7 +236,7 @@ def main():
         bodies = [(g, None)]
         if passage.intersects(g):
             inside = g.intersection(passage)
-            if inside.area > 3 and b['h'] > 6: bodies = [(g.difference(passage), None), (inside, ref + 4.6)]
+            if inside.area > 3 and b['h'] > 6: bodies = [(g.difference(passage), None), (inside, max(ref, float(np.max(hat(*np.array(inside.convex_hull.exterior.coords).T)))) + 4.7)]
             elif inside.area > 3: bodies = [(g.difference(passage), None)]
         for gg, lift in bodies:
             for c in ring_pts(gg):
