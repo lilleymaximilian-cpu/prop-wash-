@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Rebuilds the whole Quayside from the map data. Needs Python 3.11+ and: pip install -r requirements.txt
+set -euo pipefail
+cd "$(dirname "$0")"; P=${PYTHON:-python3}
+$P textures.py > /dev/null & $P materials.py & $P car.py & $P bridges.py & wait
+$P ground.py
+$P city.py & $P heroes.py & $P street.py & $P routes.py & wait
+$P scene.py

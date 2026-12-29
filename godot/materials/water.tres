@@ -1,0 +1,9 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/water.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/ripples.png" id="t0"]
+
+[resource]
+resource_name = "water"
+shader = ExtResource("s")
+shader_parameter/ripples = ExtResource("t0")

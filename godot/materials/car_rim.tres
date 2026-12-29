@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "car_rim"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.1647, 0.1725, 0.1843, 1)
+metallic = 0.85
+roughness = 0.3

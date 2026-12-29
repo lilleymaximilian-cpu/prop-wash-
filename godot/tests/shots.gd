@@ -1,0 +1,25 @@
+extends Node
+## Takes pictures. godot --path godot -- shots OUT_FOLDER MOOD name:x,y,z:tx,ty,tz[:fov] ...
+var game
+func _ready() -> void:
+	var a := OS.get_cmdline_user_args()
+	var ui := game.menu.get_parent() as Control
+	ui.visible = false
+	game.car.driven = false
+	game.set_quality(int(OS.get_environment("Q")) if OS.has_environment("Q") else 2)
+	game.set_mood(a[2])
+	RenderingServer.render_loop_enabled = false
+	for i in 10: await get_tree().physics_frame
+	RenderingServer.render_loop_enabled = true
+	for s in a.slice(3):
+		var p := s.split(":")
+		var at := p[1].split_floats(",")
+		var to := p[2].split_floats(",")
+		game.cam.fov = float(p[3]) if p.size() > 3 else 60.0
+		game.cam.look_at_from_position(Vector3(at[0], at[1], at[2]), Vector3(to[0], to[1], to[2]))
+		game.cam.reset_physics_interpolation()
+		var n := int(OS.get_environment("FRAMES")) if OS.has_environment("FRAMES") else 24
+		for i in n: await RenderingServer.frame_post_draw
+		game.get_viewport().get_texture().get_image().save_jpg(a[1] + "/" + p[0] + ".jpg", 0.92)
+		print("shot ", p[0])
+	get_tree().quit()

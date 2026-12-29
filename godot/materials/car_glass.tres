@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "car_glass"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.0431, 0.0549, 0.0667, 1)
+metallic = 0.6
+roughness = 0.03

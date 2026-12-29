@@ -1,0 +1,4408 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/baltic.glb" id="baltic"]
+[ext_resource type="PackedScene" path="res://assets/models/baltic_chambers.glb" id="baltic_chambers"]
+[ext_resource type="PackedScene" path="res://assets/models/city_far_east_north.glb" id="city_far_east_north"]
+[ext_resource type="PackedScene" path="res://assets/models/city_far_east_south.glb" id="city_far_east_south"]
+[ext_resource type="PackedScene" path="res://assets/models/city_far_mid_north.glb" id="city_far_mid_north"]
+[ext_resource type="PackedScene" path="res://assets/models/city_far_mid_south.glb" id="city_far_mid_south"]
+[ext_resource type="PackedScene" path="res://assets/models/city_far_west_north.glb" id="city_far_west_north"]
+[ext_resource type="PackedScene" path="res://assets/models/city_far_west_south.glb" id="city_far_west_south"]
+[ext_resource type="PackedScene" path="res://assets/models/city_near_east_north.glb" id="city_near_east_north"]
+[ext_resource type="PackedScene" path="res://assets/models/city_near_mid_north.glb" id="city_near_mid_north"]
+[ext_resource type="PackedScene" path="res://assets/models/city_near_mid_south.glb" id="city_near_mid_south"]
+[ext_resource type="PackedScene" path="res://assets/models/city_near_west_north.glb" id="city_near_west_north"]
+[ext_resource type="PackedScene" path="res://assets/models/city_near_west_south.glb" id="city_near_west_south"]
+[ext_resource type="PackedScene" path="res://assets/models/exchange_buildings.glb" id="exchange_buildings"]
+[ext_resource type="PackedScene" path="res://assets/models/glasshouse.glb" id="glasshouse"]
+[ext_resource type="PackedScene" path="res://assets/models/ground.glb" id="ground"]
+[ext_resource type="PackedScene" path="res://assets/models/guildhall.glb" id="guildhall"]
+[ext_resource type="PackedScene" path="res://assets/models/high_level_bridge.glb" id="high_level_bridge"]
+[ext_resource type="PackedScene" path="res://assets/models/hilton.glb" id="hilton"]
+[ext_resource type="PackedScene" path="res://assets/models/keel_row_house.glb" id="keel_row_house"]
+[ext_resource type="PackedScene" path="res://assets/models/law_courts.glb" id="law_courts"]
+[ext_resource type="PackedScene" path="res://assets/models/malmaison.glb" id="malmaison"]
+[ext_resource type="PackedScene" path="res://assets/models/millennium_bridge.glb" id="millennium_bridge"]
+[ext_resource type="PackedScene" path="res://assets/models/pitcher_and_piano.glb" id="pitcher_and_piano"]
+[ext_resource type="PackedScene" path="res://assets/models/quayside_house.glb" id="quayside_house"]
+[ext_resource type="PackedScene" path="res://assets/models/river.glb" id="river"]
+[ext_resource type="PackedScene" path="res://assets/models/rotterdam_house.glb" id="rotterdam_house"]
+[ext_resource type="PackedScene" path="res://assets/models/sandgate_house.glb" id="sandgate_house"]
+[ext_resource type="PackedScene" path="res://assets/models/skyline.glb" id="skyline"]
+[ext_resource type="PackedScene" path="res://assets/models/st_anns_quay.glb" id="st_anns_quay"]
+[ext_resource type="PackedScene" path="res://assets/models/st_anns_quay_west.glb" id="st_anns_quay_west"]
+[ext_resource type="PackedScene" path="res://assets/models/st_anns_wharf.glb" id="st_anns_wharf"]
+[ext_resource type="PackedScene" path="res://assets/models/street.glb" id="street"]
+[ext_resource type="PackedScene" path="res://assets/models/swing_bridge.glb" id="swing_bridge"]
+[ext_resource type="PackedScene" path="res://assets/models/tyne_bridge.glb" id="tyne_bridge"]
+[ext_resource type="PackedScene" path="res://assets/models/prop_tree_a.glb" id="prop_tree_a"]
+[ext_resource type="PackedScene" path="res://assets/models/prop_tree_b.glb" id="prop_tree_b"]
+[ext_resource type="PackedScene" path="res://assets/models/prop_tree_c.glb" id="prop_tree_c"]
+[ext_resource type="FontFile" path="res://assets/fonts/BebasNeue-Regular.ttf" id="f_BebasNeue-Regular"]
+[ext_resource type="FontFile" path="res://assets/fonts/Rajdhani-Bold.ttf" id="f_Rajdhani-Bold"]
+[ext_resource type="Material" path="res://materials/alu_white.tres" id="m_alu_white"]
+[ext_resource type="Material" path="res://materials/gold.tres" id="m_gold"]
+[ext_resource type="Material" path="res://materials/sign_warm.tres" id="m_sign_warm"]
+[ext_resource type="Material" path="res://materials/sign_white.tres" id="m_sign_white"]
+[ext_resource type="Material" path="res://materials/steel_white.tres" id="m_steel_white"]
+[ext_resource type="Material" path="res://materials/white.tres" id="m_white"]
+
+[sub_resource type="TextMesh" id="t0"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t1"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t2"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t3"]
+material = ExtResource("m_sign_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t4"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t5"]
+material = ExtResource("m_sign_warm")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t6"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t7"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t8"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t9"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t10"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t11"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t12"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t13"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00684
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t14"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t15"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t16"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t17"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00640
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t18"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00887
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t19"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t20"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t21"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t22"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t23"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00885
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t24"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00829
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t25"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00829
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t26"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t27"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00820
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t28"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t29"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00886
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t30"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t31"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00720
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t32"]
+material = ExtResource("m_alu_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00768
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t33"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t34"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t35"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t36"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00719
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t37"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00901
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t38"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00887
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t39"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t40"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00824
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t41"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t42"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00906
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t43"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00697
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t44"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t45"]
+material = ExtResource("m_alu_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00664
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t46"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t47"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00684
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t48"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00842
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t49"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t50"]
+material = ExtResource("m_sign_warm")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t51"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t52"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00750
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t53"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t54"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t55"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t56"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t57"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00785
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t58"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00671
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t59"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00775
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t60"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t61"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t62"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t63"]
+material = ExtResource("m_alu_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00884
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t64"]
+material = ExtResource("m_sign_warm")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t65"]
+material = ExtResource("m_sign_warm")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t66"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00904
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t67"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t68"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t69"]
+material = ExtResource("m_sign_warm")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t70"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t71"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t72"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t73"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t74"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t75"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t76"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00676
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t77"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t78"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00679
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t79"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00551
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t80"]
+material = ExtResource("m_alu_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00588
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t81"]
+material = ExtResource("m_alu_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00588
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t82"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t83"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t84"]
+material = ExtResource("m_sign_warm")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t85"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t86"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00891
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t87"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t88"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t89"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00724
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t90"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t91"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t92"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t93"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t94"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t95"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t96"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t97"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t98"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t99"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t100"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t101"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t102"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t103"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t104"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t105"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t106"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t107"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t108"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00876
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t109"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t110"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00876
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t111"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t112"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00704
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t113"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t114"]
+material = ExtResource("m_sign_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t115"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00814
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t116"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t117"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t118"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00814
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t119"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t120"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00814
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t121"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t122"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t123"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t124"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t125"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t126"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t127"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00816
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t128"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t129"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00796
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t130"]
+material = ExtResource("m_sign_warm")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t131"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t132"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t133"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t134"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t135"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t136"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t137"]
+material = ExtResource("m_sign_warm")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t138"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t139"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t140"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t141"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t142"]
+material = ExtResource("m_sign_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t143"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00801
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t144"]
+material = ExtResource("m_sign_warm")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t145"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00680
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t146"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00680
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t147"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t148"]
+material = ExtResource("m_sign_warm")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t149"]
+material = ExtResource("m_sign_warm")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t150"]
+material = ExtResource("m_alu_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t151"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00842
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t152"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00875
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t153"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t154"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t155"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t156"]
+material = ExtResource("m_sign_warm")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t157"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t158"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00821
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t159"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t160"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00821
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t161"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00821
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t162"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t163"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00875
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t164"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00706
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t165"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00573
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t166"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t167"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t168"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t169"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00818
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t170"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t171"]
+material = ExtResource("m_sign_warm")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00818
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t172"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t173"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t174"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t175"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t176"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t177"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t178"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t179"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t180"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t181"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00910
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t182"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00815
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t183"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t184"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t185"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00819
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t186"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00873
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t187"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t188"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t189"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t190"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t191"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t192"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t193"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t194"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t195"]
+material = ExtResource("m_sign_warm")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t196"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t197"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00829
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t198"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t199"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t200"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t201"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00829
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t202"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t203"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t204"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t205"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t206"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00800
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t207"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t208"]
+material = ExtResource("m_alu_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t209"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t210"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t211"]
+material = ExtResource("m_sign_warm")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t212"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t213"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t214"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t215"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00824
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t216"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t217"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t218"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t219"]
+material = ExtResource("m_sign_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t220"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t221"]
+material = ExtResource("m_sign_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t222"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t223"]
+material = ExtResource("m_sign_warm")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t224"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00846
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t225"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t226"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t227"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t228"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00906
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t229"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00736
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t230"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00906
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t231"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t232"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00721
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t233"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00721
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t234"]
+material = ExtResource("m_steel_white")
+text = "LAW COURTS"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01739
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t235"]
+material = ExtResource("m_sign_warm")
+text = "MALMAISON"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.02935
+depth = 0.12
+
+[sub_resource type="TextMesh" id="t236"]
+material = ExtResource("m_gold")
+text = "M A L M A I S O N"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01087
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t237"]
+material = ExtResource("m_sign_warm")
+text = "PITCHER & PIANO"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01348
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t238"]
+material = ExtResource("m_sign_warm")
+text = "PITCHER & PIANO"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01348
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t239"]
+material = ExtResource("m_steel_white")
+text = "SANDGATE HOUSE"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00870
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t240"]
+material = ExtResource("m_steel_white")
+text = "KEEL ROW HOUSE"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00870
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t241"]
+material = ExtResource("m_alu_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t242"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t243"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t244"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t245"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t246"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t247"]
+material = ExtResource("m_sign_warm")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t248"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t249"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t250"]
+material = ExtResource("m_sign_warm")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t251"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t252"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00854
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t253"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t254"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t255"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t256"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t257"]
+material = ExtResource("m_sign_warm")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t258"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t259"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00806
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t260"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t261"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00859
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t262"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t263"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t264"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t265"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t266"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00625
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t267"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00625
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t268"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t269"]
+material = ExtResource("m_sign_warm")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t270"]
+material = ExtResource("m_sign_warm")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t271"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t272"]
+material = ExtResource("m_alu_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t273"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t274"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00704
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t275"]
+material = ExtResource("m_alu_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t276"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00584
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t277"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t278"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t279"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t280"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00882
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t281"]
+material = ExtResource("m_alu_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t282"]
+material = ExtResource("m_sign_white")
+text = "DAKOTA"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01957
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t283"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t284"]
+material = ExtResource("m_sign_warm")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t285"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t286"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00894
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t287"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00894
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t288"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00846
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t289"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00733
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t290"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t291"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t292"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t293"]
+material = ExtResource("m_sign_warm")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t294"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t295"]
+material = ExtResource("m_sign_white")
+text = "Bar Loco"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t296"]
+material = ExtResource("m_sign_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00879
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t297"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t298"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t299"]
+material = ExtResource("m_sign_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t300"]
+material = ExtResource("m_alu_white")
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t301"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t302"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00810
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t303"]
+material = ExtResource("m_sign_warm")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t304"]
+material = ExtResource("m_alu_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t305"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t306"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t307"]
+material = ExtResource("m_sign_warm")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t308"]
+material = ExtResource("m_sign_white")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t309"]
+material = ExtResource("m_alu_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t310"]
+material = ExtResource("m_sign_warm")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t311"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t312"]
+material = ExtResource("m_alu_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t313"]
+material = ExtResource("m_sign_white")
+text = "Quay Ingredient"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t314"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t315"]
+material = ExtResource("m_sign_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00878
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t316"]
+material = ExtResource("m_sign_white")
+text = "Vault 39"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t317"]
+material = ExtResource("m_sign_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t318"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t319"]
+material = ExtResource("m_alu_white")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00878
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t320"]
+material = ExtResource("m_gold")
+text = "EXCHANGE BUILDINGS"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01196
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t321"]
+material = ExtResource("m_white")
+text = "BALTIC FLOUR MILLS"
+font = ExtResource("f_BebasNeue-Regular")
+font_size = 64
+pixel_size = 0.10000
+depth = 0.15
+
+[sub_resource type="TextMesh" id="t322"]
+material = ExtResource("m_white")
+text = "BALTIC FLOUR MILLS"
+font = ExtResource("f_BebasNeue-Regular")
+font_size = 64
+pixel_size = 0.10000
+depth = 0.15
+
+[sub_resource type="TextMesh" id="t323"]
+material = ExtResource("m_sign_white")
+text = "Hilton"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.06522
+depth = 0.3
+
+[node name="Quayside" type="Node3D"]
+
+[node name="baltic" parent="." instance=ExtResource("baltic")]
+
+[node name="baltic_chambers" parent="." instance=ExtResource("baltic_chambers")]
+
+[node name="city_far_east_north" parent="." instance=ExtResource("city_far_east_north")]
+
+[node name="city_far_east_south" parent="." instance=ExtResource("city_far_east_south")]
+
+[node name="city_far_mid_north" parent="." instance=ExtResource("city_far_mid_north")]
+
+[node name="city_far_mid_south" parent="." instance=ExtResource("city_far_mid_south")]
+
+[node name="city_far_west_north" parent="." instance=ExtResource("city_far_west_north")]
+
+[node name="city_far_west_south" parent="." instance=ExtResource("city_far_west_south")]
+
+[node name="city_near_east_north" parent="." instance=ExtResource("city_near_east_north")]
+
+[node name="city_near_mid_north" parent="." instance=ExtResource("city_near_mid_north")]
+
+[node name="city_near_mid_south" parent="." instance=ExtResource("city_near_mid_south")]
+
+[node name="city_near_west_north" parent="." instance=ExtResource("city_near_west_north")]
+
+[node name="city_near_west_south" parent="." instance=ExtResource("city_near_west_south")]
+
+[node name="exchange_buildings" parent="." instance=ExtResource("exchange_buildings")]
+
+[node name="glasshouse" parent="." instance=ExtResource("glasshouse")]
+
+[node name="ground" parent="." instance=ExtResource("ground")]
+
+[node name="guildhall" parent="." instance=ExtResource("guildhall")]
+
+[node name="high_level_bridge" parent="." instance=ExtResource("high_level_bridge")]
+
+[node name="hilton" parent="." instance=ExtResource("hilton")]
+
+[node name="keel_row_house" parent="." instance=ExtResource("keel_row_house")]
+
+[node name="law_courts" parent="." instance=ExtResource("law_courts")]
+
+[node name="malmaison" parent="." instance=ExtResource("malmaison")]
+
+[node name="millennium_bridge" parent="." instance=ExtResource("millennium_bridge")]
+
+[node name="pitcher_and_piano" parent="." instance=ExtResource("pitcher_and_piano")]
+
+[node name="quayside_house" parent="." instance=ExtResource("quayside_house")]
+
+[node name="river" parent="." instance=ExtResource("river")]
+
+[node name="rotterdam_house" parent="." instance=ExtResource("rotterdam_house")]
+
+[node name="sandgate_house" parent="." instance=ExtResource("sandgate_house")]
+
+[node name="skyline" parent="." instance=ExtResource("skyline")]
+
+[node name="st_anns_quay" parent="." instance=ExtResource("st_anns_quay")]
+
+[node name="st_anns_quay_west" parent="." instance=ExtResource("st_anns_quay_west")]
+
+[node name="st_anns_wharf" parent="." instance=ExtResource("st_anns_wharf")]
+
+[node name="street" parent="." instance=ExtResource("street")]
+
+[node name="swing_bridge" parent="." instance=ExtResource("swing_bridge")]
+
+[node name="tyne_bridge" parent="." instance=ExtResource("tyne_bridge")]
+
+[node name="Signs" type="Node3D" parent="."]
+
+[node name="Trees" type="Node3D" parent="."]
+
+[node name="Sign0" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8617, 0.0000, 0.5074, 0.0000, 1.0000, -0.0000, -0.5074, 0.0000, 0.8617, -491.2470, 11.2660, 150.7060)
+mesh = SubResource("t0")
+
+[node name="Sign1" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8617, 0.0000, 0.5074, 0.0000, 1.0000, -0.0000, -0.5074, 0.0000, 0.8617, -486.4920, 11.2660, 147.9060)
+mesh = SubResource("t1")
+
+[node name="Sign2" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8617, 0.0000, 0.5074, 0.0000, 1.0000, -0.0000, -0.5074, 0.0000, 0.8617, -481.7360, 11.2660, 145.1060)
+mesh = SubResource("t2")
+
+[node name="Sign3" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8617, 0.0000, 0.5074, 0.0000, 1.0000, -0.0000, -0.5074, 0.0000, 0.8617, -476.9810, 11.2660, 142.3050)
+mesh = SubResource("t3")
+
+[node name="Sign4" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7008, 0.0000, 0.7133, 0.0000, 1.0000, -0.0000, -0.7133, 0.0000, 0.7008, -473.2170, 28.8240, 80.9960)
+mesh = SubResource("t4")
+
+[node name="Sign5" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7008, 0.0000, 0.7133, 0.0000, 1.0000, -0.0000, -0.7133, 0.0000, 0.7008, -468.6880, 28.8240, 76.3860)
+mesh = SubResource("t5")
+
+[node name="Sign6" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7007, 0.0000, 0.7134, 0.0000, 1.0000, -0.0000, -0.7134, 0.0000, 0.7007, -483.9200, 28.8240, 97.0920)
+mesh = SubResource("t6")
+
+[node name="Sign7" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7007, 0.0000, 0.7134, 0.0000, 1.0000, -0.0000, -0.7134, 0.0000, 0.7007, -479.5020, 28.8240, 92.5940)
+mesh = SubResource("t7")
+
+[node name="Sign8" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7007, 0.0000, 0.7134, 0.0000, 1.0000, -0.0000, -0.7134, 0.0000, 0.7007, -475.0840, 28.8240, 88.0950)
+mesh = SubResource("t8")
+
+[node name="Sign9" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8296, 0.0000, -0.5583, 0.0000, 1.0000, 0.0000, 0.5583, 0.0000, -0.8296, -454.8910, 11.8860, 112.1210)
+mesh = SubResource("t9")
+
+[node name="Sign10" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8296, 0.0000, -0.5583, 0.0000, 1.0000, 0.0000, 0.5583, 0.0000, -0.8296, -460.1490, 11.8860, 115.6600)
+mesh = SubResource("t10")
+
+[node name="Sign11" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8296, 0.0000, -0.5583, 0.0000, 1.0000, 0.0000, 0.5583, 0.0000, -0.8296, -465.4060, 11.8860, 119.1980)
+mesh = SubResource("t11")
+
+[node name="Sign12" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8297, 0.0000, -0.5582, 0.0000, 1.0000, 0.0000, 0.5582, 0.0000, -0.8297, -470.9420, 12.6490, 120.8610)
+mesh = SubResource("t12")
+
+[node name="Sign13" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8297, 0.0000, -0.5582, 0.0000, 1.0000, 0.0000, 0.5582, 0.0000, -0.8297, -474.8460, 12.6490, 123.4870)
+mesh = SubResource("t13")
+
+[node name="Sign14" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8297, 0.0000, -0.5582, 0.0000, 1.0000, 0.0000, 0.5582, 0.0000, -0.8297, -478.7490, 12.6490, 126.1130)
+mesh = SubResource("t14")
+
+[node name="Sign15" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8300, 0.0000, 0.5578, 0.0000, 1.0000, -0.0000, -0.5578, 0.0000, 0.8300, -471.3350, 12.6490, 137.0790)
+mesh = SubResource("t15")
+
+[node name="Sign16" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8300, 0.0000, 0.5578, 0.0000, 1.0000, -0.0000, -0.5578, 0.0000, 0.8300, -467.4330, 12.6490, 134.4570)
+mesh = SubResource("t16")
+
+[node name="Sign17" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8300, 0.0000, 0.5578, 0.0000, 1.0000, -0.0000, -0.5578, 0.0000, 0.8300, -463.5320, 12.6490, 131.8350)
+mesh = SubResource("t17")
+
+[node name="Sign18" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5964, 0.0000, -0.8027, 0.0000, 1.0000, 0.0000, 0.8027, 0.0000, 0.5964, -449.6050, 8.4620, 163.2730)
+mesh = SubResource("t18")
+
+[node name="Sign19" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5964, 0.0000, -0.8027, 0.0000, 1.0000, 0.0000, 0.8027, 0.0000, 0.5964, -446.5670, 8.4620, 167.3630)
+mesh = SubResource("t19")
+
+[node name="Sign20" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5964, 0.0000, -0.8027, 0.0000, 1.0000, 0.0000, 0.8027, 0.0000, 0.5964, -443.5290, 8.4620, 171.4520)
+mesh = SubResource("t20")
+
+[node name="Sign21" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5624, 0.0000, 0.8269, 0.0000, 1.0000, 0.0000, -0.8269, 0.0000, -0.5624, -451.2990, 7.1190, 173.9450)
+mesh = SubResource("t21")
+
+[node name="Sign22" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5624, 0.0000, 0.8269, 0.0000, 1.0000, 0.0000, -0.8269, 0.0000, -0.5624, -455.0690, 7.1190, 168.4020)
+mesh = SubResource("t22")
+
+[node name="Sign23" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5744, 0.0000, -0.8186, 0.0000, 1.0000, 0.0000, 0.8186, 0.0000, 0.5744, -389.7080, 9.2930, 50.0860)
+mesh = SubResource("t23")
+
+[node name="Sign24" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5744, 0.0000, -0.8186, 0.0000, 1.0000, 0.0000, 0.8186, 0.0000, 0.5744, -386.4740, 9.2930, 54.6940)
+mesh = SubResource("t24")
+
+[node name="Sign25" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5744, 0.0000, -0.8186, 0.0000, 1.0000, 0.0000, 0.8186, 0.0000, 0.5744, -383.2410, 9.2930, 59.3010)
+mesh = SubResource("t25")
+
+[node name="Sign26" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.3952, 0.0000, 0.9186, 0.0000, 1.0000, -0.0000, -0.9186, 0.0000, 0.3952, -402.8950, 10.8260, 72.5600)
+mesh = SubResource("t26")
+
+[node name="Sign27" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5780, 0.0000, -0.8160, 0.0000, 1.0000, 0.0000, 0.8160, 0.0000, 0.5780, -425.0710, 8.2210, 159.1440)
+mesh = SubResource("t27")
+
+[node name="Sign28" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8172, 0.0000, 0.5764, 0.0000, 1.0000, -0.0000, -0.5764, 0.0000, 0.8172, -421.7780, 8.2210, 159.4620)
+mesh = SubResource("t28")
+
+[node name="Sign29" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7636, 0.0000, 0.6457, 0.0000, 1.0000, -0.0000, -0.6457, 0.0000, 0.7636, -425.6240, 8.4140, 142.6700)
+mesh = SubResource("t29")
+
+[node name="Sign30" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7636, 0.0000, 0.6457, 0.0000, 1.0000, -0.0000, -0.6457, 0.0000, 0.7636, -421.7350, 8.4140, 139.3820)
+mesh = SubResource("t30")
+
+[node name="Sign31" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7636, 0.0000, 0.6457, 0.0000, 1.0000, -0.0000, -0.6457, 0.0000, 0.7636, -417.8470, 8.4140, 136.0940)
+mesh = SubResource("t31")
+
+[node name="Sign32" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7636, 0.0000, 0.6457, 0.0000, 1.0000, -0.0000, -0.6457, 0.0000, 0.7636, -413.9580, 8.4140, 132.8060)
+mesh = SubResource("t32")
+
+[node name="Sign33" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5000, 0.0000, 0.8660, 0.0000, 1.0000, 0.0000, -0.8660, 0.0000, -0.5000, -413.3630, 8.4140, 128.6280)
+mesh = SubResource("t33")
+
+[node name="Sign34" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5000, 0.0000, 0.8660, 0.0000, 1.0000, 0.0000, -0.8660, 0.0000, -0.5000, -416.1150, 8.4140, 123.8620)
+mesh = SubResource("t34")
+
+[node name="Sign35" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5000, 0.0000, 0.8660, 0.0000, 1.0000, 0.0000, -0.8660, 0.0000, -0.5000, -418.8670, 8.4140, 119.0950)
+mesh = SubResource("t35")
+
+[node name="Sign36" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5786, 0.0000, -0.8156, 0.0000, 1.0000, 0.0000, 0.8156, 0.0000, -0.5786, -430.8540, 8.4140, 125.3690)
+mesh = SubResource("t36")
+
+[node name="Sign37" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4151, 0.0000, -0.9098, 0.0000, 1.0000, 0.0000, 0.9098, 0.0000, -0.4151, -433.2150, 8.4140, 129.5360)
+mesh = SubResource("t37")
+
+[node name="Sign38" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.0808, 0.0000, -0.9967, 0.0000, 1.0000, 0.0000, 0.9967, 0.0000, 0.0808, -435.0100, 8.4140, 138.1080)
+mesh = SubResource("t38")
+
+[node name="Sign39" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.0808, 0.0000, -0.9967, 0.0000, 1.0000, 0.0000, 0.9967, 0.0000, 0.0808, -434.6420, 8.4140, 142.6460)
+mesh = SubResource("t39")
+
+[node name="Sign40" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2620, 0.0000, -0.9651, 0.0000, 1.0000, 0.0000, 0.9651, 0.0000, 0.2620, -433.8860, 8.4140, 147.0310)
+mesh = SubResource("t40")
+
+[node name="Sign41" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5090, 0.0000, -0.8608, 0.0000, 1.0000, 0.0000, 0.8608, 0.0000, 0.5090, -431.3070, 8.4140, 152.5330)
+mesh = SubResource("t41")
+
+[node name="Sign42" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5184, 0.0000, 0.8552, 0.0000, 1.0000, 0.0000, -0.8552, 0.0000, -0.5184, -424.1700, 8.4140, 149.7250)
+mesh = SubResource("t42")
+
+[node name="Sign43" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5184, 0.0000, 0.8552, 0.0000, 1.0000, 0.0000, -0.8552, 0.0000, -0.5184, -426.4190, 8.4140, 146.0150)
+mesh = SubResource("t43")
+
+[node name="Sign44" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8423, 0.0000, -0.5391, 0.0000, 1.0000, 0.0000, 0.5391, 0.0000, 0.8423, -439.6060, 11.8210, 66.9860)
+mesh = SubResource("t44")
+
+[node name="Sign45" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4696, 0.0000, 0.8829, 0.0000, 1.0000, -0.0000, -0.8829, 0.0000, 0.4696, -436.0160, 11.8210, 66.3990)
+mesh = SubResource("t45")
+
+[node name="Sign46" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7003, 0.0000, -0.7139, 0.0000, 1.0000, 0.0000, 0.7139, 0.0000, 0.7003, -433.1700, 11.8210, 66.3820)
+mesh = SubResource("t46")
+
+[node name="Sign47" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7426, 0.0000, 0.6698, 0.0000, 1.0000, -0.0000, -0.6698, 0.0000, 0.7426, -434.6570, 11.8210, 111.9900)
+mesh = SubResource("t47")
+
+[node name="Sign48" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7426, 0.0000, 0.6698, 0.0000, 1.0000, -0.0000, -0.6698, 0.0000, 0.7426, -431.0070, 11.8210, 108.6980)
+mesh = SubResource("t48")
+
+[node name="Sign49" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7426, 0.0000, 0.6698, 0.0000, 1.0000, -0.0000, -0.6698, 0.0000, 0.7426, -427.3570, 11.8210, 105.4050)
+mesh = SubResource("t49")
+
+[node name="Sign50" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7426, 0.0000, 0.6698, 0.0000, 1.0000, -0.0000, -0.6698, 0.0000, 0.7426, -423.7070, 11.8210, 102.1130)
+mesh = SubResource("t50")
+
+[node name="Sign51" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7119, 0.0000, 0.7023, 0.0000, 1.0000, -0.0000, -0.7023, 0.0000, 0.7119, -420.0140, 11.8210, 98.6240)
+mesh = SubResource("t51")
+
+[node name="Sign52" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7119, 0.0000, 0.7023, 0.0000, 1.0000, -0.0000, -0.7023, 0.0000, 0.7119, -416.2850, 11.8210, 94.9460)
+mesh = SubResource("t52")
+
+[node name="Sign53" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7119, 0.0000, 0.7023, 0.0000, 1.0000, -0.0000, -0.7023, 0.0000, 0.7119, -412.5560, 11.8210, 91.2670)
+mesh = SubResource("t53")
+
+[node name="Sign54" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4234, 0.0000, 0.9060, 0.0000, 1.0000, -0.0000, -0.9060, 0.0000, 0.4234, -409.5550, 11.8210, 87.0130)
+mesh = SubResource("t54")
+
+[node name="Sign55" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4234, 0.0000, 0.9060, 0.0000, 1.0000, -0.0000, -0.9060, 0.0000, 0.4234, -407.3300, 11.8210, 82.2530)
+mesh = SubResource("t55")
+
+[node name="Sign56" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4234, 0.0000, 0.9060, 0.0000, 1.0000, -0.0000, -0.9060, 0.0000, 0.4234, -405.1050, 11.8210, 77.4920)
+mesh = SubResource("t56")
+
+[node name="Sign57" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2562, 0.0000, 0.9666, 0.0000, 1.0000, -0.0000, -0.9666, 0.0000, 0.2562, -401.2530, 11.8210, 67.9600)
+mesh = SubResource("t57")
+
+[node name="Sign58" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.3929, 0.0000, 0.9196, 0.0000, 1.0000, 0.0000, -0.9196, 0.0000, -0.3929, -402.6160, 11.8210, 57.2840)
+mesh = SubResource("t58")
+
+[node name="Sign59" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.3929, 0.0000, 0.9196, 0.0000, 1.0000, 0.0000, -0.9196, 0.0000, -0.3929, -404.4420, 11.8210, 53.0100)
+mesh = SubResource("t59")
+
+[node name="Sign60" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8800, 0.0000, -0.4750, 0.0000, 1.0000, 0.0000, 0.4750, 0.0000, -0.8800, -319.5910, 8.0240, 83.6510)
+mesh = SubResource("t60")
+
+[node name="Sign61" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4773, 0.0000, -0.8787, 0.0000, 1.0000, 0.0000, 0.8787, 0.0000, 0.4773, -320.8600, 8.0240, 87.6680)
+mesh = SubResource("t61")
+
+[node name="Sign62" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4773, 0.0000, -0.8787, 0.0000, 1.0000, 0.0000, 0.8787, 0.0000, 0.4773, -318.1760, 8.0240, 92.6110)
+mesh = SubResource("t62")
+
+[node name="Sign63" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4773, 0.0000, 0.8787, 0.0000, 1.0000, 0.0000, -0.8787, 0.0000, -0.4773, -312.8390, 8.0240, 89.7300)
+mesh = SubResource("t63")
+
+[node name="Sign64" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4773, 0.0000, 0.8787, 0.0000, 1.0000, 0.0000, -0.8787, 0.0000, -0.4773, -315.5240, 8.0240, 84.7870)
+mesh = SubResource("t64")
+
+[node name="Sign65" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5851, 0.0000, -0.8110, 0.0000, 1.0000, 0.0000, 0.8110, 0.0000, 0.5851, -374.9070, 7.9810, 70.9760)
+mesh = SubResource("t65")
+
+[node name="Sign66" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5851, 0.0000, -0.8110, 0.0000, 1.0000, 0.0000, 0.8110, 0.0000, 0.5851, -371.3990, 7.9810, 75.8390)
+mesh = SubResource("t66")
+
+[node name="Sign67" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5851, 0.0000, -0.8110, 0.0000, 1.0000, 0.0000, 0.8110, 0.0000, 0.5851, -367.8900, 7.9810, 80.7020)
+mesh = SubResource("t67")
+
+[node name="Sign68" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5851, 0.0000, -0.8110, 0.0000, 1.0000, 0.0000, 0.8110, 0.0000, 0.5851, -364.3820, 7.9810, 85.5650)
+mesh = SubResource("t68")
+
+[node name="Sign69" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5813, 0.0000, -0.8137, 0.0000, 1.0000, 0.0000, 0.8137, 0.0000, 0.5813, -360.3850, 7.9810, 89.9000)
+mesh = SubResource("t69")
+
+[node name="Sign70" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5813, 0.0000, -0.8137, 0.0000, 1.0000, 0.0000, 0.8137, 0.0000, 0.5813, -357.0710, 7.9810, 94.5390)
+mesh = SubResource("t70")
+
+[node name="Sign71" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8154, 0.0000, 0.5790, 0.0000, 1.0000, -0.0000, -0.5790, 0.0000, 0.8154, -353.0460, 7.9810, 95.3240)
+mesh = SubResource("t71")
+
+[node name="Sign72" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8154, 0.0000, 0.5790, 0.0000, 1.0000, -0.0000, -0.5790, 0.0000, 0.8154, -348.6440, 7.9810, 92.1980)
+mesh = SubResource("t72")
+
+[node name="Sign73" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8154, 0.0000, 0.5790, 0.0000, 1.0000, -0.0000, -0.5790, 0.0000, 0.8154, -344.2420, 7.9810, 89.0720)
+mesh = SubResource("t73")
+
+[node name="Sign74" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8156, 0.0000, -0.5787, 0.0000, 1.0000, 0.0000, 0.5787, 0.0000, -0.8156, -355.0880, 7.9810, 74.4490)
+mesh = SubResource("t74")
+
+[node name="Sign75" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5810, 0.0000, 0.8139, 0.0000, 1.0000, 0.0000, -0.8139, 0.0000, -0.5810, -358.9340, 7.9810, 74.0770)
+mesh = SubResource("t75")
+
+[node name="Sign76" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5808, 0.0000, 0.8140, 0.0000, 1.0000, 0.0000, -0.8140, 0.0000, -0.5808, -360.3250, 7.9810, 69.2020)
+mesh = SubResource("t76")
+
+[node name="Sign77" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5808, 0.0000, 0.8140, 0.0000, 1.0000, 0.0000, -0.8140, 0.0000, -0.5808, -362.7970, 7.9810, 65.7380)
+mesh = SubResource("t77")
+
+[node name="Sign78" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5817, 0.0000, -0.8134, 0.0000, 1.0000, 0.0000, 0.8134, 0.0000, 0.5817, -380.3830, 8.9070, 63.3400)
+mesh = SubResource("t78")
+
+[node name="Sign79" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5817, 0.0000, -0.8134, 0.0000, 1.0000, 0.0000, 0.8134, 0.0000, 0.5817, -377.9020, 8.9070, 66.8100)
+mesh = SubResource("t79")
+
+[node name="Sign80" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5817, 0.0000, 0.8134, 0.0000, 1.0000, 0.0000, -0.8134, 0.0000, -0.5817, -362.1030, 8.9070, 55.5650)
+mesh = SubResource("t80")
+
+[node name="Sign81" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5817, 0.0000, 0.8134, 0.0000, 1.0000, 0.0000, -0.8134, 0.0000, -0.5817, -364.5840, 8.9070, 52.0960)
+mesh = SubResource("t81")
+
+[node name="Sign82" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8172, 0.0000, -0.5763, 0.0000, 1.0000, 0.0000, 0.5763, 0.0000, -0.8172, -268.6380, 8.7690, 15.0710)
+mesh = SubResource("t82")
+
+[node name="Sign83" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8172, 0.0000, -0.5763, 0.0000, 1.0000, 0.0000, 0.5763, 0.0000, -0.8172, -272.9170, 8.7690, 18.0890)
+mesh = SubResource("t83")
+
+[node name="Sign84" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5774, 0.0000, -0.8165, 0.0000, 1.0000, 0.0000, 0.8165, 0.0000, 0.5774, -273.0390, 8.7690, 22.6580)
+mesh = SubResource("t84")
+
+[node name="Sign85" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8179, 0.0000, 0.5754, 0.0000, 1.0000, -0.0000, -0.5754, 0.0000, 0.8179, -268.5120, 8.7690, 23.9510)
+mesh = SubResource("t85")
+
+[node name="Sign86" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8179, 0.0000, 0.5754, 0.0000, 1.0000, -0.0000, -0.5754, 0.0000, 0.8179, -263.8820, 8.7690, 20.6940)
+mesh = SubResource("t86")
+
+[node name="Sign87" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8179, 0.0000, 0.5754, 0.0000, 1.0000, -0.0000, -0.5754, 0.0000, 0.8179, -259.2530, 8.7690, 17.4370)
+mesh = SubResource("t87")
+
+[node name="Sign88" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5772, 0.0000, 0.8166, 0.0000, 1.0000, 0.0000, -0.8166, 0.0000, -0.5772, -258.7380, 8.7690, 13.0530)
+mesh = SubResource("t88")
+
+[node name="Sign89" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8318, 0.0000, 0.5551, 0.0000, 1.0000, -0.0000, -0.5551, 0.0000, 0.8318, -244.8640, 7.8670, 71.2010)
+mesh = SubResource("t89")
+
+[node name="Sign90" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8307, 0.0000, -0.5567, 0.0000, 1.0000, 0.0000, 0.5567, 0.0000, -0.8307, -273.7610, 7.8670, 28.1350)
+mesh = SubResource("t90")
+
+[node name="Sign91" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5926, 0.0000, -0.8055, 0.0000, 1.0000, 0.0000, 0.8055, 0.0000, 0.5926, -197.8030, 8.4960, 27.4010)
+mesh = SubResource("t91")
+
+[node name="Sign92" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5926, 0.0000, -0.8055, 0.0000, 1.0000, 0.0000, 0.8055, 0.0000, 0.5926, -194.1960, 8.4960, 32.3030)
+mesh = SubResource("t92")
+
+[node name="Sign93" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5926, 0.0000, -0.8055, 0.0000, 1.0000, 0.0000, 0.8055, 0.0000, 0.5926, -190.5900, 8.4960, 37.2050)
+mesh = SubResource("t93")
+
+[node name="Sign94" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8718, 0.0000, 0.4898, 0.0000, 1.0000, -0.0000, -0.4898, 0.0000, 0.8718, -186.3430, 8.4960, 38.4050)
+mesh = SubResource("t94")
+
+[node name="Sign95" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8718, 0.0000, 0.4898, 0.0000, 1.0000, -0.0000, -0.4898, 0.0000, 0.8718, -181.7680, 8.4960, 35.8340)
+mesh = SubResource("t95")
+
+[node name="Sign96" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8718, 0.0000, 0.4898, 0.0000, 1.0000, -0.0000, -0.4898, 0.0000, 0.8718, -177.1920, 8.4960, 33.2640)
+mesh = SubResource("t96")
+
+[node name="Sign97" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5911, 0.0000, 0.8066, 0.0000, 1.0000, 0.0000, -0.8066, 0.0000, -0.5911, -176.5180, 8.4960, 29.5490)
+mesh = SubResource("t97")
+
+[node name="Sign98" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5911, 0.0000, 0.8066, 0.0000, 1.0000, 0.0000, -0.8066, 0.0000, -0.5911, -179.8210, 8.4960, 25.0410)
+mesh = SubResource("t98")
+
+[node name="Sign99" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5911, 0.0000, 0.8066, 0.0000, 1.0000, 0.0000, -0.8066, 0.0000, -0.5911, -183.1240, 8.4960, 20.5330)
+mesh = SubResource("t99")
+
+[node name="Sign100" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5911, 0.0000, 0.8066, 0.0000, 1.0000, 0.0000, -0.8066, 0.0000, -0.5911, -186.4280, 8.4960, 16.0250)
+mesh = SubResource("t100")
+
+[node name="Sign101" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8115, 0.0000, 0.5843, 0.0000, 1.0000, -0.0000, -0.5843, 0.0000, 0.8115, -185.0840, 8.4960, 11.7640)
+mesh = SubResource("t101")
+
+[node name="Sign102" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5992, 0.0000, 0.8006, 0.0000, 1.0000, 0.0000, -0.8006, 0.0000, -0.5992, -183.7520, 8.4960, 7.1250)
+mesh = SubResource("t102")
+
+[node name="Sign103" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5992, 0.0000, 0.8006, 0.0000, 1.0000, 0.0000, -0.8006, 0.0000, -0.5992, -187.1860, 8.4960, 2.5370)
+mesh = SubResource("t103")
+
+[node name="Sign104" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5992, 0.0000, 0.8006, 0.0000, 1.0000, 0.0000, -0.8006, 0.0000, -0.5992, -190.6200, 8.4960, -2.0510)
+mesh = SubResource("t104")
+
+[node name="Sign105" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7028, 0.0000, -0.7114, 0.0000, 1.0000, 0.0000, 0.7114, 0.0000, -0.7028, -194.6170, 8.4960, -2.2330)
+mesh = SubResource("t105")
+
+[node name="Sign106" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7028, 0.0000, -0.7114, 0.0000, 1.0000, 0.0000, 0.7114, 0.0000, -0.7028, -198.8140, 8.4960, 2.0160)
+mesh = SubResource("t106")
+
+[node name="Sign107" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7028, 0.0000, -0.7114, 0.0000, 1.0000, 0.0000, 0.7114, 0.0000, -0.7028, -203.0110, 8.4960, 6.2650)
+mesh = SubResource("t107")
+
+[node name="Sign108" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5755, 0.0000, -0.8178, 0.0000, 1.0000, 0.0000, 0.8178, 0.0000, 0.5755, -203.5150, 8.4960, 10.8280)
+mesh = SubResource("t108")
+
+[node name="Sign109" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5755, 0.0000, -0.8178, 0.0000, 1.0000, 0.0000, 0.8178, 0.0000, 0.5755, -200.2980, 8.4960, 15.3980)
+mesh = SubResource("t109")
+
+[node name="Sign110" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5755, 0.0000, -0.8178, 0.0000, 1.0000, 0.0000, 0.8178, 0.0000, 0.5755, -197.0820, 8.4960, 19.9690)
+mesh = SubResource("t110")
+
+[node name="Sign111" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8377, 0.0000, -0.5461, 0.0000, 1.0000, 0.0000, 0.5461, 0.0000, -0.8377, -197.5080, 8.4960, 23.4310)
+mesh = SubResource("t111")
+
+[node name="Sign112" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5785, 0.0000, 0.8157, 0.0000, 1.0000, 0.0000, -0.8157, 0.0000, -0.5785, -208.8230, 8.0920, 13.1050)
+mesh = SubResource("t112")
+
+[node name="Sign113" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5785, 0.0000, 0.8157, 0.0000, 1.0000, 0.0000, -0.8157, 0.0000, -0.5785, -211.7240, 8.0920, 9.0150)
+mesh = SubResource("t113")
+
+[node name="Sign114" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8135, 0.0000, 0.5816, 0.0000, 1.0000, -0.0000, -0.5816, 0.0000, 0.8135, -212.1980, 8.5740, 1.4010)
+mesh = SubResource("t114")
+
+[node name="Sign115" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5827, 0.0000, 0.8127, 0.0000, 1.0000, 0.0000, -0.8127, 0.0000, -0.5827, -211.6080, 8.5740, -2.5830)
+mesh = SubResource("t115")
+
+[node name="Sign116" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5827, 0.0000, 0.8127, 0.0000, 1.0000, 0.0000, -0.8127, 0.0000, -0.5827, -214.8450, 8.5740, -7.0980)
+mesh = SubResource("t116")
+
+[node name="Sign117" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5827, 0.0000, 0.8127, 0.0000, 1.0000, 0.0000, -0.8127, 0.0000, -0.5827, -218.0820, 8.5740, -11.6130)
+mesh = SubResource("t117")
+
+[node name="Sign118" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5827, 0.0000, -0.8127, 0.0000, 1.0000, 0.0000, 0.8127, 0.0000, 0.5827, -222.6380, 8.5740, -8.3550)
+mesh = SubResource("t118")
+
+[node name="Sign119" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5827, 0.0000, -0.8127, 0.0000, 1.0000, 0.0000, 0.8127, 0.0000, 0.5827, -219.4010, 8.5740, -3.8400)
+mesh = SubResource("t119")
+
+[node name="Sign120" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5827, 0.0000, -0.8127, 0.0000, 1.0000, 0.0000, 0.8127, 0.0000, 0.5827, -216.1640, 8.5740, 0.6750)
+mesh = SubResource("t120")
+
+[node name="Sign121" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5792, 0.0000, 0.8152, 0.0000, 1.0000, 0.0000, -0.8152, 0.0000, -0.5792, -214.9920, 8.6170, 4.4120)
+mesh = SubResource("t121")
+
+[node name="Sign122" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5792, 0.0000, 0.8152, 0.0000, 1.0000, 0.0000, -0.8152, 0.0000, -0.5792, -218.6270, 8.6170, -0.7050)
+mesh = SubResource("t122")
+
+[node name="Sign123" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5792, 0.0000, 0.8152, 0.0000, 1.0000, 0.0000, -0.8152, 0.0000, -0.5792, -222.2630, 8.6170, -5.8220)
+mesh = SubResource("t123")
+
+[node name="Sign124" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5789, 0.0000, -0.8154, 0.0000, 1.0000, 0.0000, 0.8154, 0.0000, 0.5789, -232.2930, 8.6170, 1.7020)
+mesh = SubResource("t124")
+
+[node name="Sign125" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5791, 0.0000, -0.8153, 0.0000, 1.0000, 0.0000, 0.8153, 0.0000, 0.5791, -227.2550, 8.6170, 8.9740)
+mesh = SubResource("t125")
+
+[node name="Sign126" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8578, 0.0000, -0.5140, 0.0000, 1.0000, 0.0000, 0.5140, 0.0000, -0.8578, -229.1080, 7.3810, 46.2260)
+mesh = SubResource("t126")
+
+[node name="Sign127" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5154, 0.0000, -0.8569, 0.0000, 1.0000, 0.0000, 0.8569, 0.0000, 0.5154, -230.3550, 7.3810, 49.9200)
+mesh = SubResource("t127")
+
+[node name="Sign128" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8579, 0.0000, 0.5138, 0.0000, 1.0000, -0.0000, -0.5138, 0.0000, 0.8579, -225.0750, 7.3810, 61.1580)
+mesh = SubResource("t128")
+
+[node name="Sign129" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8579, 0.0000, 0.5138, 0.0000, 1.0000, -0.0000, -0.5138, 0.0000, 0.8579, -221.0130, 7.3810, 58.7250)
+mesh = SubResource("t129")
+
+[node name="Sign130" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8577, 0.0000, 0.5142, 0.0000, 1.0000, -0.0000, -0.5142, 0.0000, 0.8577, -216.4190, 7.3620, 55.9720)
+mesh = SubResource("t130")
+
+[node name="Sign131" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8577, 0.0000, 0.5142, 0.0000, 1.0000, -0.0000, -0.5142, 0.0000, 0.8577, -211.2910, 7.3620, 52.8980)
+mesh = SubResource("t131")
+
+[node name="Sign132" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8577, 0.0000, 0.5142, 0.0000, 1.0000, -0.0000, -0.5142, 0.0000, 0.8577, -206.1630, 7.3620, 49.8230)
+mesh = SubResource("t132")
+
+[node name="Sign133" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5156, 0.0000, 0.8568, 0.0000, 1.0000, 0.0000, -0.8568, 0.0000, -0.5156, -204.8160, 7.3620, 46.0310)
+mesh = SubResource("t133")
+
+[node name="Sign134" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5156, 0.0000, 0.8568, 0.0000, 1.0000, 0.0000, -0.8568, 0.0000, -0.5156, -207.3320, 7.3620, 41.8490)
+mesh = SubResource("t134")
+
+[node name="Sign135" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5156, 0.0000, 0.8568, 0.0000, 1.0000, 0.0000, -0.8568, 0.0000, -0.5156, -209.8480, 7.3620, 37.6680)
+mesh = SubResource("t135")
+
+[node name="Sign136" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8578, 0.0000, -0.5141, 0.0000, 1.0000, 0.0000, 0.5141, 0.0000, -0.8578, -213.8360, 7.3620, 37.0740)
+mesh = SubResource("t136")
+
+[node name="Sign137" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8578, 0.0000, -0.5141, 0.0000, 1.0000, 0.0000, 0.5141, 0.0000, -0.8578, -218.9660, 7.3620, 40.1480)
+mesh = SubResource("t137")
+
+[node name="Sign138" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8578, 0.0000, -0.5141, 0.0000, 1.0000, 0.0000, 0.5141, 0.0000, -0.8578, -224.0960, 7.3620, 43.2230)
+mesh = SubResource("t138")
+
+[node name="Sign139" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9641, 0.0000, 0.2655, 0.0000, 1.0000, 0.0000, -0.2655, 0.0000, -0.9641, -244.6120, 7.2780, 46.7320)
+mesh = SubResource("t139")
+
+[node name="Sign140" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9641, 0.0000, 0.2655, 0.0000, 1.0000, 0.0000, -0.2655, 0.0000, -0.9641, -249.8980, 7.2780, 45.2760)
+mesh = SubResource("t140")
+
+[node name="Sign141" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5488, 0.0000, 0.8359, 0.0000, 1.0000, 0.0000, -0.8359, 0.0000, -0.5488, -233.6920, 7.2780, 55.5930)
+mesh = SubResource("t141")
+
+[node name="Sign142" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5488, 0.0000, 0.8359, 0.0000, 1.0000, 0.0000, -0.8359, 0.0000, -0.5488, -237.4110, 7.2780, 49.9270)
+mesh = SubResource("t142")
+
+[node name="Sign143" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5544, 0.0000, -0.8323, 0.0000, 1.0000, 0.0000, 0.8323, 0.0000, 0.5544, -239.4110, 8.6140, 24.8700)
+mesh = SubResource("t143")
+
+[node name="Sign144" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5544, 0.0000, -0.8323, 0.0000, 1.0000, 0.0000, 0.8323, 0.0000, 0.5544, -237.0480, 8.6140, 28.4170)
+mesh = SubResource("t144")
+
+[node name="Sign145" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5795, 0.0000, 0.8150, 0.0000, 1.0000, 0.0000, -0.8150, 0.0000, -0.5795, -223.4520, 8.6140, 18.8020)
+mesh = SubResource("t145")
+
+[node name="Sign146" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5795, 0.0000, 0.8150, 0.0000, 1.0000, 0.0000, -0.8150, 0.0000, -0.5795, -225.9270, 8.6140, 15.3220)
+mesh = SubResource("t146")
+
+[node name="Sign147" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8163, 0.0000, -0.5776, 0.0000, 1.0000, 0.0000, 0.5776, 0.0000, -0.8163, -229.3920, 8.6140, 15.0120)
+mesh = SubResource("t147")
+
+[node name="Sign148" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8163, 0.0000, -0.5776, 0.0000, 1.0000, 0.0000, 0.5776, 0.0000, -0.8163, -233.5150, 8.6140, 17.9280)
+mesh = SubResource("t148")
+
+[node name="Sign149" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5792, 0.0000, 0.8152, 0.0000, 1.0000, 0.0000, -0.8152, 0.0000, -0.5792, -236.8330, 8.6140, 17.4110)
+mesh = SubResource("t149")
+
+[node name="Sign150" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5792, 0.0000, 0.8152, 0.0000, 1.0000, 0.0000, -0.8152, 0.0000, -0.5792, -239.6810, 8.6140, 13.4020)
+mesh = SubResource("t150")
+
+[node name="Sign151" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.5792, 0.0000, 0.8152, 0.0000, 1.0000, 0.0000, -0.8152, 0.0000, -0.5792, -242.5290, 8.6140, 9.3930)
+mesh = SubResource("t151")
+
+[node name="Sign152" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8163, 0.0000, 0.5776, 0.0000, 1.0000, -0.0000, -0.5776, 0.0000, 0.8163, -241.9200, 8.6140, 6.0980)
+mesh = SubResource("t152")
+
+[node name="Sign153" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8163, 0.0000, 0.5776, 0.0000, 1.0000, -0.0000, -0.5776, 0.0000, 0.8163, -237.7980, 8.6140, 3.1810)
+mesh = SubResource("t153")
+
+[node name="Sign154" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7190, 0.0000, -0.6950, 0.0000, 1.0000, 0.0000, 0.6950, 0.0000, 0.7190, -196.3380, 7.8420, -29.9270)
+mesh = SubResource("t154")
+
+[node name="Sign155" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7190, 0.0000, -0.6950, 0.0000, 1.0000, 0.0000, 0.6950, 0.0000, 0.7190, -191.9880, 7.8420, -25.7230)
+mesh = SubResource("t155")
+
+[node name="Sign156" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7190, 0.0000, -0.6950, 0.0000, 1.0000, 0.0000, 0.6950, 0.0000, 0.7190, -187.6390, 7.8420, -21.5190)
+mesh = SubResource("t156")
+
+[node name="Sign157" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -150.6590, 7.4890, -2.6020)
+mesh = SubResource("t157")
+
+[node name="Sign158" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -154.6190, 7.4890, -6.5430)
+mesh = SubResource("t158")
+
+[node name="Sign159" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -158.5800, 7.4890, -10.4840)
+mesh = SubResource("t159")
+
+[node name="Sign160" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -162.5400, 7.4890, -14.4250)
+mesh = SubResource("t160")
+
+[node name="Sign161" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -166.5000, 7.4890, -18.3660)
+mesh = SubResource("t161")
+
+[node name="Sign162" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -170.4610, 7.4890, -22.3070)
+mesh = SubResource("t162")
+
+[node name="Sign163" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7089, 0.0000, 0.7054, 0.0000, 1.0000, 0.0000, -0.7054, 0.0000, -0.7089, -174.4210, 7.4890, -26.2480)
+mesh = SubResource("t163")
+
+[node name="Sign164" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8631, 0.0000, 0.5050, 0.0000, 1.0000, -0.0000, -0.5050, 0.0000, 0.8631, -173.0150, 7.6170, 30.8730)
+mesh = SubResource("t164")
+
+[node name="Sign165" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8631, 0.0000, 0.5050, 0.0000, 1.0000, -0.0000, -0.5050, 0.0000, 0.8631, -169.2410, 7.6170, 28.6650)
+mesh = SubResource("t165")
+
+[node name="Sign166" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8276, 0.0000, -0.5613, 0.0000, 1.0000, 0.0000, 0.5613, 0.0000, -0.8276, -181.6840, 7.6170, 13.2610)
+mesh = SubResource("t166")
+
+[node name="Sign167" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5632, 0.0000, -0.8263, 0.0000, 1.0000, 0.0000, 0.8263, 0.0000, 0.5632, -182.8770, 7.6170, 18.1140)
+mesh = SubResource("t167")
+
+[node name="Sign168" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5632, 0.0000, -0.8263, 0.0000, 1.0000, 0.0000, 0.8263, 0.0000, 0.5632, -179.2420, 7.6170, 23.4460)
+mesh = SubResource("t168")
+
+[node name="Sign169" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9737, 0.0000, -0.2280, 0.0000, 1.0000, 0.0000, 0.2280, 0.0000, -0.9737, -45.7450, 13.1700, -83.2630)
+mesh = SubResource("t169")
+
+[node name="Sign170" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9737, 0.0000, -0.2280, 0.0000, 1.0000, 0.0000, 0.2280, 0.0000, -0.9737, -50.4380, 13.1700, -82.1640)
+mesh = SubResource("t170")
+
+[node name="Sign171" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9737, 0.0000, -0.2280, 0.0000, 1.0000, 0.0000, 0.2280, 0.0000, -0.9737, -55.1300, 13.1700, -81.0650)
+mesh = SubResource("t171")
+
+[node name="Sign172" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9723, 0.0000, 0.2339, 0.0000, 1.0000, -0.0000, -0.2339, 0.0000, 0.9723, -50.8770, 13.1700, -67.7290)
+mesh = SubResource("t172")
+
+[node name="Sign173" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9723, 0.0000, 0.2339, 0.0000, 1.0000, -0.0000, -0.2339, 0.0000, 0.9723, -45.6070, 13.1700, -68.9970)
+mesh = SubResource("t173")
+
+[node name="Sign174" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9723, 0.0000, 0.2339, 0.0000, 1.0000, -0.0000, -0.2339, 0.0000, 0.9723, -40.3380, 13.1700, -70.2650)
+mesh = SubResource("t174")
+
+[node name="Sign175" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9723, 0.0000, 0.2339, 0.0000, 1.0000, -0.0000, -0.2339, 0.0000, 0.9723, -35.0680, 13.1700, -71.5330)
+mesh = SubResource("t175")
+
+[node name="Sign176" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8590, 0.0000, 0.5119, 0.0000, 1.0000, -0.0000, -0.5119, 0.0000, 0.8590, -29.4780, 13.1700, -73.9220)
+mesh = SubResource("t176")
+
+[node name="Sign177" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9005, 0.0000, -0.4349, 0.0000, 1.0000, 0.0000, 0.4349, 0.0000, -0.9005, 106.1220, 10.4010, -163.3220)
+mesh = SubResource("t177")
+
+[node name="Sign178" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9005, 0.0000, -0.4349, 0.0000, 1.0000, 0.0000, 0.4349, 0.0000, -0.9005, 100.5720, 10.4010, -160.6420)
+mesh = SubResource("t178")
+
+[node name="Sign179" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9005, 0.0000, -0.4349, 0.0000, 1.0000, 0.0000, 0.4349, 0.0000, -0.9005, 95.0220, 10.4010, -157.9610)
+mesh = SubResource("t179")
+
+[node name="Sign180" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9905, 0.0000, 0.1376, 0.0000, 1.0000, -0.0000, -0.1376, 0.0000, 0.9905, 104.6670, 10.4010, -136.6420)
+mesh = SubResource("t180")
+
+[node name="Sign181" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9905, 0.0000, 0.1376, 0.0000, 1.0000, -0.0000, -0.1376, 0.0000, 0.9905, 109.8070, 10.4010, -137.3560)
+mesh = SubResource("t181")
+
+[node name="Sign182" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9346, 0.0000, 0.3558, 0.0000, 1.0000, -0.0000, -0.3558, 0.0000, 0.9346, 114.9990, 10.4010, -138.7080)
+mesh = SubResource("t182")
+
+[node name="Sign183" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9072, 0.0000, 0.4207, 0.0000, 1.0000, -0.0000, -0.4207, 0.0000, 0.9072, 145.5700, 10.7770, -141.7310)
+mesh = SubResource("t183")
+
+[node name="Sign184" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9072, 0.0000, 0.4207, 0.0000, 1.0000, -0.0000, -0.4207, 0.0000, 0.9072, 150.6290, 10.7770, -144.0770)
+mesh = SubResource("t184")
+
+[node name="Sign185" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9072, 0.0000, 0.4207, 0.0000, 1.0000, -0.0000, -0.4207, 0.0000, 0.9072, 155.6880, 10.7770, -146.4230)
+mesh = SubResource("t185")
+
+[node name="Sign186" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9072, 0.0000, 0.4207, 0.0000, 1.0000, -0.0000, -0.4207, 0.0000, 0.9072, 160.7480, 10.7770, -148.7690)
+mesh = SubResource("t186")
+
+[node name="Sign187" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9072, 0.0000, 0.4207, 0.0000, 1.0000, -0.0000, -0.4207, 0.0000, 0.9072, 165.8070, 10.7770, -151.1140)
+mesh = SubResource("t187")
+
+[node name="Sign188" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9276, 0.0000, 0.3737, 0.0000, 1.0000, -0.0000, -0.3737, 0.0000, 0.9276, 128.8850, 10.4890, -148.9150)
+mesh = SubResource("t188")
+
+[node name="Sign189" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9276, 0.0000, 0.3737, 0.0000, 1.0000, -0.0000, -0.3737, 0.0000, 0.9276, 133.1160, 10.4890, -150.6200)
+mesh = SubResource("t189")
+
+[node name="Sign190" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9002, 0.0000, -0.4354, 0.0000, 1.0000, 0.0000, 0.4354, 0.0000, -0.9002, 122.3250, 10.4890, -171.1560)
+mesh = SubResource("t190")
+
+[node name="Sign191" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9002, 0.0000, -0.4354, 0.0000, 1.0000, 0.0000, 0.4354, 0.0000, -0.9002, 116.9530, 10.4890, -168.5590)
+mesh = SubResource("t191")
+
+[node name="Sign192" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9002, 0.0000, -0.4354, 0.0000, 1.0000, 0.0000, 0.4354, 0.0000, -0.9002, 111.5820, 10.4890, -165.9610)
+mesh = SubResource("t192")
+
+[node name="Sign193" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.7343, 0.0000, 0.6789, 0.0000, 1.0000, -0.0000, -0.6789, 0.0000, 0.7343, 123.4070, 10.4890, -144.1390)
+mesh = SubResource("t193")
+
+[node name="Sign194" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 96.7180, 17.4320, -178.9030)
+mesh = SubResource("t194")
+
+[node name="Sign195" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 101.6020, 17.4320, -181.1460)
+mesh = SubResource("t195")
+
+[node name="Sign196" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 106.4870, 17.4320, -183.3880)
+mesh = SubResource("t196")
+
+[node name="Sign197" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 111.3710, 17.4320, -185.6310)
+mesh = SubResource("t197")
+
+[node name="Sign198" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 116.2560, 17.4320, -187.8730)
+mesh = SubResource("t198")
+
+[node name="Sign199" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 121.1400, 17.4320, -190.1160)
+mesh = SubResource("t199")
+
+[node name="Sign200" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 126.0250, 17.4320, -192.3580)
+mesh = SubResource("t200")
+
+[node name="Sign201" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 130.9090, 17.4320, -194.6010)
+mesh = SubResource("t201")
+
+[node name="Sign202" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 135.7940, 17.4320, -196.8430)
+mesh = SubResource("t202")
+
+[node name="Sign203" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 140.6780, 17.4320, -199.0850)
+mesh = SubResource("t203")
+
+[node name="Sign204" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 145.5630, 17.4320, -201.3280)
+mesh = SubResource("t204")
+
+[node name="Sign205" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9088, 0.0000, 0.4172, 0.0000, 1.0000, -0.0000, -0.4172, 0.0000, 0.9088, 150.4480, 17.4320, -203.5700)
+mesh = SubResource("t205")
+
+[node name="Sign206" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 63.6470, 17.4320, -162.9140)
+mesh = SubResource("t206")
+
+[node name="Sign207" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 68.3600, 17.4320, -165.2010)
+mesh = SubResource("t207")
+
+[node name="Sign208" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 73.0720, 17.4320, -167.4890)
+mesh = SubResource("t208")
+
+[node name="Sign209" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 77.7840, 17.4320, -169.7760)
+mesh = SubResource("t209")
+
+[node name="Sign210" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 82.4970, 17.4320, -172.0640)
+mesh = SubResource("t210")
+
+[node name="Sign211" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 87.2090, 17.4320, -174.3520)
+mesh = SubResource("t211")
+
+[node name="Sign212" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8996, 0.0000, 0.4367, 0.0000, 1.0000, -0.0000, -0.4367, 0.0000, 0.8996, 91.9210, 17.4320, -176.6390)
+mesh = SubResource("t212")
+
+[node name="Sign213" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.6727, 0.0000, 0.7399, 0.0000, 1.0000, -0.0000, -0.7399, 0.0000, 0.6727, 303.5920, 23.1880, -251.7070)
+mesh = SubResource("t213")
+
+[node name="Sign214" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5061, 0.0000, 0.8625, 0.0000, 1.0000, -0.0000, -0.8625, 0.0000, 0.5061, 306.8470, 23.1880, -256.1130)
+mesh = SubResource("t214")
+
+[node name="Sign215" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9765, 0.0000, -0.2157, 0.0000, 1.0000, 0.0000, 0.2157, 0.0000, -0.9765, 252.8070, 11.5650, -221.5550)
+mesh = SubResource("t215")
+
+[node name="Sign216" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9765, 0.0000, -0.2157, 0.0000, 1.0000, 0.0000, 0.2157, 0.0000, -0.9765, 247.5830, 11.5650, -220.4010)
+mesh = SubResource("t216")
+
+[node name="Sign217" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2170, 0.0000, -0.9762, 0.0000, 1.0000, 0.0000, 0.9762, 0.0000, 0.2170, 259.1700, 11.5650, -193.2300)
+mesh = SubResource("t217")
+
+[node name="Sign218" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2170, 0.0000, -0.9762, 0.0000, 1.0000, 0.0000, 0.9762, 0.0000, 0.2170, 260.6880, 11.5650, -186.4010)
+mesh = SubResource("t218")
+
+[node name="Sign219" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2159, 0.0000, 1.0000, -0.0000, -0.2159, 0.0000, 0.9764, 264.4930, 11.5650, -183.5360)
+mesh = SubResource("t219")
+
+[node name="Sign220" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2159, 0.0000, 1.0000, -0.0000, -0.2159, 0.0000, 0.9764, 270.2980, 11.5650, -184.8200)
+mesh = SubResource("t220")
+
+[node name="Sign221" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2159, 0.0000, 1.0000, -0.0000, -0.2159, 0.0000, 0.9764, 276.1040, 11.5650, -186.1030)
+mesh = SubResource("t221")
+
+[node name="Sign222" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.2167, 0.0000, 0.9762, 0.0000, 1.0000, 0.0000, -0.9762, 0.0000, -0.2167, 278.5630, 11.5650, -189.2960)
+mesh = SubResource("t222")
+
+[node name="Sign223" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.2167, 0.0000, 0.9762, 0.0000, 1.0000, 0.0000, -0.9762, 0.0000, -0.2167, 277.4940, 11.5650, -194.1120)
+mesh = SubResource("t223")
+
+[node name="Sign224" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.2167, 0.0000, 0.9762, 0.0000, 1.0000, 0.0000, -0.9762, 0.0000, -0.2167, 276.4250, 11.5650, -198.9290)
+mesh = SubResource("t224")
+
+[node name="Sign225" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2162, 0.0000, 1.0000, -0.0000, -0.2162, 0.0000, 0.9764, 279.7730, 11.5650, -202.0730)
+mesh = SubResource("t225")
+
+[node name="Sign226" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9764, 0.0000, -0.2159, 0.0000, 1.0000, 0.0000, 0.2159, 0.0000, -0.9764, 275.5560, 11.5650, -226.3990)
+mesh = SubResource("t226")
+
+[node name="Sign227" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9764, 0.0000, -0.2159, 0.0000, 1.0000, 0.0000, 0.2159, 0.0000, -0.9764, 269.8720, 11.5650, -225.1420)
+mesh = SubResource("t227")
+
+[node name="Sign228" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9973, 0.0000, -0.0732, 0.0000, 1.0000, 0.0000, 0.0732, 0.0000, -0.9973, 677.8590, 17.4230, -245.1740)
+mesh = SubResource("t228")
+
+[node name="Sign229" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9973, 0.0000, -0.0732, 0.0000, 1.0000, 0.0000, 0.0732, 0.0000, -0.9973, 672.7000, 17.4230, -244.7950)
+mesh = SubResource("t229")
+
+[node name="Sign230" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9973, 0.0000, -0.0732, 0.0000, 1.0000, 0.0000, 0.0732, 0.0000, -0.9973, 667.5400, 17.4230, -244.4160)
+mesh = SubResource("t230")
+
+[node name="Sign231" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9996, 0.0000, 0.0286, 0.0000, 1.0000, 0.0000, -0.0286, 0.0000, -0.9996, 661.5390, 17.4230, -250.1220)
+mesh = SubResource("t231")
+
+[node name="Sign232" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5125, 0.0000, 0.8587, 0.0000, 1.0000, -0.0000, -0.8587, 0.0000, 0.5125, 729.0370, 17.9040, -266.3150)
+mesh = SubResource("t232")
+
+[node name="Sign233" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5125, 0.0000, 0.8587, 0.0000, 1.0000, -0.0000, -0.8587, 0.0000, 0.5125, 731.3100, 17.9040, -270.1230)
+mesh = SubResource("t233")
+
+[node name="Sign234" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8679, 0.0000, 0.4968, 0.0000, 1.0000, -0.0000, -0.4968, 0.0000, 0.8679, -104.4840, 10.2530, -20.4750)
+mesh = SubResource("t234")
+
+[node name="Sign235" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9004, 0.0000, 0.4350, 0.0000, 1.0000, -0.0000, -0.4350, 0.0000, 0.9004, 89.2520, 30.2880, -114.9420)
+mesh = SubResource("t235")
+
+[node name="Sign236" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9004, 0.0000, 0.4350, 0.0000, 1.0000, -0.0000, -0.4350, 0.0000, 0.9004, 89.3390, 10.7180, -114.7620)
+mesh = SubResource("t236")
+
+[node name="Sign237" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9026, 0.0000, -0.4305, 0.0000, 1.0000, 0.0000, 0.4305, 0.0000, -0.9026, 131.6500, 10.5610, -117.1050)
+mesh = SubResource("t237")
+
+[node name="Sign238" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9026, 0.0000, 0.4305, 0.0000, 1.0000, -0.0000, -0.4305, 0.0000, 0.9026, 138.4410, 10.6860, -102.8690)
+mesh = SubResource("t238")
+
+[node name="Sign239" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9167, 0.0000, 0.3995, 0.0000, 1.0000, -0.0000, -0.3995, 0.0000, 0.9167, 30.8920, 14.3610, -149.6580)
+mesh = SubResource("t239")
+
+[node name="Sign240" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8649, 0.0000, -0.5019, 0.0000, 1.0000, 0.0000, 0.5019, 0.0000, 0.8649, 50.7150, 12.1010, -105.2190)
+mesh = SubResource("t240")
+
+[node name="Sign241" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.1258, 0.0000, -0.9921, 0.0000, 1.0000, 0.0000, 0.9921, 0.0000, -0.1258, 23.0730, 9.0720, -83.0790)
+mesh = SubResource("t241")
+
+[node name="Sign242" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.1258, 0.0000, -0.9921, 0.0000, 1.0000, 0.0000, 0.9921, 0.0000, -0.1258, 22.3960, 9.0720, -77.7390)
+mesh = SubResource("t242")
+
+[node name="Sign243" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9061, 0.0000, -0.4231, 0.0000, 1.0000, 0.0000, 0.4231, 0.0000, -0.9061, 19.4920, 9.0720, -73.9330)
+mesh = SubResource("t243")
+
+[node name="Sign244" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9061, 0.0000, -0.4231, 0.0000, 1.0000, 0.0000, 0.4231, 0.0000, -0.9061, 14.2240, 9.0720, -71.4730)
+mesh = SubResource("t244")
+
+[node name="Sign245" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9061, 0.0000, -0.4231, 0.0000, 1.0000, 0.0000, 0.4231, 0.0000, -0.9061, 8.9560, 9.0720, -69.0130)
+mesh = SubResource("t245")
+
+[node name="Sign246" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9061, 0.0000, -0.4231, 0.0000, 1.0000, 0.0000, 0.4231, 0.0000, -0.9061, 3.6890, 9.0720, -66.5540)
+mesh = SubResource("t246")
+
+[node name="Sign247" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9061, 0.0000, -0.4231, 0.0000, 1.0000, 0.0000, 0.4231, 0.0000, -0.9061, -1.5790, 9.0720, -64.0940)
+mesh = SubResource("t247")
+
+[node name="Sign248" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9061, 0.0000, -0.4231, 0.0000, 1.0000, 0.0000, 0.4231, 0.0000, -0.9061, -6.8460, 9.0720, -61.6340)
+mesh = SubResource("t248")
+
+[node name="Sign249" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8968, 0.0000, -0.4425, 0.0000, 1.0000, 0.0000, 0.4425, 0.0000, -0.8968, -11.5290, 9.0720, -58.3380)
+mesh = SubResource("t249")
+
+[node name="Sign250" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4518, 0.0000, -0.8921, 0.0000, 1.0000, 0.0000, 0.8921, 0.0000, 0.4518, -12.8460, 9.0720, -54.7860)
+mesh = SubResource("t250")
+
+[node name="Sign251" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4518, 0.0000, -0.8921, 0.0000, 1.0000, 0.0000, 0.8921, 0.0000, 0.4518, -10.6040, 9.0720, -50.3590)
+mesh = SubResource("t251")
+
+[node name="Sign252" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.4518, 0.0000, -0.8921, 0.0000, 1.0000, 0.0000, 0.8921, 0.0000, 0.4518, -8.3620, 9.0720, -45.9310)
+mesh = SubResource("t252")
+
+[node name="Sign253" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, -4.6080, 9.0720, -44.8830)
+mesh = SubResource("t253")
+
+[node name="Sign254" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 0.3370, 9.0720, -47.3220)
+mesh = SubResource("t254")
+
+[node name="Sign255" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 5.2820, 9.0720, -49.7600)
+mesh = SubResource("t255")
+
+[node name="Sign256" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 10.2270, 9.0720, -52.1990)
+mesh = SubResource("t256")
+
+[node name="Sign257" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 15.1720, 9.0720, -54.6370)
+mesh = SubResource("t257")
+
+[node name="Sign258" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 20.1170, 9.0720, -57.0750)
+mesh = SubResource("t258")
+
+[node name="Sign259" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 25.0620, 9.0720, -59.5140)
+mesh = SubResource("t259")
+
+[node name="Sign260" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 30.0070, 9.0720, -61.9520)
+mesh = SubResource("t260")
+
+[node name="Sign261" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 34.9520, 9.0720, -64.3910)
+mesh = SubResource("t261")
+
+[node name="Sign262" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 39.8970, 9.0720, -66.8290)
+mesh = SubResource("t262")
+
+[node name="Sign263" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 44.8420, 9.0720, -69.2670)
+mesh = SubResource("t263")
+
+[node name="Sign264" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8969, 0.0000, 0.4423, 0.0000, 1.0000, -0.0000, -0.4423, 0.0000, 0.8969, 49.7870, 9.0720, -71.7060)
+mesh = SubResource("t264")
+
+[node name="Sign265" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4241, 0.0000, 0.9056, 0.0000, 1.0000, 0.0000, -0.9056, 0.0000, -0.4241, 51.2260, 9.0720, -75.4090)
+mesh = SubResource("t265")
+
+[node name="Sign266" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4418, 0.0000, 0.8971, 0.0000, 1.0000, 0.0000, -0.8971, 0.0000, -0.4418, 46.9450, 9.0720, -84.8540)
+mesh = SubResource("t266")
+
+[node name="Sign267" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4418, 0.0000, 0.8971, 0.0000, 1.0000, 0.0000, -0.8971, 0.0000, -0.4418, 44.9850, 9.0720, -88.8320)
+mesh = SubResource("t267")
+
+[node name="Sign268" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8681, 0.0000, 0.4964, 0.0000, 1.0000, 0.0000, -0.4964, 0.0000, -0.8681, 41.5650, 9.0720, -92.2410)
+mesh = SubResource("t268")
+
+[node name="Sign269" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8681, 0.0000, 0.4964, 0.0000, 1.0000, 0.0000, -0.4964, 0.0000, -0.8681, 36.7800, 9.0720, -94.9770)
+mesh = SubResource("t269")
+
+[node name="Sign270" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8681, 0.0000, 0.4964, 0.0000, 1.0000, 0.0000, -0.4964, 0.0000, -0.8681, 31.9950, 9.0720, -97.7130)
+mesh = SubResource("t270")
+
+[node name="Sign271" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9091, 0.0000, -0.4166, 0.0000, 1.0000, 0.0000, 0.4166, 0.0000, -0.9091, 26.7760, 9.0720, -97.8410)
+mesh = SubResource("t271")
+
+[node name="Sign272" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9294, 0.0000, -0.3691, 0.0000, 1.0000, 0.0000, 0.3691, 0.0000, -0.9294, 21.3680, 9.0720, -94.0010)
+mesh = SubResource("t272")
+
+[node name="Sign273" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.3968, 0.0000, -0.9179, 0.0000, 1.0000, 0.0000, 0.9179, 0.0000, 0.3968, 19.3540, 9.0720, -89.7190)
+mesh = SubResource("t273")
+
+[node name="Sign274" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8721, 0.0000, 0.4894, 0.0000, 1.0000, 0.0000, -0.4894, 0.0000, -0.8721, 227.6200, 9.8410, -212.1000)
+mesh = SubResource("t274")
+
+[node name="Sign275" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.4250, 0.0000, -0.9052, 0.0000, 1.0000, 0.0000, 0.9052, 0.0000, -0.4250, 170.8560, 9.8410, -193.3820)
+mesh = SubResource("t275")
+
+[node name="Sign276" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9478, 0.0000, -0.3189, 0.0000, 1.0000, 0.0000, 0.3189, 0.0000, 0.9478, 182.8910, 9.8410, -159.8390)
+mesh = SubResource("t276")
+
+[node name="Sign277" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.3020, 0.0000, -0.9533, 0.0000, 1.0000, 0.0000, 0.9533, 0.0000, 0.3020, 219.4400, 9.8410, -191.4500)
+mesh = SubResource("t277")
+
+[node name="Sign278" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.3020, 0.0000, -0.9533, 0.0000, 1.0000, 0.0000, 0.9533, 0.0000, 0.3020, 221.3740, 9.8410, -185.3440)
+mesh = SubResource("t278")
+
+[node name="Sign279" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.3020, 0.0000, -0.9533, 0.0000, 1.0000, 0.0000, 0.9533, 0.0000, 0.3020, 223.3080, 9.8410, -179.2380)
+mesh = SubResource("t279")
+
+[node name="Sign280" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9032, 0.0000, -0.4292, 0.0000, 1.0000, 0.0000, 0.4292, 0.0000, 0.9032, 226.3860, 9.8410, -175.1400)
+mesh = SubResource("t280")
+
+[node name="Sign281" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5131, 0.0000, 0.8584, 0.0000, 1.0000, -0.0000, -0.8584, 0.0000, 0.5131, 238.3340, 9.8410, -178.3200)
+mesh = SubResource("t281")
+
+[node name="Sign282" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9501, 0.0000, 0.3121, 0.0000, 1.0000, -0.0000, -0.3121, 0.0000, 0.9501, 203.9950, 21.8010, -187.9170)
+mesh = SubResource("t282")
+
+[node name="Sign283" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9764, 0.0000, -0.2160, 0.0000, 1.0000, 0.0000, 0.2160, 0.0000, -0.9764, 264.6710, 11.1650, -221.4620)
+mesh = SubResource("t283")
+
+[node name="Sign284" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9764, 0.0000, -0.2160, 0.0000, 1.0000, 0.0000, 0.2160, 0.0000, -0.9764, 258.8880, 11.1650, -220.1830)
+mesh = SubResource("t284")
+
+[node name="Sign285" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2159, 0.0000, 1.0000, -0.0000, -0.2159, 0.0000, 0.9764, 264.4930, 11.1650, -183.5360)
+mesh = SubResource("t285")
+
+[node name="Sign286" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2159, 0.0000, 1.0000, -0.0000, -0.2159, 0.0000, 0.9764, 270.2980, 11.1650, -184.8200)
+mesh = SubResource("t286")
+
+[node name="Sign287" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2159, 0.0000, 1.0000, -0.0000, -0.2159, 0.0000, 0.9764, 276.1040, 11.1650, -186.1030)
+mesh = SubResource("t287")
+
+[node name="Sign288" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.2167, 0.0000, 0.9762, 0.0000, 1.0000, 0.0000, -0.9762, 0.0000, -0.2167, 278.5630, 11.1650, -189.2960)
+mesh = SubResource("t288")
+
+[node name="Sign289" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.2167, 0.0000, 0.9762, 0.0000, 1.0000, 0.0000, -0.9762, 0.0000, -0.2167, 277.4940, 11.1650, -194.1120)
+mesh = SubResource("t289")
+
+[node name="Sign290" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.2167, 0.0000, 0.9762, 0.0000, 1.0000, 0.0000, -0.9762, 0.0000, -0.2167, 276.4250, 11.1650, -198.9290)
+mesh = SubResource("t290")
+
+[node name="Sign291" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9764, 0.0000, 0.2162, 0.0000, 1.0000, -0.0000, -0.2162, 0.0000, 0.9764, 279.7730, 11.1650, -202.0730)
+mesh = SubResource("t291")
+
+[node name="Sign292" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9879, 0.0000, 0.1548, 0.0000, 1.0000, -0.0000, -0.1548, 0.0000, 0.9879, 308.6360, 9.0100, -192.3170)
+mesh = SubResource("t292")
+
+[node name="Sign293" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2094, 0.0000, -0.9778, 0.0000, 1.0000, 0.0000, 0.9778, 0.0000, 0.2094, 294.9030, 9.0100, -207.6230)
+mesh = SubResource("t293")
+
+[node name="Sign294" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2094, 0.0000, -0.9778, 0.0000, 1.0000, 0.0000, 0.9778, 0.0000, 0.2094, 296.1810, 9.0100, -201.6540)
+mesh = SubResource("t294")
+
+[node name="Sign295" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.2094, 0.0000, -0.9778, 0.0000, 1.0000, 0.0000, 0.9778, 0.0000, 0.2094, 297.4600, 9.0100, -195.6850)
+mesh = SubResource("t295")
+
+[node name="Sign296" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9722, 0.0000, 0.2343, 0.0000, 1.0000, -0.0000, -0.2343, 0.0000, 0.9722, 300.4440, 9.0100, -193.1400)
+mesh = SubResource("t296")
+
+[node name="Sign297" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8536, 0.0000, 0.5209, 0.0000, 1.0000, -0.0000, -0.5209, 0.0000, 0.8536, -149.8200, 7.4550, 17.5370)
+mesh = SubResource("t297")
+
+[node name="Sign298" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8536, 0.0000, 0.5209, 0.0000, 1.0000, -0.0000, -0.5209, 0.0000, 0.8536, -144.0490, 7.4550, 14.0160)
+mesh = SubResource("t298")
+
+[node name="Sign299" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.6597, 0.0000, 0.7515, 0.0000, 1.0000, 0.0000, -0.7515, 0.0000, -0.6597, -142.6370, 7.4550, 6.2510)
+mesh = SubResource("t299")
+
+[node name="Sign300" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.6597, 0.0000, 0.7515, 0.0000, 1.0000, 0.0000, -0.7515, 0.0000, -0.6597, -146.6610, 7.4550, 1.6660)
+mesh = SubResource("t300")
+
+[node name="Sign301" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7462, 0.0000, -0.6657, 0.0000, 1.0000, 0.0000, 0.6657, 0.0000, -0.7462, -150.6300, 7.4550, 0.9580)
+mesh = SubResource("t301")
+
+[node name="Sign302" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7462, 0.0000, -0.6657, 0.0000, 1.0000, 0.0000, 0.6657, 0.0000, -0.7462, -154.2030, 7.4550, 4.1460)
+mesh = SubResource("t302")
+
+[node name="Sign303" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7462, 0.0000, -0.6657, 0.0000, 1.0000, 0.0000, 0.6657, 0.0000, -0.7462, -157.7770, 7.4550, 7.3340)
+mesh = SubResource("t303")
+
+[node name="Sign304" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5507, 0.0000, -0.8347, 0.0000, 1.0000, 0.0000, 0.8347, 0.0000, 0.5507, -157.9050, 7.4550, 11.6280)
+mesh = SubResource("t304")
+
+[node name="Sign305" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.5507, 0.0000, -0.8347, 0.0000, 1.0000, 0.0000, 0.8347, 0.0000, 0.5507, -154.5470, 7.4550, 16.7170)
+mesh = SubResource("t305")
+
+[node name="Sign306" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -291.7670, 9.0520, 95.4240)
+mesh = SubResource("t306")
+
+[node name="Sign307" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -286.6230, 9.0520, 92.7430)
+mesh = SubResource("t307")
+
+[node name="Sign308" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -281.4780, 9.0520, 90.0630)
+mesh = SubResource("t308")
+
+[node name="Sign309" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -276.3340, 9.0520, 87.3820)
+mesh = SubResource("t309")
+
+[node name="Sign310" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -271.1900, 9.0520, 84.7010)
+mesh = SubResource("t310")
+
+[node name="Sign311" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -266.0460, 9.0520, 82.0200)
+mesh = SubResource("t311")
+
+[node name="Sign312" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -260.9020, 9.0520, 79.3400)
+mesh = SubResource("t312")
+
+[node name="Sign313" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -292.2280, 9.0520, 30.8710)
+mesh = SubResource("t313")
+
+[node name="Sign314" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -297.1610, 9.0520, 34.0490)
+mesh = SubResource("t314")
+
+[node name="Sign315" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -302.0950, 9.0520, 37.2280)
+mesh = SubResource("t315")
+
+[node name="Sign316" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -307.0290, 9.0520, 40.4070)
+mesh = SubResource("t316")
+
+[node name="Sign317" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -311.9620, 9.0520, 43.5850)
+mesh = SubResource("t317")
+
+[node name="Sign318" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -316.8960, 9.0520, 46.7640)
+mesh = SubResource("t318")
+
+[node name="Sign319" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.8406, 0.0000, -0.5416, 0.0000, 1.0000, 0.0000, 0.5416, 0.0000, -0.8406, -321.8300, 9.0520, 49.9430)
+mesh = SubResource("t319")
+
+[node name="Sign320" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.8868, 0.0000, 0.4621, 0.0000, 1.0000, -0.0000, -0.4621, 0.0000, 0.8868, -276.3160, 9.8620, 87.4170)
+mesh = SubResource("t320")
+
+[node name="Sign321" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.9615, 0.0000, 0.2747, 0.0000, 1.0000, -0.0000, -0.2747, 0.0000, 0.9615, 269.4240, 37.2300, 28.9830)
+mesh = SubResource("t321")
+
+[node name="Sign322" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9615, 0.0000, -0.2747, 0.0000, 1.0000, 0.0000, 0.2747, 0.0000, -0.9615, 262.5760, 37.2300, 5.0170)
+mesh = SubResource("t322")
+
+[node name="Sign323" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.7326, 0.0000, -0.6806, 0.0000, 1.0000, 0.0000, 0.6806, 0.0000, -0.7326, -313.5100, 50.2520, 360.3060)
+mesh = SubResource("t323")
+
+[node name="Tree0" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(1.0459, 0.0000, -0.1722, 0.0000, 1.0600, 0.0000, 0.1722, 0.0000, 1.0459, -146.3300, 3.8400, 35.5400)
+
+[node name="Tree1" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.4594, 0.0000, 0.9995, 0.0000, 1.1000, 0.0000, -0.9995, 0.0000, 0.4594, -138.3800, 3.8400, 31.3100)
+
+[node name="Tree2" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.8818, 0.0000, -0.6408, 0.0000, 1.0900, 0.0000, 0.6408, 0.0000, -0.8818, -130.4300, 3.8500, 27.0900)
+
+[node name="Tree3" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.1390, 0.0000, -0.8487, 0.0000, 0.8600, 0.0000, 0.8487, 0.0000, -0.1390, -122.4900, 3.8600, 22.8600)
+
+[node name="Tree4" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.0769, 0.0000, 0.4573, 0.0000, 1.1700, 0.0000, -0.4573, 0.0000, -1.0769, -114.5400, 3.8500, 18.6400)
+
+[node name="Tree5" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.5610, 0.0000, 0.6650, 0.0000, 0.8700, 0.0000, -0.6650, 0.0000, 0.5610, 95.8300, 4.6500, -84.4600)
+
+[node name="Tree6" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.3921, 0.0000, 0.8763, 0.0000, 0.9600, 0.0000, -0.8763, 0.0000, 0.3921, 104.1600, 4.5500, -88.3400)
+
+[node name="Tree7" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.8982, 0.0000, 0.3921, 0.0000, 0.9800, 0.0000, -0.3921, 0.0000, -0.8982, 112.3400, 4.5200, -92.1000)
+
+[node name="Tree8" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.6152, 0.0000, -0.6841, 0.0000, 0.9200, 0.0000, 0.6841, 0.0000, -0.6152, 169.5700, 4.4700, -118.4400)
+
+[node name="Tree9" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.6317, 0.0000, 0.9249, 0.0000, 1.1200, 0.0000, -0.9249, 0.0000, -0.6317, 177.7400, 4.4400, -122.2000)
+
+[node name="Tree10" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-1.1826, 0.0000, -0.3380, 0.0000, 1.2300, 0.0000, 0.3380, 0.0000, -1.1826, 185.9200, 4.5200, -125.9600)
+
+[node name="Tree11" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.8738, 0.0000, -0.3727, 0.0000, 0.9500, 0.0000, 0.3727, 0.0000, 0.8738, 194.5100, 4.4700, -129.5800)
+
+[node name="Tree12" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.5402, 0.0000, 0.9236, 0.0000, 1.0700, 0.0000, -0.9236, 0.0000, -0.5402, 202.8300, 4.4100, -133.0100)
+
+[node name="Tree13" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.9615, 0.0000, -0.2748, 0.0000, 1.0000, 0.0000, 0.2748, 0.0000, -0.9615, 211.1500, 4.4300, -136.4500)
+
+[node name="Tree14" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.6045, 0.0000, -0.7067, 0.0000, 0.9300, 0.0000, 0.7067, 0.0000, 0.6045, 219.4700, 4.3900, -139.8800)
+
+[node name="Tree15" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.8852, 0.0000, 0.1625, 0.0000, 0.9000, 0.0000, -0.1625, 0.0000, -0.8852, 227.7900, 4.4700, -143.3100)
+
+[node name="Tree16" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.8099, 0.0000, -0.7295, 0.0000, 1.0900, 0.0000, 0.7295, 0.0000, 0.8099, 237.0000, 4.4400, -146.3700)
+
+[node name="Tree17" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.9069, 0.0000, -0.0756, 0.0000, 0.9100, 0.0000, 0.0756, 0.0000, 0.9069, 245.5900, 4.4000, -149.0700)
+
+[node name="Tree18" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.2616, 0.0000, -1.0581, 0.0000, 1.0900, 0.0000, 1.0581, 0.0000, -0.2616, 254.1700, 4.4500, -151.7800)
+
+[node name="Tree19" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(1.1201, 0.0000, 0.3712, 0.0000, 1.1800, 0.0000, -0.3712, 0.0000, 1.1201, 262.7600, 4.3300, -154.4800)
+
+[node name="Tree20" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.6174, 0.0000, -0.6271, 0.0000, 0.8800, 0.0000, 0.6271, 0.0000, 0.6174, 271.3400, 4.2700, -157.1800)
+
+[node name="Tree21" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.0802, 0.0000, -0.4229, 0.0000, 1.1600, 0.0000, 0.4229, 0.0000, 1.0802, 279.9300, 4.2800, -159.8800)
+
+[node name="Tree22" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.8463, 0.0000, -0.6547, 0.0000, 1.0700, 0.0000, 0.6547, 0.0000, -0.8463, 288.5100, 4.2900, -162.5800)
+
+[node name="Tree23" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.0688, 0.0000, 0.8673, 0.0000, 0.8700, 0.0000, -0.8673, 0.0000, -0.0688, 297.1000, 4.3700, -165.2800)
+
+[node name="Tree24" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.1862, 0.0000, 0.1812, 0.0000, 1.2000, 0.0000, -0.1812, 0.0000, -1.1862, 305.6800, 4.4000, -167.9800)
+
+[node name="Tree25" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.2682, 0.0000, 1.0048, 0.0000, 1.0400, 0.0000, -1.0048, 0.0000, 0.2682, 315.2100, 4.4000, -170.6200)
+
+[node name="Tree26" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.2236, 0.0000, 1.1077, 0.0000, 1.1300, 0.0000, -1.1077, 0.0000, -0.2236, 324.0400, 4.4000, -172.3700)
+
+[node name="Tree27" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.1714, 0.0000, -0.3031, 0.0000, 1.2100, 0.0000, 0.3031, 0.0000, 1.1714, 332.8700, 4.4400, -174.1100)
+
+[node name="Tree28" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.2417, 0.0000, 0.9910, 0.0000, 1.0200, 0.0000, -0.9910, 0.0000, -0.2417, 341.6900, 4.4200, -175.8600)
+
+[node name="Tree29" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(1.0598, 0.0000, 0.0212, 0.0000, 1.0600, 0.0000, -0.0212, 0.0000, 1.0598, 350.5200, 4.3500, -177.6100)
+
+[node name="Tree30" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.7179, 0.0000, -0.9491, 0.0000, 1.1900, 0.0000, 0.9491, 0.0000, 0.7179, 359.3500, 4.3500, -179.3600)
+
+[node name="Tree31" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.9185, 0.0000, 0.4437, 0.0000, 1.0200, 0.0000, -0.4437, 0.0000, 0.9185, 368.1800, 4.3000, -181.1100)
+
+[node name="Tree32" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.8951, 0.0000, 0.4890, 0.0000, 1.0200, 0.0000, -0.4890, 0.0000, 0.8951, 377.0100, 4.1900, -182.8600)
+
+[node name="Tree33" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.8168, 0.0000, -0.5044, 0.0000, 0.9600, 0.0000, 0.5044, 0.0000, 0.8168, 386.2000, 4.1000, -184.6400)
+
+[node name="Tree34" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.6921, 0.0000, -1.0168, 0.0000, 1.2300, 0.0000, 1.0168, 0.0000, 0.6921, 395.1000, 4.0600, -186.0000)
+
+[node name="Tree35" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.3857, 0.0000, -0.8463, 0.0000, 0.9300, 0.0000, 0.8463, 0.0000, 0.3857, 403.9900, 4.0700, -187.3500)
+
+[node name="Tree36" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.0628, 0.0000, -0.5990, 0.0000, 1.2200, 0.0000, 0.5990, 0.0000, 1.0628, 412.8900, 4.1200, -188.7100)
+
+[node name="Tree37" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.8499, 0.0000, -0.0112, 0.0000, 0.8500, 0.0000, 0.0112, 0.0000, 0.8499, 422.0400, 4.1100, -189.9700)
+
+[node name="Tree38" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.9698, 0.0000, 0.0194, 0.0000, 0.9700, 0.0000, -0.0194, 0.0000, 0.9698, 430.9700, 4.0600, -191.0700)
+
+[node name="Tree39" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.0140, 0.0000, -0.1104, 0.0000, 1.0200, 0.0000, 0.1104, 0.0000, -1.0140, 439.9100, 4.1000, -192.1700)
+
+[node name="Tree40" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.9285, 0.0000, 0.6083, 0.0000, 1.1100, 0.0000, -0.6083, 0.0000, 0.9285, 448.8400, 4.1100, -193.2700)
+
+[node name="Tree41" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.5488, 0.0000, -0.9533, 0.0000, 1.1000, 0.0000, 0.9533, 0.0000, -0.5488, 458.1100, 4.0900, -194.2500)
+
+[node name="Tree42" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.0675, 0.0000, -0.0731, 0.0000, 1.0700, 0.0000, 0.0731, 0.0000, -1.0675, 467.0700, 4.1000, -195.0000)
+
+[node name="Tree43" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.3284, 0.0000, -0.8164, 0.0000, 0.8800, 0.0000, 0.8164, 0.0000, -0.3284, -250.4600, 6.3600, -101.4500)
+
+[node name="Tree44" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.8284, 0.0000, 0.3518, 0.0000, 0.9000, 0.0000, -0.3518, 0.0000, -0.8284, -245.5400, 6.0400, -95.1800)
+
+[node name="Tree45" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.9155, 0.0000, 0.6960, 0.0000, 1.1500, 0.0000, -0.6960, 0.0000, 0.9155, -254.9500, 6.4200, -128.8800)
+
+[node name="Tree46" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.4477, 0.0000, 0.8830, 0.0000, 0.9900, 0.0000, -0.8830, 0.0000, -0.4477, -247.5700, 6.1600, -130.7900)
+
+[node name="Tree47" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.1819, 0.0000, 1.0646, 0.0000, 1.0800, 0.0000, -1.0646, 0.0000, -0.1819, -245.6800, 6.1400, -137.8800)
+
+[node name="Tree48" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.8197, 0.0000, 0.7485, 0.0000, 1.1100, 0.0000, -0.7485, 0.0000, 0.8197, -254.7300, 6.6400, -142.1100)
+
+[node name="Tree49" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(1.1128, 0.0000, 0.5239, 0.0000, 1.2300, 0.0000, -0.5239, 0.0000, 1.1128, 363.7800, 5.0700, -188.2300)
+
+[node name="Tree50" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.6365, 0.0000, 0.9698, 0.0000, 1.1600, 0.0000, -0.9698, 0.0000, 0.6365, 355.8400, 5.2500, -187.2200)
+
+[node name="Tree51" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.9807, 0.0000, -0.2803, 0.0000, 1.0200, 0.0000, 0.2803, 0.0000, -0.9807, 253.3800, 5.4300, -169.7900)
+
+[node name="Tree52" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.3294, 0.0000, 0.9336, 0.0000, 0.9900, 0.0000, -0.9336, 0.0000, -0.3294, 245.6200, 5.4400, -167.9000)
+
+[node name="Tree53" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.0610, 0.0000, -1.0582, 0.0000, 1.0600, 0.0000, 1.0582, 0.0000, 0.0610, 238.0200, 5.4200, -165.3700)
+
+[node name="Tree54" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.9253, 0.0000, -0.2151, 0.0000, 0.9500, 0.0000, 0.2151, 0.0000, -0.9253, 83.9300, 4.8700, -90.8900)
+
+[node name="Tree55" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.6551, 0.0000, -0.6460, 0.0000, 0.9200, 0.0000, 0.6460, 0.0000, -0.6551, 86.8900, 5.1400, -98.2900)
+
+[node name="Tree56" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.1031, 0.0000, 0.1236, 0.0000, 1.1100, 0.0000, -0.1236, 0.0000, -1.1031, 92.4500, 5.3300, -103.9200)
+
+[node name="Tree57" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-1.0384, 0.0000, -0.2968, 0.0000, 1.0800, 0.0000, 0.2968, 0.0000, -1.0384, 352.6900, 4.5000, -19.7900)
+
+[node name="Tree58" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.8420, 0.0000, -0.3948, 0.0000, 0.9300, 0.0000, 0.3948, 0.0000, -0.8420, 360.3600, 4.6400, -22.0700)
+
+[node name="Tree59" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.0785, 0.0000, -0.3022, 0.0000, 1.1200, 0.0000, 0.3022, 0.0000, 1.0785, 368.0300, 4.6600, -24.3400)
+
+[node name="Tree60" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.1867, 0.0000, -1.2157, 0.0000, 1.2300, 0.0000, 1.2157, 0.0000, -0.1867, 372.5600, 5.0900, -12.1200)
+
+[node name="Tree61" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.9358, 0.0000, 0.2911, 0.0000, 0.9800, 0.0000, -0.2911, 0.0000, -0.9358, 374.7600, 5.0800, -4.4300)
+
+[node name="Tree62" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.3261, 0.0000, 0.9242, 0.0000, 0.9800, 0.0000, -0.9242, 0.0000, -0.3261, 376.9600, 5.0800, 3.2700)
+
+[node name="Tree63" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.2982, 0.0000, 0.9335, 0.0000, 0.9800, 0.0000, -0.9335, 0.0000, -0.2982, 379.1600, 5.0900, 10.9600)
+
+[node name="Tree64" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.2682, 0.0000, 1.0048, 0.0000, 1.0400, 0.0000, -1.0048, 0.0000, 0.2682, 330.5000, 4.1200, -13.9500)
+
+[node name="Tree65" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.2563, 0.0000, 0.9666, 0.0000, 1.0000, 0.0000, -0.9666, 0.0000, -0.2563, 338.2400, 4.1800, -15.9700)
+
+[node name="Tree66" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.5059, 0.0000, -0.8393, 0.0000, 0.9800, 0.0000, 0.8393, 0.0000, -0.5059, 345.9900, 4.3000, -17.9900)
+
+[node name="Tree67" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.7605, 0.0000, -0.8891, 0.0000, 1.1700, 0.0000, 0.8891, 0.0000, 0.7605, -229.8300, 5.5900, -80.7000)
+
+[node name="Tree68" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.5545, 0.0000, 1.0416, 0.0000, 1.1800, 0.0000, -1.0416, 0.0000, -0.5545, -206.6000, 4.7000, -61.6300)
+
+[node name="Tree69" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.3957, 0.0000, 0.7972, 0.0000, 0.8900, 0.0000, -0.7972, 0.0000, 0.3957, -160.2900, 3.8500, 41.8200)
+
+[node name="Tree70" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.8595, 0.0000, -0.0285, 0.0000, 0.8600, 0.0000, 0.0285, 0.0000, 0.8595, -173.4000, 3.8200, 49.8300)
+
+[node name="Tree71" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(1.1990, 0.0000, 0.0480, 0.0000, 1.2000, 0.0000, -0.0480, 0.0000, 1.1990, 523.9400, 7.8300, 33.1400)
+
+[node name="Tree72" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.1098, 0.0000, 0.0222, 0.0000, 1.1100, 0.0000, -0.0222, 0.0000, 1.1098, 654.4200, 8.8200, 5.1100)
+
+[node name="Tree73" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.8835, 0.0000, -0.3209, 0.0000, 0.9400, 0.0000, 0.3209, 0.0000, -0.8835, 528.1000, 8.5100, 36.6100)
+
+[node name="Tree74" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.0382, 0.0000, 1.2394, 0.0000, 1.2400, 0.0000, -1.2394, 0.0000, 0.0382, 628.7900, 7.0700, -1.3000)
+
+[node name="Tree75" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.7437, 0.0000, 0.5911, 0.0000, 0.9500, 0.0000, -0.5911, 0.0000, -0.7437, 499.0700, 11.6100, 42.9000)
+
+[node name="Tree76" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-1.0622, 0.0000, 0.4139, 0.0000, 1.1400, 0.0000, -0.4139, 0.0000, -1.0622, 560.4100, 11.7100, 33.0800)
+
+[node name="Tree77" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.2281, 0.0000, 0.8603, 0.0000, 0.8900, 0.0000, -0.8603, 0.0000, -0.2281, 441.8500, 10.3400, 74.7200)
+
+[node name="Tree78" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.2267, 0.0000, -0.8606, 0.0000, 0.8900, 0.0000, 0.8606, 0.0000, 0.2267, 663.6400, 8.8900, 7.2200)
+
+[node name="Tree79" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.7985, 0.0000, 0.2915, 0.0000, 0.8500, 0.0000, -0.2915, 0.0000, 0.7985, 577.5000, 13.6600, -241.0600)
+
+[node name="Tree80" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(1.0190, 0.0000, -0.0440, 0.0000, 1.0200, 0.0000, 0.0440, 0.0000, 1.0190, 653.0400, 13.4200, -239.0100)
+
+[node name="Tree81" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.0881, 0.0000, -1.0664, 0.0000, 1.0700, 0.0000, 1.0664, 0.0000, -0.0881, 370.7600, 12.7500, -239.4600)
+
+[node name="Tree82" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.9768, 0.0000, -0.1608, 0.0000, 0.9900, 0.0000, 0.1608, 0.0000, 0.9768, 595.5400, 11.0900, -236.5100)
+
+[node name="Tree83" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.6500, 0.0000, 0.9121, 0.0000, 1.1200, 0.0000, -0.9121, 0.0000, -0.6500, 370.9700, 16.9300, -246.2400)
+
+[node name="Tree84" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(1.0000, 0.0000, 0.0000, 0.0000, 1.0000, 0.0000, -0.0000, 0.0000, 1.0000, 632.5400, 11.5800, -234.2800)
+
+[node name="Tree85" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.0622, 0.0000, -1.0782, 0.0000, 1.0800, 0.0000, 1.0782, 0.0000, 0.0622, 406.9000, 9.0700, -231.2100)
+
+[node name="Tree86" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.2177, 0.0000, 0.0751, 0.0000, 1.2200, 0.0000, -0.0751, 0.0000, -1.2177, 589.3500, 10.2200, -235.5300)
+
+[node name="Tree87" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-1.0402, 0.0000, 0.4665, 0.0000, 1.1400, 0.0000, -0.4665, 0.0000, -1.0402, 528.2800, 9.3400, -230.2400)
+
+[node name="Tree88" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.6834, 0.0000, 0.5544, 0.0000, 0.8800, 0.0000, -0.5544, 0.0000, -0.6834, 567.2200, 25.1700, 316.9300)
+
+[node name="Tree89" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.7043, 0.0000, 0.6073, 0.0000, 0.9300, 0.0000, -0.6073, 0.0000, -0.7043, 573.4900, 23.8300, 290.8700)
+
+[node name="Tree90" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.9462, 0.0000, 0.1624, 0.0000, 0.9600, 0.0000, -0.1624, 0.0000, 0.9462, 581.5800, 25.2300, 289.1800)
+
+[node name="Tree91" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.7250, 0.0000, 0.7317, 0.0000, 1.0300, 0.0000, -0.7317, 0.0000, 0.7250, 545.7800, 27.5900, -323.2100)
+
+[node name="Tree92" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.0946, 0.0000, -1.1461, 0.0000, 1.1500, 0.0000, 1.1461, 0.0000, -0.0946, 527.3400, 25.7600, 305.2500)
+
+[node name="Tree93" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.7282, 0.0000, -0.6559, 0.0000, 0.9800, 0.0000, 0.6559, 0.0000, 0.7282, 377.7800, 5.2200, 29.3800)
+
+[node name="Tree94" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.5932, 0.0000, -1.0546, 0.0000, 1.2100, 0.0000, 1.0546, 0.0000, -0.5932, 295.0900, 23.5600, 300.2200)
+
+[node name="Tree95" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.9700, 0.0000, 0.7399, 0.0000, 1.2200, 0.0000, -0.7399, 0.0000, -0.9700, 305.0000, 23.5700, 296.2200)
+
+[node name="Tree96" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.9712, 0.0000, 0.7383, 0.0000, 1.2200, 0.0000, -0.7383, 0.0000, 0.9712, 283.9600, 23.5800, 304.2000)
+
+[node name="Tree97" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.9046, 0.0000, -0.8481, 0.0000, 1.2400, 0.0000, 0.8481, 0.0000, 0.9046, 310.9200, 20.6600, 247.9500)
+
+[node name="Tree98" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.5493, 0.0000, -0.9875, 0.0000, 1.1300, 0.0000, 0.9875, 0.0000, 0.5493, 295.8700, 22.2300, 269.6200)
+
+[node name="Tree99" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-1.0448, 0.0000, 0.4561, 0.0000, 1.1400, 0.0000, -0.4561, 0.0000, -1.0448, 310.2800, 23.2600, 287.5300)
+
+[node name="Tree100" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.7804, 0.0000, -0.7465, 0.0000, 1.0800, 0.0000, 0.7465, 0.0000, 0.7804, 290.4000, 23.5000, 301.3900)
+
+[node name="Tree101" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.8856, 0.0000, -0.8391, 0.0000, 1.2200, 0.0000, 0.8391, 0.0000, -0.8856, 299.5800, 23.3600, 292.9000)
+
+[node name="Tree102" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.2131, 0.0000, 0.9565, 0.0000, 0.9800, 0.0000, -0.9565, 0.0000, -0.2131, 324.7600, 19.2200, 226.3900)
+
+[node name="Tree103" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.1711, 0.0000, 0.2619, 0.0000, 1.2000, 0.0000, -0.2619, 0.0000, 1.1711, 336.8800, 19.7500, 231.0500)
+
+[node name="Tree104" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.7735, 0.0000, -0.8100, 0.0000, 1.1200, 0.0000, 0.8100, 0.0000, -0.7735, 317.6600, 20.8900, 249.2000)
+
+[node name="Tree105" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.0743, 0.0000, 0.9170, 0.0000, 0.9200, 0.0000, -0.9170, 0.0000, 0.0743, 244.0800, 23.1700, 220.3600)
+
+[node name="Tree106" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.1896, 0.0000, 0.1575, 0.0000, 1.2000, 0.0000, -0.1575, 0.0000, -1.1896, 256.2600, 19.0100, 187.9200)
+
+[node name="Tree107" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.6247, 0.0000, 0.8063, 0.0000, 1.0200, 0.0000, -0.8063, 0.0000, -0.6247, 140.6000, 13.0100, 123.9600)
+
+[node name="Tree108" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-1.0318, 0.0000, 0.5929, 0.0000, 1.1900, 0.0000, -0.5929, 0.0000, -1.0318, 132.6500, 12.5600, 125.0700)
+
+[node name="Tree109" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.8531, 0.0000, 0.8439, 0.0000, 1.2000, 0.0000, -0.8439, 0.0000, 0.8531, 3.0500, 10.2300, 141.8700)
+
+[node name="Tree110" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(1.1272, 0.0000, 0.0790, 0.0000, 1.1300, 0.0000, -0.0790, 0.0000, 1.1272, 96.0100, 18.6000, 174.5800)
+
+[node name="Tree111" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.0910, 0.0000, -1.0360, 0.0000, 1.0400, 0.0000, 1.0360, 0.0000, 0.0910, -89.1500, 15.7900, 192.5500)
+
+[node name="Tree112" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.0503, 0.0000, -0.9587, 0.0000, 0.9600, 0.0000, 0.9587, 0.0000, -0.0503, -149.5200, 12.5800, 217.3000)
+
+[node name="Tree113" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.6231, 0.0000, 0.7693, 0.0000, 0.9900, 0.0000, -0.7693, 0.0000, 0.6231, 19.4700, 16.3800, -191.8300)
+
+[node name="Tree114" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.1016, 0.0000, 1.1355, 0.0000, 1.1400, 0.0000, -1.1355, 0.0000, -0.1016, -120.2300, 24.7400, 327.8900)
+
+[node name="Tree115" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-1.0231, 0.0000, -0.4306, 0.0000, 1.1100, 0.0000, 0.4306, 0.0000, -1.0231, -103.0200, 25.5600, 316.6400)
+
+[node name="Tree116" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(1.1464, 0.0000, -0.1770, 0.0000, 1.1600, 0.0000, 0.1770, 0.0000, 1.1464, -137.9100, 23.5400, -210.3500)
+
+[node name="Tree117" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.3159, 0.0000, -1.1991, 0.0000, 1.2400, 0.0000, 1.1991, 0.0000, 0.3159, -144.4600, 13.3300, -126.7000)
+
+[node name="Tree118" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.0339, 0.0000, -0.5035, 0.0000, 1.1500, 0.0000, 0.5035, 0.0000, 1.0339, -285.0100, 13.8500, -170.8600)
+
+[node name="Tree119" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.6008, 0.0000, 0.8611, 0.0000, 1.0500, 0.0000, -0.8611, 0.0000, -0.6008, -183.6400, 9.6900, -139.0100)
+
+[node name="Tree120" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.0436, 0.0000, -1.1592, 0.0000, 1.1600, 0.0000, 1.1592, 0.0000, 0.0436, -284.2700, 27.8500, -305.2300)
+
+[node name="Tree121" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(0.9271, 0.0000, -0.6805, 0.0000, 1.1500, 0.0000, 0.6805, 0.0000, 0.9271, -280.2500, 9.3200, 285.2500)
+
+[node name="Tree122" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.4657, 0.0000, -0.8280, 0.0000, 0.9500, 0.0000, 0.8280, 0.0000, -0.4657, -340.3600, 18.2700, -133.4600)
+
+[node name="Tree123" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(-0.6679, 0.0000, -0.6327, 0.0000, 0.9200, 0.0000, 0.6327, 0.0000, -0.6679, -293.3800, 13.8800, -115.6900)
+
+[node name="Tree124" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(-0.5585, 0.0000, -0.7311, 0.0000, 0.9200, 0.0000, 0.7311, 0.0000, -0.5585, -255.3600, 9.0700, -79.7300)
+
+[node name="Tree125" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(1.2226, 0.0000, 0.1350, 0.0000, 1.2300, 0.0000, -0.1350, 0.0000, 1.2226, -260.6400, 10.9300, -77.4600)
+
+[node name="Tree126" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.6595, 0.0000, -0.7113, 0.0000, 0.9700, 0.0000, 0.7113, 0.0000, 0.6595, -348.8300, 19.1900, -134.2000)
+
+[node name="Tree127" parent="Trees" instance=ExtResource("prop_tree_b")]
+transform = Transform3D(1.1340, 0.0000, 0.3261, 0.0000, 1.1800, 0.0000, -0.3261, 0.0000, 1.1340, -267.8300, 14.2300, -71.3700)
+
+[node name="Tree128" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(0.1158, 0.0000, -0.9026, 0.0000, 0.9100, 0.0000, 0.9026, 0.0000, 0.1158, -275.1700, 12.8600, -36.6300)
+
+[node name="Tree129" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.4826, 0.0000, -1.0877, 0.0000, 1.1900, 0.0000, 1.0877, 0.0000, 0.4826, -390.2600, 22.2000, -21.8700)
+
+[node name="Tree130" parent="Trees" instance=ExtResource("prop_tree_c")]
+transform = Transform3D(-0.8566, 0.0000, -0.4334, 0.0000, 0.9600, 0.0000, 0.4334, 0.0000, -0.8566, -347.1000, 14.9700, -4.7900)
+
+[node name="Tree131" parent="Trees" instance=ExtResource("prop_tree_a")]
+transform = Transform3D(0.8266, 0.0000, 0.3018, 0.0000, 0.8800, 0.0000, -0.3018, 0.0000, 0.8266, -398.7400, 17.6800, -15.8600)

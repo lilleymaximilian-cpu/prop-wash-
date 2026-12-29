@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "car_black"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.0314, 0.0353, 0.0392, 1)
+metallic = 0.0
+roughness = 0.15

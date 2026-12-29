@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "line_yellow"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.8235, 0.6353, 0.1176, 1)
+metallic = 0.0
+roughness = 0.7
+render_priority = 1

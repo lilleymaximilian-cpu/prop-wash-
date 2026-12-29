@@ -1,0 +1,60 @@
+config_version=5
+
+[application]
+
+config/name="Quayside Drive"
+config/description="Newcastle Quayside, to drive round. First stretch."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/size/mode=3
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[importer_defaults]
+
+scene={
+"import_script/path": "res://scripts/import_glb.gd",
+"meshes/light_baking": 0,
+"animation/import": false
+}
+texture={
+"compress/mode": 2,
+"mipmaps/generate": true
+}
+
+[physics]
+
+common/physics_ticks_per_second=120
+3d/physics_engine="Jolt Physics"
+common/physics_interpolation=true
+
+[rendering]
+
+anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/screen_space_aa=1
+textures/default_filters/anisotropic_filtering_level=4
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+environment/ssao/quality=2
+global_illumination/sdfgi/probe_ray_count=1
+textures/vram_compression/import_s3tc_bptc=true
+
+[shader_globals]
+
+wetness={
+"type": "float",
+"value": 0.0
+}
+night={
+"type": "float",
+"value": 0.0
+}
+indoor={
+"type": "float",
+"value": 0.35
+}

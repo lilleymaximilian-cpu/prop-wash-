@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "sign_blue"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.0588, 0.3059, 0.6353, 1)
+metallic = 0.0
+roughness = 0.4
