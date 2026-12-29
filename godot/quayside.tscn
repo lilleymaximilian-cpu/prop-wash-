@@ -128,7 +128,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t5"]
 material = ExtResource("m_sign_warm")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -792,7 +792,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t88"]
 material = ExtResource("m_sign_warm")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -904,7 +904,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t102"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -976,7 +976,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t111"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1080,7 +1080,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t124"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1272,7 +1272,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t148"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1280,7 +1280,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t149"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1320,7 +1320,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t154"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1424,7 +1424,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t167"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1792,7 +1792,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t213"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2000,7 +2000,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t239"]
 material = ExtResource("m_sign_warm")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2024,7 +2024,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t242"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2048,7 +2048,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t245"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2136,7 +2136,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t256"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2368,7 +2368,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t285"]
 material = ExtResource("m_sign_warm")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2400,7 +2400,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t289"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2432,7 +2432,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t293"]
 material = ExtResource("m_sign_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2640,7 +2640,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t319"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2688,7 +2688,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t325"]
 material = ExtResource("m_sign_warm")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2760,7 +2760,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t334"]
 material = ExtResource("m_sign_warm")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2784,7 +2784,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t337"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3040,7 +3040,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t369"]
 material = ExtResource("m_alu_white")
-text = "Bar Loco"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913

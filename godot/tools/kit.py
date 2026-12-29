@@ -38,7 +38,7 @@ S = dict(
     parking=style(wall='concrete_pale', ground='concrete', fh=2.8, gh=3.0, bay=5., w=4.6, h=1.5, sill=1.0, nx=1, deep=.4, glass='black', frame='steel'),
 )
 SHOPCOL = ['iron', 'paint_teal', 'paint_blue', 'alu_grey', 'alu_dark', 'black', 'sandstone_pale']
-SHOPS = ['Bridge Coffee', 'Quay Ingredient', 'North Shore', 'The Tide Room', 'Keel & Co', 'Riverhouse', 'Bar Loco', 'Sandhill Kitchen', 'Vault 39', 'Broad Chare', 'Ferry & Finch', 'Slack Water']
+SHOPS = ['Bridge Coffee', 'Quay Ingredient', 'North Shore', 'The Tide Room', 'Keel & Co', 'Riverhouse', 'Bar Tideway', 'Sandhill Kitchen', 'Vault 39', 'Broad Chare', 'Ferry & Finch', 'Slack Water']
 
 def shopfront(F, u0, u1, h, rnd, named=True):
     """A modern shop or restaurant front: big glass, stall riser, slim frame, fascia with a lit name."""
