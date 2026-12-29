@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/raw/
+.venv/
+__pycache__/
+.env
+test-results/
+data/work/
+data/*.log

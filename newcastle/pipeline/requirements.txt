@@ -1,0 +1,10 @@
+numpy
+scipy
+shapely>=2
+pyproj
+convertbng>=2
+pyarrow
+pillow
+mapbox_earcut>=1
+requests
+zstandard

@@ -1,0 +1,29 @@
+{
+  "name": "newcastle-drive",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "npm install --no-audit --no-fund && vite build && vite preview --port 4173 --open",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "data": "bash pipeline/run.sh",
+    "test": "vitest run",
+    "test:drive": "node tests/drive.mjs",
+    "shots": "node tests/shots.mjs"
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "3d-tiles-renderer": "^0.5.5",
+    "n8ao": "^2.1.2",
+    "postprocessing": "^6.39.6",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.170.0",
+    "typescript": "^7.1.2",
+    "vite": "^6.4.6",
+    "vitest": "^5.1.2"
+  }
+}
