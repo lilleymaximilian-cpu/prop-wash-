@@ -115,19 +115,26 @@ export function facadeMaterial(col: DataArrayTexture, nor: DataArrayTexture, lay
         vec3 wall = tx * vT * (.70 + .36 * grime) * mix(1., .80 + .35 * vn(vec2(vM.y * 3.1, 2.)), .8);
         vec2 f = fract(vU);
         vec3 room = mix(vec3(.030, .034, .038), vec3(.09, .085, .075), r2);
-        if (shop) { float dep = smoothstep(.1, .75, f.y); room = mix(vec3(.17, .15, .12), vec3(.05), dep) * (.6 + .8 * vn(vec2(vU.x * 9. + vM.y, vU.y * 7.))); }
+        if (shop) { // look past the glass: a lit back wall, shelves and stock, sliding with the view like a real room
+          vec3 wn1 = normalize(vN0), tw1 = abs(wn1.y) > .98 ? vec3(1,0,0) : normalize(cross(vec3(0,1,0), wn1)), rv = normalize(vW - cameraPosition); float into = max(.25, -dot(rv, wn1));
+          vec2 par = vec2(dot(rv, tw1), rv.y) / into; vec2 b0 = vec2(vU.x * 3.6, f.y * 3.6) + par * vec2(1.9, 1.9), sh = vec2(vU.x * 3.6, f.y * 3.6) + par * vec2(.75, .75);
+          float back = smoothstep(3.9, .4, b0.y) * .5 + .5; room = mix(vec3(.050, .042, .034), vec3(.085, .078, .068), r2) * back; float rib = step(.93, fract(b0.x * .5)); room *= 1. - rib * .35;
+          for (int i = 0; i < 2; i++) { vec2 g = (i == 0 ? b0 : sh) * vec2(2.4, i == 0 ? 1.7 : 1.25); vec2 id = floor(g), q = fract(g); float h = h21(id + vM.y * 13. + float(i) * 31.), tall = .25 + .65 * h21(id + 5.3); float lim = i == 0 ? 5.2 : 1.9;
+            float on1 = step(q.y, tall) * step(.10, q.x) * step(q.x, .30 + .6 * h) * step(g.y, lim) * step(.22, h); vec3 cg = .5 + .5 * cos(6.283 * (h21(id + 2.1) + vec3(0., .33, .67))); cg = mix(vec3(dot(cg, vec3(.33))), cg, .42); room = mix(room, cg * (i == 0 ? .085 : .12) * (.7 + .5 * q.y), on1);
+            float plank = step(q.y, .07) * step(g.y, lim + .1); room = mix(room, vec3(.16, .12, .08), plank * .9); }
+          float lampr = smoothstep(.20, .02, length(vec2(fract(b0.x * .55) - .5, (b0.y - 3.7) * .9))); room += vec3(.9, .8, .6) * lampr * .35 * (.25 + uNight); }
         else if (r1 > .52) { float drop = .35 + r2 * .5; float bl = step(1. - drop * .62, f.y); room = mix(room, vec3(.46, .43, .38) * (.7 + .5 * r3), bl * .8); }
         diffuseColor.rgb = mix(wall, room, glass);
         rT = mix(rT, .06, glass);
         float on = shop ? step(.25, r3) : step(.66, r3);
         vec3 warm = mix(vec3(1., .66, .34), vec3(.86, .92, 1.), step(.72, r2));
-        glow = glass * on * uNight * warm * (shop ? 1.15 : .62) * (.35 + room * 5.);`)
+        glow = glass * on * uNight * warm * (shop ? .45 + room * 9. : .62 * (.35 + room * 5.));`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(rT, rT * .6, uWet * .5);`)
       .replace('#include <normal_fragment_maps>', `
         vec3 wn0 = normalize(vN0); vec3 tw = abs(wn0.y) > .98 ? vec3(1,0,0) : normalize(cross(vec3(0,1,0), wn0)); vec3 bw = cross(wn0, tw);
         vec3 wob = glass > .5 ? vec3((vn(vU * 3.1 + vM.y) - .5) * .05, (vn(vU * 2.7 - vM.y) - .5) * .05, 1.) : nT;
         normal = normalize((viewMatrix * vec4(normalize(tw * wob.x + bw * wob.y + wn0 * wob.z), 0.)).xyz);`)
-      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n material.specularColor = mix(material.specularColor, vec3(.16), glass);`)
+      .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>\n material.specularColor = mix(material.specularColor, vec3(shop ? .085 : .16), glass);`)
       .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += glow;`)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>\n${LAMP_LIGHT}`);
   };

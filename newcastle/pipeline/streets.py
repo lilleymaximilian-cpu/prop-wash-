@@ -313,6 +313,23 @@ def furniture():
         c = q.exterior.intersection(shapely.box(X0 + 1, Y0 + 1, X1 - 1, Y1 - 1)).difference(unary_union([fp.buffer(.5), deck_area.buffer(1)]))
         for u in getattr(c, 'geoms', [c]):
             if u.length > 2: v = np.array(shapely.segmentize(u.simplify(.15), 5).coords); walls.append(dict(k='quay', h=1.1, p=np.round(np.column_stack([v, hat(*v.T) + .1]), 2).ravel().tolist()))
+    # Barriers where a road runs along the top of a drop, as at the sunken motorway.
+    alt_ = shapely.STRtree([w['line'] for w in ws])
+    def lane_near(i, x, y): q_ = shapely.Point(x, y); return any(j != i and not ws[j]['rail'] and ws[j]['line'].distance(q_) < ws[j]['w'] / 2 + .5 for j in alt_.query(q_.buffer(9)))
+    nb_ = 0; solidw = unary_union([road_area.buffer(.15), deck_area.buffer(.3), fp.buffer(.3)]); shapely.prepare(solidw); wet_ = G['river'].buffer(2); shapely.prepare(wet_)
+    for i, w in enumerate(ws):
+        if w['rail'] or w['cls'] in ('pedestrian',): continue
+        p = paths[i]; S_ = np.arange(1, p.L, 2.0)
+        for sd in (1, -1):
+            run = []
+            def close_():
+                if len(run) >= 3: walls.append(dict(k='wall', h=.85, p=np.round(np.array(run), 2).ravel().tolist()))
+                run.clear()
+            for s in S_:
+                x, y, z, *_ = (float(v) for v in p.at(s, (w['w'] / 2 + 1.0) * sd)); X, Y, *_ = (float(v) for v in p.at(s, (w['w'] / 2 + 5.0) * sd)); h0 = float(hat(x, y))
+                if X0 + 6 < X < X1 - 6 and Y0 + 6 < Y < Y1 - 6 and abs(z - h0) < .6 and h0 - float(hat(X, Y)) > 1.4 and not shapely.contains_xy(solidw, x, y) and not shapely.contains_xy(wet_, x, y) and not lane_near(i, x, y): run.append([x, y, h0])
+                else: close_()
+            nb_ += 1 if len(run) >= 3 else 0; close_()
     json.dump(walls, open(OUT / 'walls.json', 'w'), separators=(',', ':'))
     # Parked cars: along quieter streets, and in the car parks.
     pk = []; mt_ = shapely.STRtree([ws[i]['line'] for i in main])
@@ -445,7 +462,7 @@ if __name__ == '__main__':
         if w['name'] in ('Tyne Bridge', 'Swing Bridge', 'High Level Bridge') and w['layer'] > 0 : lines.setdefault(w['name'] + (' rail' if w['rail'] else ''), []).append(np.round(np.column_stack([P[w['idx']], Z[w['idx']]]), 2).tolist())
     ml = [np.round(np.array(w['line'].coords), 2).tolist() for w in foot if w['name'] and 'Millen' in w['name'] and w['layer'] > 0]
     tb = next(r for r in load('building') if (r['sources'][0]['record_id'] or '').startswith('w142322456@')); hand['theatre'] = dict(name='Theatre Royal', rings=[np.round(c, 2).tolist() for c in ring_pts(tb['g'])], c=[round(v, 2) for v in tb['g'].centroid.coords[0]])
-    json.dump(dict(buildings=hand, bridges=br, lines=lines, millennium=ml, river=[np.round(np.array(q.exterior.simplify(1).coords), 1).tolist() for q in getattr(G['river'], 'geoms', [G['river']])]), open(OUT / 'landmarks.json', 'w'), separators=(',', ':'))
+    json.dump(dict(jetty=[np.round(np.array(q.exterior.coords)[:-1], 2).tolist() for q in G['jetty']], buildings=hand, bridges=br, lines=lines, millennium=ml, river=[np.round(np.array(q.exterior.simplify(1).coords), 1).tolist() for q in getattr(G['river'], 'geoms', [G['river']])]), open(OUT / 'landmarks.json', 'w'), separators=(',', ':'))
     im = {'grass': G['grass'].simplify(1), 'water': wet.simplify(1), 'buildings': fp.simplify(.6)}
     json.dump({k: [np.round(np.array(q.exterior.coords), 0 if k != 'buildings' else 1).ravel().tolist() for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > 20] for k, g in im.items()}, open(OUT / 'minimap.json', 'w'), separators=(',', ':'))
     for t in tp: print(t['name'], '| from', t['street'], t['d'], 'm', (t['x'], t['y'], t['z']))
