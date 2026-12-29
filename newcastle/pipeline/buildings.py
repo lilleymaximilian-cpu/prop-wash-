@@ -11,6 +11,7 @@ from shapely import STRtree
 import mapbox_earcut as earcut
 from PIL import Image, ImageDraw, ImageFont
 from common import *
+import lidar
 from chunkio import *
 
 H = np.load(WORK / 'H.npy'); NYY, NXX = H.shape
@@ -47,7 +48,7 @@ KNOWN = {'Hadrians Tower': (82, 'glass'), '55 Degrees North': (39, 'sixties'), '
     'Newcastle City Centre Police': (18, 'cladding'), 'Armstrong Building': (18, 'victorian'), 'William Leech': (16, 'sixties'), 'The View': (60, 'cladding'), 'Manors Car Park': (14, 'carpark'), "St Ann's Car Park": (14, 'carpark'), 'Law Courts': (20, 'stone'),
     'TJ Hughes': (19, 'interwar'), 'Newcastle Central Telephone': (24, 'sixties'), 'Philip Robinson': (17, 'warehouse'), 'Tyneside Cinema': (17, 'interwar')}
 # Modelled by hand in the game instead.
-HAND = {'r2364042': 'civic', 'w549153868': 'haymarket', 'w142322455': 'grainger', 'w145633296': 'cathedral', 'w91964592': 'blackgate', 'w91964590': 'keep', 'w36971484': 'glasshouse', 'w28872801': 'station', 'r1698564': 'stadium', 'w1460548300': 'spire', 'w142322456': 'theatre'}
+HAND = {'r2364042': 'civic', 'w132648895': 'haymarket', 'w142322455': 'grainger', 'w145633296': 'cathedral', 'w91964592': 'blackgate', 'w91964590': 'keep', 'w36971484': 'glasshouse', 'w28872801': 'station', 'r1698564': 'stadium', 'w1460548300': 'spire', 'w142322456': 'theatre'}
 
 def zone(x, y):
     p = shapely.Point(x, y)
@@ -118,6 +119,7 @@ def main():
     tags = json.loads((RAW / 'osm-tags.json').read_text())
     area = shapely.box(X0 + 1, Y0 + 1, X1 - 1, Y1 - 1)
     river = pickle.load(open(WORK / 'ground.pkl', 'rb'))['river']; shapely.prepare(river)
+    road = unary_union([gd['car']]).difference(lidar.OVER).buffer(.6); shapely.prepare(road)
     B = []
     parts = pq.read_table(RAW / 'overture-building_part.parquet').to_pylist()
     for r in pq.read_table(RAW / 'overture-building.parquet').to_pylist() + [dict(p, part=1, **{'class': None}) for p in parts]:
@@ -126,6 +128,11 @@ def main():
         g = g.buffer(0).simplify(.12)
         if not area.contains(g) or g.area < 9: continue
         w = (r['sources'][0]['record_id'] or '').split('@')[0]; t = tags.get(w, {})
+        # Trim what laps on to a street or the side of a bridge, unless the road is known to pass beneath the building.
+        if w not in HAND and not passage.intersects(g):
+            for z_ in (lidar.OVER, road):
+                if z_ is road or g.intersection(z_).area < .4 * g.area:
+                    if g.intersection(z_).area > .3: q_ = g.difference(z_); g = max(getattr(q_, 'geoms', [q_]), key=lambda k: k.area) if q_.area > 9 else g
         if r['class'] == 'roof' or t.get('building') == 'roof': kind = 'canopy'
         else: kind = 'building'
         if t.get('location') == 'underground' or (t.get('layer') or '0').startswith('-'): continue
@@ -135,7 +142,7 @@ def main():
     tree = STRtree([b['g'] for b in B]); 
     # Nothing generic inside a landmark's own footprint.
     hu = unary_union([b['g'] for b in B if b['id'] in HAND]); shapely.prepare(hu); B = [b for b in B if b['id'] in HAND or b['g'].intersection(hu).area < .5 * b['g'].area]; tree = STRtree([b['g'] for b in B])
-    hand = {}
+    hand = {}; capped = []
     for b in B:
         r = rnd(b['id']); b['r'] = r
         if b['id'] in HAND: hand[HAND[b['id']]] = b; b['kind'] = 'hand'; b['top'] = 12; b['style'] = 'stone'; continue
@@ -160,11 +167,26 @@ def main():
             if a < 45: n = 1
             elif a < 110 and b['style'] not in ('georgian', 'venetian', 'terrace'): n = min(n, 2)
             h = s['gh'] + (n - 1) * s['fh']; src = 'typical'
-        b['h'], b['src'] = float(h), src
+        b['h'], b['src'] = float(h), src; b['rise'] = None; q = lidar.roof(b['g']) if b['kind'] == 'building' and not b['part'] else None
+        # The survey wins, unless it plainly shows an older, lower building than the one mapped since.
+        if q and not (src in ('published', 'osm height', 'osm levels') and q['top'] - q['ground'] < .55 * h):
+            b['flat'] = q['flat'] > .55 or b['g'].area > 2600; b['src'] = 'lidar'; w = 4 * b['g'].area / b['g'].length
+            if b['flat']: b['main'] = q['p25'] if q['p75'] - q['p25'] > 3 else q['mid']
+            else: b['main'] = max(q['ground'] + 2.4, min(q['p10'] - .4, q['top'] - .8)); b['rise'] = float(np.clip(q['top'] - b['main'], .8, max(1.5, w * .6))); b['main'] = max(b['main'], q['top'] - b['rise'])
+            if b['g'].area > 260: b['up'] = lidar.upper(b['g'], b['main'] + (b['rise'] or 0))
         q = np.concatenate(list(ring_pts(b['g']))); hz = hat(q[:, 0], q[:, 1]); b['lo'], b['hi'] = hz.min(), hz.max()
         b['ref'] = min(b['hi'], b['lo'] + 3.6); b['top'] = b['ref'] + b['h']
-        st = b['tags'].get('min_height')
+        if 'main' in b: b['h'] = max(2.4, b['main'] - b['ref']); b['top'] = b['ref'] + b['h']
+        st = b['tags'].get('min_height'); lid = lidar.ceiling(b['g'])
+        under = b['g'].intersection(lidar.OVER).area / b['g'].area if lid is not None else 0
+        if under < .4: lid = None
+        if lid is not None and b['top'] + (b['rise'] or 0) > lid and lid > b['ref'] - 1: b['rise'] = None; b['flat'] = True; b['top'] = max(lid - 1, b['ref'] + 1.5); b['h'] = b['top'] - b['ref']; b['up'] = [u for u in b.get('up', []) if not shapely.intersects(u[0], lidar.OVER)]; capped.append(b['name'] or b['id'])
         if b['kind'] == 'canopy': b['h'] = max(3.2, min(b['h'], 6)); b['top'] = b['ref'] + b['h']
+    print(len(capped), 'kept below a bridge', capped[:12])
+    # Towers and upper storeys set back on a lower block.
+    for b in list(B):
+        for k, (p, z) in enumerate(b.get('up', [])):
+            B.append(dict(b, id=f"{b['id']}+{k}", g=p, h=z - b['top'], ref=b['top'], top=z, rise=None, flat=True, up=[], part=None, over=True, r=rnd(b['id'] + str(k))))
     # Shopfronts where there really are shops, bars and cafes.
     PL = []
     for p in pq.read_table(RAW / 'overture-place.parquet').to_pylist():
@@ -212,7 +234,7 @@ def main():
         flat_poly(key, p, z1, T['felt'], tint, seed)
 
     stats = collections.Counter(); shops = 0; meta = []
-    solids = [b for b in B if b['kind'] != 'canopy']; ST = STRtree([b['g'] for b in solids])
+    solids = [b for b in B if b['kind'] != 'canopy' and not b.get('over') and not (b['part'] and not (b['tags'].get('height') or b['n']))]; ST = STRtree([b['g'] for b in solids])
     for b in B:
         if b['kind'] == 'hand': continue
         r, s, g = b['r'], STYLE[b['style']], b['g']; key = (int((b['c'][0] - X0) // CHUNK), int((b['c'][1] - Y0) // CHUNK)); seed = int(r.integers(1, 255))
@@ -240,6 +262,14 @@ def main():
             inside = g.intersection(passage)
             if inside.area > 3 and b['h'] > 6: bodies = [(g.difference(passage), None), (inside, max(ref, float(np.max(hat(*np.array(inside.convex_hull.exterior.coords).T)))) + 4.7)]
             elif inside.area > 3: bodies = [(g.difference(passage), None)]
+        if b.get('over'):      # a tower standing on its base: windows all the way up from the base's roof
+            bodies = []; nf = max(1, round((top - ref) / s['fh'])); blk = TILES[blank]
+            for c in ring_pts(g):
+                for a, q in zip(c, np.roll(c, -1, 0)):
+                    e = q - a; L = np.hypot(*e)
+                    if L < .05: continue
+                    n = np.array([e[1], -e[0]]) / L; t0 = blank if L < 1.7 else up; w0 = TILES[t0]['w']
+                    wall(key, a, q, ref - .05, ref - .05, top, n, t0, 0, L / w0 if t0 == blank else max(1, round(L / w0)), 0, 0, (top - ref) / blk['h'] if t0 == blank else nf, tint, seed)
         for gg, lift in bodies:
             for c in ring_pts(gg):
                 # Straighten: merge edges that carry on in the same direction.
@@ -303,6 +333,7 @@ def main():
         rs = b['tags'].get('roof:shape')
         if rs in ('gabled', 'hipped', 'pyramidal'): rk = 'pitched'
         if rs == 'flat': rk = 'flat'
+        if 'flat' in b and b['kind'] == 'building' and rk not in ('mansard',) and not rs: rk = 'flat' if b['flat'] else ('pitched' if rk == 'flat' else rk)
         for p in P:
             if rk in ('flat',) or p.area < 12 or (rk == 'pitched' and p.area > 2600):
                 e = .9 if b['h'] > 5 else .25
@@ -335,7 +366,7 @@ def main():
                     if np.hypot(*(bb - a)) < np.hypot(*(c - bb)): a, bb, c, d = bb, c, d, a
                     W, L = np.hypot(*(c - bb)), np.hypot(*(bb - a))
                     if W < (24 if rk != 'metal' else 60):
-                        rise = W / 2 * tan; m0, m1 = (a + d) / 2, (bb + c) / 2; hip = rk == 'pitched' and L / W < 1.9 and r.random() < .5; ax = (m1 - m0) / L
+                        rise = b['rise'] or W / 2 * tan; m0, m1 = (a + d) / 2, (bb + c) / 2; hip = rk == 'pitched' and L / W < 1.9 and r.random() < .5; ax = (m1 - m0) / L
                         r0, r1 = (m0 + ax * W * .45, m1 - ax * W * .45) if hip else (m0, m1)
                         def zf(v):
                             dd = np.abs((v - m0) @ np.array([-ax[1], ax[0]])); z = top + np.maximum(0, rise * (1 - dd / (W / 2)))
@@ -363,7 +394,7 @@ def main():
                         dmax = d
                     d = min(dmax, 3 if rk == 'mansard' else 6.5)
                     if d < .8: flat_poly(key, p, top, T['felt'], tint, seed); continue
-                    inn = p.buffer(-d, join_style='mitre', mitre_limit=2); rise = d * tan; ib = shapely.MultiLineString([x.coords for x in (inn.exterior, *inn.interiors)])
+                    inn = p.buffer(-d, join_style='mitre', mitre_limit=2); rise = b['rise'] if b['rise'] and rk != 'mansard' else d * tan; ib = shapely.MultiLineString([x.coords for x in (inn.exterior, *inn.interiors)])
                     rim = p.difference(inn)
                     for q in getattr(rim, 'geoms', [rim]):
                         if q.geom_type == 'Polygon' and q.area > .05: flat_poly(key, q, 0, lay, tint, seed, lambda v: np.where(shapely.distance(ib, shapely.points(v)) < .02, top + rise, top))
@@ -377,6 +408,9 @@ def main():
             q = g.minimum_rotated_rectangle; qc = np.array(q.exterior.coords)[:-1]; a, bb, c, d = qc
             if np.hypot(*(bb - a)) < np.hypot(*(c - bb)): a, bb, c, d = bb, c, d, a
             ax = (bb - a) / np.hypot(*(bb - a)); e0, e1 = (a + d) / 2, (bb + c) / 2; w = min(6.5, np.hypot(*(d - a)) * .4); e, sg = (e0, 1) if e0[0] < e1[0] else (e1, -1)
+            ends = [(e, sg), (e1 if e is e0 else e0, -sg)]; free = [(p_, s_) for p_, s_ in ends if not road.intersects(shapely.Point(p_ + ax * s_ * (w / 2 + .4)).buffer(w * .75))]
+            if not free: continue
+            e, sg = free[0]
             c = e + ax * sg * (w / 2 + .4); tall = 60 if 'Cathedral' in b['name'] else 0; z1 = b['ref'] + (38 if tall else b['h'] + 9); boxy(key, c, ax, w, w, b['lo'] - 1, z1, T['blankStone'], tint, seed)
             sp = z1 + (30 if tall else w * 1.8); n = np.array([-ax[1], ax[0]]); q = [c + ax * w / 2 + n * w / 2, c - ax * w / 2 + n * w / 2, c - ax * w / 2 - n * w / 2, c + ax * w / 2 - n * w / 2]
             for a, bb in zip(q, q[1:] + q[:1]): flat_poly(key, shapely.Polygon([a, bb, c]), 0, T['slate'], tint, seed, lambda v: np.where(np.hypot(*(v - c).T) < 1e-6, sp, z1))

@@ -49,7 +49,7 @@ for r in pq.read_table(RAW / 'overture-segment.parquet').to_pylist():
     if nm in ('Tyne Bridge', 'Swing Bridge', 'High Level Bridge', 'Gateshead Millennium Bridge') and r['subtype'] == 'road': g_ = shapely.from_wkb(r['geometry']); br[nm] += np.column_stack(to_local(*np.array(g_.coords).T)).round(2).tolist()
 json.dump(dict(note='Taken from the downloaded map data by pipeline/validate.py; metres from the local origin.', landmarks=gold, bridges=br), open(ROOT / 'tests' / 'sources.json', 'w'))
 h = collections.Counter(m['src'] for m in meta); n = sum(h.values())
-names = {'typical': 'typical for its street and era (a guess)', 'overture ml': 'Microsoft building heights, scaled', 'osm levels': 'storeys in OSM', 'published': 'published figure', 'osm height': 'height in OSM'}
+names = {'lidar': 'Measured: 1 m LIDAR surface minus ground', 'typical': 'typical for its street and era (a guess)', 'overture ml': 'Microsoft building heights, scaled', 'osm levels': 'storeys in OSM', 'published': 'published figure', 'osm height': 'height in OSM'}
 doc = f'''# Validation report
 
 Made by `pipeline/validate.py`. Area: {(X1 - X0) / 1000:.1f} × {(Y1 - Y0) / 1000:.1f} km round Grey's Monument, British National Grid with a local origin at {ORIGIN}.

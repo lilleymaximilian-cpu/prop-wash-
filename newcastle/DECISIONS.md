@@ -3,10 +3,13 @@
 ## Data
 - **Own folder.** The repository already held another game, so everything is in `newcastle/`; nothing outside it changed.
 - **OpenStreetMap by another door.** Overpass, the OSM API and Geofabrik were blocked here. The same data came from Overture Maps and the OSM planet file on AWS.
-- **2 m terrain, not 1 m.** environment.data.gov.uk was blocked. The AWS terrain tiles carry the Environment Agency's 2 m LIDAR terrain model for this area. Kerb-scale and retaining-wall detail is lost.
-- **No surface model (DSM).** So building heights are not DSM minus DTM. In order of preference: published height, OSM height, OSM storeys, Overture's estimate × 1.22, or a typical height for the building's kind and size. About half are typical heights. Roof shapes are inferred from footprint, size and era.
-- **No reference photos.** Wikimedia was blocked. Landmarks were modelled from published dimensions, descriptions and general knowledge, and could not be compared with photographs.
-- **Textures and sky made by code.** Poly Haven and ambientCG were blocked. This also avoids outside licences.
+- **Building heights are measured.** The Environment Agency's 1 m surface model (DSM) and terrain model (DTM), 2022 composite, became reachable late on. About 94% of buildings now take their eaves, ridge, flat or pitched roof and any taller tower from DSM minus DTM. The rest are missing from the survey or newer than it, and use OSM, Overture or typical heights.
+- **Roads and ground still use the 2 m terrain.** They were finished and tested on it. Against the 1 m model, three-quarters of road points agree within 0.2 m and 90% within 0.5 m, so rebuilding the junctions was not worth the risk.
+- **The Glasshouse roof comes from the survey.** Laser light passes through glass, so gaps in it are filled smoothly.
+- **Haymarket Metro moved.** It had been modelled on a small kiosk; the survey showed the real station building beside it.
+- **Buildings and roads.** Footprints are trimmed where they lap on to a road or bridge, survey points on a bridge deck are ignored, and a test checks that nothing stands in a road.
+- **Few reference photos.** Wikimedia limited downloads, so only two photos of St James' Park were used. Other landmarks rest on published dimensions, the survey and general knowledge.
+- **Textures and sky made by code.** Poly Haven and ambientCG were blocked until the end, by when the materials were made and tested. This also avoids outside licences.
 
 ## Roads and ground
 - **Road heights are solved, not copied.** LIDAR terrain has no bridges, so one calculation sets all road heights together, holding to the survey on the ground, joining at junctions and keeping clearance where roads cross.

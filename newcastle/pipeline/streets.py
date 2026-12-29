@@ -464,7 +464,8 @@ if __name__ == '__main__':
         if w['name'] in ('Tyne Bridge', 'Swing Bridge', 'High Level Bridge') and w['layer'] > 0 : lines.setdefault(w['name'] + (' rail' if w['rail'] else ''), []).append(np.round(np.column_stack([P[w['idx']], Z[w['idx']]]), 2).tolist())
     ml = [np.round(np.array(w['line'].coords), 2).tolist() for w in foot if w['name'] and 'Millen' in w['name'] and w['layer'] > 0]
     tb = next(r for r in load('building') if (r['sources'][0]['record_id'] or '').startswith('w142322456@')); hand['theatre'] = dict(name='Theatre Royal', rings=[np.round(c, 2).tolist() for c in ring_pts(tb['g'])], c=[round(v, 2) for v in tb['g'].centroid.coords[0]])
-    json.dump(dict(jetty=[np.round(np.array(q.exterior.coords)[:-1], 2).tolist() for q in G['jetty']], buildings=hand, bridges=br, lines=lines, millennium=ml, river=[np.round(np.array(q.exterior.simplify(1).coords), 1).tolist() for q in getattr(G['river'], 'geoms', [G['river']])]), open(OUT / 'landmarks.json', 'w'), separators=(',', ':'))
+    import lidar
+    json.dump(dict(shell=lidar.shell(shapely.Polygon(hand['glasshouse']['rings'][0]).buffer(0)), jetty=[np.round(np.array(q.exterior.coords)[:-1], 2).tolist() for q in G['jetty']], buildings=hand, bridges=br, lines=lines, millennium=ml, river=[np.round(np.array(q.exterior.simplify(1).coords), 1).tolist() for q in getattr(G['river'], 'geoms', [G['river']])]), open(OUT / 'landmarks.json', 'w'), separators=(',', ':'))
     im = {'grass': G['grass'].simplify(1), 'water': wet.simplify(1), 'buildings': fp.simplify(.6)}
     json.dump({k: [np.round(np.array(q.exterior.coords), 0 if k != 'buildings' else 1).ravel().tolist() for q in getattr(g, 'geoms', [g]) if q.geom_type == 'Polygon' and q.area > 20] for k, g in im.items()}, open(OUT / 'minimap.json', 'w'), separators=(',', ':'))
     for t in tp: print(t['name'], '| from', t['street'], t['d'], 'm', (t['x'], t['y'], t['z']))

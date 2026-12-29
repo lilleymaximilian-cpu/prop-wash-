@@ -11,7 +11,7 @@ Made by `pipeline/validate.py`. Area: 2.2 × 2.2 km round Grey's Monument, Briti
 | Road height against LIDAR, 95% within | 0.19 m |  | pass |
 | Smallest clearance designed under a bridge | 6.29 m | at least 5 m | pass |
 | Landmark: civic | 0.02 m | under 5 m | pass |
-| Landmark: haymarket | 0.04 m | under 5 m | pass |
+| Landmark: haymarket | 0.01 m | under 5 m | pass |
 | Landmark: grainger | 0.01 m | under 5 m | pass |
 | Landmark: cathedral | 0.00 m | under 5 m | pass |
 | Landmark: blackgate | 0.00 m | under 5 m | pass |
@@ -25,18 +25,19 @@ Made by `pipeline/validate.py`. Area: 2.2 × 2.2 km round Grey's Monument, Briti
 ## What's in the city
 
 - 2,495 roads and paths, 131 km
-- 1,567 buildings, plus 11 landmark footprints built by hand and five bridges and monuments
+- 1,787 buildings, plus 11 landmark footprints built by hand and five bridges and monuments
 - 166 places where a restricted street meets an open one
 
 ## Where building heights came from
 
 | Source | Buildings | Share |
 |---|---|---|
-| typical for its street and era (a guess) | 821 | 52% |
-| Microsoft building heights, scaled | 470 | 30% |
-| storeys in OSM | 230 | 15% |
-| published figure | 40 | 3% |
-| height in OSM | 6 | 0% |
+| Measured: 1 m LIDAR surface minus ground | 1683 | 94% |
+| typical for its street and era (a guess) | 57 | 3% |
+| Microsoft building heights, scaled | 29 | 2% |
+| storeys in OSM | 16 | 1% |
+| height in OSM | 1 | 0% |
+| published figure | 1 | 0% |
 
 There is no surface model (DSM) in these heights: the Environment Agency's download service couldn't be reached, so most heights are estimates. See DECISIONS.md.
 
