@@ -7,6 +7,7 @@ const PLACES := {
 	"Grey's Monument": [Vector3(-667.6, 35, -282.3), Vector3(-674.6, 35, -299.3)],
 	"Haymarket": [Vector3(-796.8, 48, -947.5), Vector3(-799.9, 48, -940.3)],
 	"Central Station": [Vector3(-930.2, 35, 24.2), Vector3(-938, 35, 26)],
+	"Inside the station": [Vector3(-1002, 36.5, 88), Vector3(-1030, 36.5, 86)],
 	"Law Courts": [Vector3(-167.79, 6, 37.98), Vector3(-162.76, 6, 34.69)],
 	"Millennium Bridge": [Vector3(56, 6, -70.5), Vector3(66, 6, -78)],
 	"Malmaison": [Vector3(146, 7, -133), Vector3(108, 7, -115)],
@@ -43,6 +44,7 @@ var hint_time := 9.0
 var trail := Vector3.ZERO
 var testing := false
 var traffic: Node3D
+var people: Node3D
 
 func _ready() -> void:
 	_keys()
@@ -68,6 +70,10 @@ func _ready() -> void:
 	tr.set_script(load("res://scripts/traffic.gd"))
 	tr.game = self
 	add_child(tr)
+	people = Node3D.new()
+	people.set_script(load("res://scripts/people.gd"))
+	people.game = self
+	add_child(people)
 	go_to("Under the Tyne Bridge")
 	set_mood(mood)
 	set_quality(quality)
@@ -227,7 +233,7 @@ func _lamps() -> void:
 
 func _solid() -> void:
 	# Things the car can touch. Layer 1 is everything solid, layer 2 the ground only.
-	for n in ["ground", "ground_centre", "solid_buildings", "solid_street", "solid_centre", "solid_places"]:
+	for n in ["ground", "ground_centre", "ground_station", "solid_buildings", "solid_street", "solid_centre", "solid_places"]:
 		var path := "res://assets/models/%s.glb" % n
 		if not ResourceLoader.exists(path):
 			continue

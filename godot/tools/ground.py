@@ -1,7 +1,7 @@
 """Roads, kerbs, paving, grass, quay walls and road markings."""
 from geo import *; from lib import *; import collections
 WIDTH = dict(trunk=7.2, primary=7.2, secondary=7.4, tertiary=7.4, residential=6.2, unclassified=6.2, service=4.6, motorway=7.6, living_street=5.0)
-DRIVE = {'Side', 'Grainger Street'}       # now part pedestrian on the map, kept open to cars here
+DRIVE = {'Side'}       # now part pedestrian on the map, kept open to cars here
 seg = load('segment'); built = unary_union([p.buffer(0) for b in load('building') for p in polys(b['g'])])
 KERB = .11
 
@@ -56,7 +56,7 @@ def main(A=AREA, name='ground', core=None):
     G = Mesh(); tile(G, 'asphalt', road.difference(setts), 0); tile(G, 'setts', road.intersection(setts), 0)
     band = river.buffer(.7).intersection(land); tile(G, 'kerb', band, KERB)
     # The promenade is buff stone by the river, grey further back.
-    tile(G, 'paving_buff', pave.intersection(quay).difference(band).intersection(core), KERB); tile(G, 'paving', pave.difference(quay).intersection(core), KERB); tile(G, 'ground', pave.difference(core).difference(band), KERB, 8)
+    tile(G, 'paving_buff', pave.intersection(quay).difference(band).intersection(core), KERB); tile(G, 'paving' if name == 'ground' else 'paving_grey', pave.difference(quay).intersection(core), KERB); tile(G, 'ground', pave.difference(core).difference(band), KERB, 8)
     tile(G, 'grass', green, KERB + .02); kerb = road.buffer(.16).difference(road); tile(G, 'kerb', kerb.intersection(core), KERB + .004); edge(G, 'kerb', road.buffer(.001), -.02, KERB + .004) if 0 else None
     # Kerb faces look into the road, so they go round the road the other way.
     for p in polys(road):

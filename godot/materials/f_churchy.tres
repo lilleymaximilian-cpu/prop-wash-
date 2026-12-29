@@ -23,4 +23,5 @@ shader_parameter/band = 0.0
 shader_parameter/bars = 1.0
 shader_parameter/crossbar = 0.0
 shader_parameter/lit = 0.9
+shader_parameter/dirt = 0.12
 shader_parameter/saturation = 0.86

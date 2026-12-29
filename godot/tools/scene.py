@@ -1,7 +1,7 @@
 """Lists every city model, sign and tree in quayside.tscn, so each one can be moved or swapped in the Godot editor."""
 import os, json, math
 from lib import HERE, MODELS
-SKIP = ('car_', 'solid', 'prop_'); D = f'{HERE}/data/'
+SKIP = ('car_', 'solid', 'prop_', 'person_'); D = f'{HERE}/data/'
 n = sorted(f[:-4] for f in os.listdir(MODELS) if f.endswith('.glb') and not f.startswith(SKIP)); props = sorted(f[:-4] for f in os.listdir(MODELS) if f.endswith('.glb') and f.startswith('prop_'))
 signs, lamps = [], []
 for k in ('city', 'hero', 'street', 'bridge', 'centre'): s, l = json.load(open(D + k + '_extra.json')); signs += s; lamps += l

@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/glass.gdshader" id="s"]
+
+[resource]
+resource_name = "glass_teal"
+shader = ExtResource("s")
+shader_parameter/mirror = 0.38
+shader_parameter/lit = 0.6
+shader_parameter/depth = 7.0
+shader_parameter/tint = Color(0.72, 0.84, 0.88, 1)

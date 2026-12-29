@@ -1,7 +1,7 @@
 extends Node
 ## Drives the car round the Quayside by itself and reports whether it stays on the road, accelerates, brakes and stops.
 ## godot --headless --fixed-fps 120 --path godot -- drive
-## Set PART to one or more of: places, railings, or a route number (0 upwards), to run them side by side. Without it, everything runs.
+## Set PART to one or more of: places, railings, people, or a route number (0 upwards), to run them side by side. Without it, everything runs.
 var game
 func _ready() -> void:
 	var bad := 0
@@ -66,6 +66,25 @@ func _ready() -> void:
 		while car.speed > 0.3 and car.gear > 0: await get_tree().physics_frame
 		print("   stopped from %.0f mph in %.1f m" % [from * 2.237, start.distance_to(car.global_position)])
 		car.brake = 0.0
+	# Straight at the busiest pavements: everyone must get out of the way.
+	if part.is_empty() or "people" in part:
+		for run in [[Vector3(-694, 42, -385), Vector3(-722, 45, -470)], [Vector3(-1000, 37, 87), Vector3(-1030, 37, 88)], [Vector3(-800, 49, -858), Vector3(-765, 49, -857)]]:
+			var a: Vector3 = game.ground(run[0])
+			car.place(Transform3D(Basis.looking_at(((run[1] - a) * Vector3(1, 0, 1)).normalized()), a + Vector3(0, 0.15, 0)))
+			var closest := 99.0
+			var near := {}
+			for i in 480:
+				car.steer = 0.0
+				car.throttle = 0.6 if car.speed < 12.0 else 0.0
+				await get_tree().process_frame
+				if i > 2:
+					for p in game.people.crowd:
+						var q: Vector3 = car.to_local(p.pos)
+						if q.length_squared() < 400.0: near[p.look] = true
+						if absf(q.y) < 2.0: closest = minf(closest, Vector2(maxf(absf(q.x) - 0.95, 0.0), maxf(absf(q.z) - 2.3, 0.0)).length())
+			var ok: bool = closest > 0.25 and closest < 20.0 and near.size() > 2
+			print("people near %s: %s  %d passed close by, nearest to the car's side %.2f m" % [run[0], "ok" if ok else "BAD", near.size(), closest])
+			if not ok: bad += 1
 	if part.is_empty() or "railings" in part:
 		# Into the quay railings: they must hold.
 		await game.go_to("Law Courts")

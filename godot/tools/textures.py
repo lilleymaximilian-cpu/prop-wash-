@@ -44,7 +44,7 @@ def brick(name, a, b, c, mortar, seed):
 
 def ashlar():
     S = 3.6; d, v, fx, fy = blocks(4, 12, .01, 31, jitter=.22, size=S); f = noise(32, .8, 12); b = noise(33, 1.7); bed = noise(34, 1.3, 3, 120)
-    m = smooth(.002, .006, d + f * .0006); col = mix([.60, .52, .40], [.72, .65, .53], v(1)); col = mix(col, [.52, .47, .39], smooth(.8, 1, v(2)) * .7)
+    m = smooth(.002, .006, d + f * .0006); col = mix([.645, .565, .435], [.695, .62, .49], v(1)); col = mix(col, [.58, .52, .42], smooth(.8, 1, v(2)) * .45)
     col = col * (1 + .045 * f + .05 * bed + .05 * b)[..., None]; col = mix(np.array([.46, .42, .35]) * (1 + .05 * f)[..., None], col, m)
     save('ashlar', col, m * .004 + f * .0004 + bed * .0004, .88 + .03 * f, 1.0, S, .8 + .2 * m)
 

@@ -168,7 +168,7 @@ def railway():
 def furniture(solid):
     """Lamp posts, bollards, benches, metro signs and street trees."""
     M = Mesh(); rnd = random.Random(8); inst = []; done = shapely.STRtree([]); pts = []; tr = shapely.STRtree(polys(BUILT_)); near_b = tr.geometries; B = lambda q: q.distance(near_b[tr.nearest(q)])
-    def free(x, z, r=.8): q = Point(x, z); return CIN.contains(q) and not ROAD8.contains(q) and B(q) > r and not any((x - a) ** 2 + (z - b) ** 2 < 170 for a, b in pts)
+    def free(x, z, r=.8): q = Point(x, z); return math.dist((x, z), (-741, -478)) > 30 and math.dist((x, z), (-792, -919)) > 9 and CIN.contains(q) and not ROAD8.contains(q) and B(q) > r and not any((x - a) ** 2 + (z - b) ** 2 < 170 for a, b in pts)
     for s, g, w in ground.roads():
         if s['class'] in ('service', 'motorway', 'living_street') or not CIN.intersects(g): continue
         for k, d in enumerate(np.arange(6, g.length, 17.)):
@@ -190,11 +190,12 @@ def furniture(solid):
     for _ in range(6000):
         x, z = rnd.uniform(-1430, 140), rnd.uniform(-1110, 460)
         if len(inst) < 330 and green.contains(Point(x, z)) and not AREA.contains(Point(x, z)) and B(Point(x, z)) > 5 and all((x - a) ** 2 + (z - b) ** 2 > 90 for a, b in inst): inst.append((x, z))
-    for x, z in ((-764, -505), (-801, -905), (-948, 27)):      # Metro
+    for x, z in ((-948, 27),):      # Metro
         y = H(float(x), float(z)); M.box('alu_dark', V(x, y + 1.6, z), (.35, 3.2, .35)); M.box('paint_yellow', V(x, y + 4.0, z), (1.7, 1.7, 1.7)); [sign('M', V(x, y + 4.0, z) + n * .87, n, 1.5, 'black') for n in (V(0, 0, 1), V(0, 0, -1), V(1, 0, 0), V(-1, 0, 0))]; solid.box('concrete', V(x, y + 1.5, z), (.4, 3, .4))
     M.save('city_street'); return [dict(model=f'prop_tree_{"abc"[i % 3]}', at=[round(x, 2), round(H(float(x), float(z)) + .05, 2), round(z, 2)], turn=round(rnd.random() * 6.28, 2), scale=round(rnd.uniform(.95, 1.5), 2)) for i, (x, z) in enumerate(inst)]
 
 def post(M, e, n, h=8.):
+    if STONE.contains(Point(*e)) and Point(*e).distance(Point(-1010, 55)) > 90: import centre_photos; centre_photos.lantern_post(M, V(e[0], H(*map(float, e)) + .1, e[1])); return
     p = V(e[0], H(*map(float, e)) + .1, e[1]); t = V(n[0], 0, n[1]); M.tube('gloss_black', [p, p + U * h], [.1, .06], 6, False); M.bar('gloss_black', p + U * h, p + U * (h + .1) + t * 1.4, .07); c = p + U * (h + .1) + t * 1.6; M.box('gloss_black', c, (.75, .1, .32), [t, U, np.cross(t, U)]); M.box('lamp', c - U * .07, (.6, .04, .24), [t, U, np.cross(t, U)]); lamp(c - U * .12, '#ffe6c4', 6, 20, angle=68)
 
 def buildings(P, under, tree, region, solid):

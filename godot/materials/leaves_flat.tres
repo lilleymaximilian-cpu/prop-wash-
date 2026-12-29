@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "leaves_flat"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.2745, 0.4392, 0.1725, 1)
+metallic = 0.0
+roughness = 0.9

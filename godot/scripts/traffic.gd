@@ -8,6 +8,7 @@ var cars := []
 var routes := []
 var paints := {}
 var _tick := 0
+var joins := []      # for each route: where it joins an earlier one, as [distance along this, the other route, distance along that]
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -16,11 +17,13 @@ func _ready() -> void:
 		for p in r: c.add_point(Vector3(p[0], p[1] + 0.01, p[2]))
 		routes.append(c)
 	for i in routes.size():
+		joins.append(_joins(i))
+	for i in routes.size():
 		var n := int(routes[i].get_baked_length() / 105.0)
 		for k in n:
 			var car: Node3D = _make(PAINTS[(i * 5 + k * 3) % PAINTS.size()], true)
 			car.visible = false
-			cars.append({node = car, route = i, at = 40.0 + k * 105.0, v = CRUISE, want = CRUISE * randf_range(0.85, 1.1), gap = 60.0})
+			cars.append({node = car, route = i, at = 40.0 + k * 105.0, v = CRUISE, want = CRUISE * randf_range(0.85, 1.1), gap = 60.0, soon = [Vector3.ZERO, Vector3.ZERO]})
 	for p in JSON.parse_string(FileAccess.get_file_as_string("res://assets/parked.json")):
 		var c := _make(p.paint, false)
 		c.position = Vector3(p.at[0], p.at[1], p.at[2])
@@ -74,6 +77,26 @@ func _make(hex: String, moving: bool) -> Node3D:
 	add_child(body)
 	return body
 
+func _joins(i: int) -> Array:
+	var found := []
+	var c: Curve3D = routes[i]
+	for j in i:
+		var o: Curve3D = routes[j]
+		var apart := false
+		for k in int(c.get_baked_length() / 2.0):
+			var p := c.sample_baked(k * 2.0)
+			var at := o.get_closest_offset(p)
+			var q := o.sample_baked(at)
+			var gap := p.distance_to(q)
+			if gap > 5.0: apart = true
+			elif gap < 2.2 and apart:
+				var a := c.sample_baked(k * 2.0 + 5.0) - p
+				var b := o.sample_baked(at + 5.0) - q
+				if a.length() > 1.0 and b.length() > 1.0 and a.normalized().dot(b.normalized()) > 0.3:
+					found.append([k * 2.0, j, at])
+					apart = false
+	return found
+
 ## Is there space on the road here for another car?
 func _room(c: Dictionary, here: Vector3) -> bool:
 	for o in cars:
@@ -84,16 +107,30 @@ func _room(c: Dictionary, here: Vector3) -> bool:
 func _ahead(i: int, c: Dictionary, curve: Curve3D, here: Vector3, d: Vector3) -> float:
 	var gap := 60.0
 	var soon := curve.sample_baked(minf(c.at + 12.0, curve.get_baked_length()))
+	var L := curve.get_baked_length()
+	c.soon = [curve.sample_baked(minf(c.at + 8.0, L)), curve.sample_baked(minf(c.at + 16.0, L))]
+	for m in joins[c.route]:      # give way where this road joins another
+		var left: float = m[0] - c.at
+		if left < 4.0 or left > 28.0: continue
+		for o in cars:
+			if o.route == m[1] and o.node.visible and o.at > m[2] - 34.0 and o.at < m[2] + 9.0: gap = minf(gap, left - 3.0)
 	for j in cars.size():
 		var o: Dictionary = cars[j]
 		if j == i or not o.node.visible: continue
 		var to: Vector3 = o.node.global_position - here
 		if to.length_squared() > 1600.0 or absf(to.y) > 3.0: continue
 		var same: float = (-o.node.global_basis.z).dot(d)
+		# Paths about to meet, as where roads join: the later car in the list lets the other go first.
+		if i > j and not (same > 0.8 and to.dot(d) < -4.0):
+			for k in 6:
+				var mine: Vector3 = c.soon[k % 2]
+				var theirs: Vector3 = [o.soon[0], o.soon[1], o.node.global_position][k / 2]
+				if same > -0.5 and mine.distance_to(theirs) < 4.6: gap = minf(gap, maxf(0.0, to.length() - 8.0))
 		if same < 0.5 and i < j: continue      # crossing or turning across: one of the two gives way, never both
 		var f: float = to.dot(d)
 		var side: float = (to - d * f).length()
-		if f > 0.5 and side < 1.7: gap = minf(gap, f - 5.0)
+		if same > 0.7 and absf(f) < 5.0 and side < 3.2 and i > j: gap = 0.0      # side by side where roads join: one drops back
+		elif f > 0.5 and side < 1.7: gap = minf(gap, f - 5.0)
 		elif f > 0.0 and o.node.global_position.distance_to(soon) < 4.0 and same > -0.5: gap = minf(gap, to.length() - 5.0)
 	return gap
 
@@ -116,6 +153,7 @@ func _physics_process(dt: float) -> void:
 				continue
 			c.node.visible = true
 			c.gap = 60.0
+			c.soon = [here, here]
 		var ahead: Vector3 = curve.sample_baked(minf(c.at + 6.0, L))
 		var d: Vector3 = (ahead - here).normalized() if ahead.distance_to(here) > 0.1 else Vector3(-c.node.global_basis.z)
 		if (_tick + i) % 4 == 0: c.gap = _ahead(i, c, curve, here, d)
