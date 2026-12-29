@@ -174,6 +174,8 @@ func _physics_process(dt: float) -> void:
 		var pull := 0.0
 		var hub_torque := 0.0 if front else torque * 0.5
 		var hold := stop * brake_force * R * (0.31 if front else 0.19)
+		if go < 0.05 and absf(speed) < 0.4:      # holds itself on a hill
+			hold = maxf(hold, 2500.0)
 		if handbrake and not front:
 			hold += 5200.0
 			hub_torque = 0.0
@@ -220,6 +222,8 @@ func _physics_process(dt: float) -> void:
 		wheels[i].position.y = lerpf(wheels[i].position.y, AXLES[i].y - REST + squash[i], 0.6)
 		wheels[i].basis = Basis(Vector3.UP, angle) * Basis(Vector3.RIGHT, -turn[i])
 	var v2 := linear_velocity.length()
+	if throttle < 0.05 and brake < 0.05 and absf(speed) < 0.4 and slide < 1.0 and load_now.min() > 0.0:      # parked: no creeping down hills
+		apply_central_force(-linear_velocity * mass * 25.0)
 	apply_central_force(-linear_velocity * v2 * drag - global_basis.y * v2 * v2 * downforce)
 	_tail.emission_energy_multiplier = 5.0 if stop > 0.05 else (1.1 if _lights[0].visible else 0.35)
 	if global_position.y < -1.5:

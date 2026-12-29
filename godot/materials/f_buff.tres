@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/facade.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/buff_c.jpg" id="c"]
+[ext_resource type="Texture2D" path="res://assets/tex/buff_r.jpg" id="r"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="m"]
+
+[resource]
+resource_name = "f_buff"
+shader = ExtResource("s")
+shader_parameter/colour = ExtResource("c")
+shader_parameter/rough_ao = ExtResource("r")
+shader_parameter/macro = ExtResource("m")
+shader_parameter/tile = 1.8
+shader_parameter/window = Vector4(1.9, 1.9, 0.7, 0.22)
+shader_parameter/tint = Color(1.0000, 0.9569, 0.8784, 1)
+shader_parameter/trim = Color(0.7216, 0.6902, 0.6275, 1)
+shader_parameter/frame = Color(0.2000, 0.2196, 0.2353, 1)
+shader_parameter/glass = Color(0.5608, 0.6275, 0.6588, 1)
+shader_parameter/saturation = 0.6
+shader_parameter/surround = 0.0
+shader_parameter/band = 0.14
+shader_parameter/crossbar = 0.0

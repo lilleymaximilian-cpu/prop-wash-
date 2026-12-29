@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/facade.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/ashlar_c.jpg" id="c"]
+[ext_resource type="Texture2D" path="res://assets/tex/ashlar_r.jpg" id="r"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="m"]
+
+[resource]
+resource_name = "f_grand"
+shader = ExtResource("s")
+shader_parameter/colour = ExtResource("c")
+shader_parameter/rough_ao = ExtResource("r")
+shader_parameter/macro = ExtResource("m")
+shader_parameter/tile = 3.6
+shader_parameter/window = Vector4(1.25, 2.2, 0.75, 0.3)
+shader_parameter/tint = Color(1.0000, 0.9412, 0.8627, 1)
+shader_parameter/trim = Color(0.8471, 0.7882, 0.6510, 1)
+shader_parameter/frame = Color(0.8627, 0.8627, 0.8392, 1)
+shader_parameter/glass = Color(0.5608, 0.6275, 0.6588, 1)
+shader_parameter/head = 2
+shader_parameter/pilaster = 0.42
+shader_parameter/band = 0.2
+shader_parameter/saturation = 0.86

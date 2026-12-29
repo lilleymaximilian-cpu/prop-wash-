@@ -32,7 +32,7 @@ def law_courts():
     F.box('sandstone_pink', 0, 4.6, W, 5.1, 0, .25); F.box('sandstone_pink', -.2, H_ - .5, W + .2, H_ + .1, 0, .6, skip='')
     for i in range(n + 1):      # giant round columns carrying the balcony
         if i in (mid, mid + 1): continue
-        u = min(max(i * b, .9), W - .9); c = F.at(u, 0, 2.6); M.box('sandstone_old', c + V(0, .3, 0), (1.7, .7, 1.7), F.R); M.cyl('sandstone_pink', c + V(0, .6, 0), .62, 12.1, 20, .55); M.cyl('sandstone_pink', c + V(0, 12.6, 0), .8, .3, 20); M.box('sandstone_pink', c + V(0, 13.05, 0), (1.7, .4, 1.7), F.R); lamp(c + V(0, .8, 1.2), to=(0, 1, -.15), energy=2.4, rng=15, angle=38)
+        u = min(max(i * b, .9), W - .9); c = F.at(u, 0, 2.6); M.box('concrete_pale', c + V(0, .3, 0), (1.7, .7, 1.7), F.R); M.cyl('sandstone_pink', c + V(0, .6, 0), .62, 12.1, 20, .55); M.cyl('concrete_pale', c + V(0, 12.3, 0), .85, .6, 20); M.box('concrete_pale', c + V(0, 13.05, 0), (1.7, .4, 1.7), F.R); lamp(c + V(0, .8, 1.2), to=(0, 1, -.15), energy=2.4, rng=15, angle=38)
     for a, z in ((0, mid * b), ((mid + 1) * b, W)): F.box('sandstone_pink', a, 13.2, z, 13.7, 0, 3.5, skip=''); M.bar('steel', F.at(a, 14.7, 3.35), F.at(z, 14.7, 3.35), .06); M.quad('clear', F.at(a + .1, 13.75, 3.35), F.at(z - .1, 13.75, 3.35), F.at(z - .1, 14.62, 3.35), F.at(a + .1, 14.62, 3.35))
     u0, u1 = mid * b - .6, (mid + 1) * b + .6; pd = 6.0; ht = 20.5       # the atrium, standing forward under a curved roof
     A = Face(M, tuple(F.at(u0, 0, pd)[[0, 2]]), tuple(F.at(u1, 0, pd)[[0, 2]]), g); k = 5; c, cr = A.w / 2, A.w / 2
@@ -47,7 +47,7 @@ def law_courts():
         M.cyl('sandstone_pink', A.at(-.9 if sg == 0 else A.w + .9, 0, .3), .6, 19.6, 20)
     A.box('steel_white', 1.2, 3.4, A.w - 1.2, 3.65, 0, 3.0, skip=''); sign('LAW COURTS', A.at(c, 4.3, .15), A.n, .8, 'steel_white'); lamp(A.at(c, 3.3, 1.5), energy=2.5, rng=9)
     for i in range(1, 5): F.box('paving', u0 - 3, -.15 * i, u1 + 3, .15 - .15 * i, 0, pd + 1 + i * .4)
-    hip(M, 'slate', r, g + H_ + .1, 5.2, .3)      # sloping slate storey with bands of rooflights
+    hip(M, 'zinc', r, g + H_ + .1, 5.2, .3)      # sloping grey metal storey with bands of upright windows
     for i in range(n):
         if i == mid: continue
         for j in range(4): a = i * b + .8 + j * (b - 1.6) / 4; F.M.quad('glass_dark', F.at(a, H_ + 1.3, -1.22), F.at(a + (b - 1.6) / 4 - .25, H_ + 1.3, -1.22), F.at(a + (b - 1.6) / 4 - .25, H_ + 3.9, -4.08), F.at(a, H_ + 3.9, -4.08), [(0, 0), (1, 0), (1, 3), (0, 3)], (.2 * j, .1, .3, 1))
@@ -173,11 +173,11 @@ def baltic():
     for f in F:
         W = f.w; f.rect('concrete', 0, -1.5, W, 0)
         if W > 36:       # brick sides: tall ribs with slit windows
-            f.rect('buff_cream', 0, 0, W, Hh); n = 13; T = 7.2
-            for i in range(n): u = T + (W - 2 * T) * (i + .5) / n; f.box('buff_cream', u - 1.05, 5.2, u + 1.05, Hh - 7.5, 0, .55); f.box('brick_dark', u - 1.05, Hh - 7.5, u + 1.05, Hh - 7.2, 0, .6)
+            f.rect('buff_cream', 0, 0, W, 4.6); f.box('sandstone_pale', 0, 4.6, W, 5.3, 0, .3, skip=''); f.rect('brick_red2', 0, 5.3, W, Hh - 7.4); f.rect('buff_cream', 0, Hh - 7.4, W, Hh); n = 13; T = 7.2
+            for i in range(n): u = T + (W - 2 * T) * (i + .5) / n; f.box('brick_red2', u - 1.05, 5.3, u + 1.05, Hh - 7.5, 0, .45); f.box('brick_dark', u - 1.05, Hh - 7.5, u + 1.05, Hh - 7.2, 0, .6)
             f.box('sandstone_pale', 0, Hh - .5, W, Hh, 0, .3)
             for j in range(3): [f.window(T + (W - 2 * T) * (i + .1) / 5, 1 + j * 0, T + (W - 2 * T) * (i + .9) / 5, 4.4, .02, 'alu_dark', 4, glass='glass_shop') for i in range(5)] if j == 0 else None
-            sign('BALTIC FLOUR MILLS', f.at(W / 2, Hh - 4.0, .1), f.n, 4.6, 'iron', 'BebasNeue-Regular', .15)
+            sign('BALTIC FLOUR MILLS' if f.n[2] < 0 else 'JOSEPH RANK LIMITED', f.at(W / 2, Hh - 4.0, .1), f.n, 4.6, 'iron', 'BebasNeue-Regular', .15)
         else:            # glazed ends
             T = 5.2; n = 9
             for j in range(9):
@@ -185,7 +185,7 @@ def baltic():
                 f.box('steel', T, (j + 1) * 3.95, W - T, (j + 1) * 3.95 + .15, -.8, .2, skip='')
         for a in (0, W): pass
     for i in range(4):     # corner towers
-        c = V(q[i][0], g, q[i][1]); d0, d1 = F[i].x, -F[i - 1].x; c2 = c + d0 * 3.1 + d1 * 3.1; M.box('buff_cream', c2 + V(0, Ht / 2, 0), (7, Ht, 7), F[i].R); M.box('brick_red2', c2 + V(0, Ht - 2.4, 0), (7.08, 4.6, 7.08), F[i].R); [M.box('brick_red2', c2 + F[i].x * k + V(0, Ht / 2, 0), (.9, Ht - .1, 7.1), F[i].R) for k in (0,)]; M.box('sandstone_pale', c2 + V(0, Ht + .2, 0), (7.4, .5, 7.4), F[i].R)
+        c = V(q[i][0], g, q[i][1]); d0, d1 = F[i].x, -F[i - 1].x; c2 = c + d0 * 3.1 + d1 * 3.1; M.box('buff_cream', c2 + V(0, Ht / 2, 0), (7, Ht, 7), F[i].R); M.box('rust_panel', c2 + V(0, Ht - 1.6, 0), (7.12, 3.6, 7.12), F[i].R); [M.box('brick_red2', c2 + F[i].x * k + V(0, Ht / 2, 0), (.9, Ht - .1, 7.1), F[i].R) for k in (0,)]; M.box('sandstone_pale', c2 + V(0, Ht + .2, 0), (7.4, .5, 7.4), F[i].R)
         for h in range(9):
             for ax, sg in ((F[i].n, 1), (F[i].x, -1)): M.box('glass_dark', c2 + ax * sg * 3.52 + V(0, 4 + h * 4, 0), (1.1, 2, .1), [np.cross(V(0, 1, 0), ax * sg), V(0, 1, 0), ax * sg])
     c = p.centroid; M.flat('roofing', q, g + Hh); M.box('glass_office', V(c.x, g + Hh + 2.2, c.y), (F[0].w - 16, 4.4, F[1].w - 6), F[0].R, (.5, .6, .4, 1)); M.box('zinc', V(c.x, g + Hh + 4.6, c.y), (F[0].w - 13, .5, F[1].w - 3), F[0].R)

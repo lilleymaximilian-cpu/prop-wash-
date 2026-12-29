@@ -1,0 +1,22 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/facade.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/panel_c.jpg" id="c"]
+[ext_resource type="Texture2D" path="res://assets/tex/panel_r.jpg" id="r"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="m"]
+
+[resource]
+resource_name = "f_white"
+shader = ExtResource("s")
+shader_parameter/colour = ExtResource("c")
+shader_parameter/rough_ao = ExtResource("r")
+shader_parameter/macro = ExtResource("m")
+shader_parameter/tile = 3.0
+shader_parameter/window = Vector4(1.6, 2.0, 0.6, 0.2)
+shader_parameter/tint = Color(0.9490, 0.9490, 0.9333, 1)
+shader_parameter/trim = Color(0.7529, 0.7608, 0.7608, 1)
+shader_parameter/frame = Color(0.1804, 0.1961, 0.2118, 1)
+shader_parameter/glass = Color(0.5608, 0.6275, 0.6588, 1)
+shader_parameter/surround = 0.0
+shader_parameter/band = 0.05
+shader_parameter/crossbar = 0.0

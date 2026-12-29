@@ -7,12 +7,14 @@ NEW = {'Mariners Wharf': ('flats', 5), 'High Quay': ('flats_buff', 6), 'Barclays
 def main():
     B = [b for b in load('building')]; P = [(b, p) for b in B for p in polys(b['g'])]; tree = shapely.STRtree([p for _, p in P]); groups = collections.defaultdict(Mesh); solid = Mesh(); n = 0; road = pickle.load(open(f'{HERE}/data/surfaces.pkl', 'rb'))['road']
     bridge = LineString([(-403, -33), (-393.4, -15.0), (-143, 406)]).buffer(9)
+    import ground; ground.seg = load('segment'); lanes = unary_union([g.buffer(w / 2) for _, g, w in ground.roads()])      # the road surface itself stops at buildings, so work from the mapped lines
     for k, (b, p) in enumerate(P):
         if p.area < 14 or not AREA.contains(p.centroid): continue
         nm = b['name']; c = p.centroid; hero = nm in HERO or b['id'][:5] in HERO_ID; seed = zlib.crc32(b['id'].encode()); rnd = random.Random(seed)
+        if not hero and p.intersection(lanes).area > .5: p = max(polys(p.difference(lanes.buffer(1.0))), key=lambda q: q.area, default=p)
         if not hero or nm not in ('Pitcher & Piano',):
             r = tidy(p); lo, g = base(r); solid.wall('concrete', r, lo - 1, g + 14)
-        if hero or (river.contains(c)) or p.intersection(bridge).area > p.area * .5: continue
+        if hero or west(c) or (river.contains(c)) or p.intersection(bridge).area > p.area * .5: continue
         d = FRONT.distance(p); north = c.y < 60 if c.x > -200 else c.y < 170; f = b.get('num_floors'); h = b.get('height') or 0; cl, sub = b.get('class') or '', b.get('subtype') or ''
         if b['id'][:5] == 'ef133': st, f = style(wall='panel_grey', ground='brick_dark', fh=3.0, gh=3.4, bay=5, w=1.8, h=1.2, sill=1.1, roof='hip', rw='zinc', eaves=.5, frame='alu_white'), 2      # the low quay sheds below the Glasshouse
         elif nm in OLD: st, f = OLD[nm]
@@ -27,17 +29,6 @@ def main():
         f = int(min(f, 20)); near = [P[i][1] for i in tree.query(p.buffer(1)) if i != k]; det = 1 if d < 130 else 0; key = 'near' if d < 130 else 'far'
         try: building(groups[f"{key}_{'west' if c.x < -200 else 'mid' if c.x < 200 else 'east'}_{'north' if north else 'south'}"], p.buffer(0), st, f, seed, det, unary_union(near) if near else None); n += 1
         except Exception as e: print('skipped', b['id'][:6], nm, type(e).__name__, e)
-    # Far skyline, so the city doesn't stop at the edge of the map.
-    R = random.Random(5); sky = Mesh()
-    for i in range(620):
-        x, z = R.uniform(-1500, 1800), R.uniform(-1500, 1300)
-        if AREA.buffer(25).contains(Point(x, z)) or (abs(z - (140 if x < 0 else -100)) < 330 and True): continue
-        w, dd = R.uniform(12, 45), R.uniform(10, 24); h = R.choice((8, 9, 11, 14, 18, 24)) * R.uniform(.8, 1.2) * (1.8 if R.random() < .05 else 1); y = min(H(min(max(x, -530), 720), min(max(z, -470), 420)), 40); a = R.random() * 3.14; X = [V(math.cos(a), 0, math.sin(a)), V(0, 1, 0), V(-math.sin(a), 0, math.cos(a))]; m = R.choice(('brick', 'brick_orange', 'render_white', 'sandstone', 'panel_grey', 'buff_pale')); sky.box(m, V(x, y + h / 2 - 3, z), (w, h + 6, dd), X); sky.box('roofing', V(x, y + h + .1, z), (w + .3, .3, dd + .3), X)
-        for f in range(int(h / 3.2)):
-            for sg in (-1, 1): sky.box('glass_dark', V(x, y + 1.7 + f * 3.2, z) + X[2] * sg * (dd / 2 + .02), (w * .86, 1.4, .06), X)
-    for x0, z0, x1, z1 in ((-1700, -1600, 2000, -480), (-1700, 430, 2000, 1400)): sky.quad('ground', V(x0, 14 if z0 < 0 else 18, z1), V(x1, 14 if z0 < 0 else 18, z1), V(x1, 30, z0), V(x0, 30, z0)) if z0 < 0 else sky.quad('ground', V(x0, 40, z1), V(x1, 40, z1), V(x1, 14, z0), V(x0, 14, z0))
-    for x0, x1, za in ((-1700, -540, -60), (730, 2000, -330)): sky.quad('ground', V(x0, 14, za), V(x1, 14, za), V(x1, 14, -480), V(x0, 14, -480)); sky.quad('ground', V(x0, 14, 430), V(x1, 14, 430), V(x1, 10, za + 330), V(x0, 10, za + 330))
-    sky.save('skyline', 800, False)
     for k, m in groups.items(): m.save('city_' + k)
     solid.save('solid_buildings'); print(n, 'buildings'); return SIGNS, LAMPS
 if __name__ == '__main__':

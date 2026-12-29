@@ -4,6 +4,9 @@ extends Node3D
 const START := Vector3(-332, 0, 100)
 const PLACES := {
 	"Under the Tyne Bridge": [Vector3(-316.5, 6, 115.14), Vector3(-311.11, 6, 113.36)],
+	"Grey's Monument": [Vector3(-667.6, 35, -282.3), Vector3(-674.6, 35, -299.3)],
+	"Haymarket": [Vector3(-796.8, 48, -947.5), Vector3(-799.9, 48, -940.3)],
+	"Central Station": [Vector3(-930.2, 35, 24.2), Vector3(-938, 35, 26)],
 	"Law Courts": [Vector3(-167.79, 6, 37.98), Vector3(-162.76, 6, 34.69)],
 	"Millennium Bridge": [Vector3(56, 6, -70.5), Vector3(66, 6, -78)],
 	"Malmaison": [Vector3(146, 7, -133), Vector3(108, 7, -115)],
@@ -77,7 +80,7 @@ func _ready() -> void:
 		add_child(t)
 
 func ground(p: Vector3) -> Vector3:
-	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 60, p.z), Vector3(p.x, -5, p.z), 2)
+	var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, p.y + 12.0, p.z), Vector3(p.x, -5, p.z), 2)
 	var h := get_world_3d().direct_space_state.intersect_ray(q)
 	return h.position if h else p
 
@@ -224,14 +227,14 @@ func _lamps() -> void:
 
 func _solid() -> void:
 	# Things the car can touch. Layer 1 is everything solid, layer 2 the ground only.
-	for n in ["ground", "solid_buildings", "solid_street"]:
+	for n in ["ground", "ground_centre", "solid_buildings", "solid_street", "solid_centre", "solid_places"]:
 		var path := "res://assets/models/%s.glb" % n
 		if not ResourceLoader.exists(path):
 			continue
 		var s: Node3D = load(path).instantiate()
 		var b := StaticBody3D.new()
 		b.name = "Solid_" + n
-		b.collision_layer = 3 if n == "ground" else 1
+		b.collision_layer = 3 if n.begins_with("ground") else 1
 		for m in s.find_children("*", "MeshInstance3D", true, false):
 			var c := CollisionShape3D.new()
 			c.shape = m.mesh.create_trimesh_shape()

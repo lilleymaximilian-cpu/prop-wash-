@@ -117,19 +117,19 @@ def swing():
     for o in (-hw, hw):
         N = 20
         for i in range(N):
-            t0, t1 = -1 + 2 * i / N, -1 + 2 * (i + 1) / N; a, b = m + t0 * hs, m + t1 * hs; M.bar(w, L.p(a, D + f(t0), o), L.p(b, D + f(t1), o), .5, .6); M.bar('paint_blue', L.p(a, D - .3, o), L.p(b, D - .3, o), .5, 1.0); M.bar(w, L.p(a, D, o), L.p(a, D + f(t0), o), .3); M.bar(w, L.p(a, D, o), L.p(b, D + f(t1), o), .16); M.bar(w, L.p(a, D + f(t0), o), L.p(b, D, o), .16)
-        for a, b in ((-2, m - hs), (m + hs, L.L)): M.bar(w, L.p(a, D + 1.2, o), L.p(b, D + 1.2, o), .15); M.bar('paint_blue', L.p(a, D - .4, o), L.p(b, D - .4, o), .5, 1.2); [M.bar(w, L.p(s, D, o), L.p(s, D + 1.2, o), .08) for s in np.arange(a, b, .8)]
+            t0, t1 = -1 + 2 * i / N, -1 + 2 * (i + 1) / N; a, b = m + t0 * hs, m + t1 * hs; M.bar(w, L.p(a, D + f(t0), o), L.p(b, D + f(t1), o), .5, .6); M.bar('bridge_red', L.p(a, D - .3, o), L.p(b, D - .3, o), .5, 1.0); M.bar(w, L.p(a, D, o), L.p(a, D + f(t0), o), .3); M.bar('bridge_red', L.p(a, D, o), L.p(b, D + f(t1), o), .3); M.bar(w, L.p(a, D + f(t0), o), L.p(b, D, o), .16)
+        for a, b in ((-2, m - hs), (m + hs, L.L)): M.bar(w, L.p(a, D + 1.2, o), L.p(b, D + 1.2, o), .15); M.bar('bridge_red', L.p(a, D - .4, o), L.p(b, D - .4, o), .5, 1.2); [M.bar(w, L.p(s, D, o), L.p(s, D + 1.2, o), .08) for s in np.arange(a, b, .8)]
     for s in (-3, 3):
         for o in (-hw, hw): M.bar(w, L.p(m + s, D, o), L.p(m + s, D + 9.5, o * .45), .4)
-    M.box('timber', L.p(m, D + 9.6), (8, .3, 8), L.R); c = L.p(m, D + 9.7); M.cyl('render_white', c, 2.2, 3.2, 12); M.cyl('glass_dark', c + V(0, 1.2, 0), 2.24, 1.4, 12); M.cyl('zinc_dark', c + V(0, 3.2, 0), 2.7, 1.5, 12, .5); M.cyl('steel_white', c + V(0, 4.6, 0), .06, 3, 6)
+    M.box('timber', L.p(m, D + 9.6), (8, .3, 8), L.R); c = L.p(m, D + 9.7); M.cyl('render_white', c, 2.2, 3.2, 8); M.cyl('glass_dark', c + V(0, 1.2, 0), 2.24, 1.4, 8); M.cyl('render_white', c + V(0, 3.2, 0), 2.6, .3, 8); M.tube('paint_blue', [c + V(0, 3.5 + 1.9 * math.sin(k), 0) for k in np.linspace(0, 1.5, 7)], [2.1 * math.cos(k) for k in np.linspace(0, 1.5, 7)], 8); M.cyl('steel_white', c + V(0, 4.6, 0), .06, 3, 6)
     M.cyl('quaywall', L.p(m, -3), 7.5, D + 2.0, 24)
     for s in (m - hs - 2, m + hs + 2): M.box('quaywall', L.p(s, 1.7), (17, 9.6, 5), L.R)
     M.box('timber_grey', L.p(m, 1.7, 0) , (74, 1.2, 5), L.R)
     M.save('swing_bridge', 90, False)
 
 def high_level():
-    M = Mesh(); L = Line3((-574.5, 111), (-322.8, 444.7)); g = 'zinc'; lo, up = 25.5, 34.5; s0, s1 = 18., L.L - 25; n = 6; sp = (s1 - s0) / n
-    M.box('zinc_dark', L.p(L.L / 2 - 40, lo - .5), (13.5, 1.1, L.L + 80), L.R); M.box('zinc_dark', L.p(L.L / 2 - 40, up), (13.5, 1.6, L.L + 80), L.R)
+    M = Mesh(); L = Line3((-574.5, 111), (-322.8, 444.7)); g = 'iron_cream'; lo, up = 25.5, 34.5; s0, s1 = 18., L.L - 25; n = 6; sp = (s1 - s0) / n
+    M.box('iron_cream', L.p(L.L / 2 - 40, lo - .5), (13.5, 1.1, L.L + 80), L.R); M.box('iron_cream', L.p(L.L / 2 - 40, up), (13.5, 1.6, L.L + 80), L.R)
     for i in range(n):
         a = s0 + i * sp
         for o in (-6.2, -3.1, 3.1, 6.2):

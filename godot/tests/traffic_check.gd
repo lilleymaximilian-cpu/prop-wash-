@@ -1,24 +1,44 @@
 extends Node
+## Set PART to a number to check only every fourth place from there, so that four can run side by side.
 ## Starts at each place and checks that no other car is on top of you, and that traffic never drives into you or into each other.
 var game
 func _ready() -> void:
 	var bad := 0
-	for place in game.PLACES:
+	var part := OS.get_environment("PART")
+	var names: Array = game.PLACES.keys()
+	for n in names.size():
+		if part != "" and n % 4 != int(part): continue
+		var place: String = names[n]
 		await game.go_to(place)
 		for i in 3: await get_tree().physics_frame
 		var near := 999.0
 		for c in game.traffic.find_children("*", "AnimatableBody3D", true, false): near = minf(near, c.global_position.distance_to(game.car.global_position))
 		var hit := 999.0
 		var pair := 999.0
+		var spot := Vector3.ZERO
+		var was := {}
+		for c in game.traffic.cars: was[c.node] = c.at
 		for i in 1500:
 			await get_tree().physics_frame
 			for c in game.traffic.cars:
+				if not c.node.visible: continue
 				hit = minf(hit, c.node.global_position.distance_to(game.car.global_position))
 				if i % 30 == 0:
 					for o in game.traffic.cars:
-						if o != c and o.route == c.route and c.at > 12.0 and o.at > 12.0: pair = minf(pair, c.node.global_position.distance_to(o.node.global_position))
+						if o != c and o.node.visible and (o.node.global_basis.z).dot(c.node.global_basis.z) > 0.7:
+							var gap: float = c.node.global_position.distance_to(o.node.global_position)
+							if gap < pair:
+								pair = gap
+								spot = c.node.global_position
+		var going := 0
+		var shown := 0
+		for c in game.traffic.cars:
+			if c.node.visible:
+				shown += 1
+				if absf(c.at - was[c.node]) > 15.0: going += 1
+		print("   %d cars in sight, %d of them got somewhere" % [shown, going])
 		var ok: bool = near > 8.0 and hit > 3.0 and pair > 4.2
-		print("%-24s %s  nearest car at start %.0f m, closest in 12 s %.1f m, closest pair %.1f m, you moved %.1f m" % [place, "ok" if ok else "BAD", near, hit, pair, game.car.linear_velocity.length()])
+		print("%-24s %s  nearest car at start %.0f m, closest in 12 s %.1f m, closest pair %.1f m at %s, you moved %.1f m" % [place, "ok" if ok else "BAD", near, hit, pair, spot, game.car.linear_velocity.length()])
 		if not ok: bad += 1
 	print("TRAFFIC TEST ", "PASSED" if bad == 0 else "FAILED: %d" % bad)
 	get_tree().quit(bad)

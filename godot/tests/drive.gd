@@ -1,15 +1,17 @@
 extends Node
 ## Drives the car round the Quayside by itself and reports whether it stays on the road, accelerates, brakes and stops.
 ## godot --headless --fixed-fps 120 --path godot -- drive
+## Set PART to one or more of: places, railings, or a route number (0 upwards), to run them side by side. Without it, everything runs.
 var game
 func _ready() -> void:
 	var bad := 0
+	var part := OS.get_environment("PART").split(",", false)
 	var car: Car = game.car
 	car.driven = false
 	for t in game.get_children():
 		if t.get_script() and t.get_script().resource_path.ends_with("traffic.gd"): t.queue_free()      # an empty road
 	for i in 5: await get_tree().physics_frame
-	for place in game.PLACES:
+	for place in game.PLACES if part.is_empty() or "places" in part else {}:
 		await game.go_to(place)
 		for i in 240: await get_tree().physics_frame
 		var up := car.global_basis.y.y
@@ -18,24 +20,29 @@ func _ready() -> void:
 		print("%-24s %s  height above road %.2f, speed %.2f" % [place, "ok" if ok else "BAD", car.global_position.y - hit, car.linear_velocity.length()])
 		if not ok: bad += 1
 	# 0 to 60 and back to rest, along the straight by the Law Courts.
-	for route in 2:
+	var lines: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/routes.json"))
+	for route in lines.size():
+		if not part.is_empty() and not str(route) in part: continue
 		var c := Curve3D.new()
-		for p in JSON.parse_string(FileAccess.get_file_as_string("res://assets/routes.json"))[route]: c.add_point(Vector3(p[0], p[1], p[2]))
+		for p in lines[route]: c.add_point(Vector3(p[0], p[1], p[2]))
 		var a := c.sample_baked(4.0)
 		var b := c.sample_baked(9.0)
 		car.place(Transform3D(Basis.looking_at((b - a) * Vector3(1, 0, 1)), a + Vector3(0, 0.15, 0)))
 		var worst := 0.0
+		var where := Vector3.ZERO
 		var fastest := 0.0
 		var air := 0
 		var steps := 0
 		var at := 0.0
-		while steps < 120 * 150:
+		while steps < 120 * 420:
 			await get_tree().physics_frame
 			steps += 1
 			at = c.get_closest_offset(car.global_position)
 			var line := c.sample_baked(at)
 			var off := Vector2(line.x - car.global_position.x, line.z - car.global_position.z).length()
-			if off > worst: worst = off
+			if off > worst:
+				worst = off
+				where = car.global_position
 			fastest = maxf(fastest, car.speed)
 			if car.load_now.max() <= 0.0: air += 1
 			if at > c.get_baked_length() - 25.0: break
@@ -50,7 +57,7 @@ func _ready() -> void:
 			var want := clampf(5.5 / maxf(bend, 0.05), 5.0, 18.0)
 			car.throttle = clampf((want - car.speed) * 0.25, 0.0, 0.7)
 			car.brake = clampf((car.speed - want - 1.0) * 0.2, 0.0, 0.8)
-		print("route %d: %.0f of %.0f m in %.0f s, furthest from lane %.1f m, top %.0f mph, airborne steps %d" % [route, at, c.get_baked_length(), steps / 120.0, worst, fastest * 2.237, air])
+		print("route %d: %.0f of %.0f m in %.0f s, furthest from lane %.1f m, top %.0f mph, airborne steps %d, widest at %s, ended at %s" % [route, at, c.get_baked_length(), steps / 120.0, worst, fastest * 2.237, air, where, car.global_position])
 		if at < c.get_baked_length() - 26.0 or worst > 2.6: bad += 1
 		car.throttle = 0.0
 		car.brake = 1.0
@@ -59,14 +66,15 @@ func _ready() -> void:
 		while car.speed > 0.3 and car.gear > 0: await get_tree().physics_frame
 		print("   stopped from %.0f mph in %.1f m" % [from * 2.237, start.distance_to(car.global_position)])
 		car.brake = 0.0
-	# Into the quay railings: they must hold.
-	await game.go_to("Law Courts")
-	car.place(Transform3D(Basis.looking_at(Vector3(0.75, 0, 1).normalized()), game.ground(Vector3(-128, 8, 11)) + Vector3(0, 0.15, 0)))
-	for i in 480:
-		car.throttle = 1.0
-		await get_tree().physics_frame
-	var held: bool = car.global_position.y > 2.5
-	print("railings ", "hold" if held else "FAIL", " at ", car.global_position)
-	if not held: bad += 1
+	if part.is_empty() or "railings" in part:
+		# Into the quay railings: they must hold.
+		await game.go_to("Law Courts")
+		car.place(Transform3D(Basis.looking_at(Vector3(0.75, 0, 1).normalized()), game.ground(Vector3(-128, 8, 11)) + Vector3(0, 0.15, 0)))
+		for i in 480:
+			car.throttle = 1.0
+			await get_tree().physics_frame
+		var held: bool = car.global_position.y > 2.5
+		print("railings ", "hold" if held else "FAIL", " at ", car.global_position)
+		if not held: bad += 1
 	print("DRIVE TEST ", "PASSED" if bad == 0 else "FAILED: %d" % bad)
 	get_tree().quit(bad)

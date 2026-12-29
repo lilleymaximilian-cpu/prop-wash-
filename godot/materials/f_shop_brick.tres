@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/facade.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/brick_c.jpg" id="c"]
+[ext_resource type="Texture2D" path="res://assets/tex/brick_r.jpg" id="r"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="m"]
+
+[resource]
+resource_name = "f_shop_brick"
+shader = ExtResource("s")
+shader_parameter/colour = ExtResource("c")
+shader_parameter/rough_ao = ExtResource("r")
+shader_parameter/macro = ExtResource("m")
+shader_parameter/tile = 1.8
+shader_parameter/window = Vector4(1.2, 2.0, 0.75, 0.25)
+shader_parameter/tint = Color(1.0000, 1.0000, 1.0000, 1)
+shader_parameter/trim = Color(0.6588, 0.6118, 0.5255, 1)
+shader_parameter/frame = Color(0.8627, 0.8627, 0.8392, 1)
+shader_parameter/glass = Color(0.5608, 0.6275, 0.6588, 1)
+shader_parameter/shop = true

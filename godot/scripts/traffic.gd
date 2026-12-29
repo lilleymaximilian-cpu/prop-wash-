@@ -7,6 +7,7 @@ var game
 var cars := []
 var routes := []
 var paints := {}
+var _tick := 0
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -18,7 +19,8 @@ func _ready() -> void:
 		var n := int(routes[i].get_baked_length() / 105.0)
 		for k in n:
 			var car: Node3D = _make(PAINTS[(i * 5 + k * 3) % PAINTS.size()], true)
-			cars.append({node = car, route = i, at = 40.0 + k * 105.0, v = CRUISE, want = CRUISE * randf_range(0.85, 1.1)})
+			car.visible = false
+			cars.append({node = car, route = i, at = 40.0 + k * 105.0, v = CRUISE, want = CRUISE * randf_range(0.85, 1.1), gap = 60.0})
 	for p in JSON.parse_string(FileAccess.get_file_as_string("res://assets/parked.json")):
 		var c := _make(p.paint, false)
 		c.position = Vector3(p.at[0], p.at[1], p.at[2])
@@ -30,6 +32,7 @@ func clear(p: Vector3) -> void:
 		var curve: Curve3D = routes[c.route]
 		while curve.sample_baked(c.at).distance_to(p) < 45.0:
 			c.at = fposmod(c.at + 90.0, curve.get_baked_length() - 8.0)
+			c.node.visible = false
 
 func _paint(hex: String) -> Material:
 	if not paints.has(hex):
@@ -71,19 +74,52 @@ func _make(hex: String, moving: bool) -> Node3D:
 	add_child(body)
 	return body
 
+## Is there space on the road here for another car?
+func _room(c: Dictionary, here: Vector3) -> bool:
+	for o in cars:
+		if o != c and o.node.visible and o.node.global_position.distance_squared_to(here) < 200.0: return false
+	return true
+
+## Clear distance to the next car in the way, whichever route it is on.
+func _ahead(i: int, c: Dictionary, curve: Curve3D, here: Vector3, d: Vector3) -> float:
+	var gap := 60.0
+	var soon := curve.sample_baked(minf(c.at + 12.0, curve.get_baked_length()))
+	for j in cars.size():
+		var o: Dictionary = cars[j]
+		if j == i or not o.node.visible: continue
+		var to: Vector3 = o.node.global_position - here
+		if to.length_squared() > 1600.0 or absf(to.y) > 3.0: continue
+		var same: float = (-o.node.global_basis.z).dot(d)
+		if same < 0.5 and i < j: continue      # crossing or turning across: one of the two gives way, never both
+		var f: float = to.dot(d)
+		var side: float = (to - d * f).length()
+		if f > 0.5 and side < 1.7: gap = minf(gap, f - 5.0)
+		elif f > 0.0 and o.node.global_position.distance_to(soon) < 4.0 and same > -0.5: gap = minf(gap, to.length() - 5.0)
+	return gap
+
 func _physics_process(dt: float) -> void:
 	if game == null or game.car == null: return
 	var me: Vector3 = game.car.global_position
 	var dark: bool = game.MOODS[game.mood].night > 0.2
-	for c in cars:
+	_tick += 1
+	for i in cars.size():
+		var c: Dictionary = cars[i]
 		var curve: Curve3D = routes[c.route]
 		var L: float = curve.get_baked_length()
 		var here: Vector3 = curve.sample_baked(c.at)
+		var off: float = here.distance_squared_to(me)
+		if off > 122500.0 or not c.node.visible:      # far away, or waiting for a space: keep moving out of sight
+			if off > 122500.0 or off < 400.0 or not _room(c, here):
+				c.node.visible = false
+				c.at = c.at + c.want * dt if c.at < L - 9.0 else 1.0
+				c.node.position.y = -60.0
+				continue
+			c.node.visible = true
+			c.gap = 60.0
 		var ahead: Vector3 = curve.sample_baked(minf(c.at + 6.0, L))
 		var d: Vector3 = (ahead - here).normalized() if ahead.distance_to(here) > 0.1 else Vector3(-c.node.global_basis.z)
-		var gap: float = 60.0
-		for o in cars:
-			if o != c and o.route == c.route and o.at > c.at: gap = minf(gap, o.at - c.at - 5.0)
+		if (_tick + i) % 4 == 0: c.gap = _ahead(i, c, curve, here, d)
+		var gap: float = c.gap
 		var to: Vector3 = me - here
 		var f: float = to.dot(d)
 		if f > 0.0 and f < 40.0 and absf(to.y) < 3.0 and (to - d * f).length() < 2.3: gap = minf(gap, f - 5.5)
@@ -95,6 +131,8 @@ func _physics_process(dt: float) -> void:
 		c.at += c.v * dt
 		if c.at > L - 7.0:
 			c.at = 1.0
+			c.node.visible = false
+			c.node.position.y = -60.0
 			continue
 		c.node.global_transform = Transform3D(Basis.looking_at(d), here)
 		c.node.get_meta("light").visible = dark
