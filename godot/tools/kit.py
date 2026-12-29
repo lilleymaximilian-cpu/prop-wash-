@@ -31,7 +31,7 @@ S = dict(
     office_stone=style(wall='sandstone_pale', ground='sandstone_pale', fh=3.6, gh=4.4, bay=3.2, w=2.1, h=2.3, sill=.7, nx=2, glass='glass_office', deep=.3, shop=.7, top='attic'),
     hotel=style(wall='panel_white', ground='panel_dark', fh=2.9, gh=4.2, bay=3.3, w=1.5, h=1.8, sill=.6, nx=1, panel='panel_grey', shop=1.),
     student=style(wall='brick_dark', ground='panel_dark', fh=2.8, gh=3.6, bay=2.9, w=1.25, h=2.0, sill=.4, nx=1, splits=[.3], panel='panel_copper', shop=.5),
-    old_stone=style(wall='sandstone', ground='sandstone', fh=3.5, gh=4.2, bay=2.9, w=1.15, h=2.05, sill=.75, nx=1, ny=2, splits=[.5], frame='alu_white', deep=.24, band='sandstone_pale', cornice='sandstone_pale', shop=.75, roof='hip', rw='slate', lintel='sandstone_pale', base='sandstone_old'),
+    old_stone=style(wall='honey', ground='honey', fh=3.5, gh=4.2, bay=2.9, w=1.15, h=2.05, sill=.75, nx=1, ny=2, splits=[.5], frame='alu_white', deep=.24, band='sandstone_pale', cornice='sandstone_pale', shop=.75, roof='hip', rw='slate', lintel='sandstone_pale', base='sandstone_old'),
     old_brick=style(wall='brick', ground='sandstone', fh=3.3, gh=4.0, bay=2.8, w=1.1, h=1.9, sill=.75, nx=1, splits=[.5], frame='alu_white', deep=.2, cornice='sandstone_pale', shop=.75, roof='hip', rw='slate', lintel='sandstone_pale', base='sandstone_old'),
     warehouse=style(wall='brick', ground='brick', fh=3.2, gh=3.8, bay=3.4, w=1.4, h=1.9, sill=.7, nx=2, splits=[.33, .66], frame='alu_dark', roof='hip', rw='slate', lintel='brick_dark', shop=.6),
     shed=style(wall='panel_grey', ground='panel_grey', fh=4.5, gh=4.5, bay=6., w=3., h=1.2, sill=2.6, nx=3, deep=.05, roof='flat'),

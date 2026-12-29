@@ -5,6 +5,6 @@
 - Textures, trees and all building models were made for this project by the scripts in `tools`.
 
 # How close it is
-Positions, outlines, streets and river follow the map. The main buildings follow published descriptions, not photographs or surveys:
+Positions, outlines, streets and river follow the map. The riverside row, the hotel beside the bridge, Baltic Chambers, the Guildhall, the Glasshouse, the Tyne Bridge towers, All Saints' spire and the quay railings were corrected by eye against photographs supplied by the owner; no photograph is included or traced. The other main buildings follow published descriptions, not surveys:
 Historic England list entries 1107186, 1024798 and 1325530; Tyne and Wear Sitelines records 12741, 5166, 13492, 13494, 13496, 13497 and 8762; en.wikipedia.org/wiki/Newcastle_Law_Courts; panterhudspith.com/project/pitcher-piano; geograph.org.uk/photo/2128262.
-Window layouts, exact colours, many heights and the look of ordinary buildings are estimates. Shop names on ordinary buildings are invented.
+Window counts, exact colours, many heights and the look of ordinary buildings are estimates. Shop names on ordinary buildings are invented.

@@ -15,39 +15,43 @@ def rect_of(p):
 
 def law_courts():
     """1990. Red Dumfriesshire sandstone; nine bays; tall columns carrying a balcony; a glass atrium with a curved roof in the middle."""
-    M = Mesh(); p = near('Law Courts', -122, -47); r = tidy(p, .8); lo, g = base(r); H_ = 18.5; w = 'sandstone_red'; q = rect_of(p)
+    M = Mesh(); p = near('Law Courts', -122, -47); r = tidy(p, .8); lo, g = base(r); H_ = 18.5; w = 'courts_stone'; q = rect_of(p)
     for F in edges(M, r, g):
         F.rect(w, 0, lo - g, F.w, 0)
         if F.w < 1: F.rect(w, 0, 0, F.w, H_); continue
         if F.n[2] > .3 and LineString([(-136, -10), (-74, -56)]).distance(Point(*F.at(F.w / 2, 0)[[0, 2]])) < 7: continue
         else:
             n = max(1, round(F.w / 4.2)); bw = F.w / n; Hs = [((i + .5) * bw - 1.0, .9 + f * 4.4, (i + .5) * bw + 1.0, 3.5 + f * 4.4) for f in range(4) for i in range(n)] if F.w > 3 else []
-            F.holes(w, Hs, 0, 0, F.w, H_, .3); [F.window(*h, -.3, 'alu_dark', 2, glass='glass_office') for h in Hs]; [F.box('sandstone_pale', 0, k, F.w, k + .3, 0, .1) for k in (4.3, 13.1)]
+            F.holes(w, Hs, 0, 0, F.w, H_, .3); [F.window(*h, -.3, 'alu_dark', 2, glass='glass_dark') for h in Hs]; [F.box('sandstone_pink', 0, k, F.w, k + .3, 0, .1) for k in (4.3, 13.1)]
     # The river front, across the whole width.
     c = p.exterior.coords; F = Face(M, min(c, key=lambda k: math.dist(k, (-136, -10))), min(c, key=lambda k: math.dist(k, (-74, -56))), g); W = F.w; F.rect(w, 0, lo - g - 1, W, 0); n = 9; b = W / n; mid = 4
     for i in range(n):
         if i == mid: continue
         u0, u1 = i * b, (i + 1) * b; F.holes(w, [(u0 + 1.0, 0, u1 - 1.0, 4.1), (u0 + 1.1, 5.4, u1 - 1.1, 12.6), (u0 + 1.1, 14.2, u1 - 1.1, 16.8)], u0, 0, u1, H_, .55)
-        F.window(u0 + 1.0, 0, u1 - 1.0, 4.1, -.55, 'alu_dark', 3, glass='glass_office', splits=[.7]); F.window(u0 + 1.1, 5.4, u1 - 1.1, 12.6, -.55, 'alu_dark', 3, glass='glass_office', splits=[.22, .5, .72]); F.window(u0 + 1.1, 14.2, u1 - 1.1, 16.8, -.55, 'alu_dark', 3, glass='glass_office'); F.box('panel_dark', u0 + 1.1, 8.7, u1 - 1.1, 9.3, -.55, -.35)
-    F.box('sandstone_pale', 0, 4.6, W, 5.1, 0, .25); F.box('sandstone_pale', -.2, H_ - .5, W + .2, H_ + .1, 0, .6, skip='')
+        F.window(u0 + 1.0, 0, u1 - 1.0, 4.1, -.55, 'alu_dark', 3, glass='glass_dark', splits=[.7]); F.window(u0 + 1.1, 5.4, u1 - 1.1, 12.6, -.55, 'alu_dark', 3, glass='glass_dark', splits=[.22, .5, .72]); F.window(u0 + 1.1, 14.2, u1 - 1.1, 16.8, -.55, 'alu_dark', 3, glass='glass_dark'); F.box('panel_dark', u0 + 1.1, 8.7, u1 - 1.1, 9.3, -.55, -.35)
+    F.box('sandstone_pink', 0, 4.6, W, 5.1, 0, .25); F.box('sandstone_pink', -.2, H_ - .5, W + .2, H_ + .1, 0, .6, skip='')
     for i in range(n + 1):      # giant round columns carrying the balcony
         if i in (mid, mid + 1): continue
-        u = min(max(i * b, .9), W - .9); c = F.at(u, 0, 2.6); M.box('sandstone_old', c + V(0, .3, 0), (1.7, .7, 1.7), F.R); M.cyl('sandstone_pale', c + V(0, .6, 0), .62, 12.1, 20, .55); M.cyl('sandstone_pale', c + V(0, 12.6, 0), .8, .3, 20); M.box('sandstone_pale', c + V(0, 13.05, 0), (1.7, .4, 1.7), F.R); lamp(c + V(0, .8, 1.2), to=(0, 1, -.15), energy=2.4, rng=15, angle=38)
-    for a, z in ((0, mid * b), ((mid + 1) * b, W)): F.box('sandstone_pale', a, 13.2, z, 13.7, 0, 3.5, skip=''); M.bar('steel', F.at(a, 14.7, 3.35), F.at(z, 14.7, 3.35), .06); M.quad('clear', F.at(a + .1, 13.75, 3.35), F.at(z - .1, 13.75, 3.35), F.at(z - .1, 14.62, 3.35), F.at(a + .1, 14.62, 3.35))
+        u = min(max(i * b, .9), W - .9); c = F.at(u, 0, 2.6); M.box('sandstone_old', c + V(0, .3, 0), (1.7, .7, 1.7), F.R); M.cyl('sandstone_pink', c + V(0, .6, 0), .62, 12.1, 20, .55); M.cyl('sandstone_pink', c + V(0, 12.6, 0), .8, .3, 20); M.box('sandstone_pink', c + V(0, 13.05, 0), (1.7, .4, 1.7), F.R); lamp(c + V(0, .8, 1.2), to=(0, 1, -.15), energy=2.4, rng=15, angle=38)
+    for a, z in ((0, mid * b), ((mid + 1) * b, W)): F.box('sandstone_pink', a, 13.2, z, 13.7, 0, 3.5, skip=''); M.bar('steel', F.at(a, 14.7, 3.35), F.at(z, 14.7, 3.35), .06); M.quad('clear', F.at(a + .1, 13.75, 3.35), F.at(z - .1, 13.75, 3.35), F.at(z - .1, 14.62, 3.35), F.at(a + .1, 14.62, 3.35))
     u0, u1 = mid * b - .6, (mid + 1) * b + .6; pd = 6.0; ht = 20.5       # the atrium, standing forward under a curved roof
     A = Face(M, tuple(F.at(u0, 0, pd)[[0, 2]]), tuple(F.at(u1, 0, pd)[[0, 2]]), g); k = 5; c, cr = A.w / 2, A.w / 2
     for i in range(k):
-        for j in range(6): A.window(A.w * i / k, j * 3.3, A.w * (i + 1) / k, (j + 1) * 3.3, 0, 'alu_grey', 1, glass='glass_office', edge=.05)
+        for j in range(6): A.window(A.w * i / k, j * 3.3, A.w * (i + 1) / k, (j + 1) * 3.3, 0, 'alu_grey', 1, glass='glass_dark', edge=.05)
     ar = [(c - cr * math.cos(t), 19.8 + 3.4 * math.sin(t)) for t in np.linspace(0, math.pi, 17)]
     for x, y in zip(ar, ar[1:]):
-        M.quad('glass_office', A.at(x[0], 19.8), A.at(y[0], 19.8), A.at(*y), A.at(*x), col=(.3, 1, .5, 1)); M.quad('zinc', A.at(*x, .5), A.at(*y, .5), A.at(*y, -pd - 12), A.at(*x, -pd - 12)); M.bar('steel_white', A.at(*x, .45), A.at(*y, .45), .35)
+        M.quad('glass_dark', A.at(x[0], 19.8), A.at(y[0], 19.8), A.at(*y), A.at(*x), col=(.3, 1, .5, 1)); M.quad('zinc', A.at(*x, .5), A.at(*y, .5), A.at(*y, -pd - 12), A.at(*x, -pd - 12)); M.bar('steel_white', A.at(*x, .45), A.at(*y, .45), .35)
     for sg, u in ((0, 0), (1, A.w)):
         L = Face(M, *((tuple(F.at(u0, 0, 0)[[0, 2]]), tuple(A.at(0, 0)[[0, 2]])) if sg == 0 else (tuple(A.at(A.w, 0)[[0, 2]]), tuple(F.at(u1, 0, 0)[[0, 2]]))), g)
-        for j in range(6): L.window(0, j * 3.3, L.w, (j + 1) * 3.3, 0, 'alu_grey', 3, glass='glass_office')
-        M.cyl('sandstone_pale', A.at(-.9 if sg == 0 else A.w + .9, 0, .3), .6, 19.6, 20)
+        for j in range(6): L.window(0, j * 3.3, L.w, (j + 1) * 3.3, 0, 'alu_grey', 3, glass='glass_dark')
+        M.cyl('sandstone_pink', A.at(-.9 if sg == 0 else A.w + .9, 0, .3), .6, 19.6, 20)
     A.box('steel_white', 1.2, 3.4, A.w - 1.2, 3.65, 0, 3.0, skip=''); sign('LAW COURTS', A.at(c, 4.3, .15), A.n, .8, 'steel_white'); lamp(A.at(c, 3.3, 1.5), energy=2.5, rng=9)
     for i in range(1, 5): F.box('paving', u0 - 3, -.15 * i, u1 + 3, .15 - .15 * i, 0, pd + 1 + i * .4)
-    flat_roof(M, r, g + H_, S['office_stone'], R0(1)); M.save('law_courts')
+    hip(M, 'slate', r, g + H_ + .1, 5.2, .3)      # sloping slate storey with bands of rooflights
+    for i in range(n):
+        if i == mid: continue
+        for j in range(4): a = i * b + .8 + j * (b - 1.6) / 4; F.M.quad('glass_dark', F.at(a, H_ + 1.3, -1.22), F.at(a + (b - 1.6) / 4 - .25, H_ + 1.3, -1.22), F.at(a + (b - 1.6) / 4 - .25, H_ + 3.9, -4.08), F.at(a, H_ + 3.9, -4.08), [(0, 0), (1, 0), (1, 3), (0, 3)], (.2 * j, .1, .3, 1))
+    M.save('law_courts')
 
 def malmaison():
     """The CWS warehouse, 1897-1900: early concrete on a tight grid, eight floors and a barrel-vaulted top; pale stone colour, big metal windows."""
@@ -163,42 +167,17 @@ def st_anns_quay():
     for i, k in enumerate(('a1202', '747ec', 'c8c79')):
         M = Mesh(); p = max(B[k], key=lambda p: p.area); building(M, p, style(wall='buff_pale' if i != 1 else 'render_white', ground='sandstone_pale', bay=3.7, w=2.5, h=2.2, sill=.15, nx=3, frame='alu_dark', balcony=.75 if i < 2 else 0, top='attic', panel='panel_copper' if i else 'panel_dark', fh=2.95, gh=4.0, shop=.6, glass='glass' if i < 2 else 'glass_office'), (8, 7, 4)[i], 40 + i); M.save(('st_anns_quay_west', 'st_anns_quay', 'rotterdam_house')[i])
 
-def baltic_chambers():
-    """Around 1900: sandstone, four storeys, Second Empire style, with the corner tower added in 1991."""
-    M = Mesh(); p = near('Baltic Chambers', -150, 10); st = style(**{**S['old_stone'], 'shop': 1., 'fh': 3.7, 'bay': 2.7}); top = building(M, p, st, 4, 5); r = tidy(p); k = max(r, key=lambda q: q[0] + q[1]); c = V(k[0] - 1.6, 0, k[1] - 1.6); g = base(r)[1]
-    M.cyl('sandstone', c + V(0, g - 1, 0), 2.5, top - g + 2.2, 20)
-    for f in range(4):
-        for t in np.linspace(-.9, 2.4, 5): n = V(math.cos(t), 0, math.sin(t)); x = V(-n[2], 0, n[0]); M.box('glass', c + n * 2.5 + V(0, g + 2.4 + f * 3.7, 0), (.95, 2.1, .1), [-x, V(0, 1, 0), n], (.2 + .13 * f, .1, .2, 1)); M.box('sandstone_pale', c + n * 2.52 + V(0, g + 3.6 + f * 3.7, 0), (1.25, .22, .2), [-x, V(0, 1, 0), n])
-    for y, q in ((4.2, 2.7), (top - g - .2, 2.85), (top - g + 1.1, 2.9)): M.cyl('sandstone_pale', c + V(0, g + y, 0), q, .3, 20)
-    t = np.linspace(0, 1, 9); M.tube('slate', [c + V(0, top + 1.3 + 4.6 * a, 0) for a in t], [2.6 * (1 - a) ** .55 + .12 for a in t], 20); M.cyl('gold', c + V(0, top + 5.9, 0), .05, 1.6, 6); M.save('baltic_chambers')
-
-def exchange():
-    """Exchange Buildings and the Guildhall, the older west end of the Quayside."""
-    M = Mesh(); p = near('Exchange Buildings', -291, 64); st = style(**{**S['old_stone'], 'fh': 3.7, 'gh': 5.0, 'bay': 3.1, 'w': 1.35, 'shop': 1.}); top = building(M, p, st, 5, 6); r = tidy(p)
-    for q in r[:]:
-        if q[1] > p.centroid.y + 8: M.cyl('sandstone', V(q[0], base(r)[1] + 6, q[1]), 1.7, top - base(r)[1] - 5, 16); M.tube('sandstone_pale', [V(q[0], base(r)[1] + 4.6 + 1.4 * a, q[1]) for a in np.linspace(0, 1, 6)], [.15 + 1.6 * a ** .6 for a in np.linspace(0, 1, 6)], 16); M.tube('slate', [V(q[0], top + 1 + a * 4, q[1]) for a in np.linspace(0, 1, 7)], [1.9 * (1 - a) ** .6 + .08 for a in np.linspace(0, 1, 7)], 16)
-    F = max(edges(M, r, base(r)[1]), key=lambda F: F.n[2] * F.w); sign('EXCHANGE BUILDINGS', F.at(F.w / 2, 5.15, .16), F.n, .55, 'gold'); M.save('exchange_buildings')
-    M = Mesh(); p = near('The Guildhall', -387, 116); r = tidy(p, .2); lo, g = base(r); w = 'sandstone_pale'
-    for F in edges(M, r, g):
-        F.rect('sandstone_old', 0, lo - g, F.w, 0); n = max(1, round(F.w / 3.4)); b = F.w / n
-        if F.w < 1.2: F.rect(w, 0, 0, F.w, 11); continue
-        for i in range(n):
-            u0, u1 = i * b, (i + 1) * b; m = b * .22; arch_fill(F, w, u0 + m, u1 - m, 0, 4.4, 0, .5); F.rect(w, u0, 0, u0 + m, 4.4); F.rect(w, u1 - m, 0, u1, 4.4); F.window(u0 + m, 0, u1 - m, 4.4, -.45, 'alu_dark', 2, glass='glass_shop', splits=[.7])
-            h = (u0 + m, 5.9, u1 - m, 9.0); F.holes(w, [h], u0, 4.4, u1, 11, .28); F.window(*h, -.28, 'alu_white', 2, 3); F.box(w, u0 - .3, 5.1, u0 + .3, 10.2, 0, .2)
-        F.box(w, -.1, 4.7, F.w + .1, 5.1, 0, .3, skip=''); F.box(w, -.2, 10.3, F.w + .2, 11, 0, .5, skip='')
-    hip(M, 'slate', r, g + 11, 3.6, .3); c = p.centroid; M.box('sandstone_pale', V(c.x, g + 15, c.y), (3.4, 4, 3.4)); M.cyl('slate', V(c.x, g + 17, c.y), 2.3, 2.2, 8, .1); M.save('guildhall')
-
 def baltic():
     """The 1950 flour mill turned art centre, 42 m: brick side walls with corner towers and the old lettering, fully glazed ends."""
     M = Mesh(); whole = max(B['BALTIC Centre'], key=lambda p: p.area); p = Polygon([(237, 20), (235, 13), (291, -3), (297, 21), (241, 37)]).convex_hull; q = rect_of(p); building(M, polys(whole.difference(p.buffer(.6, join_style='mitre')))[0], style(**{**S['office'], 'fh': 4.2, 'shop': 0}), 3, 9); g = base(q)[1]; F = [Face(M, q[i], q[(i + 1) % 4], g) for i in range(4)]; print('baltic', [round(f.w) for f in F]); Hh = 36.; Ht = 41.5
     for f in F:
         W = f.w; f.rect('concrete', 0, -1.5, W, 0)
         if W > 36:       # brick sides: tall ribs with slit windows
-            f.rect('brick_orange', 0, 0, W, Hh); n = 13; T = 7.2
-            for i in range(n): u = T + (W - 2 * T) * (i + .5) / n; f.box('brick_orange', u - 1.05, 5.2, u + 1.05, Hh - 7.5, 0, .55); f.box('brick_dark', u - 1.05, Hh - 7.5, u + 1.05, Hh - 7.2, 0, .6)
+            f.rect('buff_cream', 0, 0, W, Hh); n = 13; T = 7.2
+            for i in range(n): u = T + (W - 2 * T) * (i + .5) / n; f.box('buff_cream', u - 1.05, 5.2, u + 1.05, Hh - 7.5, 0, .55); f.box('brick_dark', u - 1.05, Hh - 7.5, u + 1.05, Hh - 7.2, 0, .6)
             f.box('sandstone_pale', 0, Hh - .5, W, Hh, 0, .3)
             for j in range(3): [f.window(T + (W - 2 * T) * (i + .1) / 5, 1 + j * 0, T + (W - 2 * T) * (i + .9) / 5, 4.4, .02, 'alu_dark', 4, glass='glass_shop') for i in range(5)] if j == 0 else None
-            sign('BALTIC FLOUR MILLS', f.at(W / 2, Hh - 4.0, .1), f.n, 4.6, 'white', 'BebasNeue-Regular', .15)
+            sign('BALTIC FLOUR MILLS', f.at(W / 2, Hh - 4.0, .1), f.n, 4.6, 'iron', 'BebasNeue-Regular', .15)
         else:            # glazed ends
             T = 5.2; n = 9
             for j in range(9):
@@ -206,36 +185,22 @@ def baltic():
                 f.box('steel', T, (j + 1) * 3.95, W - T, (j + 1) * 3.95 + .15, -.8, .2, skip='')
         for a in (0, W): pass
     for i in range(4):     # corner towers
-        c = V(q[i][0], g, q[i][1]); d0, d1 = F[i].x, -F[i - 1].x; c2 = c + d0 * 3.1 + d1 * 3.1; M.box('brick_orange', c2 + V(0, Ht / 2, 0), (7, Ht, 7), F[i].R); M.box('sandstone_pale', c2 + V(0, Ht + .2, 0), (7.4, .5, 7.4), F[i].R)
+        c = V(q[i][0], g, q[i][1]); d0, d1 = F[i].x, -F[i - 1].x; c2 = c + d0 * 3.1 + d1 * 3.1; M.box('buff_cream', c2 + V(0, Ht / 2, 0), (7, Ht, 7), F[i].R); M.box('brick_red2', c2 + V(0, Ht - 2.4, 0), (7.08, 4.6, 7.08), F[i].R); [M.box('brick_red2', c2 + F[i].x * k + V(0, Ht / 2, 0), (.9, Ht - .1, 7.1), F[i].R) for k in (0,)]; M.box('sandstone_pale', c2 + V(0, Ht + .2, 0), (7.4, .5, 7.4), F[i].R)
         for h in range(9):
             for ax, sg in ((F[i].n, 1), (F[i].x, -1)): M.box('glass_dark', c2 + ax * sg * 3.52 + V(0, 4 + h * 4, 0), (1.1, 2, .1), [np.cross(V(0, 1, 0), ax * sg), V(0, 1, 0), ax * sg])
     c = p.centroid; M.flat('roofing', q, g + Hh); M.box('glass_office', V(c.x, g + Hh + 2.2, c.y), (F[0].w - 16, 4.4, F[1].w - 6), F[0].R, (.5, .6, .4, 1)); M.box('zinc', V(c.x, g + Hh + 4.6, c.y), (F[0].w - 13, .5, F[1].w - 3), F[0].R)
     for a in np.linspace(.1, .9, 5): lamp(F[0].at(F[0].w * a, .5, 2.5), '#ffd0a0', 5, 42, to=(0, 1, 0), angle=26, seen=600)
     M.save('baltic')
 
-def glasshouse():
-    """Foster + Partners: three halls under one billowing shell of steel and glass, glazed along the river."""
-    M = Mesh(); p = max(B['The Glasshouse'], key=lambda p: p.area); q = rect_of(p); F = Face(M, q[0], q[1], 0); W = F.w; D = math.dist(q[1], q[2]); g = 12.; print('glasshouse', round(W), round(D)); NU, NV = 88, 44
-    # Three bulges along the river, highest in the west, each swelling and falling like cloth.
-    def hgt(u, v):
-        s = sum(a * math.exp(-((u - c) / w) ** 2) for c, w, a in ((.20, .165, 1.0), (.53, .15, .80), (.83, .14, .92))); s = max(s, .52 * math.exp(-((u - .5) / .52) ** 6)); e = max(0, 1 - abs(2 * v - .94) ** 2.6) ** .52; f = max(0, 1 - abs(2 * u - 1) ** 7) ** .6; return 34 * s * e * f + 1.2
-    P = [[F.at(W * i / NU, 0, -D * j / NV * (1) + 3) * [1, 0, 1] + V(0, g + hgt(i / NU, j / NV), 0) for j in range(NV + 1)] for i in range(NU + 1)]
-    for i in range(NU):
-        for j in range(NV):
-            a, b, c, d = P[i][j], P[i + 1][j], P[i + 1][j + 1], P[i][j + 1]; gl = j < 13 or (i * 7 + j * 3) % 23 == 0; M.quad('glass_office' if gl else 'panel_silver', a, b, c, d, [(0, 0), (1.2, 0), (1.2, 1.2), (0, 1.2)] if gl else None, (((i // 4) * .137 + (j // 5) * .21) % 1, .4, .3, 1) if gl else None)
-        for j in range(0, NV + 1, 3): M.bar('steel', P[i][j], P[i + 1][j], .14)
-    for i in range(0, NU + 1, 2):
-        for j in range(NV): M.bar('steel', P[i][j], P[i][j + 1], .14)
-    r = ccw(p.buffer(1).exterior.coords); M.wall('concrete_pale', r, 5, g + 1.2); 
-    for i in range(14): x = F.at(W * (i + .5) / 14, 0, 3.4) * [1, 0, 1]; lamp(x + V(0, g + 4, 0), '#ffc890', 1.8, 22, 'omni', seen=700)
-    M.save('glasshouse', 200, False)
-
 def hilton():
     M = Mesh(); p = max(B['Hilton Newcastle Gateshead'], key=lambda p: p.area); building(M, p, style(**{**S['hotel'], 'wall': 'buff_pale', 'shop': 0, 'w': 1.7}), 9, 3, 1); r = tidy(p); F = max(edges(M, r, base(r)[1]), key=lambda F: F.n[2] * -1 * F.w); sign('Hilton', F.at(F.w / 2, 27.6, .2), F.n, 3.0, 'sign_white', depth=.3); M.save('hilton')
 
-ALL = [law_courts, malmaison, pitcher, sandgate, quayside_house, st_anns_wharf, st_anns_quay, baltic_chambers, exchange, baltic, glasshouse, hilton]
+ALL = [law_courts, malmaison, pitcher, sandgate, quayside_house, st_anns_wharf, st_anns_quay, baltic, hilton]
 if __name__ == '__main__':
     import sys
     for f in ALL:
         if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]: f()
+    import row
+    for f in (row.row, row.guildhall, row.glasshouse, row.landmarks):
+        if len(sys.argv) < 2 or f.__name__ in sys.argv[1:]: f(B)
     if len(sys.argv) < 2: json.dump([SIGNS, LAMPS], open(f'{HERE}/data/hero_extra.json', 'w'))

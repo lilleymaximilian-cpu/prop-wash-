@@ -4,7 +4,7 @@ from lib import HERE, MODELS
 SKIP = ('car_', 'solid', 'prop_'); D = f'{HERE}/data/'
 n = sorted(f[:-4] for f in os.listdir(MODELS) if f.endswith('.glb') and not f.startswith(SKIP)); props = sorted(f[:-4] for f in os.listdir(MODELS) if f.endswith('.glb') and f.startswith('prop_'))
 signs, lamps = [], []
-for k in ('city', 'hero', 'street'): s, l = json.load(open(D + k + '_extra.json')); signs += s; lamps += l
+for k in ('city', 'hero', 'street', 'bridge'): s, l = json.load(open(D + k + '_extra.json')); signs += s; lamps += l
 keep = []       # shop and doorway lights close together count as one
 for l in sorted(lamps, key=lambda l: -l['range']):
     if l['range'] > 9 or -440 < l['at'][0] < 560 and -330 < l['at'][2] < 140 and all((l['at'][0] - k['at'][0]) ** 2 + (l['at'][2] - k['at'][2]) ** 2 > 200 for k in keep if k['range'] <= 9): keep.append(l)

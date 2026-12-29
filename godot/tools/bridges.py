@@ -1,5 +1,5 @@
 """The Tyne crossings. Sizes are the published ones: Tyne Bridge 162 m arch, 59 m high; Millennium Bridge arch 50 m high."""
-from geo import *; from lib import *
+from geo import *; from lib import *; import math
 
 class Line3:
     """A straight bridge: s along it, y up, o to its right."""
@@ -14,17 +14,21 @@ def lattice(M, mat, A, B, w, n):
         a0, a1, b0, b1 = [P0 + (P1 - P0) * k / n for P0, P1 in (A, B) for k in (i, i + 1)]; M.bar(mat, a0, b1, w); M.bar(mat, a1, b0, w)
 
 def tower(M, L, s, o, y0, y1, w, d):
-    c = L.p(s, 0, o); m = 'sandstone_pale'
+    """The Cornish granite towers: plain shafts with one tall slot of windows, an arched niche and balcony, and a carved band at the top."""
+    c = L.p(s, 0, o); m = 'granite'
     def b(y, h, ew, ed, mat=m): M.box(mat, c + V(0, y + h / 2, 0), (w + ew, h, d + ed), L.R)
-    b(y0, 4, 1.4, 1.4); b(y0 + 4, 1, .8, .8); b(y0 + 5, y1 - y0 - 11, 0, 0); b(y1 - 6, .8, 1.0, 1.0); b(y1 - 5.2, 3.6, -.8, -.8); b(y1 - 1.6, .7, .2, .2); b(y1 - .9, 1.6, -2.4, -2.4)
-    for sx in (-1, 1):       # corner strips and tall slit windows
-        for sz in (-1, 1): M.box(m, c + L.r * sx * (w / 2 - .5) + L.d * sz * (d / 2 - .5) + V(0, (y0 + y1 - 6) / 2, 0), (1.5, y1 - y0 - 6, 1.5), L.R)
-    n = int((y1 - y0 - 14) / 5)
-    for k in range(n):
-        y = y0 + 8 + k * 5
-        for q in (-1, 0, 1):
-            for sg in (-1, 1): M.box('glass_dark', c + L.d * (d / 2 + .02) * sg + L.r * q * w * .22 + V(0, y, 0), (.9, 2.8, .1), L.R); M.box('glass_dark', c + L.r * (w / 2 + .02) * sg + L.d * q * d * .22 + V(0, y, 0), (.1, 2.8, .9), L.R)
+    b(y0 - 3, 6.5, 1.3, 1.3); b(y0 + 3.5, .6, .8, .8); b(y0 + 4.1, y1 - y0 - 8.6, 0, 0); b(y1 - 4.5, .35, .45, .45); b(y1 - 4.2, 3.4, -.25, -.25); b(y1 - .8, .5, .5, .5); b(y1 - .3, 1.0, .1, .1)
+    for ax, half, wd in ((L.r, w / 2, d), (L.d, d / 2, w)):
+        for sg in (-1, 1):
+            n = ax * sg; x = np.cross(V(0, 1, 0), n); X = [x, V(0, 1, 0), n]; f = lambda u, y, e=0.: c + n * (half + e) + x * u + V(0, y, 0); top = y1 - 13.5
+            M.box('sandstone_old', f(0, (y0 + 7 + top) / 2, -.02), (2.5, top - y0 - 7, .1), X)
+            for k in range(int((top - y0 - 7) / 3.1)): y = y0 + 8.7 + k * 3.1; [M.box('glass_dark', f(u, y, .02), (.85, 2.3, .1), X, (.13 * k % 1, .09, .23, 1)) for u in (-.55, .55)]
+            for u in (-1.45, 1.45): M.box(m, f(u, (y0 + 7 + top) / 2, .1), (.4, top - y0 - 7, .28), X)
+            M.box(m, f(0, top + .3, .45), (4.0, .45, 1.2), X); [M.box(m, f(u, top - .3, .3), (.35, .8, .8), X) for u in (-1.4, 0, 1.4)]; [M.box(m, f(u, top + .95, .95), (.16, .85, .16), X) for u in np.linspace(-1.8, 1.8, 10)]; M.box(m, f(0, top + 1.42, .95), (4.0, .16, .26), X)
+            M.box('glass_dark', f(0, top + 2.2, .02), (1.7, 3.0, .1), X, (.4, .17, .3, 1)); M.tube('glass_dark', [f(0, top + 3.7, -.1), f(0, top + 3.7, .07)], .85, 18); P = [f(1.15 * math.cos(q), top + 3.7 + 1.15 * math.sin(q), .1) for q in np.linspace(0, math.pi, 11)]; [M.bar(m, i, j, .35, .3) for i, j in zip(P, P[1:])]; [M.box(m, f(u, top + 2.1, .1), (.35, 3.2, .3), X) for u in (-1.15, 1.15)]
+            for u in np.linspace(-wd / 2 + 1.4, wd / 2 - 1.4, 7): M.box('black', f(u, y1 - 2.4, -.1), (.55, 1.2, .1), X)
 
+LIGHTS = []
 def tyne():
     M = Mesh(); g = 'tyne_green'; L = Line3((-393.4, -15.0), (-188.6, 331.6)); ax = LineString([(L.p(0, 0)[0], L.p(0, 0)[2]), (L.p(L.L, 0)[0], L.p(L.L, 0)[2])]); w = ax.intersection(river); w = max(getattr(w, 'geoms', [w]), key=lambda q: q.length)
     s0, s1 = sorted(ax.project(Point(c)) for c in (w.coords[0], w.coords[-1])); m = (s0 + s1) / 2; hs = 81.; print('river span', round(s1 - s0, 1)); D = 27.6; hw = 7.3; N = 28
@@ -56,16 +60,26 @@ def tyne():
                 for q in range(k + 1): z = u + (v - u) * q / k; M.bar(g, L.p(z, D + .3, 8.5 * sg), L.p(z, D + 1.45, 8.5 * sg), .035) if q % 5 else M.bar(g, L.p(z, D + .3, 8.5 * sg), L.p(z, D + 1.6, 8.5 * sg), .1)
                 M.bar(g, L.p(u, D + 1.48, 8.5 * sg), L.p(v, D + 1.48, 8.5 * sg), .1); M.bar(g, L.p(u, D + .42, 8.5 * sg), L.p(v, D + .42, 8.5 * sg), .06)
     deck(-14, L.L + 70)
-    for s in np.arange(m - hs, m + hs, 27.):      # deck lamps
-        for sg in (-1, 1): M.bar('iron', L.p(s, D, 6 * sg), L.p(s, D + 7, 6 * sg), .14); M.box('lamp', L.p(s, D + 7, 5.4 * sg), (1.0, .12, .3), L.R)
+    for s in np.arange(m - hs - 24, m + hs + 25, 27.):      # ornate lamp standards, five globes each, on the parapet
+        for sg in (-1, 1):
+            q = L.p(s, D + 1.4, 8.6 * sg); M.box(g, q, (.55, 1.0, .55), L.R); M.tube(g, [q, q + V(0, 5.6, 0)], [.14, .07], 8)
+            for k in (-1, -.5, .5, 1): M.tube(g, [q + V(0, 4.0, 0), q + L.d * k * .7 + V(0, 3.8, 0), q + L.d * k * 1.0 + V(0, 4.5, 0)], .045, 5, False)
+            for k, h in ((-1, 4.75), (-.5, 5.0), (0, 5.9), (.5, 5.0), (1, 4.75)): z = q + L.d * k + V(0, h, 0); t = np.linspace(0, math.pi, 7); M.tube('lamp', [z - V(0, .25 * math.cos(v), 0) for v in t], [max(.01, .25 * math.sin(v)) for v in t], 10, False)
+            LIGHTS.append(dict(at=(q + V(0, 5.2, 0) - L.r * sg).round(2).tolist(), colour='#ffd9a0', energy=4, range=22, kind='omni', to=[0, -1, 0], angle=60, seen=700))
+    for i, t in enumerate(np.linspace(-.94, .94, 19)):      # the arch lit pale green, the deck violet
+        for sg in (-1, 1): LIGHTS.append(dict(at=L.p(m + t * hs, lo(t) - 2.5, sg * (hw + 3.5)).round(2).tolist(), colour='#fff0f4', energy=6, range=17, kind='omni', to=[0, 1, 0], angle=60, seen=900))
+        if i % 2 == 0 and abs(t) < .85: [LIGHTS.append(dict(at=L.p(m + t * hs, D - 5.5, sg * 6).round(2).tolist(), colour='#8a4dff', energy=7, range=17, kind='omni', to=[0, 1, 0], angle=60, seen=900)) for sg in (-1, 1)]
+    for e in (-1, 1):
+        for o in (-1, 1):
+            for sg in (-1, 1): LIGHTS.append(dict(at=L.p(m + e * (hs + (13.5 if e < 0 else 9.5)) + sg * 10, 6, o * 14.2).round(2).tolist(), colour='#ff9c52', energy=22, range=60, kind='spot', to=(V(0, 1, 0) - L.d * sg * .13).round(3).tolist(), angle=26, seen=900))
     for e in (-1, 1):
         for o in (-1, 1): tower(M, L, m + e * (hs + (13.5 if e < 0 else 9.5)), o * 14.2, 2.5, 41.5, 11, 13)
-        c = L.p(m + e * (hs + 9.5), 0); M.box('sandstone_pale', c + V(0, 13, 0), (18, 23, 6), L.R); M.box('sandstone_pale', L.p(m + e * (hs + 2), 3.4), (22, 5, 5), L.R)
+        c = L.p(m + e * (hs + 9.5), 0); M.box('granite', c + V(0, 13, 0), (18, 23, 6), L.R); M.box('granite', L.p(m + e * (hs + 2), 3.4), (22, 5, 5), L.R)
     for a, b in ((-8, m - hs - 16), (m + hs + 16, L.L + 60)):      # approach spans on steel columns
         for s in np.arange(a + 8, b, 17.):
             y = H(*L.p(s, 0)[[0, 2]])
             if y > D - 5: continue
-            for o in (-6, 6): M.box('sandstone_pale', L.p(s, y + .6, o), (2, 1.8, 2), L.R); M.bar(g, L.p(s, y, o), L.p(s, D - 1.4, o), 1.0)
+            for o in (-6, 6): M.box('granite', L.p(s, y + .6, o), (2, 1.8, 2), L.R); M.bar(g, L.p(s, y, o), L.p(s, D - 1.4, o), 1.0)
             M.bar(g, L.p(s, D - 1.8, -8), L.p(s, D - 1.8, 8), .8, 1.3)
         for o in (-6, -2, 2, 6): M.bar(g, L.p(a, D - 1.3, o), L.p(b, D - 1.3, o), .45, 1.6)
     M.save('tyne_bridge', 90, False)
@@ -126,3 +140,4 @@ def high_level():
     M.save('high_level_bridge', 90, False)
 
 if __name__ == '__main__': tyne(); millennium(); swing(); high_level()
+import json; json.dump([[], LIGHTS], open(f'{HERE}/data/bridge_extra.json', 'w'))
