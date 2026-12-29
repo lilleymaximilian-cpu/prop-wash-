@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bbxhbyj6km6kl"
 path.s3tc="res://.godot/imported/setts_n.jpg-9133494dc5a18296e6c5bb9e839ef317.s3tc.ctex"
+path.etc2="res://.godot/imported/setts_n.jpg-9133494dc5a18296e6c5bb9e839ef317.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/setts_n.jpg"
-dest_files=["res://.godot/imported/setts_n.jpg-9133494dc5a18296e6c5bb9e839ef317.s3tc.ctex"]
+dest_files=["res://.godot/imported/setts_n.jpg-9133494dc5a18296e6c5bb9e839ef317.s3tc.ctex", "res://.godot/imported/setts_n.jpg-9133494dc5a18296e6c5bb9e839ef317.etc2.ctex"]
 
 [params]
 

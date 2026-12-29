@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cavhvsd36oq88"
 path.s3tc="res://.godot/imported/paving_c.jpg-c93941259d1a64f51a07bd928d9ec56a.s3tc.ctex"
+path.etc2="res://.godot/imported/paving_c.jpg-c93941259d1a64f51a07bd928d9ec56a.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/paving_c.jpg"
-dest_files=["res://.godot/imported/paving_c.jpg-c93941259d1a64f51a07bd928d9ec56a.s3tc.ctex"]
+dest_files=["res://.godot/imported/paving_c.jpg-c93941259d1a64f51a07bd928d9ec56a.s3tc.ctex", "res://.godot/imported/paving_c.jpg-c93941259d1a64f51a07bd928d9ec56a.etc2.ctex"]
 
 [params]
 

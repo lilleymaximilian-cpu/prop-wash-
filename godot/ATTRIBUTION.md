@@ -1,0 +1,10 @@
+# Sources
+- Roads, building outlines and street furniture: Overture Maps 2026-12-16.0, including data © OpenStreetMap contributors (Open Database Licence) and Microsoft.
+- Ground heights: Terrain Tiles on AWS, including Environment Agency LIDAR. Contains public sector information licensed under the Open Government Licence v3.0.
+- Bebas Neue and Rajdhani fonts: SIL Open Font Licence, copies in `assets/fonts`.
+- Textures, trees and all building models were made for this project by the scripts in `tools`.
+
+# How close it is
+Positions, outlines, streets and river follow the map. The main buildings follow published descriptions, not photographs or surveys:
+Historic England list entries 1107186, 1024798 and 1325530; Tyne and Wear Sitelines records 12741, 5166, 13492, 13494, 13496, 13497 and 8762; en.wikipedia.org/wiki/Newcastle_Law_Courts; panterhudspith.com/project/pitcher-piano; geograph.org.uk/photo/2128262.
+Window layouts, exact colours, many heights and the look of ordinary buildings are estimates. Shop names on ordinary buildings are invented.

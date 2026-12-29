@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dxg2mc5dsmvw3"
 path.s3tc="res://.godot/imported/zinc_r.jpg-a5a4056afc5e0c50e25bd5c7bb1e3d21.s3tc.ctex"
+path.etc2="res://.godot/imported/zinc_r.jpg-a5a4056afc5e0c50e25bd5c7bb1e3d21.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/zinc_r.jpg"
-dest_files=["res://.godot/imported/zinc_r.jpg-a5a4056afc5e0c50e25bd5c7bb1e3d21.s3tc.ctex"]
+dest_files=["res://.godot/imported/zinc_r.jpg-a5a4056afc5e0c50e25bd5c7bb1e3d21.s3tc.ctex", "res://.godot/imported/zinc_r.jpg-a5a4056afc5e0c50e25bd5c7bb1e3d21.etc2.ctex"]
 
 [params]
 

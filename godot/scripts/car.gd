@@ -43,6 +43,7 @@ var _lights: Array[Light3D] = []
 
 func _ready() -> void:
 	mass = 1450.0
+	collision_mask = 5      # the city and other cars
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	center_of_mass = Vector3(0, 0.40, 0.16)
 	inertia = Vector3(2300, 2450, 620)

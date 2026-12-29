@@ -10,7 +10,7 @@ uniform float cover = 0.45;
 uniform float power = 1.0;
 uniform float stars = 0.0;
 
-float n(vec2 p) { return texture(macro, p).r * 0.55 + texture(macro, p * 2.7 + 0.3).g * 0.28 + texture(macro, p * 7.1 + 0.7).b * 0.17; }
+float n(vec2 p) { return texture(macro, p * 0.6).r * 0.70 + texture(macro, p * 1.7 + 0.3).r * 0.22 + texture(macro, p * 4.3 + 0.7).r * 0.08; }
 
 void sky() {
 	vec3 d = EYEDIR;
@@ -23,7 +23,7 @@ void sky() {
 	if (d.y > 0.004) {
 		vec2 p = d.xz / (d.y + 0.16) * 0.10 + vec2(TIME * 0.0004, TIME * 0.0002);
 		float a = n(p), b = n(p + LIGHT0_DIRECTION.xz * 0.012);
-		float m = smoothstep(0.62 - cover * 0.35, 0.80 - cover * 0.30, a);
+		float m = smoothstep(0.62 - cover * 0.35, 0.86 - cover * 0.30, a);
 		float shade = clamp(0.55 + (b - a) * -5.0, 0.0, 1.0) * mix(1.0, 0.65, m * cover);
 		vec3 k = mix(cloud_dark, cloud_lit, shade) + sun * pow(s, 6.0) * 0.35 * (1.0 - m * 0.6) * power;
 		c = mix(c, k * mix(1.0, 0.0, 0.0), m * smoothstep(0.004, 0.14, d.y) * 0.95);

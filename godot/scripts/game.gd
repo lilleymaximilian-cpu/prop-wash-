@@ -3,19 +3,19 @@ extends Node3D
 
 const START := Vector3(-332, 0, 100)
 const PLACES := {
-	"Under the Tyne Bridge": [Vector3(-332, 6, 100), Vector3(-250, 6, 62)],
-	"Law Courts": [Vector3(-160, 6, 27), Vector3(-90, 6, -20)],
-	"Millennium Bridge": [Vector3(20, 6, -56), Vector3(90, 6, -92)],
-	"Malmaison": [Vector3(40, 7, -106), Vector3(110, 7, -140)],
-	"St Ann's Quay": [Vector3(230, 7, -160), Vector3(140, 7, -128)],
+	"Under the Tyne Bridge": [Vector3(-316.5, 6, 115.14), Vector3(-311.11, 6, 113.36)],
+	"Law Courts": [Vector3(-167.79, 6, 37.98), Vector3(-162.76, 6, 34.69)],
+	"Millennium Bridge": [Vector3(56, 6, -70.5), Vector3(66, 6, -78)],
+	"Malmaison": [Vector3(146, 7, -133), Vector3(108, 7, -115)],
+	"St Ann's Quay": [Vector3(330, 7, -187.5), Vector3(300, 7, -183)],
 }
 ## sun colour, energy, height, bearing; sky top, horizon; cloud; how dark; fog; wet
 const MOODS := {
-	"Afternoon": {sun = Color(1.0, 0.95, 0.87), power = 1.55, up = 38.0, round = 215.0, top = Color(0.13, 0.30, 0.62), low = Color(0.60, 0.73, 0.87), cover = 0.42, lit = Color(1, 0.99, 0.97), dark = Color(0.56, 0.62, 0.70), sky = 1.0, amb = 0.95, night = 0.0, fog = 0.0009, wet = 0.0, expo = 1.0},
-	"Golden hour": {sun = Color(1.0, 0.66, 0.36), power = 1.7, up = 9.0, round = 243.0, top = Color(0.17, 0.28, 0.52), low = Color(0.93, 0.68, 0.46), cover = 0.5, lit = Color(1, 0.80, 0.62), dark = Color(0.44, 0.40, 0.48), sky = 0.85, amb = 0.9, night = 0.25, fog = 0.0016, wet = 0.0, expo = 1.1},
-	"Rain": {sun = Color(0.82, 0.88, 0.95), power = 0.25, up = 48.0, round = 200.0, top = Color(0.38, 0.43, 0.49), low = Color(0.58, 0.62, 0.66), cover = 1.0, lit = Color(0.62, 0.66, 0.70), dark = Color(0.36, 0.40, 0.45), sky = 0.75, amb = 1.0, night = 0.35, fog = 0.0035, wet = 1.0, expo = 1.15},
-	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.06, up = 40.0, round = 160.0, top = Color(0.012, 0.020, 0.045), low = Color(0.065, 0.062, 0.075), cover = 0.4, lit = Color(0.075, 0.075, 0.09), dark = Color(0.022, 0.026, 0.04), sky = 1.0, amb = 1.0, night = 1.0, fog = 0.0018, wet = 0.0, expo = 1.25},
-	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.03, up = 40.0, round = 160.0, top = Color(0.02, 0.024, 0.036), low = Color(0.075, 0.07, 0.075), cover = 1.0, lit = Color(0.075, 0.07, 0.075), dark = Color(0.03, 0.032, 0.04), sky = 1.0, amb = 1.0, night = 1.0, fog = 0.004, wet = 1.0, expo = 1.25},
+	"Afternoon": {sun = Color(1.0, 0.95, 0.87), power = 1.9, up = 38.0, round = 215.0, top = Color(0.13, 0.30, 0.62), low = Color(0.60, 0.73, 0.87), cover = 0.42, lit = Color(1.45, 1.42, 1.38), dark = Color(0.66, 0.73, 0.83), sky = 1.0, amb = 0.8, night = 0.0, fog = 0.0005, wet = 0.0, expo = 1.12},
+	"Golden hour": {sun = Color(1.0, 0.74, 0.48), power = 2.1, up = 13.0, round = 243.0, top = Color(0.15, 0.27, 0.52), low = Color(0.74, 0.68, 0.64), cover = 0.38, lit = Color(1.45, 1.14, 0.95), dark = Color(0.50, 0.50, 0.62), sky = 0.9, amb = 0.9, night = 0.25, fog = 0.0007, wet = 0.0, expo = 1.15},
+	"Rain": {sun = Color(0.82, 0.88, 0.95), power = 0.3, up = 48.0, round = 200.0, top = Color(0.42, 0.47, 0.53), low = Color(0.62, 0.66, 0.70), cover = 1.0, lit = Color(0.80, 0.84, 0.88), dark = Color(0.42, 0.46, 0.51), sky = 0.85, amb = 1.0, night = 0.3, fog = 0.0025, wet = 1.0, expo = 1.45},
+	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.09, up = 40.0, round = 160.0, top = Color(0.020, 0.032, 0.075), low = Color(0.13, 0.125, 0.15), cover = 0.4, lit = Color(0.13, 0.125, 0.15), dark = Color(0.04, 0.046, 0.07), sky = 1.0, amb = 1.0, night = 1.0, fog = 0.0010, wet = 0.0, expo = 1.9},
+	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.05, up = 40.0, round = 160.0, top = Color(0.05, 0.056, 0.08), low = Color(0.15, 0.14, 0.15), cover = 1.0, lit = Color(0.15, 0.14, 0.15), dark = Color(0.06, 0.064, 0.08), sky = 1.0, amb = 1.0, night = 1.0, fog = 0.0022, wet = 1.0, expo = 1.9},
 }
 const VIEWS := ["Chase", "Bonnet", "Low", "Free"]
 
@@ -39,6 +39,7 @@ var hint: Label
 var hint_time := 9.0
 var trail := Vector3.ZERO
 var testing := false
+var traffic: Node3D
 
 func _ready() -> void:
 	_keys()
@@ -59,7 +60,8 @@ func _ready() -> void:
 	s.set_script(load("res://scripts/engine_sound.gd"))
 	s.car = car
 	add_child(s)
-	var tr := Node3D.new()
+	traffic = Node3D.new()
+	var tr := traffic
 	tr.set_script(load("res://scripts/traffic.gd"))
 	tr.game = self
 	add_child(tr)
@@ -85,13 +87,15 @@ func go_to(place: String) -> void:
 	var b: Vector3 = PLACES[place][1]
 	var d := Vector3(b.x - a.x, 0, b.z - a.z).normalized()
 	car.place(Transform3D(Basis.looking_at(d), a + Vector3(0, 0.12, 0)))
+	if is_instance_valid(traffic) and not traffic.is_queued_for_deletion():
+		traffic.clear(a)
 	trail = -d
 	cam.global_position = a - d * 6 + Vector3(0, 2, 0)
 
 func _keys() -> void:
 	var k := {
 		accelerate = [KEY_W, KEY_UP], brake = [KEY_S, KEY_DOWN], steer_left = [KEY_A, KEY_LEFT], steer_right = [KEY_D, KEY_RIGHT],
-		handbrake = [KEY_SPACE], camera = [KEY_C], reset = [KEY_R], menu = [KEY_ESCAPE], mood = [KEY_L], horn = [KEY_H],
+		handbrake = [KEY_SPACE], camera = [KEY_C], reset = [KEY_R], menu = [KEY_ESCAPE], mood = [KEY_L],
 		look_left = [], look_right = [], look_up = [], look_down = [],
 	}
 	for a in k:
@@ -107,7 +111,7 @@ func _keys() -> void:
 		e.axis = p[1]
 		e.axis_value = p[2]
 		InputMap.action_add_event(p[0], e)
-	for p in [["handbrake", JOY_BUTTON_B], ["camera", JOY_BUTTON_Y], ["reset", JOY_BUTTON_DPAD_DOWN], ["menu", JOY_BUTTON_START], ["mood", JOY_BUTTON_DPAD_RIGHT], ["horn", JOY_BUTTON_LEFT_STICK]]:
+	for p in [["handbrake", JOY_BUTTON_B], ["camera", JOY_BUTTON_Y], ["reset", JOY_BUTTON_DPAD_DOWN], ["menu", JOY_BUTTON_START], ["mood", JOY_BUTTON_DPAD_RIGHT]]:
 		var e := InputEventJoypadButton.new()
 		e.device = -1
 		e.button_index = p[1]
@@ -138,6 +142,8 @@ func _light() -> void:
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_agx_white = 7.0
+	env.tonemap_agx_contrast = 1.4
 	env.ssao_radius = 1.6
 	env.ssao_intensity = 2.2
 	env.ssr_max_steps = 72
@@ -155,7 +161,7 @@ func _light() -> void:
 	env.sdfgi_min_cell_size = 0.4
 	env.sdfgi_energy = 1.0
 	env.adjustment_enabled = true
-	env.adjustment_contrast = 1.10
+	env.adjustment_contrast = 1.06
 	env.adjustment_saturation = 1.12
 	var w := WorldEnvironment.new()
 	w.environment = env
@@ -261,7 +267,7 @@ func set_mood(m: String) -> void:
 		l.visible = o.night > 0.2
 		l.light_energy = l.get_meta("e", l.light_energy)
 		l.set_meta("e", l.light_energy)
-		l.light_energy *= lerpf(0.35, 1.0, clampf((o.night - 0.3) / 0.7, 0.0, 1.0))
+		l.light_energy *= lerpf(0.35, 2.2, clampf((o.night - 0.3) / 0.7, 0.0, 1.0))
 	for n in ["lamp", "sign_white", "sign_warm", "sign_red", "sign_aqua"]:
 		var sm: StandardMaterial3D = load("res://materials/%s.tres" % n)
 		sm.emission_energy_multiplier = lerpf(0.9, 6.0 if n == "lamp" else 3.0, o.night)

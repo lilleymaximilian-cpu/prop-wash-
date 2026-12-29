@@ -24,6 +24,13 @@ func _ready() -> void:
 		c.position = Vector3(p.at[0], p.at[1], p.at[2])
 		c.rotation.y = p.turn
 
+## Clears the road round a place, so you never start on top of somebody.
+func clear(p: Vector3) -> void:
+	for c in cars:
+		var curve: Curve3D = routes[c.route]
+		while curve.sample_baked(c.at).distance_to(p) < 45.0:
+			c.at = fposmod(c.at + 90.0, curve.get_baked_length() - 8.0)
+
 func _paint(hex: String) -> Material:
 	if not paints.has(hex):
 		var m: StandardMaterial3D = load("res://materials/hatch_paint.tres").duplicate()
@@ -34,7 +41,7 @@ func _paint(hex: String) -> Material:
 func _make(hex: String, moving: bool) -> Node3D:
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
-	body.collision_layer = 1
+	body.collision_layer = 4      # its own layer, so cars behind you never block the camera
 	var c := CollisionShape3D.new()
 	c.shape = BoxShape3D.new()
 	c.shape.size = Vector3(1.8, 1.3, 4.1)

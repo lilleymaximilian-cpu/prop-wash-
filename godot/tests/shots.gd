@@ -13,6 +13,19 @@ func _ready() -> void:
 	RenderingServer.render_loop_enabled = true
 	for s in a.slice(3):
 		var p := s.split(":")
+		if p[0] in ["hud", "menu"]:      # hud:PLACE:view or menu: as the player sees it
+			ui.visible = true
+			game.testing = false
+			if p.size() > 1: await game.go_to(p[1])
+			if p.size() > 2: game.view = int(p[2])
+			if p[0] == "menu": game._open()
+			RenderingServer.render_loop_enabled = false
+			for i in 200: await get_tree().physics_frame
+			RenderingServer.render_loop_enabled = true
+			for i in 6: await RenderingServer.frame_post_draw
+			game.get_viewport().get_texture().get_image().save_jpg(a[1] + "/" + "_".join(p).replace(" ", "") + ".jpg", 0.92)
+			print("shot ", s)
+			continue
 		var at := p[1].split_floats(",")
 		var to := p[2].split_floats(",")
 		game.cam.fov = float(p[3]) if p.size() > 3 else 60.0

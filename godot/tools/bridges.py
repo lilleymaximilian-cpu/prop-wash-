@@ -59,7 +59,7 @@ def tyne():
     for s in np.arange(m - hs, m + hs, 27.):      # deck lamps
         for sg in (-1, 1): M.bar('iron', L.p(s, D, 6 * sg), L.p(s, D + 7, 6 * sg), .14); M.box('lamp', L.p(s, D + 7, 5.4 * sg), (1.0, .12, .3), L.R)
     for e in (-1, 1):
-        for o in (-1, 1): tower(M, L, m + e * (hs + 9.5), o * 14.2, 2.5, 41.5, 11, 13)
+        for o in (-1, 1): tower(M, L, m + e * (hs + (13.5 if e < 0 else 9.5)), o * 14.2, 2.5, 41.5, 11, 13)
         c = L.p(m + e * (hs + 9.5), 0); M.box('sandstone_pale', c + V(0, 13, 0), (18, 23, 6), L.R); M.box('sandstone_pale', L.p(m + e * (hs + 2), 3.4), (22, 5, 5), L.R)
     for a, b in ((-8, m - hs - 16), (m + hs + 16, L.L + 60)):      # approach spans on steel columns
         for s in np.arange(a + 8, b, 17.):

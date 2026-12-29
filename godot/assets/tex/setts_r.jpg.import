@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cc64gghuastfg"
 path.s3tc="res://.godot/imported/setts_r.jpg-9151e12d8650201ea059a100c04cf3d9.s3tc.ctex"
+path.etc2="res://.godot/imported/setts_r.jpg-9151e12d8650201ea059a100c04cf3d9.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/setts_r.jpg"
-dest_files=["res://.godot/imported/setts_r.jpg-9151e12d8650201ea059a100c04cf3d9.s3tc.ctex"]
+dest_files=["res://.godot/imported/setts_r.jpg-9151e12d8650201ea059a100c04cf3d9.s3tc.ctex", "res://.godot/imported/setts_r.jpg-9151e12d8650201ea059a100c04cf3d9.etc2.ctex"]
 
 [params]
 

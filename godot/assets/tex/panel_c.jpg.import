@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://gapeqfwqip51"
 path.s3tc="res://.godot/imported/panel_c.jpg-42e130972d5901acfdedf0dcc734cc3e.s3tc.ctex"
+path.etc2="res://.godot/imported/panel_c.jpg-42e130972d5901acfdedf0dcc734cc3e.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/panel_c.jpg"
-dest_files=["res://.godot/imported/panel_c.jpg-42e130972d5901acfdedf0dcc734cc3e.s3tc.ctex"]
+dest_files=["res://.godot/imported/panel_c.jpg-42e130972d5901acfdedf0dcc734cc3e.s3tc.ctex", "res://.godot/imported/panel_c.jpg-42e130972d5901acfdedf0dcc734cc3e.etc2.ctex"]
 
 [params]
 

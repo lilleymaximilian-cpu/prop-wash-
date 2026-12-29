@@ -17,4 +17,5 @@ shader_parameter/macro = ExtResource("m")
 shader_parameter/tile = 3.6
 shader_parameter/tint = Color(1.0000, 1.0000, 1.0000, 1)
 shader_parameter/ground = true
+shader_parameter/saturation = 0.5
 shader_parameter/dirt = 0.3

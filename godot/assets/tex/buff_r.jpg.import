@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b2h8kopepa586"
 path.s3tc="res://.godot/imported/buff_r.jpg-a03a32eb1ba97d04ee483d77809af5e7.s3tc.ctex"
+path.etc2="res://.godot/imported/buff_r.jpg-a03a32eb1ba97d04ee483d77809af5e7.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/buff_r.jpg"
-dest_files=["res://.godot/imported/buff_r.jpg-a03a32eb1ba97d04ee483d77809af5e7.s3tc.ctex"]
+dest_files=["res://.godot/imported/buff_r.jpg-a03a32eb1ba97d04ee483d77809af5e7.s3tc.ctex", "res://.godot/imported/buff_r.jpg-a03a32eb1ba97d04ee483d77809af5e7.etc2.ctex"]
 
 [params]
 

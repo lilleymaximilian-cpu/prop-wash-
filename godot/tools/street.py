@@ -130,11 +130,23 @@ def main():
         for lv in (0, 1) if L > 25 else (0,): M.box('steel_white', c - X[0] * (1.5 + lv * 3) + V(0, 2.5 + lv * 2.4, 0), (L * (.62 - lv * .22), 2.3, 3.9 - lv * .5), X); M.box('glass_dark', c - X[0] * (1.5 + lv * 3) + V(0, 2.75 + lv * 2.4, 0), (L * (.6 - lv * .22), 1.0, 3.96 - lv * .5), X)
     # Parked cars in the mapped bays beside the main street.
     cars = []; paint = ['1c2023', 'd8dadb', '7e858b', '24406e', '8c1d1d', 'b9bdc0', '33383c', 'e8e8e4', '3c5a4a']
-    for (ax, az), (bx, bz), num in (((-205, 58), (-160, 33), 6), ((330, -186), (430, -190), 9), ((210, -181 + 30), (250, -160), 0)):
-        for k in range(num):
-            t = (k + .5) / num; x, z = ax + (bx - ax) * t, az + (bz - az) * t; q = Point(x, z)
-            if BUILT.distance(q) > 2.4 and river.distance(q) > 6: cars.append(dict(at=[round(x, 2), round(H(x, z) + (.11 if not ROAD.contains(q) else 0), 2), round(z, 2)], turn=round(math.atan2(-(bx - ax), -(bz - az)), 3), paint=rnd.choice(paint)))
+    lanes = unary_union([LineString([(q[0], q[2]) for q in r]) for r in json.load(open(f'{HERE}/../assets/routes.json'))]).buffer(3.4)
+    for r in load('infrastructure'):
+        if r['class'] != 'parking' or r['g'].geom_type == 'Point': continue
+        for p in polys(r['g']):
+            if not box(-430, -330, 700, 330).intersects(p) or p.area < 60: continue
+            e = ccw(p.minimum_rotated_rectangle.exterior.coords)[:4]; e = [np.array(k) for k in e]
+            if np.linalg.norm(e[1] - e[0]) < np.linalg.norm(e[2] - e[1]): e = e[1:] + e[:1]
+            d, n = e[1] - e[0], e[2] - e[1]; L, W = np.linalg.norm(d), np.linalg.norm(n); d, n = d / L, n / W; rows = [W / 2] if W < 11 else [3.0, W - 3.0]
+            for o in rows:
+                for t in np.arange(2.0, L - 1.5, 2.7):
+                    c = e[0] + d * t + n * o; q = Point(c); f = LineString([c - n * 2.2, c + n * 2.2]).buffer(.95)
+                    if rnd.random() < .62 and p.buffer(.5).contains(f) and not BUILT.intersects(f) and not lanes.intersects(f): cars.append(dict(at=[round(float(c[0]), 2), round(H(*map(float, c)) + (0 if ROAD.contains(q) else .11), 2), round(float(c[1]), 2)], turn=round(math.atan2(-n[0], -n[1]) + (math.pi if rnd.random() < .3 else 0), 3), paint=rnd.choice(paint)))
     for k, s in zip('abc', (3, 14, 27)): tree(k, s, 7.2 + s % 3)
+    # The Millennium Bridge's arch is lit in changing colours after dark.
+    A, B = V(99, 0, -62), V(139, 0, 34); sd = unit(np.cross(B - A, V(0, 1, 0))); sd = sd if sd[0] < 0 else -sd
+    for k, u in enumerate(np.repeat(np.linspace(.04, .96, 15), 2)):
+        q = 4 * u * (1 - u); lamp(A + (B - A) * u + sd * (17.5 * q + (-3.4 if k % 2 else 3.0)) + V(0, (2.5 if k % 2 else 1.0) + 46 * q, 0), ('#ff3aa8', '#b04cff', '#4a6bff', '#35b8ff', '#4a6bff', '#b04cff', '#ff3aa8')[min(6, k * 7 // 30)], 5, 15, 'omni', seen=900)
     M.save('street'); solid.save('solid_street'); json.dump([SIGNS, LAMPS], open(f'{HERE}/data/street_extra.json', 'w')); json.dump(dict(inst=inst, cars=cars), open(f'{HERE}/data/street_inst.json', 'w')); print(len(inst), 'trees', len(LAMPS), 'lamps', len(cars), 'parked cars')
 load_roads = [q for s in load('segment') if s['subtype'] == 'road' and s['class'] in ('secondary', 'primary', 'trunk', 'unclassified', 'service', 'residential') for q in getattr(s['g'], 'geoms', [s['g']])]
 main()

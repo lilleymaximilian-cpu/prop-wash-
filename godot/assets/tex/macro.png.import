@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cp48tud8wx7ej"
 path.s3tc="res://.godot/imported/macro.png-424f31dea906fc41f486be45b747891d.s3tc.ctex"
+path.etc2="res://.godot/imported/macro.png-424f31dea906fc41f486be45b747891d.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/macro.png"
-dest_files=["res://.godot/imported/macro.png-424f31dea906fc41f486be45b747891d.s3tc.ctex"]
+dest_files=["res://.godot/imported/macro.png-424f31dea906fc41f486be45b747891d.s3tc.ctex", "res://.godot/imported/macro.png-424f31dea906fc41f486be45b747891d.etc2.ctex"]
 
 [params]
 

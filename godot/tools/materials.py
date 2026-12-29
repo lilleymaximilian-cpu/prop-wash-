@@ -13,12 +13,12 @@ def write(name, kind, res, props):
     open(f'{D}/{name}.tres', 'w').write(f'[gd_resource type="{kind}" format=3]\n\n' + ''.join(f'[ext_resource type="{t}" path="res://{p}" id="{i}"]\n' for t, p, i in res) + '\n[resource]\n' + f'resource_name = "{name}"\n' + ''.join(f'{a} = {b}\n' for a, b in props))
 
 # Ground
-surface('asphalt', 'asphalt', 4, dirt=.35, ground=True); surface('paving', 'paving', 3.6, ground=True, dirt=.3); surface('paving_buff', 'paving', 3.6, 'fff0dc', ground=True, dirt=.3)
+surface('asphalt', 'asphalt', 4, dirt=.35, ground=True); surface('paving', 'paving', 3.6, ground=True, saturation=.5, dirt=.3); surface('paving_buff', 'paving', 3.6, 'f6f2ea', ground=True, saturation=.45, dirt=.3)
 surface('setts', 'setts', 2, ground=True, dirt=.3); surface('kerb', 'concrete', 4, 'f0eeea', ground=True, dirt=.35); surface('grass', 'grass', 3, dirt=.4, rough_scale=1.0); surface('timber', 'timber', 2.4, dirt=.2); surface('timber_grey', 'timber', 2.4, 'd8dce0', saturation=.35, dirt=.2)
 surface('ground', 'concrete', 4, 'c8c4ba', ground=True, dirt=.4); surface('quaywall', 'ashlar', 3.6, '8f8b80', saturation=.6, dirt=.7)
 # Walls
 surface('sandstone', 'ashlar', 3.6, dirt=.35); surface('sandstone_pale', 'ashlar', 3.6, 'fffaf2', saturation=.65, dirt=.25); surface('sandstone_red', 'ashlar', 3.6, 'ffc8ae', saturation=1.0, dirt=.25); surface('sandstone_old', 'ashlar', 3.6, 'b5ada0', saturation=.8, dirt=.6)
-surface('brick', 'brick', 1.8, dirt=.3); surface('brick_dark', 'brick', 1.8, 'a08c86', saturation=.8, dirt=.35); surface('brick_orange', 'brick', 1.8, 'ffd8b8', dirt=.25); surface('buff', 'buff', 1.8, dirt=.3); surface('buff_pale', 'buff', 1.8, 'fff6e8', saturation=.75, dirt=.25)
+surface('brick', 'brick', 1.8, dirt=.3); surface('brick_dark', 'brick', 1.8, 'a08c86', saturation=.8, dirt=.35); surface('brick_orange', 'brick', 1.8, 'ffd8b8', dirt=.25); surface('buff', 'buff', 1.8, dirt=.3); surface('buff_pale', 'buff', 1.8, 'fffaf0', saturation=.48, dirt=.25)
 surface('render_white', 'render', 3, dirt=.22); surface('render_cream', 'render', 3, 'fff0d2', dirt=.25); surface('concrete', 'concrete', 4, dirt=.35); surface('concrete_pale', 'concrete', 4, 'fffdf8', dirt=.25)
 surface('panel_white', 'panel', 3, dirt=.15); surface('panel_grey', 'panel', 3, '8f969c', dirt=.15, metal=.3); surface('panel_dark', 'panel', 3, '45494e', dirt=.12, metal=.3); surface('panel_silver', 'panel', 3, 'd8dce0', metal=.85, dirt=.12); surface('panel_teal', 'panel', 3, '5f8f8c', dirt=.12, metal=.2); surface('panel_copper', 'panel', 3, 'c07a50', dirt=.2, metal=.6)
 surface('slate', 'slate', 3, dirt=.3); surface('zinc', 'zinc', 4, metal=.6, dirt=.2); surface('zinc_dark', 'zinc', 4, '80868c', metal=.6, dirt=.2); surface('roofing', 'concrete', 4, '8a8a8a', dirt=.4)

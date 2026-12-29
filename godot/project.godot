@@ -43,6 +43,7 @@ lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
 environment/ssao/quality=2
 global_illumination/sdfgi/probe_ray_count=1
 textures/vram_compression/import_s3tc_bptc=true
+textures/vram_compression/import_etc2_astc=true
 
 [shader_globals]
 

@@ -1,5 +1,6 @@
 """The Quayside's main buildings, each modelled on its own from its published description (see SOURCES.md)."""
 from kit import *
+from shapely.geometry import LineString, Point
 B = {}
 for b in load('building'):
     for p in polys(b['g']): B.setdefault(b['name'] or b['id'][:5], []).append(p.buffer(0)); B.setdefault(b['id'][:5], []).append(p.buffer(0))
@@ -18,12 +19,12 @@ def law_courts():
     for F in edges(M, r, g):
         F.rect(w, 0, lo - g, F.w, 0)
         if F.w < 1: F.rect(w, 0, 0, F.w, H_); continue
-        if river_side(F) and F.w > 12: F.rect(w, 0, 0, F.w, H_, -.02)
+        if F.n[2] > .3 and LineString([(-136, -10), (-74, -56)]).distance(Point(*F.at(F.w / 2, 0)[[0, 2]])) < 7: continue
         else:
             n = max(1, round(F.w / 4.2)); bw = F.w / n; Hs = [((i + .5) * bw - 1.0, .9 + f * 4.4, (i + .5) * bw + 1.0, 3.5 + f * 4.4) for f in range(4) for i in range(n)] if F.w > 3 else []
             F.holes(w, Hs, 0, 0, F.w, H_, .3); [F.window(*h, -.3, 'alu_dark', 2, glass='glass_office') for h in Hs]; [F.box('sandstone_pale', 0, k, F.w, k + .3, 0, .1) for k in (4.3, 13.1)]
     # The river front, across the whole width.
-    F = Face(M, q[0], q[1], g); W = F.w; F = Face(M, tuple(F.at(0, 0, .15)[[0, 2]]), tuple(F.at(W, 0, .15)[[0, 2]]), g); n = 9; b = W / n; mid = 4
+    c = p.exterior.coords; F = Face(M, min(c, key=lambda k: math.dist(k, (-136, -10))), min(c, key=lambda k: math.dist(k, (-74, -56))), g); W = F.w; F.rect(w, 0, lo - g - 1, W, 0); n = 9; b = W / n; mid = 4
     for i in range(n):
         if i == mid: continue
         u0, u1 = i * b, (i + 1) * b; F.holes(w, [(u0 + 1.0, 0, u1 - 1.0, 4.1), (u0 + 1.1, 5.4, u1 - 1.1, 12.6), (u0 + 1.1, 14.2, u1 - 1.1, 16.8)], u0, 0, u1, H_, .55)
@@ -128,7 +129,7 @@ def sandgate():
 
 def quayside_house():
     """About 1995: pale brick with a recessed glazed attic under wide eaves, sized to balance the Malmaison."""
-    M = Mesh(); p = max(B['0dace'], key=lambda p: p.area); st = style(wall='buff_pale', ground='sandstone_pale', fh=3.6, gh=4.8, bay=3.6, w=2.3, h=2.2, sill=.75, nx=2, splits=[.3], frame='alu_dark', glass='glass_office', deep=.35, band='sandstone_pale', shop=1.)
+    M = Mesh(); p = max(B['0dace'], key=lambda p: p.area); st = style(wall='buff_pale', ground='sandstone_pale', fh=3.6, gh=4.8, bay=3.6, w=2.3, h=2.2, sill=.75, nx=2, splits=[.3], frame='alu_dark', glass='glass_office', deep=.35, band='sandstone_pale', shop=.35)
     r = tidy(p, .3); lo, g = base(r); fl = 5; rnd = R0(11)
     for F in edges(M, r, g): front(F, st, fl, lo - g, rnd)
     y = g + st['gh'] + (fl - 1) * st['fh']; M.flat('roofing', r, y); M.wall('sandstone_pale', r, y, y + .5); [M.wall('concrete', ccw(q.exterior.coords)[::-1], y, y + .5) for q in polys(p.buffer(-.35, join_style='mitre'))]; M.flat('sandstone_pale', r, y + .5, True, [ccw(q.exterior.coords) for q in polys(p.buffer(-.35, join_style='mitre'))[:1]])
@@ -175,7 +176,7 @@ def exchange():
     """Exchange Buildings and the Guildhall, the older west end of the Quayside."""
     M = Mesh(); p = near('Exchange Buildings', -291, 64); st = style(**{**S['old_stone'], 'fh': 3.7, 'gh': 5.0, 'bay': 3.1, 'w': 1.35, 'shop': 1.}); top = building(M, p, st, 5, 6); r = tidy(p)
     for q in r[:]:
-        if q[1] > p.centroid.y + 8: M.cyl('sandstone', V(q[0], base(r)[1] + 5, q[1]), 1.7, top - base(r)[1] - 4, 16); M.tube('slate', [V(q[0], top + 1 + a * 4, q[1]) for a in np.linspace(0, 1, 7)], [1.9 * (1 - a) ** .6 + .08 for a in np.linspace(0, 1, 7)], 16)
+        if q[1] > p.centroid.y + 8: M.cyl('sandstone', V(q[0], base(r)[1] + 6, q[1]), 1.7, top - base(r)[1] - 5, 16); M.tube('sandstone_pale', [V(q[0], base(r)[1] + 4.6 + 1.4 * a, q[1]) for a in np.linspace(0, 1, 6)], [.15 + 1.6 * a ** .6 for a in np.linspace(0, 1, 6)], 16); M.tube('slate', [V(q[0], top + 1 + a * 4, q[1]) for a in np.linspace(0, 1, 7)], [1.9 * (1 - a) ** .6 + .08 for a in np.linspace(0, 1, 7)], 16)
     F = max(edges(M, r, base(r)[1]), key=lambda F: F.n[2] * F.w); sign('EXCHANGE BUILDINGS', F.at(F.w / 2, 5.15, .16), F.n, .55, 'gold'); M.save('exchange_buildings')
     M = Mesh(); p = near('The Guildhall', -387, 116); r = tidy(p, .2); lo, g = base(r); w = 'sandstone_pale'
     for F in edges(M, r, g):
@@ -194,7 +195,7 @@ def baltic():
         W = f.w; f.rect('concrete', 0, -1.5, W, 0)
         if W > 36:       # brick sides: tall ribs with slit windows
             f.rect('brick_orange', 0, 0, W, Hh); n = 13; T = 7.2
-            for i in range(n): u = T + (W - 2 * T) * (i + .5) / n; f.box('brick_orange', u - 1.05, 1.5, u + 1.05, Hh - 7.5, 0, .55); f.box('brick_dark', u - 1.05, Hh - 7.5, u + 1.05, Hh - 7.2, 0, .6)
+            for i in range(n): u = T + (W - 2 * T) * (i + .5) / n; f.box('brick_orange', u - 1.05, 5.2, u + 1.05, Hh - 7.5, 0, .55); f.box('brick_dark', u - 1.05, Hh - 7.5, u + 1.05, Hh - 7.2, 0, .6)
             f.box('sandstone_pale', 0, Hh - .5, W, Hh, 0, .3)
             for j in range(3): [f.window(T + (W - 2 * T) * (i + .1) / 5, 1 + j * 0, T + (W - 2 * T) * (i + .9) / 5, 4.4, .02, 'alu_dark', 4, glass='glass_shop') for i in range(5)] if j == 0 else None
             sign('BALTIC FLOUR MILLS', f.at(W / 2, Hh - 4.0, .1), f.n, 4.6, 'white', 'BebasNeue-Regular', .15)

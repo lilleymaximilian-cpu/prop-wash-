@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c4pjhjvuj5fqj"
 path.s3tc="res://.godot/imported/timber_n.jpg-0e4ca21f7680d1fb1133431ed64b49b7.s3tc.ctex"
+path.etc2="res://.godot/imported/timber_n.jpg-0e4ca21f7680d1fb1133431ed64b49b7.etc2.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/tex/timber_n.jpg"
-dest_files=["res://.godot/imported/timber_n.jpg-0e4ca21f7680d1fb1133431ed64b49b7.s3tc.ctex"]
+dest_files=["res://.godot/imported/timber_n.jpg-0e4ca21f7680d1fb1133431ed64b49b7.s3tc.ctex", "res://.godot/imported/timber_n.jpg-0e4ca21f7680d1fb1133431ed64b49b7.etc2.ctex"]
 
 [params]
 

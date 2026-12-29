@@ -56,9 +56,9 @@ void fragment() {
 	vec3 lamp = mix(vec3(1.0, 0.72, 0.42), vec3(0.95, 0.96, 1.0), step(0.62, h(id + 11.0)));
 	float shopday = shop ? 0.6 : 0.0;
 	vec3 e = col * indoor * (0.55 + shopday);
-	e += col * lamp * on * (night * 1.5 + shopday * 0.5) + glow * lamp * on * (night * 5.0 + shopday * 1.5);
-	ALBEDO = tint * 0.9;
-	METALLIC = mirror;
+	e += col * lamp * on * (night * 0.62 + shopday * 0.3) + glow * lamp * on * (night * 2.2 + shopday * 1.5);
+	ALBEDO = tint * mirror * 0.55;      // glass scatters nothing: it mirrors a little and shows the room
+	METALLIC = 1.0;
 	ROUGHNESS = 0.04;
 	SPECULAR = 0.6;
 	EMISSION = see_in ? e * tint * (1.0 - mirror * 0.8) : vec3(0.0);
