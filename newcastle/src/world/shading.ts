@@ -128,7 +128,7 @@ export function facadeMaterial(col: DataArrayTexture, nor: DataArrayTexture, lay
         rT = mix(rT, .06, glass);
         float on = shop ? step(.25, r3) : step(.66, r3);
         vec3 warm = mix(vec3(1., .66, .34), vec3(.86, .92, 1.), step(.72, r2));
-        glow = glass * on * uNight * warm * (shop ? .45 + room * 9. : .62 * (.35 + room * 5.));`)
+        glow = glass * on * uNight * warm * (shop ? .16 + room * 7. : .62 * (.35 + room * 5.));`)
       .replace('#include <roughnessmap_fragment>', `float roughnessFactor = mix(rT, rT * .6, uWet * .5);`)
       .replace('#include <normal_fragment_maps>', `
         vec3 wn0 = normalize(vN0); vec3 tw = abs(wn0.y) > .98 ? vec3(1,0,0) : normalize(cross(vec3(0,1,0), wn0)); vec3 bw = cross(wn0, tw);

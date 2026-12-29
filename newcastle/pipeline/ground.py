@@ -162,6 +162,9 @@ inw = shapely.contains_xy(wet.buffer(3.5), gx, gy)
 # Quay walls are vertical, but the LIDAR smears them: carry the level of the quayside out to its edge.
 _, (jj, ii) = distance_transform_edt(inw, return_indices=True)
 H = np.where(inw, np.maximum(H[jj, ii], WATER + 1.4), H)
+# The Swing Bridge's pier stands on a long masonry island, which the survey leaves at river level.
+for q_ in getattr(AREA.difference(river), 'geoms', []):
+    if 300 < q_.area < 6000 and river.buffer(1).contains(shapely.LineString(q_.exterior.coords)) : H = np.where(shapely.contains_xy(q_.buffer(6), gx, gy), WATER + 3.4, H); log('island', round(q_.area))
 pts, pz, ph = [], [], []
 for i, k, idx in runs:
     if k == -1: continue
