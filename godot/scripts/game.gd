@@ -8,6 +8,7 @@ const PLACES := {
 	"Haymarket": [Vector3(-796.8, 48, -947.5), Vector3(-799.9, 48, -940.3)],
 	"Central Station": [Vector3(-930.2, 35, 24.2), Vector3(-938, 35, 26)],
 	"Inside the station": [Vector3(-1002, 36.5, 88), Vector3(-1030, 36.5, 86)],
+	"St Mary's Cathedral": [Vector3(-1076.8, 37.3, 65.4), Vector3(-1068.6, 37.2, 61.7)],
 	"Law Courts": [Vector3(-167.79, 6, 37.98), Vector3(-162.76, 6, 34.69)],
 	"Millennium Bridge": [Vector3(56, 6, -70.5), Vector3(66, 6, -78)],
 	"Malmaison": [Vector3(146, 7, -133), Vector3(108, 7, -115)],
@@ -18,8 +19,8 @@ const MOODS := {
 	"Afternoon": {sun = Color(1.0, 0.95, 0.87), power = 1.9, up = 38.0, round = 215.0, top = Color(0.13, 0.30, 0.62), low = Color(0.60, 0.73, 0.87), cover = 0.42, lit = Color(1.45, 1.42, 1.38), dark = Color(0.66, 0.73, 0.83), sky = 1.0, amb = 0.8, night = 0.0, fog = 0.0005, wet = 0.0, expo = 1.12},
 	"Golden hour": {sun = Color(1.0, 0.74, 0.48), power = 2.1, up = 13.0, round = 243.0, top = Color(0.15, 0.27, 0.52), low = Color(0.74, 0.68, 0.64), cover = 0.38, lit = Color(1.45, 1.14, 0.95), dark = Color(0.50, 0.50, 0.62), sky = 0.9, amb = 0.9, night = 0.25, fog = 0.0007, wet = 0.0, expo = 1.15},
 	"Rain": {sun = Color(0.82, 0.88, 0.95), power = 0.3, up = 48.0, round = 200.0, top = Color(0.42, 0.47, 0.53), low = Color(0.62, 0.66, 0.70), cover = 1.0, lit = Color(0.80, 0.84, 0.88), dark = Color(0.42, 0.46, 0.51), sky = 0.85, amb = 1.0, night = 0.3, fog = 0.0025, wet = 1.0, expo = 1.45},
-	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.09, up = 40.0, round = 160.0, top = Color(0.018, 0.030, 0.105), low = Color(0.085, 0.10, 0.21), cover = 0.4, lit = Color(0.13, 0.125, 0.15), dark = Color(0.04, 0.046, 0.07), sky = 1.0, amb = 1.6, night = 1.0, fog = 0.0010, wet = 0.0, expo = 2.15},
-	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.05, up = 40.0, round = 160.0, top = Color(0.05, 0.056, 0.08), low = Color(0.15, 0.14, 0.15), cover = 1.0, lit = Color(0.15, 0.14, 0.15), dark = Color(0.06, 0.064, 0.08), sky = 1.0, amb = 1.6, night = 1.0, fog = 0.0022, wet = 1.0, expo = 2.15},
+	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.09, up = 40.0, round = 160.0, top = Color(0.018, 0.030, 0.105), low = Color(0.085, 0.10, 0.21), cover = 0.4, lit = Color(0.13, 0.125, 0.15), dark = Color(0.04, 0.046, 0.07), sky = 1.0, amb = 2.1, night = 1.0, fog = 0.0010, wet = 0.0, expo = 2.15},
+	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.05, up = 40.0, round = 160.0, top = Color(0.05, 0.056, 0.08), low = Color(0.15, 0.14, 0.15), cover = 1.0, lit = Color(0.15, 0.14, 0.15), dark = Color(0.06, 0.064, 0.08), sky = 1.0, amb = 2.1, night = 1.0, fog = 0.0022, wet = 1.0, expo = 2.15},
 }
 const VIEWS := ["Chase", "Bonnet", "Low", "Free"]
 
@@ -330,8 +331,13 @@ func _screen() -> void:
 	col.add_child(t)
 	_button(col, "Drive", _close)
 	_heading(col, "Go to")
+	var where := GridContainer.new()
+	where.columns = 2
+	where.add_theme_constant_override("h_separation", 18)
+	where.add_theme_constant_override("v_separation", 8)
+	col.add_child(where)
 	for p in PLACES:
-		_button(col, p, func(): go_to(p); _close())
+		_button(where, p, func(): go_to(p); _close())
 	_heading(col, "Time and weather")
 	var row := HFlowContainer.new()
 	col.add_child(row)

@@ -6,6 +6,7 @@ uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_
 uniform sampler2D rough_ao : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro : filter_linear_mipmap, repeat_enable;
 global uniform float wetness;
+global uniform float night;
 varying vec3 world;
 
 void vertex() { world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; }
@@ -44,6 +45,7 @@ void fragment() {
 	c *= mix(1.0, 0.8, wetness);
 	rough = mix(rough, rough * 0.62, wetness);
 	ALBEDO = c;
+	EMISSION = c * vec3(1.0, 0.80, 0.58) * 0.13 * night;      // the light that spills from windows and distant lamps
 	ROUGHNESS = clamp(mix(rough, 0.03, puddle), 0.03, 1.0);
 	SPECULAR = 0.5;
 	AO = r.r;

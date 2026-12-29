@@ -21,9 +21,11 @@ func _ready() -> void:
 	for i in routes.size():
 		var n := int(routes[i].get_baked_length() / 105.0)
 		for k in n:
-			var car: Node3D = _make(PAINTS[(i * 5 + k * 3) % PAINTS.size()], true)
+			var bus: bool = n >= 5 and k % 5 == 2
+			var car: Node3D = _bus("ab"[(k / 5 + i) % 2]) if bus else _make(PAINTS[(i * 5 + k * 3) % PAINTS.size()], true)
 			car.visible = false
-			cars.append({node = car, route = i, at = 40.0 + k * 105.0, v = CRUISE, want = CRUISE * randf_range(0.85, 1.1), gap = 60.0, soon = [Vector3.ZERO, Vector3.ZERO]})
+			cars.append({node = car, route = i, at = 40.0 + k * 105.0, v = CRUISE, want = CRUISE * randf_range(0.85, 1.1), gap = 60.0, soon = [Vector3.ZERO, Vector3.ZERO], half = 5.5 if bus else 2.1})
+			if bus: cars[-1].want *= 0.85
 	for p in JSON.parse_string(FileAccess.get_file_as_string("res://assets/parked.json")):
 		var c := _make(p.paint, false)
 		c.position = Vector3(p.at[0], p.at[1], p.at[2])
@@ -44,16 +46,22 @@ func _paint(hex: String) -> Material:
 		paints[hex] = m
 	return paints[hex]
 
+func _bus(kind: String) -> Node3D:
+	return _build([["car_bus_" + kind, 0.0, 60.0], ["car_bus_%s_far" % kind, 60.0, 420.0]], Vector3(2.5, 3.9, 10.8), "", true)
+
 func _make(hex: String, moving: bool) -> Node3D:
+	return _build([["car_hatchback", 0.0, 45.0], ["car_hatchback_far", 45.0, 420.0]], Vector3(1.8, 1.3, 4.1), hex, moving)
+
+func _build(lods: Array, size: Vector3, hex: String, moving: bool) -> Node3D:
 	var body := AnimatableBody3D.new()
 	body.sync_to_physics = false
 	body.collision_layer = 4      # its own layer, so cars behind you never block the camera
 	var c := CollisionShape3D.new()
 	c.shape = BoxShape3D.new()
-	c.shape.size = Vector3(1.8, 1.3, 4.1)
-	c.position.y = 0.85
+	c.shape.size = size
+	c.position.y = 0.2 + size.y / 2.0
 	body.add_child(c)
-	for lod in [["car_hatchback", 0.0, 45.0], ["car_hatchback_far", 45.0, 420.0]]:
+	for lod in lods:
 		var s: Node3D = load("res://assets/models/%s.glb" % lod[0]).instantiate()
 		body.add_child(s)
 		for m in s.find_children("*", "MeshInstance3D", true, false):
@@ -64,7 +72,7 @@ func _make(hex: String, moving: bool) -> Node3D:
 					m.set_surface_override_material(i, _paint(hex))
 	if moving:
 		var l := SpotLight3D.new()
-		l.position = Vector3(0, 0.65, -2.0)
+		l.position = Vector3(0, 0.65, 0.05 - size.z / 2.0)
 		l.rotation_degrees.x = -6
 		l.spot_range = 26.0
 		l.spot_angle = 36.0
@@ -100,7 +108,7 @@ func _joins(i: int) -> Array:
 ## Is there space on the road here for another car?
 func _room(c: Dictionary, here: Vector3) -> bool:
 	for o in cars:
-		if o != c and o.node.visible and o.node.global_position.distance_squared_to(here) < 200.0: return false
+		if o != c and o.node.visible and o.node.global_position.distance_to(here) < 10.0 + o.half + c.half: return false
 	return true
 
 ## Clear distance to the next car in the way, whichever route it is on.
@@ -118,6 +126,7 @@ func _ahead(i: int, c: Dictionary, curve: Curve3D, here: Vector3, d: Vector3) ->
 		var o: Dictionary = cars[j]
 		if j == i or not o.node.visible: continue
 		var to: Vector3 = o.node.global_position - here
+		var room: float = c.half + o.half + 0.8      # bumper to bumper, with a little to spare
 		if to.length_squared() > 1600.0 or absf(to.y) > 3.0: continue
 		var same: float = (-o.node.global_basis.z).dot(d)
 		# Paths about to meet, as where roads join: the later car in the list lets the other go first.
@@ -125,13 +134,13 @@ func _ahead(i: int, c: Dictionary, curve: Curve3D, here: Vector3, d: Vector3) ->
 			for k in 6:
 				var mine: Vector3 = c.soon[k % 2]
 				var theirs: Vector3 = [o.soon[0], o.soon[1], o.node.global_position][k / 2]
-				if same > -0.5 and mine.distance_to(theirs) < 4.6: gap = minf(gap, maxf(0.0, to.length() - 8.0))
+				if same > -0.5 and mine.distance_to(theirs) < room - 0.4: gap = minf(gap, maxf(0.0, to.length() - room - 3.0))
 		if same < 0.5 and i < j: continue      # crossing or turning across: one of the two gives way, never both
 		var f: float = to.dot(d)
 		var side: float = (to - d * f).length()
-		if same > 0.7 and absf(f) < 5.0 and side < 3.2 and i > j: gap = 0.0      # side by side where roads join: one drops back
-		elif f > 0.5 and side < 1.7: gap = minf(gap, f - 5.0)
-		elif f > 0.0 and o.node.global_position.distance_to(soon) < 4.0 and same > -0.5: gap = minf(gap, to.length() - 5.0)
+		if same > 0.7 and absf(f) < room and side < 3.2 and i > j: gap = 0.0      # side by side where roads join: one drops back
+		elif f > 0.5 and side < 1.7: gap = minf(gap, f - room)
+		elif f > 0.0 and o.node.global_position.distance_to(soon) < room - 1.0 and same > -0.5: gap = minf(gap, to.length() - room)
 	return gap
 
 func _physics_process(dt: float) -> void:
@@ -160,7 +169,7 @@ func _physics_process(dt: float) -> void:
 		var gap: float = c.gap
 		var to: Vector3 = me - here
 		var f: float = to.dot(d)
-		if f > 0.0 and f < 40.0 and absf(to.y) < 3.0 and (to - d * f).length() < 2.3: gap = minf(gap, f - 5.5)
+		if f > 0.0 and f < 40.0 and absf(to.y) < 3.0 and (to - d * f).length() < (2.3 if c.half < 3.0 else 2.6): gap = minf(gap, f - c.half - 3.4)
 		# Slow for bends.
 		var far: Vector3 = curve.sample_baked(minf(c.at + 16.0, L))
 		var bend: float = 1.0 - clampf((far - ahead).normalized().dot(d), 0.0, 1.0) if far.distance_to(ahead) > 0.5 else 0.0
@@ -172,5 +181,11 @@ func _physics_process(dt: float) -> void:
 			c.node.visible = false
 			c.node.position.y = -60.0
 			continue
+		if c.half > 3.0:      # a bus lies along the line between its axles
+			var nose: Vector3 = curve.sample_baked(minf(c.at + 3.0, L))
+			var tail: Vector3 = curve.sample_baked(maxf(c.at - 2.8, 0.0))
+			if nose.distance_to(tail) > 1.0:
+				here = (nose + tail) * 0.5
+				d = (nose - tail).normalized()
 		c.node.global_transform = Transform3D(Basis.looking_at(d), here)
 		c.node.get_meta("light").visible = dark

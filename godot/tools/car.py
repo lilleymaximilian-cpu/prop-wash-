@@ -24,4 +24,4 @@ def hatch():
                 pos = P[:, :3] / 9000. * [sx, 1, sx] + [x, y, z]; nor = Q[:, :3] / 127. * [sx, 1, sx]
                 for m in np.unique(mat): u, inv = np.unique(I[mat == m], return_inverse=True); M.tri_soup(N2.get(int(m), 'car_black'), pos[u], nor[u], pos[u][:, [0, 2]], inv.ravel())
         M.save('car_' + name, None, False)
-main(); hatch()
+hatch()

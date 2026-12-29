@@ -9,31 +9,42 @@ void vertex() {
 	part = floor(COLOR.r * 8.0);
 	high = VERTEX.y;
 	int limb = int(floor(COLOR.g * 8.0));
+	float take = COLOR.b;
 	float swing = sin(who.y * TAU) * who.z;
+	vec3 at = VERTEX;
+	vec3 nor = NORMAL;
 	if (limb > 0) {
-		float hip = limb < 3 ? 0.92 : 1.42;
-		float a = swing * (limb < 3 ? 0.46 : -0.36) * (limb % 2 == 1 ? 1.0 : -1.0);
-		vec3 p = VERTEX - vec3(0.0, hip, 0.0);
-		if (limb < 3 && p.y < -0.42) {      // the knee bends as the leg comes through
-			float k = max(0.0, (limb % 2 == 1 ? 1.0 : -1.0) * cos(who.y * TAU)) * who.z * 0.8;
-			vec2 q = vec2(p.y + 0.42, p.z);
-			p.yz = vec2(q.x * cos(k) + q.y * sin(k) * 0.0 - 0.42, q.y - q.x * sin(k));
-		}
-		p.yz = vec2(p.y * cos(a) - p.z * sin(a), p.y * sin(a) + p.z * cos(a));
-		VERTEX = p + vec3(0.0, hip, 0.0);
+		bool leg = limb < 3;
+		float side = limb % 2 == 1 ? 1.0 : -1.0;
+		float hip = leg ? 0.92 : 1.375;
+		// Knees fold as the leg comes through; elbows are always a little bent and close as the arm swings forward.
+		float fold = leg ? max(0.0, side * cos(who.y * TAU)) * who.z * 0.95 : -(0.16 + 0.24 * who.z + 0.22 * side * swing);
+		float low = leg ? 0.50 : 1.125;
+		float t = fold * smoothstep(low + 0.05, low - 0.05, at.y) * smoothstep(0.0, 0.6, take);
+		vec3 q = at - vec3(0.0, low, 0.0);
+		at.yz = vec2(q.y * cos(t) + q.z * sin(t), q.z * cos(t) - q.y * sin(t)) + vec2(low, 0.0);
+		nor.yz = vec2(nor.y * cos(t) + nor.z * sin(t), nor.z * cos(t) - nor.y * sin(t));
+		float a = swing * (leg ? 0.46 : -0.40) * side * take;
+		q = at - vec3(0.0, hip, 0.0);
+		at.yz = vec2(q.y * cos(a) - q.z * sin(a), q.y * sin(a) + q.z * cos(a)) + vec2(hip, 0.0);
+		nor.yz = vec2(nor.y * cos(a) - nor.z * sin(a), nor.y * sin(a) + nor.z * cos(a));
 	}
+	VERTEX = at;
+	NORMAL = nor;
 	VERTEX.y += abs(cos(who.y * TAU)) * 0.025 * who.z;
 	VERTEX *= who.w;
 }
 void fragment() {
 	float s = floor(who.x * 997.0);
-	vec3 c = mix(vec3(0.62, 0.42, 0.32), vec3(0.20, 0.12, 0.08), pow(h(s + 1.0), 3.0));
+	vec3 c = mix(vec3(0.66, 0.43, 0.33), vec3(0.16, 0.085, 0.055), pow(h(s + 1.0), 2.4));
 	if (part == 1.0) { float k = h(s + 2.0); c = k < 0.3 ? vec3(0.02, 0.022, 0.03) : k < 0.45 ? vec3(0.03, 0.05, 0.12) : k < 0.6 ? vec3(0.55) : k < 0.7 ? vec3(0.32, 0.05, 0.05) : k < 0.8 ? vec3(0.07, 0.12, 0.07) : k < 0.9 ? vec3(0.16, 0.17, 0.19) : vec3(0.42, 0.30, 0.16); }
 	if (part == 2.0) { float k = h(s + 3.0); c = k < 0.45 ? vec3(0.03, 0.045, 0.09) : k < 0.8 ? vec3(0.015) : vec3(0.28, 0.22, 0.15); }
 	if (part == 3.0) { float k = h(s + 4.0); c = k < 0.5 ? vec3(0.03, 0.018, 0.012) : k < 0.75 ? vec3(0.12, 0.06, 0.025) : k < 0.9 ? vec3(0.38, 0.26, 0.12) : vec3(0.3); }
 	if (part == 4.0) c = h(s + 5.0) < 0.5 ? vec3(0.02) : vec3(0.6);
-	if (part == 4.0 && h(s + 5.0) >= 0.5 && high > 1.0) c = vec3(0.02);
+	if (part == 4.0 && high > 1.0) c = vec3(0.02);
 	if (part == 5.0) c = h(s + 6.0) < 0.5 ? vec3(0.02, 0.02, 0.03) : vec3(0.05, 0.08, 0.14);
+	if (part == 6.0) c = vec3(0.50, 0.48, 0.46);
+	if (part == 0.0) c *= 1.0 + 0.12 * vec3(1.0, -0.2, -0.3) * smoothstep(1.60, 1.57, high);
 	ALBEDO = c;
-	ROUGHNESS = 0.85;
+	ROUGHNESS = part == 0.0 ? 0.55 : part == 4.0 ? 0.5 : part == 3.0 ? 0.6 : 0.9;
 }

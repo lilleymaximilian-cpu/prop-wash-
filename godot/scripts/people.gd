@@ -1,6 +1,8 @@
 extends Node3D
 ## People strolling along the mapped walks. They step back and wait when your car comes close, so nobody is ever run over.
 const NEAR := 130.0
+const CLOSE := 24.0      # nearer than this, the detailed figures
+const KINDS := ["a", "b", "c", "d", "e", "f"]
 var game
 var walks: Array[Curve3D] = []
 var crowd := []
@@ -15,11 +17,11 @@ func _ready() -> void:
 		for p in w: c.add_point(Vector3(p[0], p[1], p[2]))
 		walks.append(c)
 		for k in 1 + int(c.get_baked_length() / 45.0):
-			crowd.append({walk = walks.size() - 1, at = rnd.randf() * c.get_baked_length(), way = 1.0 if rnd.randf() < 0.5 else -1.0, pace = rnd.randf_range(1.0, 1.6), go = 1.0, step = rnd.randf(), look = rnd.randf(), tall = rnd.randf_range(0.93, 1.06), side = Vector3.ZERO, pos = Vector3(0, -99, 0), kind = rnd.randi() % 2})
+			crowd.append({walk = walks.size() - 1, at = rnd.randf() * c.get_baked_length(), way = 1.0 if rnd.randf() < 0.5 else -1.0, pace = rnd.randf_range(1.0, 1.6), go = 1.0, step = rnd.randf(), look = rnd.randf(), tall = rnd.randf_range(0.93, 1.06), side = Vector3.ZERO, pos = Vector3(0, -99, 0), kind = rnd.randi() % KINDS.size()})
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/person.gdshader")
-	for n in ["person_a", "person_b"]:
-		var s: Node3D = load("res://assets/models/%s.glb" % n).instantiate()
+	for k in KINDS.size() * 2:
+		var s: Node3D = load("res://assets/models/person_%s%s.glb" % [KINDS[k / 2], "_far" if k % 2 else ""]).instantiate()
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
@@ -39,7 +41,8 @@ func _process(dt: float) -> void:
 	var eye: Vector3 = game.get_viewport().get_camera_3d().global_position
 	var car: Vector3 = game.car.global_position
 	var v: Vector3 = game.car.linear_velocity
-	var n := [0, 0]
+	var n := PackedInt32Array()
+	n.resize(meshes.size())
 	for p in crowd:
 		var c: Curve3D = walks[p.walk]
 		var here: Vector3 = c.sample_baked(p.at)
@@ -81,8 +84,9 @@ func _process(dt: float) -> void:
 		p.step = fposmod(p.step + dt * p.pace * p.go * 0.72, 1.0)
 		if d.length_squared() < 0.5: d = Vector3.FORWARD
 		p.pos = at
-		var m: MultiMesh = meshes[p.kind]
-		m.set_instance_transform(n[p.kind], Transform3D(Basis.looking_at(d), at))
-		m.set_instance_custom_data(n[p.kind], Color(p.look, p.step, p.go, p.tall))
-		n[p.kind] += 1
-	for k in 2: meshes[k].visible_instance_count = n[k]
+		var which: int = p.kind * 2 + (0 if at.distance_squared_to(eye) < CLOSE * CLOSE else 1)
+		var m: MultiMesh = meshes[which]
+		m.set_instance_transform(n[which], Transform3D(Basis.looking_at(d), at))
+		m.set_instance_custom_data(n[which], Color(p.look, p.step, p.go, p.tall))
+		n[which] += 1
+	for k in meshes.size(): meshes[k].visible_instance_count = n[k]

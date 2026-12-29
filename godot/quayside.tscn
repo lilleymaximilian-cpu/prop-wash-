@@ -60,6 +60,9 @@
 [ext_resource type="PackedScene" path="res://assets/models/st_anns_wharf.glb" id="st_anns_wharf"]
 [ext_resource type="PackedScene" path="res://assets/models/st_james_park.glb" id="st_james_park"]
 [ext_resource type="PackedScene" path="res://assets/models/st_marys_cathedral.glb" id="st_marys_cathedral"]
+[ext_resource type="PackedScene" path="res://assets/models/st_marys_garden.glb" id="st_marys_garden"]
+[ext_resource type="PackedScene" path="res://assets/models/st_marys_place_silver.glb" id="st_marys_place_silver"]
+[ext_resource type="PackedScene" path="res://assets/models/st_marys_place_stone.glb" id="st_marys_place_stone"]
 [ext_resource type="PackedScene" path="res://assets/models/st_nicholas_cathedral.glb" id="st_nicholas_cathedral"]
 [ext_resource type="PackedScene" path="res://assets/models/st_thomas_church.glb" id="st_thomas_church"]
 [ext_resource type="PackedScene" path="res://assets/models/stephenson_monument.glb" id="stephenson_monument"]
@@ -88,7 +91,7 @@
 
 [sub_resource type="TextMesh" id="t0"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -96,7 +99,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t1"]
 material = ExtResource("m_sign_white")
-text = "North Shore"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -104,7 +107,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t2"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -112,7 +115,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t3"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -120,15 +123,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t4"]
 material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00872
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t5"]
 material = ExtResource("m_sign_warm")
-text = "Bar Tideway"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -136,7 +139,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t6"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -144,23 +147,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t7"]
 material = ExtResource("m_sign_white")
-text = "Bridge Coffee"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00763
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t8"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00814
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t9"]
 material = ExtResource("m_alu_white")
-text = "Bridge Coffee"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -168,7 +171,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t10"]
 material = ExtResource("m_sign_warm")
-text = "Sandhill Kitchen"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -176,7 +179,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t11"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -184,7 +187,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t12"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -192,7 +195,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t13"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -200,7 +203,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t14"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -208,7 +211,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t15"]
 material = ExtResource("m_alu_white")
-text = "Slack Water"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -216,15 +219,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t16"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00684
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t17"]
 material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -232,7 +235,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t18"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00788
@@ -240,15 +243,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t19"]
 material = ExtResource("m_alu_white")
-text = "Sandhill Kitchen"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00640
+pixel_size = 0.00788
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t20"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -264,7 +267,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t22"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -272,7 +275,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t23"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -280,7 +283,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t24"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -288,23 +291,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t25"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00913
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t26"]
-material = ExtResource("m_alu_white")
 text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00849
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t26"]
+material = ExtResource("m_alu_white")
+text = "Marram"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t27"]
 material = ExtResource("m_sign_warm")
-text = "Vault 39"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -312,7 +315,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t28"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -320,7 +323,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t29"]
 material = ExtResource("m_alu_white")
-text = "Keel & Co"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -328,7 +331,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t30"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -336,7 +339,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t31"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -344,7 +347,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t32"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -352,55 +355,55 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t33"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00746
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t34"]
 material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00820
+pixel_size = 0.00631
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t35"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00805
+pixel_size = 0.00747
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t36"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00719
+pixel_size = 0.00778
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t37"]
 material = ExtResource("m_sign_white")
-text = "Sandhill Kitchen"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00732
+pixel_size = 0.00781
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t38"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00613
+pixel_size = 0.00724
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t39"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -408,7 +411,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t40"]
 material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -416,7 +419,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t41"]
 material = ExtResource("m_alu_white")
-text = "Vault 39"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -424,23 +427,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t42"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00697
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t43"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00697
+pixel_size = 0.00604
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t44"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -448,7 +451,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t45"]
 material = ExtResource("m_sign_white")
-text = "The Tide Room"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -464,15 +467,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t47"]
 material = ExtResource("m_sign_warm")
-text = "Sandhill Kitchen"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00622
+pixel_size = 0.00905
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t48"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -480,39 +483,39 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t49"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00729
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t50"]
-material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00842
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t51"]
-material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t52"]
-material = ExtResource("m_sign_warm")
-text = "The Tide Room"
+[sub_resource type="TextMesh" id="t50"]
+material = ExtResource("m_alu_white")
+text = "The Chart Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00782
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t51"]
+material = ExtResource("m_sign_white")
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00842
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t52"]
+material = ExtResource("m_sign_warm")
+text = "Keel & Co"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t53"]
 material = ExtResource("m_sign_warm")
-text = "The Tide Room"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -520,7 +523,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t54"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -528,7 +531,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t55"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -536,10 +539,10 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t56"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00753
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t57"]
@@ -552,7 +555,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t58"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -560,23 +563,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t59"]
 material = ExtResource("m_sign_white")
-text = "Bridge Coffee"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00664
+pixel_size = 0.00785
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t60"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00775
+pixel_size = 0.00671
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t61"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -584,15 +587,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t62"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00884
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t63"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -600,7 +603,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t64"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -608,7 +611,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t65"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -616,15 +619,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t66"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00884
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t67"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -632,55 +635,55 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t68"]
 material = ExtResource("m_sign_warm")
-text = "The Tide Room"
+text = "Pilot House"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00802
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t69"]
+material = ExtResource("m_alu_white")
+text = "Riverhouse"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00882
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t70"]
+material = ExtResource("m_alu_white")
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00679
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t69"]
-material = ExtResource("m_alu_white")
-text = "Sandhill Kitchen"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00551
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t70"]
-material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00588
-depth = 0.08
-
 [sub_resource type="TextMesh" id="t71"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00588
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t72"]
-material = ExtResource("m_sign_white")
-text = "Sandhill Kitchen"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00704
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t73"]
-material = ExtResource("m_sign_white")
-text = "North Shore"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t72"]
+material = ExtResource("m_sign_white")
+text = "The Tide Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00866
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t73"]
+material = ExtResource("m_sign_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00866
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t74"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -688,7 +691,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t75"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -696,15 +699,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t76"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00814
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t77"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -712,7 +715,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t78"]
 material = ExtResource("m_alu_white")
-text = "Keel & Co"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -720,7 +723,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t79"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -728,7 +731,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t80"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -736,7 +739,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t81"]
 material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -744,7 +747,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t82"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -752,7 +755,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t83"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -760,7 +763,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t84"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -768,23 +771,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t85"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00759
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t86"]
 material = ExtResource("m_sign_warm")
-text = "Sandhill Kitchen"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00711
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t87"]
 material = ExtResource("m_sign_white")
-text = "North Shore"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -792,7 +795,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t88"]
 material = ExtResource("m_sign_warm")
-text = "Bar Tideway"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -800,7 +803,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t89"]
 material = ExtResource("m_sign_white")
-text = "The Tide Room"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00678
@@ -808,15 +811,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t90"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00678
+pixel_size = 0.00801
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t91"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -824,15 +827,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t92"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00855
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t93"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -840,39 +843,39 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t94"]
 material = ExtResource("m_alu_white")
-text = "Vault 39"
+text = "North Shore"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00804
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t95"]
+material = ExtResource("m_sign_white")
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t95"]
-material = ExtResource("m_sign_white")
-text = "The Tide Room"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00680
-depth = 0.08
-
 [sub_resource type="TextMesh" id="t96"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00875
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t97"]
 material = ExtResource("m_sign_warm")
-text = "The Tide Room"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00875
+pixel_size = 0.00813
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t98"]
 material = ExtResource("m_alu_white")
-text = "Slack Water"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -888,15 +891,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t100"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00842
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t101"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -904,7 +907,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t102"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -912,31 +915,31 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t103"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00818
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t104"]
-material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00709
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t105"]
-material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t104"]
+material = ExtResource("m_sign_white")
+text = "Grain & Glass"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00818
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t105"]
+material = ExtResource("m_alu_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00818
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t106"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -944,15 +947,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t107"]
 material = ExtResource("m_sign_warm")
-text = "The Tide Room"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00839
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t108"]
 material = ExtResource("m_alu_white")
-text = "Slack Water"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -960,7 +963,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t109"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -968,7 +971,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t110"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -976,7 +979,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t111"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -984,7 +987,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t112"]
 material = ExtResource("m_sign_white")
-text = "The Tide Room"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -992,15 +995,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t113"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00781
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t114"]
 material = ExtResource("m_sign_warm")
-text = "Quay Ingredient"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00729
@@ -1008,7 +1011,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t115"]
 material = ExtResource("m_alu_white")
-text = "Keel & Co"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1016,15 +1019,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t116"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00841
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t117"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1032,7 +1035,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t118"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1040,7 +1043,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t119"]
 material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1048,23 +1051,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t120"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00913
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t121"]
-material = ExtResource("m_sign_white")
 text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00910
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t121"]
+material = ExtResource("m_sign_white")
+text = "Otter & Oak"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t122"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1072,7 +1075,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t123"]
 material = ExtResource("m_alu_white")
-text = "Bridge Coffee"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1080,7 +1083,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t124"]
 material = ExtResource("m_sign_white")
-text = "Bar Tideway"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1088,7 +1091,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t125"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1096,15 +1099,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t126"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00873
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t127"]
 material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1112,7 +1115,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t128"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1120,7 +1123,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t129"]
 material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1128,15 +1131,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t130"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00873
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t131"]
 material = ExtResource("m_alu_white")
-text = "Vault 39"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1144,7 +1147,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t132"]
 material = ExtResource("m_sign_white")
-text = "North Shore"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1152,15 +1155,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t133"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00890
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t134"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1168,7 +1171,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t135"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1176,7 +1179,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t136"]
 material = ExtResource("m_alu_white")
-text = "Bridge Coffee"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1184,7 +1187,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t137"]
 material = ExtResource("m_alu_white")
-text = "Keel & Co"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1192,7 +1195,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t138"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1208,7 +1211,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t140"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1216,7 +1219,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t141"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1224,7 +1227,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t142"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1232,7 +1235,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t143"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1240,15 +1243,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t144"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00872
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t145"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1256,7 +1259,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t146"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1264,7 +1267,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t147"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1272,7 +1275,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t148"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1280,7 +1283,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t149"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1288,7 +1291,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t150"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1296,7 +1299,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t151"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1304,7 +1307,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t152"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1312,7 +1315,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t153"]
 material = ExtResource("m_sign_white")
-text = "North Shore"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1320,7 +1323,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t154"]
 material = ExtResource("m_sign_white")
-text = "Bar Tideway"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1328,15 +1331,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t155"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00903
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t156"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1344,7 +1347,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t157"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1352,7 +1355,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t158"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1360,7 +1363,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t159"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1368,7 +1371,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t160"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1376,15 +1379,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t161"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00862
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t162"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1392,7 +1395,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t163"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1400,23 +1403,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t164"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00913
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t165"]
-material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00839
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t165"]
+material = ExtResource("m_sign_white")
+text = "Pilot House"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t166"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1424,7 +1427,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t167"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1432,15 +1435,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t168"]
 material = ExtResource("m_sign_white")
-text = "Bridge Coffee"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00843
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t169"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00673
@@ -1448,15 +1451,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t170"]
 material = ExtResource("m_alu_white")
-text = "Sandhill Kitchen"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00502
+pixel_size = 0.00803
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t171"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1464,7 +1467,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t172"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1472,7 +1475,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t173"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1480,7 +1483,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t174"]
 material = ExtResource("m_sign_warm")
-text = "The Tide Room"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1488,7 +1491,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t175"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1496,7 +1499,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t176"]
 material = ExtResource("m_sign_warm")
-text = "Vault 39"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1504,15 +1507,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t177"]
 material = ExtResource("m_sign_white")
-text = "North Shore"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00824
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t178"]
 material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1520,7 +1523,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t179"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1528,7 +1531,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t180"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1536,15 +1539,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t181"]
 material = ExtResource("m_sign_white")
-text = "Sandhill Kitchen"
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00688
+pixel_size = 0.00846
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t182"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1552,15 +1555,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t183"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00846
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t184"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1568,7 +1571,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t185"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1576,7 +1579,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t186"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1584,15 +1587,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t187"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00866
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t188"]
 material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1600,15 +1603,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t189"]
 material = ExtResource("m_sign_warm")
-text = "Sandhill Kitchen"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00866
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t190"]
 material = ExtResource("m_sign_warm")
-text = "Keel & Co"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1616,7 +1619,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t191"]
 material = ExtResource("m_sign_white")
-text = "Vault 39"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -1624,18 +1627,18 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t192"]
 material = ExtResource("m_alu_white")
-text = "Vault 39"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00852
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t193"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00852
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t194"]
@@ -2515,7 +2518,7 @@ material = ExtResource("m_gold")
 text = "THEATRE ROYAL"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.01348
+pixel_size = 0.01217
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t304"]
@@ -2568,7 +2571,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t310"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2576,7 +2579,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t311"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2592,47 +2595,47 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t313"]
 material = ExtResource("m_sign_white")
+text = "The Long Table"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00721
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t314"]
+material = ExtResource("m_alu_white")
+text = "The Chart Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00721
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t315"]
+material = ExtResource("m_sign_warm")
+text = "Swift & Sons"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00841
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t316"]
+material = ExtResource("m_alu_white")
 text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t314"]
-material = ExtResource("m_alu_white")
-text = "Vault 39"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00913
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t315"]
-material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00777
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t316"]
-material = ExtResource("m_alu_white")
-text = "The Tide Room"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00777
-depth = 0.08
-
 [sub_resource type="TextMesh" id="t317"]
 material = ExtResource("m_alu_white")
-text = "Bridge Coffee"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00777
+pixel_size = 0.00631
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t318"]
 material = ExtResource("m_sign_warm")
-text = "Quay Ingredient"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00673
@@ -2640,7 +2643,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t319"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2648,15 +2651,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t320"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00777
+pixel_size = 0.00673
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t321"]
 material = ExtResource("m_alu_white")
-text = "Broad Chare"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2664,7 +2667,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t322"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2672,7 +2675,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t323"]
 material = ExtResource("m_sign_warm")
-text = "Vault 39"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2680,7 +2683,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t324"]
 material = ExtResource("m_alu_white")
-text = "Broad Chare"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2688,7 +2691,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t325"]
 material = ExtResource("m_sign_warm")
-text = "Bar Tideway"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2696,7 +2699,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t326"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2704,7 +2707,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t327"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2712,15 +2715,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t328"]
 material = ExtResource("m_sign_warm")
-text = "Quay Ingredient"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00719
+pixel_size = 0.00830
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t329"]
 material = ExtResource("m_sign_white")
-text = "The Tide Room"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00830
@@ -2728,7 +2731,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t330"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2736,7 +2739,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t331"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2744,23 +2747,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t332"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00913
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t333"]
-material = ExtResource("m_sign_white")
 text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00830
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t333"]
+material = ExtResource("m_sign_white")
+text = "Bar Tideway"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t334"]
 material = ExtResource("m_sign_warm")
-text = "Bar Tideway"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2768,7 +2771,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t335"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2776,15 +2779,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t336"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00830
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t337"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "The Long Table"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2792,23 +2795,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t338"]
 material = ExtResource("m_alu_white")
-text = "Vault 39"
+text = "The Chart Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00764
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t339"]
 material = ExtResource("m_alu_white")
-text = "Broad Chare"
+text = "Swift & Sons"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00891
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t340"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Slack Water"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2816,15 +2819,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t341"]
 material = ExtResource("m_sign_white")
-text = "Broad Chare"
+text = "Sandhill Kitchen"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00668
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t342"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2832,7 +2835,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t343"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2840,15 +2843,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t344"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00713
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t345"]
 material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2856,7 +2859,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t346"]
 material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2864,7 +2867,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t347"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2872,23 +2875,23 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t348"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00822
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t349"]
-material = ExtResource("m_sign_white")
-text = "Keel & Co"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t349"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00822
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t350"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2896,31 +2899,31 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t351"]
 material = ExtResource("m_sign_white")
+text = "Candlewick"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t352"]
+material = ExtResource("m_sign_white")
 text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00822
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t352"]
-material = ExtResource("m_sign_white")
-text = "North Shore"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00913
-depth = 0.08
-
 [sub_resource type="TextMesh" id="t353"]
 material = ExtResource("m_sign_warm")
-text = "Vault 39"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00913
+pixel_size = 0.00822
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t354"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2928,21 +2931,13 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t355"]
 material = ExtResource("m_alu_white")
-text = "Slack Water"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00846
+pixel_size = 0.00621
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t356"]
-material = ExtResource("m_alu_white")
-text = "Slack Water"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00846
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t357"]
 material = ExtResource("m_alu_white")
 text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
@@ -2950,9 +2945,17 @@ font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t357"]
+material = ExtResource("m_alu_white")
+text = "Sallyport Books"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00621
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t358"]
 material = ExtResource("m_sign_warm")
-text = "Vault 39"
+text = "Tollhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -2960,50 +2963,50 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t359"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00655
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t360"]
-material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
+text = "The Tide Room"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00756
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t361"]
-material = ExtResource("m_sign_white")
-text = "Keel & Co"
+[sub_resource type="TextMesh" id="t360"]
+material = ExtResource("m_sign_warm")
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t362"]
-material = ExtResource("m_alu_white")
-text = "North Shore"
+[sub_resource type="TextMesh" id="t361"]
+material = ExtResource("m_sign_white")
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00893
+pixel_size = 0.00756
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t362"]
+material = ExtResource("m_alu_white")
+text = "Ferry & Finch"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00756
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t363"]
 material = ExtResource("m_sign_white")
-text = "Quay Ingredient"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00655
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t364"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
+text = "Broad Chare"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00655
+pixel_size = 0.00893
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t365"]
@@ -3016,31 +3019,31 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t366"]
 material = ExtResource("m_alu_white")
-text = "Broad Chare"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00893
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t367"]
 material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00756
+pixel_size = 0.00655
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t368"]
 material = ExtResource("m_alu_white")
-text = "The Tide Room"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00756
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t369"]
 material = ExtResource("m_alu_white")
-text = "Bar Tideway"
+text = "Riverhouse"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3048,15 +3051,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t370"]
 material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "Sallyport Books"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00712
+pixel_size = 0.00522
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t371"]
 material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3064,7 +3067,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t372"]
 material = ExtResource("m_sign_white")
-text = "Riverhouse"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3072,71 +3075,71 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t373"]
 material = ExtResource("m_sign_white")
-text = "The Tide Room"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00783
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t374"]
-material = ExtResource("m_sign_warm")
-text = "Bridge Coffee"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00686
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t375"]
-material = ExtResource("m_sign_white")
-text = "Broad Chare"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00810
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t376"]
-material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Otter & Oak"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t377"]
+[sub_resource type="TextMesh" id="t374"]
 material = ExtResource("m_sign_warm")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00697
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t378"]
-material = ExtResource("m_sign_white")
 text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t379"]
-material = ExtResource("m_alu_white")
-text = "Ferry & Finch"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00804
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t380"]
-material = ExtResource("m_sign_warm")
-text = "Riverhouse"
+[sub_resource type="TextMesh" id="t375"]
+material = ExtResource("m_sign_white")
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
+[sub_resource type="TextMesh" id="t376"]
+material = ExtResource("m_alu_white")
+text = "The Long Table"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00746
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t377"]
+material = ExtResource("m_sign_warm")
+text = "The Chart Room"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00746
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t378"]
+material = ExtResource("m_sign_white")
+text = "Swift & Sons"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00871
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t379"]
+material = ExtResource("m_alu_white")
+text = "Slack Water"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t380"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00653
+depth = 0.08
+
 [sub_resource type="TextMesh" id="t381"]
 material = ExtResource("m_alu_white")
-text = "Broad Chare"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3144,7 +3147,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t382"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
+text = "Bar Tideway"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3152,15 +3155,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t383"]
 material = ExtResource("m_sign_white")
-text = "Ferry & Finch"
+text = "Vault 39"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00804
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t384"]
 material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Hawthorn"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3168,7 +3171,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t385"]
 material = ExtResource("m_alu_white")
-text = "Broad Chare"
+text = "Grain & Glass"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3176,7 +3179,7 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t386"]
 material = ExtResource("m_alu_white")
-text = "North Shore"
+text = "Ferry & Finch"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3184,63 +3187,63 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t387"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00530
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t388"]
-material = ExtResource("m_alu_white")
-text = "Riverhouse"
+text = "Candlewick"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00796
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t389"]
+[sub_resource type="TextMesh" id="t388"]
 material = ExtResource("m_alu_white")
-text = "Quay Ingredient"
+text = "North Shore"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00530
+pixel_size = 0.00723
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t389"]
+material = ExtResource("m_alu_white")
+text = "Broad Chare"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00723
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t390"]
 material = ExtResource("m_sign_white")
-text = "Slack Water"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00833
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t391"]
-material = ExtResource("m_sign_white")
-text = "North Shore"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00808
-depth = 0.08
-
-[sub_resource type="TextMesh" id="t392"]
-material = ExtResource("m_sign_warm")
-text = "Slack Water"
+text = "Marram"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
 depth = 0.08
 
-[sub_resource type="TextMesh" id="t393"]
-material = ExtResource("m_sign_warm")
-text = "Quay Ingredient"
+[sub_resource type="TextMesh" id="t391"]
+material = ExtResource("m_sign_white")
+text = "Bridge Coffee"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00759
+pixel_size = 0.00684
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t392"]
+material = ExtResource("m_sign_warm")
+text = "Sandhill Kitchen"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00712
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t393"]
+material = ExtResource("m_sign_warm")
+text = "Otter & Oak"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t394"]
 material = ExtResource("m_sign_warm")
-text = "North Shore"
+text = "Keel & Co"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3248,15 +3251,15 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t395"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Quay Ingredient"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00852
+pixel_size = 0.00738
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t396"]
 material = ExtResource("m_sign_warm")
-text = "Broad Chare"
+text = "Lowtide"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00913
@@ -3264,10 +3267,10 @@ depth = 0.08
 
 [sub_resource type="TextMesh" id="t397"]
 material = ExtResource("m_sign_warm")
-text = "Ferry & Finch"
+text = "Pilot House"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00852
+pixel_size = 0.00913
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t398"]
@@ -3359,59 +3362,59 @@ pixel_size = 0.01348
 depth = 0.08
 
 [sub_resource type="TextMesh" id="t409"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_sign_warm")
+text = "KEELMAN'S REST"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
-depth = 0.01
+pixel_size = 0.01522
+depth = 0.08
 
 [sub_resource type="TextMesh" id="t410"]
 material = ExtResource("m_white")
+text = "LIVE"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t411"]
+material = ExtResource("m_white")
+text = "SPORT"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t412"]
+material = ExtResource("m_sign_warm")
+text = "KEELMAN'S REST"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.01522
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t413"]
+material = ExtResource("m_white")
+text = "LIVE"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t414"]
+material = ExtResource("m_white")
+text = "SPORT"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00913
+depth = 0.08
+
+[sub_resource type="TextMesh" id="t415"]
+material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00783
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t411"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t412"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t413"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t414"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t415"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t416"]
@@ -3423,11 +3426,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t417"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t418"]
@@ -3439,11 +3442,11 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t419"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t420"]
@@ -3455,11 +3458,11 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t421"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t422"]
@@ -3495,11 +3498,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t426"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t427"]
@@ -3511,11 +3514,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t428"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t429"]
@@ -3527,11 +3530,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t430"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t431"]
@@ -3543,11 +3546,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t432"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t433"]
@@ -3575,19 +3578,19 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t436"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t437"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t438"]
@@ -3599,22 +3602,14 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t439"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t440"]
-material = ExtResource("m_white")
-text = "P"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00783
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t441"]
 material = ExtResource("m_black")
 text = "20"
 font = ExtResource("f_Rajdhani-Bold")
@@ -3622,36 +3617,44 @@ font_size = 64
 pixel_size = 0.00435
 depth = 0.01
 
-[sub_resource type="TextMesh" id="t442"]
+[sub_resource type="TextMesh" id="t441"]
 material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00783
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t442"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t443"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t444"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t445"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t446"]
@@ -3663,11 +3666,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t447"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t448"]
@@ -3679,19 +3682,19 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t449"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t450"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t451"]
@@ -3703,11 +3706,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t452"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t453"]
@@ -3719,11 +3722,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t454"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t455"]
@@ -3735,11 +3738,11 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t456"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t457"]
@@ -3751,11 +3754,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t458"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t459"]
@@ -3767,27 +3770,27 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t460"]
-material = ExtResource("m_white")
-text = "P"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00783
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t461"]
-material = ExtResource("m_white")
-text = "P"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00783
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t462"]
 material = ExtResource("m_black")
 text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t461"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t462"]
+material = ExtResource("m_white")
+text = "P"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t463"]
@@ -3799,19 +3802,19 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t464"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t465"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t466"]
@@ -3823,11 +3826,11 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t467"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t468"]
@@ -3855,14 +3858,6 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t471"]
-material = ExtResource("m_white")
-text = "P"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00783
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t472"]
 material = ExtResource("m_black")
 text = "20"
 font = ExtResource("f_Rajdhani-Bold")
@@ -3870,7 +3865,7 @@ font_size = 64
 pixel_size = 0.00435
 depth = 0.01
 
-[sub_resource type="TextMesh" id="t473"]
+[sub_resource type="TextMesh" id="t472"]
 material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
@@ -3878,12 +3873,20 @@ font_size = 64
 pixel_size = 0.00783
 depth = 0.01
 
-[sub_resource type="TextMesh" id="t474"]
-material = ExtResource("m_white")
-text = "P"
+[sub_resource type="TextMesh" id="t473"]
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t474"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t475"]
@@ -3903,19 +3906,19 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t477"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
-depth = 0.01
-
-[sub_resource type="TextMesh" id="t478"]
 material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
 pixel_size = 0.00783
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t478"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t479"]
@@ -3927,19 +3930,19 @@ pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t480"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t481"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t482"]
@@ -3959,19 +3962,19 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t484"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t485"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t486"]
@@ -4007,19 +4010,19 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t490"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t491"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t492"]
@@ -4031,11 +4034,11 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t493"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t494"]
@@ -4047,6 +4050,14 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t495"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t496"]
 material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
@@ -4054,20 +4065,12 @@ font_size = 64
 pixel_size = 0.00783
 depth = 0.01
 
-[sub_resource type="TextMesh" id="t496"]
-material = ExtResource("m_black")
-text = "20"
-font = ExtResource("f_Rajdhani-Bold")
-font_size = 64
-pixel_size = 0.00435
-depth = 0.01
-
 [sub_resource type="TextMesh" id="t497"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t498"]
@@ -4079,11 +4082,11 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t499"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t500"]
@@ -4095,11 +4098,11 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t501"]
-material = ExtResource("m_black")
-text = "20"
+material = ExtResource("m_white")
+text = "P"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00435
+pixel_size = 0.00783
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t502"]
@@ -4111,22 +4114,54 @@ pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t503"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t504"]
-material = ExtResource("m_white")
-text = "P"
+material = ExtResource("m_black")
+text = "20"
 font = ExtResource("f_Rajdhani-Bold")
 font_size = 64
-pixel_size = 0.00783
+pixel_size = 0.00435
 depth = 0.01
 
 [sub_resource type="TextMesh" id="t505"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t506"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t507"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t508"]
+material = ExtResource("m_black")
+text = "20"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00435
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t509"]
 material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
@@ -4134,7 +4169,23 @@ font_size = 64
 pixel_size = 0.00783
 depth = 0.01
 
-[sub_resource type="TextMesh" id="t506"]
+[sub_resource type="TextMesh" id="t510"]
+material = ExtResource("m_white")
+text = "P"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00783
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t511"]
+material = ExtResource("m_white")
+text = "P"
+font = ExtResource("f_Rajdhani-Bold")
+font_size = 64
+pixel_size = 0.00783
+depth = 0.01
+
+[sub_resource type="TextMesh" id="t512"]
 material = ExtResource("m_white")
 text = "P"
 font = ExtResource("f_Rajdhani-Bold")
@@ -4263,6 +4314,12 @@ depth = 0.01
 [node name="st_james_park" parent="." instance=ExtResource("st_james_park")]
 
 [node name="st_marys_cathedral" parent="." instance=ExtResource("st_marys_cathedral")]
+
+[node name="st_marys_garden" parent="." instance=ExtResource("st_marys_garden")]
+
+[node name="st_marys_place_silver" parent="." instance=ExtResource("st_marys_place_silver")]
+
+[node name="st_marys_place_stone" parent="." instance=ExtResource("st_marys_place_stone")]
 
 [node name="st_nicholas_cathedral" parent="." instance=ExtResource("st_nicholas_cathedral")]
 
@@ -5497,7 +5554,7 @@ transform = Transform3D(0.0000, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000,
 mesh = SubResource("t302")
 
 [node name="Sign303" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3251, 0.0000, -0.9457, 0.0000, 1.0000, 0.0000, 0.9457, 0.0000, 0.3251, -701.3640, 53.7540, -400.6870)
+transform = Transform3D(0.3251, 0.0000, -0.9457, 0.0000, 1.0000, 0.0000, 0.9457, 0.0000, 0.3251, -701.3640, 53.6540, -400.6870)
 mesh = SubResource("t303")
 
 [node name="Sign304" type="MeshInstance3D" parent="Signs"]
@@ -5921,396 +5978,420 @@ transform = Transform3D(0.4869, 0.0000, 0.8734, 0.0000, 1.0000, -0.0000, -0.8734
 mesh = SubResource("t408")
 
 [node name="Sign409" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.5873, 0.0000, -0.8093, 0.0000, 1.0000, 0.0000, 0.8093, 0.0000, 0.5873, -1298.8810, 36.6240, 270.3380)
+transform = Transform3D(0.9099, 0.0000, -0.4148, 0.0000, 1.0000, 0.0000, 0.4148, 0.0000, 0.9099, -1062.4550, 43.9070, 38.7020)
 mesh = SubResource("t409")
 
 [node name="Sign410" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9591, 0.0000, -0.2832, 0.0000, 1.0000, 0.0000, 0.2832, 0.0000, -0.9591, -1278.4430, 37.0240, 247.9270)
+transform = Transform3D(0.9099, 0.0000, -0.4148, 0.0000, 1.0000, 0.0000, 0.4148, 0.0000, 0.9099, -1068.3310, 39.8070, 36.0900)
 mesh = SubResource("t410")
 
 [node name="Sign411" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.7351, 0.0000, -0.6779, 0.0000, 1.0000, 0.0000, 0.6779, 0.0000, -0.7351, -1296.2310, 56.6940, -490.9170)
+transform = Transform3D(0.9099, 0.0000, -0.4148, 0.0000, 1.0000, 0.0000, 0.4148, 0.0000, 0.9099, -1068.3310, 39.3570, 36.0900)
 mesh = SubResource("t411")
 
 [node name="Sign412" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.7471, 0.0000, 0.6647, 0.0000, 1.0000, 0.0000, -0.6647, 0.0000, 0.7471, -1256.3660, 65.8840, -1038.3660)
+transform = Transform3D(-0.9099, 0.0000, 0.4147, 0.0000, 1.0000, 0.0000, -0.4147, 0.0000, -0.9099, -1051.5840, 44.7300, 21.3400)
 mesh = SubResource("t412")
 
 [node name="Sign413" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9038, 0.0000, -0.4280, 0.0000, 1.0000, 0.0000, 0.4280, 0.0000, 0.9038, -1257.5590, 54.4300, -434.1410)
+transform = Transform3D(-0.9099, 0.0000, 0.4147, 0.0000, 1.0000, 0.0000, -0.4147, 0.0000, -0.9099, -1043.2940, 40.6300, 25.0530)
 mesh = SubResource("t413")
 
 [node name="Sign414" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.0013, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, -1.0000, 0.0000, 0.0013, -1289.4910, 40.4120, 128.0720)
+transform = Transform3D(-0.9099, 0.0000, 0.4147, 0.0000, 1.0000, 0.0000, -0.4147, 0.0000, -0.9099, -1043.2940, 40.1800, 25.0530)
 mesh = SubResource("t414")
 
 [node name="Sign415" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.8276, 0.0000, -0.5614, 0.0000, 1.0000, 0.0000, 0.5614, 0.0000, -0.8276, -1241.4800, 68.5340, -743.0070)
+transform = Transform3D(0.5873, 0.0000, -0.8093, 0.0000, 1.0000, 0.0000, 0.8093, 0.0000, 0.5873, -1298.8810, 36.6240, 270.3380)
 mesh = SubResource("t415")
 
 [node name="Sign416" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.8099, 0.0000, 0.5866, 0.0000, 1.0000, 0.0000, -0.5866, 0.0000, 0.8099, -1204.7290, 65.5370, -806.3030)
+transform = Transform3D(-0.9591, 0.0000, -0.2832, 0.0000, 1.0000, 0.0000, 0.2832, 0.0000, -0.9591, -1278.4430, 37.0240, 247.9270)
 mesh = SubResource("t416")
 
 [node name="Sign417" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3304, 0.0000, 0.9438, 0.0000, 1.0000, 0.0000, -0.9438, 0.0000, -0.3304, -1174.8430, 41.4760, 122.7800)
+transform = Transform3D(-0.7351, 0.0000, -0.6779, 0.0000, 1.0000, 0.0000, 0.6779, 0.0000, -0.7351, -1296.2310, 56.6940, -490.9170)
 mesh = SubResource("t417")
 
 [node name="Sign418" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.8030, 0.0000, -0.5960, 0.0000, 1.0000, 0.0000, 0.5960, 0.0000, 0.8030, -1139.8580, 46.9770, -156.0030)
+transform = Transform3D(0.7471, 0.0000, 0.6647, 0.0000, 1.0000, 0.0000, -0.6647, 0.0000, 0.7471, -1256.3660, 65.8840, -1038.3660)
 mesh = SubResource("t418")
 
 [node name="Sign419" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.7257, 0.0000, 0.6881, 0.0000, 1.0000, 0.0000, -0.6881, 0.0000, -0.7257, -1158.2360, 63.8580, -780.0770)
+transform = Transform3D(0.9038, 0.0000, -0.4280, 0.0000, 1.0000, 0.0000, 0.4280, 0.0000, 0.9038, -1257.5590, 54.4300, -434.1410)
 mesh = SubResource("t419")
 
 [node name="Sign420" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2667, 0.0000, -0.9638, 0.0000, 1.0000, 0.0000, 0.9638, 0.0000, -0.2667, -1148.6120, 44.6980, -99.6460)
+transform = Transform3D(0.0013, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, -1.0000, 0.0000, 0.0013, -1289.4910, 40.4120, 128.0720)
 mesh = SubResource("t420")
 
 [node name="Sign421" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.2667, 0.0000, 0.9638, 0.0000, 1.0000, 0.0000, -0.9638, 0.0000, 0.2667, -1138.3030, 44.0400, -87.5590)
+transform = Transform3D(-0.8276, 0.0000, -0.5614, 0.0000, 1.0000, 0.0000, 0.5614, 0.0000, -0.8276, -1241.4800, 68.5340, -743.0070)
 mesh = SubResource("t421")
 
 [node name="Sign422" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9924, 0.0000, -0.1233, 0.0000, 1.0000, 0.0000, 0.1233, 0.0000, 0.9924, -1144.0180, 42.6880, -33.9640)
+transform = Transform3D(0.8099, 0.0000, 0.5866, 0.0000, 1.0000, 0.0000, -0.5866, 0.0000, 0.8099, -1204.7290, 65.5370, -806.3030)
 mesh = SubResource("t422")
 
 [node name="Sign423" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.5554, 0.0000, -0.8316, 0.0000, 1.0000, 0.0000, 0.8316, 0.0000, 0.5554, -1136.0450, 63.4060, -743.7560)
+transform = Transform3D(-0.3304, 0.0000, 0.9438, 0.0000, 1.0000, 0.0000, -0.9438, 0.0000, -0.3304, -1174.8430, 41.4760, 122.7800)
 mesh = SubResource("t423")
 
 [node name="Sign424" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2891, 0.0000, -0.9573, 0.0000, 1.0000, 0.0000, 0.9573, 0.0000, -0.2891, -1073.4270, 59.9200, -771.2140)
+transform = Transform3D(0.8030, 0.0000, -0.5960, 0.0000, 1.0000, 0.0000, 0.5960, 0.0000, 0.8030, -1139.8580, 46.9770, -156.0030)
 mesh = SubResource("t424")
 
 [node name="Sign425" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.2917, 0.0000, 0.9565, 0.0000, 1.0000, 0.0000, -0.9565, 0.0000, 0.2917, -1084.5230, 42.6810, -71.7300)
+transform = Transform3D(-0.7257, 0.0000, 0.6881, 0.0000, 1.0000, 0.0000, -0.6881, 0.0000, -0.7257, -1158.2360, 63.8580, -780.0770)
 mesh = SubResource("t425")
 
 [node name="Sign426" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2917, 0.0000, -0.9565, 0.0000, 1.0000, 0.0000, 0.9565, 0.0000, -0.2917, -1069.6360, 42.5460, -76.4950)
+transform = Transform3D(-0.2667, 0.0000, -0.9638, 0.0000, 1.0000, 0.0000, 0.9638, 0.0000, -0.2667, -1148.6120, 44.6980, -99.6460)
 mesh = SubResource("t426")
 
 [node name="Sign427" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9610, 0.0000, -0.2765, 0.0000, 1.0000, 0.0000, 0.2765, 0.0000, 0.9610, -1088.5570, 58.9480, -888.6890)
+transform = Transform3D(0.2667, 0.0000, 0.9638, 0.0000, 1.0000, 0.0000, -0.9638, 0.0000, 0.2667, -1138.3030, 44.0400, -87.5590)
 mesh = SubResource("t427")
 
 [node name="Sign428" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.0678, 0.0000, 0.9977, 0.0000, 1.0000, 0.0000, -0.9977, 0.0000, 0.0678, -1047.6200, 47.2960, -413.4520)
+transform = Transform3D(0.9924, 0.0000, -0.1233, 0.0000, 1.0000, 0.0000, 0.1233, 0.0000, 0.9924, -1144.0180, 42.6880, -33.9640)
 mesh = SubResource("t428")
 
 [node name="Sign429" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3504, 0.0000, 0.9366, 0.0000, 1.0000, 0.0000, -0.9366, 0.0000, -0.3504, -1082.3780, 52.2120, -489.2760)
+transform = Transform3D(0.5554, 0.0000, -0.8316, 0.0000, 1.0000, 0.0000, 0.8316, 0.0000, 0.5554, -1136.0450, 63.4060, -743.7560)
 mesh = SubResource("t429")
 
 [node name="Sign430" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.5355, 0.0000, -0.8445, 0.0000, 1.0000, 0.0000, 0.8445, 0.0000, -0.5355, -1017.5130, 42.1770, -82.5840)
+transform = Transform3D(-0.2891, 0.0000, -0.9573, 0.0000, 1.0000, 0.0000, 0.9573, 0.0000, -0.2891, -1073.4270, 59.9200, -771.2140)
 mesh = SubResource("t430")
 
 [node name="Sign431" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3552, 0.0000, -0.9348, 0.0000, 1.0000, 0.0000, 0.9348, 0.0000, -0.3552, -1002.3200, 50.8000, -564.6070)
+transform = Transform3D(0.2917, 0.0000, 0.9565, 0.0000, 1.0000, 0.0000, -0.9565, 0.0000, 0.2917, -1084.5230, 42.6810, -71.7300)
 mesh = SubResource("t431")
 
 [node name="Sign432" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.6145, 0.0000, -0.7889, 0.0000, 1.0000, 0.0000, 0.7889, 0.0000, 0.6145, -956.5780, 35.6740, 206.3030)
+transform = Transform3D(-0.2917, 0.0000, -0.9565, 0.0000, 1.0000, 0.0000, 0.9565, 0.0000, -0.2917, -1069.6360, 42.5460, -76.4950)
 mesh = SubResource("t432")
 
 [node name="Sign433" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3677, 0.0000, -0.9299, 0.0000, 1.0000, 0.0000, 0.9299, 0.0000, 0.3677, -933.7540, 36.6330, 191.5060)
+transform = Transform3D(0.9610, 0.0000, -0.2765, 0.0000, 1.0000, 0.0000, 0.2765, 0.0000, 0.9610, -1088.5570, 58.9480, -888.6890)
 mesh = SubResource("t433")
 
 [node name="Sign434" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9781, 0.0000, 0.2083, 0.0000, 1.0000, 0.0000, -0.2083, 0.0000, -0.9781, -978.4180, 50.7270, -572.8100)
+transform = Transform3D(0.0678, 0.0000, 0.9977, 0.0000, 1.0000, 0.0000, -0.9977, 0.0000, 0.0678, -1047.6200, 47.2960, -413.4520)
 mesh = SubResource("t434")
 
 [node name="Sign435" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9766, 0.0000, -0.2150, 0.0000, 1.0000, 0.0000, 0.2150, 0.0000, -0.9766, -1013.5320, 48.0890, -340.0340)
+transform = Transform3D(-0.3504, 0.0000, 0.9366, 0.0000, 1.0000, 0.0000, -0.9366, 0.0000, -0.3504, -1082.3780, 52.2120, -489.2760)
 mesh = SubResource("t435")
 
 [node name="Sign436" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.5083, 0.0000, -0.8612, 0.0000, 1.0000, 0.0000, 0.8612, 0.0000, -0.5083, -992.4520, 56.1010, -885.5680)
+transform = Transform3D(-0.5355, 0.0000, -0.8445, 0.0000, 1.0000, 0.0000, 0.8445, 0.0000, -0.5355, -1017.5130, 42.1770, -82.5840)
 mesh = SubResource("t436")
 
 [node name="Sign437" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2454, 0.0000, -0.9694, 0.0000, 1.0000, 0.0000, 0.9694, 0.0000, -0.2454, -945.7610, 53.2360, -741.3170)
+transform = Transform3D(-0.3552, 0.0000, -0.9348, 0.0000, 1.0000, 0.0000, 0.9348, 0.0000, -0.3552, -1002.3200, 50.8000, -564.6070)
 mesh = SubResource("t437")
 
 [node name="Sign438" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9278, 0.0000, -0.3730, 0.0000, 1.0000, 0.0000, 0.3730, 0.0000, 0.9278, -937.7710, 39.4410, -62.0860)
+transform = Transform3D(0.6145, 0.0000, -0.7889, 0.0000, 1.0000, 0.0000, 0.7889, 0.0000, 0.6145, -956.5780, 35.6740, 206.3030)
 mesh = SubResource("t438")
 
 [node name="Sign439" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2219, 0.0000, -0.9751, 0.0000, 1.0000, 0.0000, 0.9751, 0.0000, -0.2219, -894.0210, 37.6590, -33.7400)
+transform = Transform3D(0.3677, 0.0000, -0.9299, 0.0000, 1.0000, 0.0000, 0.9299, 0.0000, 0.3677, -933.7540, 36.6330, 191.5060)
 mesh = SubResource("t439")
 
 [node name="Sign440" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.5963, 0.0000, 0.8027, 0.0000, 1.0000, 0.0000, -0.8027, 0.0000, 0.5963, -955.4730, 46.5480, -263.2530)
+transform = Transform3D(-0.9781, 0.0000, 0.2083, 0.0000, 1.0000, 0.0000, -0.2083, 0.0000, -0.9781, -978.4180, 50.7270, -572.8100)
 mesh = SubResource("t440")
 
 [node name="Sign441" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.5056, 0.0000, -0.8628, 0.0000, 1.0000, 0.0000, 0.8628, 0.0000, -0.5056, -924.7230, 53.5250, -845.7770)
+transform = Transform3D(-0.9766, 0.0000, -0.2150, 0.0000, 1.0000, 0.0000, 0.2150, 0.0000, -0.9766, -1013.5320, 48.0890, -340.0340)
 mesh = SubResource("t441")
 
 [node name="Sign442" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9596, 0.0000, -0.2813, 0.0000, 1.0000, 0.0000, 0.2813, 0.0000, -0.9596, -844.8360, 32.5390, 269.3590)
+transform = Transform3D(-0.5083, 0.0000, -0.8612, 0.0000, 1.0000, 0.0000, 0.8612, 0.0000, -0.5083, -992.4520, 56.1010, -885.5680)
 mesh = SubResource("t442")
 
 [node name="Sign443" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.8896, 0.0000, 0.4567, 0.0000, 1.0000, 0.0000, -0.4567, 0.0000, -0.8896, -848.6320, 44.6520, -213.1320)
+transform = Transform3D(-0.2454, 0.0000, -0.9694, 0.0000, 1.0000, 0.0000, 0.9694, 0.0000, -0.2454, -945.7610, 53.2360, -741.3170)
 mesh = SubResource("t443")
 
 [node name="Sign444" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9271, 0.0000, 0.3748, 0.0000, 1.0000, 0.0000, -0.3748, 0.0000, -0.9271, -838.3920, 45.1370, -237.4610)
+transform = Transform3D(0.9278, 0.0000, -0.3730, 0.0000, 1.0000, 0.0000, 0.3730, 0.0000, 0.9278, -937.7710, 39.4410, -62.0860)
 mesh = SubResource("t444")
 
 [node name="Sign445" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.8957, 0.0000, -0.4447, 0.0000, 1.0000, 0.0000, 0.4447, 0.0000, 0.8957, -826.8100, 50.5560, -900.9640)
+transform = Transform3D(-0.2219, 0.0000, -0.9751, 0.0000, 1.0000, 0.0000, 0.9751, 0.0000, -0.2219, -894.0210, 37.6590, -33.7400)
 mesh = SubResource("t445")
 
 [node name="Sign446" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9970, 0.0000, -0.0777, 0.0000, 1.0000, 0.0000, 0.0777, 0.0000, -0.9970, -823.7340, 34.6650, 25.3950)
+transform = Transform3D(0.5963, 0.0000, 0.8027, 0.0000, 1.0000, 0.0000, -0.8027, 0.0000, 0.5963, -955.4730, 46.5480, -263.2530)
 mesh = SubResource("t446")
 
 [node name="Sign447" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9999, 0.0000, 0.0133, 0.0000, 1.0000, 0.0000, -0.0133, 0.0000, 0.9999, -807.8760, 34.8000, -28.5510)
+transform = Transform3D(-0.5056, 0.0000, -0.8628, 0.0000, 1.0000, 0.0000, 0.8628, 0.0000, -0.5056, -924.7230, 53.5250, -845.7770)
 mesh = SubResource("t447")
 
 [node name="Sign448" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9864, 0.0000, -0.1644, 0.0000, 1.0000, 0.0000, 0.1644, 0.0000, -0.9864, -796.3400, 32.6570, 246.6040)
+transform = Transform3D(-0.9596, 0.0000, -0.2813, 0.0000, 1.0000, 0.0000, 0.2813, 0.0000, -0.9596, -844.8360, 32.5390, 269.3590)
 mesh = SubResource("t448")
 
 [node name="Sign449" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.8317, 0.0000, 0.5552, 0.0000, 1.0000, 0.0000, -0.5552, 0.0000, -0.8317, -740.8810, 49.9570, -1023.9610)
+transform = Transform3D(-0.8896, 0.0000, 0.4567, 0.0000, 1.0000, 0.0000, -0.4567, 0.0000, -0.8896, -848.6320, 44.6520, -213.1320)
 mesh = SubResource("t449")
 
 [node name="Sign450" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.6001, 0.0000, -0.7999, 0.0000, 1.0000, 0.0000, 0.7999, 0.0000, -0.6001, -771.3610, 50.1220, -931.7770)
+transform = Transform3D(-0.9271, 0.0000, 0.3748, 0.0000, 1.0000, 0.0000, -0.3748, 0.0000, -0.9271, -838.3920, 45.1370, -237.4610)
 mesh = SubResource("t450")
 
 [node name="Sign451" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.4491, 0.0000, 0.8935, 0.0000, 1.0000, 0.0000, -0.8935, 0.0000, -0.4491, -723.0230, 34.8430, -42.2620)
+transform = Transform3D(0.8957, 0.0000, -0.4447, 0.0000, 1.0000, 0.0000, 0.4447, 0.0000, 0.8957, -826.8100, 50.5560, -900.9640)
 mesh = SubResource("t451")
 
 [node name="Sign452" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3541, 0.0000, 0.9352, 0.0000, 1.0000, 0.0000, -0.9352, 0.0000, -0.3541, -781.3060, 45.1980, -342.8880)
+transform = Transform3D(-0.9970, 0.0000, -0.0777, 0.0000, 1.0000, 0.0000, 0.0777, 0.0000, -0.9970, -823.7340, 34.6650, 25.3950)
 mesh = SubResource("t452")
 
 [node name="Sign453" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3251, 0.0000, -0.9457, 0.0000, 1.0000, 0.0000, 0.9457, 0.0000, 0.3251, -747.7350, 44.2210, -364.2640)
+transform = Transform3D(0.9999, 0.0000, 0.0133, 0.0000, 1.0000, 0.0000, -0.0133, 0.0000, 0.9999, -807.8760, 34.8000, -28.5510)
 mesh = SubResource("t453")
 
 [node name="Sign454" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3252, 0.0000, -0.9456, 0.0000, 1.0000, 0.0000, 0.9456, 0.0000, 0.3252, -723.1580, 43.2520, -372.7160)
+transform = Transform3D(-0.9864, 0.0000, -0.1644, 0.0000, 1.0000, 0.0000, 0.1644, 0.0000, -0.9864, -796.3400, 32.6570, 246.6040)
 mesh = SubResource("t454")
 
 [node name="Sign455" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3230, 0.0000, 0.9464, 0.0000, 1.0000, 0.0000, -0.9464, 0.0000, -0.3230, -683.2500, 42.7070, -377.0700)
+transform = Transform3D(-0.8317, 0.0000, 0.5552, 0.0000, 1.0000, 0.0000, -0.5552, 0.0000, -0.8317, -740.8810, 49.9570, -1023.9610)
 mesh = SubResource("t455")
 
 [node name="Sign456" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.7642, 0.0000, 0.6449, 0.0000, 1.0000, 0.0000, -0.6449, 0.0000, 0.7642, -738.1560, 37.8480, -134.8650)
+transform = Transform3D(-0.6001, 0.0000, -0.7999, 0.0000, 1.0000, 0.0000, 0.7999, 0.0000, -0.6001, -771.3610, 50.1220, -931.7770)
 mesh = SubResource("t456")
 
 [node name="Sign457" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.7642, 0.0000, -0.6450, 0.0000, 1.0000, 0.0000, 0.6450, 0.0000, -0.7642, -722.9140, 37.2650, -130.9140)
+transform = Transform3D(-0.4491, 0.0000, 0.8935, 0.0000, 1.0000, 0.0000, -0.8935, 0.0000, -0.4491, -723.0230, 34.8430, -42.2620)
 mesh = SubResource("t457")
 
 [node name="Sign458" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.6595, 0.0000, -0.7517, 0.0000, 1.0000, 0.0000, 0.7517, 0.0000, 0.6595, -645.0320, 7.6300, 254.8860)
+transform = Transform3D(-0.3541, 0.0000, 0.9352, 0.0000, 1.0000, 0.0000, -0.9352, 0.0000, -0.3541, -781.3060, 45.1980, -342.8880)
 mesh = SubResource("t458")
 
 [node name="Sign459" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9988, 0.0000, 0.0497, 0.0000, 1.0000, 0.0000, -0.0497, 0.0000, -0.9988, -686.7940, 30.1000, 169.6500)
+transform = Transform3D(0.3251, 0.0000, -0.9457, 0.0000, 1.0000, 0.0000, 0.9457, 0.0000, 0.3251, -747.7350, 44.2210, -364.2640)
 mesh = SubResource("t459")
 
 [node name="Sign460" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.0781, 0.0000, 0.9969, 0.0000, 1.0000, 0.0000, -0.9969, 0.0000, -0.0781, -705.3450, 50.0660, -919.9100)
+transform = Transform3D(0.3252, 0.0000, -0.9456, 0.0000, 1.0000, 0.0000, 0.9456, 0.0000, 0.3252, -723.1580, 43.2520, -372.7160)
 mesh = SubResource("t460")
 
 [node name="Sign461" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.0772, 0.0000, 0.9970, 0.0000, 1.0000, 0.0000, -0.9970, 0.0000, -0.0772, -679.4270, 50.0440, -921.9180)
+transform = Transform3D(-0.3230, 0.0000, 0.9464, 0.0000, 1.0000, 0.0000, -0.9464, 0.0000, -0.3230, -683.2500, 42.7070, -377.0700)
 mesh = SubResource("t461")
 
 [node name="Sign462" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3313, 0.0000, 0.9435, 0.0000, 1.0000, 0.0000, -0.9435, 0.0000, -0.3313, -647.3700, 44.8880, -438.4550)
+transform = Transform3D(0.7642, 0.0000, 0.6449, 0.0000, 1.0000, 0.0000, -0.6449, 0.0000, 0.7642, -738.1560, 37.8480, -134.8650)
 mesh = SubResource("t462")
 
 [node name="Sign463" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.2194, 0.0000, -0.9756, 0.0000, 1.0000, 0.0000, 0.9756, 0.0000, 0.2194, -667.9620, 51.3580, -857.4460)
+transform = Transform3D(-0.7642, 0.0000, -0.6450, 0.0000, 1.0000, 0.0000, 0.6450, 0.0000, -0.7642, -722.9140, 37.2650, -130.9140)
 mesh = SubResource("t463")
 
 [node name="Sign464" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.2194, 0.0000, -0.9756, 0.0000, 1.0000, 0.0000, 0.9756, 0.0000, 0.2194, -693.3380, 51.2050, -851.7390)
+transform = Transform3D(0.6595, 0.0000, -0.7517, 0.0000, 1.0000, 0.0000, 0.7517, 0.0000, 0.6595, -645.0320, 7.6300, 254.8860)
 mesh = SubResource("t464")
 
 [node name="Sign465" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2005, 0.0000, 0.9797, 0.0000, 1.0000, 0.0000, -0.9797, 0.0000, -0.2005, -626.6550, 31.0490, 60.7210)
+transform = Transform3D(-0.9988, 0.0000, 0.0497, 0.0000, 1.0000, 0.0000, -0.0497, 0.0000, -0.9988, -686.7940, 30.1000, 169.6500)
 mesh = SubResource("t465")
 
 [node name="Sign466" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3976, 0.0000, -0.9176, 0.0000, 1.0000, 0.0000, 0.9176, 0.0000, 0.3976, -629.1590, 42.2860, -352.7170)
+transform = Transform3D(-0.0781, 0.0000, 0.9969, 0.0000, 1.0000, 0.0000, -0.9969, 0.0000, -0.0781, -705.3450, 50.0660, -919.9100)
 mesh = SubResource("t466")
 
 [node name="Sign467" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.8769, 0.0000, 0.4807, 0.0000, 1.0000, 0.0000, -0.4807, 0.0000, 0.8769, -633.3340, 31.2330, 11.7580)
+transform = Transform3D(-0.0772, 0.0000, 0.9970, 0.0000, 1.0000, 0.0000, -0.9970, 0.0000, -0.0772, -679.4270, 50.0440, -921.9180)
 mesh = SubResource("t467")
 
 [node name="Sign468" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9430, 0.0000, -0.3328, 0.0000, 1.0000, 0.0000, 0.3328, 0.0000, -0.9430, -626.3500, 45.5210, -483.5200)
+transform = Transform3D(-0.3313, 0.0000, 0.9435, 0.0000, 1.0000, 0.0000, -0.9435, 0.0000, -0.3313, -647.3700, 44.8880, -438.4550)
 mesh = SubResource("t468")
 
 [node name="Sign469" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9622, 0.0000, 0.2724, 0.0000, 1.0000, 0.0000, -0.2724, 0.0000, 0.9622, -635.0960, 50.4270, -903.2870)
+transform = Transform3D(0.2194, 0.0000, -0.9756, 0.0000, 1.0000, 0.0000, 0.9756, 0.0000, 0.2194, -667.9620, 51.3580, -857.4460)
 mesh = SubResource("t469")
 
 [node name="Sign470" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.8397, 0.0000, -0.5430, 0.0000, 1.0000, 0.0000, 0.5430, 0.0000, -0.8397, -635.3730, 35.0990, -237.9390)
+transform = Transform3D(0.2194, 0.0000, -0.9756, 0.0000, 1.0000, 0.0000, 0.9756, 0.0000, 0.2194, -693.3380, 51.2050, -851.7390)
 mesh = SubResource("t470")
 
 [node name="Sign471" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9413, 0.0000, 0.3376, 0.0000, 1.0000, 0.0000, -0.3376, 0.0000, 0.9413, -623.4400, 44.6590, -425.0220)
+transform = Transform3D(-0.2005, 0.0000, 0.9797, 0.0000, 1.0000, 0.0000, -0.9797, 0.0000, -0.2005, -626.6550, 31.0490, 60.7210)
 mesh = SubResource("t471")
 
 [node name="Sign472" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2102, 0.0000, 0.9777, 0.0000, 1.0000, 0.0000, -0.9777, 0.0000, -0.2102, -567.5130, 45.1550, -551.0860)
+transform = Transform3D(0.3976, 0.0000, -0.9176, 0.0000, 1.0000, 0.0000, 0.9176, 0.0000, 0.3976, -629.1590, 42.2860, -352.7170)
 mesh = SubResource("t472")
 
 [node name="Sign473" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9439, 0.0000, -0.3303, 0.0000, 1.0000, 0.0000, 0.3303, 0.0000, -0.9439, -576.1030, 48.1980, -690.0640)
+transform = Transform3D(0.8769, 0.0000, 0.4807, 0.0000, 1.0000, 0.0000, -0.4807, 0.0000, 0.8769, -633.3340, 31.2330, 11.7580)
 mesh = SubResource("t473")
 
 [node name="Sign474" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9610, 0.0000, -0.2767, 0.0000, 1.0000, 0.0000, 0.2767, 0.0000, -0.9610, -602.2660, 50.5940, -817.2230)
+transform = Transform3D(-0.9430, 0.0000, -0.3328, 0.0000, 1.0000, 0.0000, 0.3328, 0.0000, -0.9430, -626.3500, 45.5210, -483.5200)
 mesh = SubResource("t474")
 
 [node name="Sign475" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.2461, 0.0000, 0.9692, 0.0000, 1.0000, 0.0000, -0.9692, 0.0000, -0.2461, -573.3050, 50.4930, -909.4630)
+transform = Transform3D(0.9622, 0.0000, 0.2724, 0.0000, 1.0000, 0.0000, -0.2724, 0.0000, 0.9622, -635.0960, 50.4270, -903.2870)
 mesh = SubResource("t475")
 
 [node name="Sign476" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3709, 0.0000, -0.9287, 0.0000, 1.0000, 0.0000, 0.9287, 0.0000, 0.3709, -595.1350, 44.1540, -417.4810)
+transform = Transform3D(-0.8397, 0.0000, -0.5430, 0.0000, 1.0000, 0.0000, 0.5430, 0.0000, -0.8397, -635.3730, 35.0990, -237.9390)
 mesh = SubResource("t476")
 
 [node name="Sign477" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3254, 0.0000, -0.9456, 0.0000, 1.0000, 0.0000, 0.9456, 0.0000, 0.3254, -545.1300, 47.2870, -692.4270)
+transform = Transform3D(0.9413, 0.0000, 0.3376, 0.0000, 1.0000, 0.0000, -0.3376, 0.0000, 0.9413, -623.4400, 44.6590, -425.0220)
 mesh = SubResource("t477")
 
 [node name="Sign478" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9666, 0.0000, 0.2562, 0.0000, 1.0000, 0.0000, -0.2562, 0.0000, 0.9666, -540.0120, 50.9560, -883.8380)
+transform = Transform3D(-0.2102, 0.0000, 0.9777, 0.0000, 1.0000, 0.0000, -0.9777, 0.0000, -0.2102, -567.5130, 45.1550, -551.0860)
 mesh = SubResource("t478")
 
 [node name="Sign479" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9666, 0.0000, 0.2562, 0.0000, 1.0000, 0.0000, -0.2562, 0.0000, 0.9666, -533.3510, 50.8720, -858.7050)
+transform = Transform3D(-0.9439, 0.0000, -0.3303, 0.0000, 1.0000, 0.0000, 0.3303, 0.0000, -0.9439, -576.1030, 48.1980, -690.0640)
 mesh = SubResource("t479")
 
 [node name="Sign480" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9568, 0.0000, -0.2906, 0.0000, 1.0000, 0.0000, 0.2906, 0.0000, -0.9568, -510.1450, 18.5200, -35.9740)
+transform = Transform3D(-0.9610, 0.0000, -0.2767, 0.0000, 1.0000, 0.0000, 0.2767, 0.0000, -0.9610, -602.2660, 50.5940, -817.2230)
 mesh = SubResource("t480")
 
 [node name="Sign481" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.4101, 0.0000, 0.9120, 0.0000, 1.0000, 0.0000, -0.9120, 0.0000, -0.4101, -580.1410, 42.6260, -346.0580)
+transform = Transform3D(-0.2461, 0.0000, 0.9692, 0.0000, 1.0000, 0.0000, -0.9692, 0.0000, -0.2461, -573.3050, 50.4930, -909.4630)
 mesh = SubResource("t481")
 
 [node name="Sign482" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.4101, 0.0000, 0.9120, 0.0000, 1.0000, 0.0000, -0.9120, 0.0000, -0.4101, -556.4290, 42.0550, -356.7220)
+transform = Transform3D(0.3709, 0.0000, -0.9287, 0.0000, 1.0000, 0.0000, 0.9287, 0.0000, 0.3709, -595.1350, 44.1540, -417.4810)
 mesh = SubResource("t482")
 
 [node name="Sign483" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.3521, 0.0000, -0.9359, 0.0000, 1.0000, 0.0000, 0.9359, 0.0000, 0.3521, -518.8870, 50.2740, -772.3690)
+transform = Transform3D(0.3254, 0.0000, -0.9456, 0.0000, 1.0000, 0.0000, 0.9456, 0.0000, 0.3254, -545.1300, 47.2870, -692.4270)
 mesh = SubResource("t483")
 
 [node name="Sign484" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.6831, 0.0000, 0.7304, 0.0000, 1.0000, 0.0000, -0.7304, 0.0000, -0.6831, -489.6360, 35.3710, -256.2390)
+transform = Transform3D(0.9666, 0.0000, 0.2562, 0.0000, 1.0000, 0.0000, -0.2562, 0.0000, 0.9666, -540.0120, 50.9560, -883.8380)
 mesh = SubResource("t484")
 
 [node name="Sign485" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.1476, 0.0000, 0.9890, 0.0000, 1.0000, 0.0000, -0.9890, 0.0000, 0.1476, -477.6060, 48.0710, -697.6940)
+transform = Transform3D(0.9666, 0.0000, 0.2562, 0.0000, 1.0000, 0.0000, -0.2562, 0.0000, 0.9666, -533.3510, 50.8720, -858.7050)
 mesh = SubResource("t485")
 
 [node name="Sign486" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.8443, 0.0000, 0.5358, 0.0000, 1.0000, 0.0000, -0.5358, 0.0000, 0.8443, -437.9900, 30.1540, -66.9600)
+transform = Transform3D(-0.9568, 0.0000, -0.2906, 0.0000, 1.0000, 0.0000, 0.2906, 0.0000, -0.9568, -510.1450, 18.5200, -35.9740)
 mesh = SubResource("t486")
 
 [node name="Sign487" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3023, 0.0000, 0.9532, 0.0000, 1.0000, 0.0000, -0.9532, 0.0000, -0.3023, -369.6460, 49.2840, -759.1120)
+transform = Transform3D(-0.4101, 0.0000, 0.9120, 0.0000, 1.0000, 0.0000, -0.9120, 0.0000, -0.4101, -580.1410, 42.6260, -346.0580)
 mesh = SubResource("t487")
 
 [node name="Sign488" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.8420, 0.0000, 0.5395, 0.0000, 1.0000, 0.0000, -0.5395, 0.0000, -0.8420, -408.7830, 42.3280, -562.4250)
+transform = Transform3D(-0.4101, 0.0000, 0.9120, 0.0000, 1.0000, 0.0000, -0.9120, 0.0000, -0.4101, -556.4290, 42.0550, -356.7220)
 mesh = SubResource("t488")
 
 [node name="Sign489" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9316, 0.0000, 0.3634, 0.0000, 1.0000, 0.0000, -0.3634, 0.0000, 0.9316, -385.1800, 38.7550, -430.5910)
+transform = Transform3D(0.3521, 0.0000, -0.9359, 0.0000, 1.0000, 0.0000, 0.9359, 0.0000, 0.3521, -518.8870, 50.2740, -772.3690)
 mesh = SubResource("t489")
 
 [node name="Sign490" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9966, 0.0000, 0.0824, 0.0000, 1.0000, 0.0000, -0.0824, 0.0000, -0.9966, -357.0840, 42.0570, -566.8870)
+transform = Transform3D(-0.6831, 0.0000, 0.7304, 0.0000, 1.0000, 0.0000, -0.7304, 0.0000, -0.6831, -489.6360, 35.3710, -256.2390)
 mesh = SubResource("t490")
 
 [node name="Sign491" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.7346, 0.0000, 0.6785, 0.0000, 1.0000, 0.0000, -0.6785, 0.0000, -0.7346, -349.9510, 42.8210, -588.5070)
+transform = Transform3D(0.1476, 0.0000, 0.9890, 0.0000, 1.0000, 0.0000, -0.9890, 0.0000, 0.1476, -477.6060, 48.0710, -697.6940)
 mesh = SubResource("t491")
 
 [node name="Sign492" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.0467, 0.0000, 0.9989, 0.0000, 1.0000, 0.0000, -0.9989, 0.0000, -0.0467, -366.1910, 43.5100, -646.1750)
+transform = Transform3D(0.8443, 0.0000, 0.5358, 0.0000, 1.0000, 0.0000, -0.5358, 0.0000, 0.8443, -437.9900, 30.1540, -66.9600)
 mesh = SubResource("t492")
 
 [node name="Sign493" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.2539, 0.0000, 0.9672, 0.0000, 1.0000, 0.0000, -0.9672, 0.0000, 0.2539, -314.7550, 10.3660, 315.1520)
+transform = Transform3D(-0.3023, 0.0000, 0.9532, 0.0000, 1.0000, 0.0000, -0.9532, 0.0000, -0.3023, -369.6460, 49.2840, -759.1120)
 mesh = SubResource("t493")
 
 [node name="Sign494" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3406, 0.0000, 0.9402, 0.0000, 1.0000, 0.0000, -0.9402, 0.0000, -0.3406, 4.7230, 36.6110, -442.6300)
+transform = Transform3D(-0.8420, 0.0000, 0.5395, 0.0000, 1.0000, 0.0000, -0.5395, 0.0000, -0.8420, -408.7830, 42.3280, -562.4250)
 mesh = SubResource("t494")
 
 [node name="Sign495" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.3511, 0.0000, 0.9364, 0.0000, 1.0000, 0.0000, -0.9364, 0.0000, -0.3511, 2.1440, 31.9950, -347.9170)
+transform = Transform3D(0.9316, 0.0000, 0.3634, 0.0000, 1.0000, 0.0000, -0.3634, 0.0000, 0.9316, -385.1800, 38.7550, -430.5910)
 mesh = SubResource("t495")
 
 [node name="Sign496" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.0039, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0039, 93.3720, 28.1840, -339.1190)
+transform = Transform3D(-0.9966, 0.0000, 0.0824, 0.0000, 1.0000, 0.0000, -0.0824, 0.0000, -0.9966, -357.0840, 42.0570, -566.8870)
 mesh = SubResource("t496")
 
 [node name="Sign497" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9730, 0.0000, 0.2307, 0.0000, 1.0000, 0.0000, -0.2307, 0.0000, -0.9730, 169.0610, 36.1210, -468.3410)
+transform = Transform3D(-0.7346, 0.0000, 0.6785, 0.0000, 1.0000, 0.0000, -0.6785, 0.0000, -0.7346, -349.9510, 42.8210, -588.5070)
 mesh = SubResource("t497")
 
 [node name="Sign498" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.9989, 0.0000, -0.0475, 0.0000, 1.0000, 0.0000, 0.0475, 0.0000, 0.9989, 140.8740, 28.8810, -357.4730)
+transform = Transform3D(-0.0467, 0.0000, 0.9989, 0.0000, 1.0000, 0.0000, -0.9989, 0.0000, -0.0467, -366.1910, 43.5100, -646.1750)
 mesh = SubResource("t498")
 
 [node name="Sign499" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.1186, 0.0000, -0.9929, 0.0000, 1.0000, 0.0000, 0.9929, 0.0000, -0.1186, 304.1490, 30.1710, -373.2370)
+transform = Transform3D(0.2539, 0.0000, 0.9672, 0.0000, 1.0000, 0.0000, -0.9672, 0.0000, 0.2539, -314.7550, 10.3660, 315.1520)
 mesh = SubResource("t499")
 
 [node name="Sign500" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.5209, 0.0000, -0.8536, 0.0000, 1.0000, 0.0000, 0.8536, 0.0000, 0.5209, 281.3340, 38.7240, -475.9990)
+transform = Transform3D(-0.3406, 0.0000, 0.9402, 0.0000, 1.0000, 0.0000, -0.9402, 0.0000, -0.3406, 4.7230, 36.6110, -442.6300)
 mesh = SubResource("t500")
 
 [node name="Sign501" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.0007, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0007, 532.7390, 31.0960, -450.5060)
+transform = Transform3D(-0.3511, 0.0000, 0.9364, 0.0000, 1.0000, 0.0000, -0.9364, 0.0000, -0.3511, 2.1440, 31.9950, -347.9170)
 mesh = SubResource("t501")
 
 [node name="Sign502" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(0.0085, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0085, 506.7090, 31.3900, -450.4180)
+transform = Transform3D(0.0039, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0039, 93.3720, 28.1840, -339.1190)
 mesh = SubResource("t502")
 
 [node name="Sign503" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(1.0000, 0.0000, -0.0016, 0.0000, 1.0000, 0.0000, 0.0016, 0.0000, 1.0000, 538.8270, 31.0290, -385.5090)
+transform = Transform3D(-0.9730, 0.0000, 0.2307, 0.0000, 1.0000, 0.0000, -0.2307, 0.0000, -0.9730, 169.0610, 36.1210, -468.3410)
 mesh = SubResource("t503")
 
 [node name="Sign504" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.0195, 0.0000, 0.9998, 0.0000, 1.0000, 0.0000, -0.9998, 0.0000, -0.0195, 600.7120, 23.9120, -287.9150)
+transform = Transform3D(0.9989, 0.0000, -0.0475, 0.0000, 1.0000, 0.0000, 0.0475, 0.0000, 0.9989, 140.8740, 28.8810, -357.4730)
 mesh = SubResource("t504")
 
 [node name="Sign505" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.9646, 0.0000, -0.2637, 0.0000, 1.0000, 0.0000, 0.2637, 0.0000, -0.9646, 619.2820, 11.9790, -477.8220)
+transform = Transform3D(-0.1186, 0.0000, -0.9929, 0.0000, 1.0000, 0.0000, 0.9929, 0.0000, -0.1186, 304.1490, 30.1710, -373.2370)
 mesh = SubResource("t505")
 
 [node name="Sign506" type="MeshInstance3D" parent="Signs"]
-transform = Transform3D(-0.0800, 0.0000, -0.9968, 0.0000, 1.0000, 0.0000, 0.9968, 0.0000, -0.0800, 585.7470, 7.5710, -220.5440)
+transform = Transform3D(0.5209, 0.0000, -0.8536, 0.0000, 1.0000, 0.0000, 0.8536, 0.0000, 0.5209, 281.3340, 38.7240, -475.9990)
 mesh = SubResource("t506")
+
+[node name="Sign507" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.0007, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0007, 532.7390, 31.0960, -450.5060)
+mesh = SubResource("t507")
+
+[node name="Sign508" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(0.0085, 0.0000, -1.0000, 0.0000, 1.0000, 0.0000, 1.0000, 0.0000, 0.0085, 506.7090, 31.3900, -450.4180)
+mesh = SubResource("t508")
+
+[node name="Sign509" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(1.0000, 0.0000, -0.0016, 0.0000, 1.0000, 0.0000, 0.0016, 0.0000, 1.0000, 538.8270, 31.0290, -385.5090)
+mesh = SubResource("t509")
+
+[node name="Sign510" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.0195, 0.0000, 0.9998, 0.0000, 1.0000, 0.0000, -0.9998, 0.0000, -0.0195, 600.7120, 23.9120, -287.9150)
+mesh = SubResource("t510")
+
+[node name="Sign511" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.9646, 0.0000, -0.2637, 0.0000, 1.0000, 0.0000, 0.2637, 0.0000, -0.9646, 619.2820, 11.9790, -477.8220)
+mesh = SubResource("t511")
+
+[node name="Sign512" type="MeshInstance3D" parent="Signs"]
+transform = Transform3D(-0.0800, 0.0000, -0.9968, 0.0000, 1.0000, 0.0000, 0.9968, 0.0000, -0.0800, 585.7470, 7.5710, -220.5440)
+mesh = SubResource("t512")
 
 [node name="Tree0" parent="Trees" instance=ExtResource("prop_tree_a_lit")]
 transform = Transform3D(-0.8747, 0.0000, 1.1059, 0.0000, 1.4100, 0.0000, -1.1059, 0.0000, -0.8747, -146.3200, 3.8400, 35.5500)

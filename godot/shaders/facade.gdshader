@@ -85,7 +85,7 @@ void fragment() {
 				// The shop's name.
 				float tall = min(0.60, hs.x * 2.0 / 8.2);
 				vec2 t2 = vec2(p.x / (tall * 8.0), -(p.y - top - 0.375) / tall) + 0.5;
-				float nm = floor(h(id + 6.0) * 63.99);
+				float nm = mod(floor(COLOR.r * 255.0 + 0.5), 64.0)      /* chosen by tools/centre.py so that no name comes up twice nearby */;
 				float letters = 0.0;
 				if (all(greaterThan(t2, vec2(0.01))) && all(lessThan(t2, vec2(0.99)))) letters = textureGrad(names, (vec2(mod(nm, 4.0), floor(nm / 4.0)) + t2) / vec2(4.0, 16.0), dFdx(UV) * size / (tall * vec2(32.0, -16.0)), dFdy(UV) * size / (tall * vec2(32.0, -16.0))).r;
 				float bright = dot(paint, vec3(0.333));

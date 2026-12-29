@@ -13,6 +13,7 @@ uniform float bump = 1.0;
 uniform float dirt = 0.25;
 uniform bool ground = false;
 global uniform float wetness;
+global uniform float night;
 varying vec3 world;
 varying vec3 facing;
 
@@ -39,6 +40,7 @@ void fragment() {
 	rough = mix(rough, 0.03, puddle);
 	n = mix(n, vec3(0.5, 0.5, 1.0), puddle * 0.95);
 	ALBEDO = c;
+	if (ground) EMISSION = c * vec3(1.0, 0.80, 0.58) * 0.07 * night;      // the light that spills from windows and distant lamps
 	METALLIC = metal;
 	ROUGHNESS = clamp(rough, 0.03, 1.0);
 	SPECULAR = 0.5;

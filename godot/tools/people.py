@@ -1,19 +1,7 @@
-"""Pedestrians: one jointed figure (the walk is done in its shader) and the lines they stroll along."""
+"""Pedestrians: the lines they stroll along. The figures themselves are in figures.py."""
 import json, random, math
 from kit import *; import ground
 from shapely.geometry import Point, LineString
-def figure(M, woman):
-    """COLOR: r = part (skin, top, trousers, hair, shoes, bag), g = limb (0 body, then left and right leg, left and right arm)."""
-    C = lambda part, limb=0: (part / 8 + .02, limb / 8 + .02, 0, 1); m = 'person'; T = lambda P, r, c, k=8: M.tube(m, [V(*p) for p in P], r, k, True, c); U_ = .06 if woman else 0
-    T([(0, .86, 0), (0, .98, 0), (0, 1.12, 0), (0, 1.30, 0), (0, 1.42, 0), (0, 1.48, 0)], [.155 + U_ * .3, .165, .135 - U_ * .2, .175 - U_ * .2, .165 - U_ * .2, .07], C(1), 12); T([(0, 1.44, 0), (0, 1.54, 0)], [.055, .05], C(0)); T([(0, 1.52, 0), (0, 1.57, 0), (0, 1.65, .005), (0, 1.73, 0), (0, 1.77, 0)], [.045, .085, .10, .075, .02], C(0), 12)
-    T([(0, 1.62, .035), (0, 1.70, .02), (0, 1.76, .01), (0, 1.79, .01)], [.095, .108, .085, .02], C(3), 12)
-    [T([(s * .036, 1.665, -.090), (s * .036, 1.665, -.104)], [.014, .010], C(4)) for s in (-1, 1)]; T([(0, 1.655, -.09), (0, 1.63, -.118), (0, 1.62, -.10)], [.008, .016, .012], C(0)); T([(-.028, 1.598, -.088), (.028, 1.598, -.088)], .007, C(5))
-    if woman: T([(0, 1.70, .06), (0, 1.55, .09), (0, 1.38, .10)], [.085, .09, .05], C(3), 10); T([(0, .98, 0), (0, .8, 0), (0, .62, 0)], [.165, .20, .22], C(2), 12)
-    for i, s in enumerate((-1, 1)):
-        x = s * .085; T([(x, .92, 0), (x, .5, -.01), (x, .1, 0)], [.085, .062, .045], C(2, 1 + i)); T([(x, .07, .04), (x, .05, -.05), (x, .04, -.16)], [.05, .055, .035], C(4, 1 + i))
-        x = s * (.205 - U_ * .3); T([(x * .70, 1.445, 0), (x * .84, 1.42, 0), (x * .96, 1.36, 0), (x * 1.06, 1.15, .01), (x * 1.10, .93, -.03)], [.022, .052, .057, .046, .036], C(1, 3 + i)); T([(x * 1.10, .93, -.03), (x * 1.10, .83, -.04)], [.036, .03], C(0, 3 + i))
-    if not woman: T([(0, 1.02, .17), (0, 1.2, .20), (0, 1.38, .17)], [.10, .13, .09], C(5), 10)
-for n, w in (('person_a', False), ('person_b', True)): M = Mesh(); figure(M, w); M.save(n, None, False)
 def main():
     rnd = random.Random(5); W = load('segment', ALL); ground.seg = W; road = unary_union([g.buffer(w / 2 + .8) for _, g, w in ground.roads()]); B = unary_union([p.buffer(.9) for b in load('building', ALL) if b.get('class') != 'roof' for p in polys(b['g'])])
     posts = [Point(*p).buffer(1.1) for p in json.load(open(f'{HERE}/data/walk_blocks.json'))] + [Point(x, z).buffer(r + .35) for x, z, r in json.load(open(f'{HERE}/data/street_spots.json'))]      # lamp posts and the like, as found by the drive test

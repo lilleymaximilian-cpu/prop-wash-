@@ -63,6 +63,7 @@ def clock_stone(F, u, v):
     F.box('sandstone_pale', u - 1.75, v - .2, u + 1.75, v + 3.3, -.9, .42, skip=''); F.box('sandstone_pale', u - 1.95, v + 3.3, u + 1.95, v + 3.65, -1, .62, skip=''); F.box('sandstone_pale', u - 1.95, v - .45, u + 1.95, v - .15, -.9, .6, skip=''); dial(F, u, v + 1.55, 1.3, .42); lamp(F.at(u, v + 1.5, 2.4), '#fff4e0', 1.6, 5, to=tuple(-F.n), angle=50, seen=500)
 
 def station(front, shed, solid):
+    global st, pale; st, pale = 'stone_brown', 'stone_brown_pale'
     M = Mesh(); G = Mesh(); a, b = V(-1042, 0, 65), V(-981, 0, 46); g = 36.15; F = Face(M, (a[0], a[2]), (b[0], b[2]), g); F = F if F.n[2] < 0 else Face(M, (b[0], b[2]), (a[0], a[2]), g); W = F.w; dp = 18.; T = 11.4
     arcade(F, 7, 6.2, 10.3, solid=solid); clock_stone(F, W / 2, T + 2.5); solid.box('concrete', F.at(W / 2, 14, -.6), (W, 8, 1.2), F.R)
     L = Face(M, tuple(F.at(0, 0, -dp)[[0, 2]]), tuple(F.at(0, 0)[[0, 2]]), g); R_ = Face(M, tuple(F.at(W, 0)[[0, 2]]), tuple(F.at(W, 0, -dp)[[0, 2]]), g)
@@ -82,12 +83,13 @@ def station(front, shed, solid):
             P = [(c - r * math.cos(q), y + r * math.sin(q)) for q in np.linspace(0, math.pi, 13)]; M.tri_soup('glass', [E.at(c, y, -.3)] + [E.at(*p, -.3) for p in P], [E.n] * 14, [(0, 0)] + [(p[0] - c, p[1] - y) for p in P], sum([[0, k + 2, k + 1] for k in range(12)], []), (.2, .3, .2, 1)); [M.bar('alu_white', E.at(c, y, -.26), E.at(c - r * math.cos(q), y + r * math.sin(q), -.26), .07) for q in (math.pi / 3, math.pi * 2 / 3)]
             P = [(c - (r + .2) * math.cos(q), y + (r + .2) * math.sin(q)) for q in np.linspace(0, math.pi, 15)]; [M.bar(pale, E.at(*p, .07), E.at(*q, .07), .36, .14, up=E.n) for p, q in zip(P, P[1:])]; E.box(pale, c - 1.3, 4.35, c + 1.3, 4.75, 0, .3, skip=''); E.box(pale, c - 1.2, .85, c + 1.2, 1.1, 0, .22, skip='')
             if i % 2 == 0: k = E.at(x0 + .1, 4.6, .7); M.bar('gloss_black', E.at(x0 + .1, 5, 0), k + U * .4, .06); lathe(M, 'lamp', k, [(.08, .35), (.2, .3), (.14, 0), (.02, -.02)], 8); lamp(k, '#fff0d8', 2.5, 9, seen=200)
+        import corner; [corner.crest(E, i * w, 7.0, .72) if i % 3 == 2 else (M.tube(pale, [E.at(i * w, 7.0, 0), E.at(i * w, 7.0, .16)], [.62, .5], 18), M.tube(st, [E.at(i * w, 7.0, .1), E.at(i * w, 7.0, .18)], .34, 14)) for i in range(1, n)]; [(E.box(st, u - .9, hh + 1.6, u + .9, hh + 3.3, -5.4, -4.4, skip=''), E.box(pale, u - 1.0, hh + 3.3, u + 1.0, hh + 3.5, -5.5, -4.3, skip=''), [M.cyl('sandstone_red', E.at(u + k, hh + 3.5, -4.9), .16, .6, 8) for k in (-.5, 0, .5)]) for u in np.arange(6, E.w - 4, 11.)]
         E.box(pale, 0, 5.2, E.w, 5.45, 0, .16); E.box(pale, 0, hh - .5, E.w, hh, 0, .3, skip=''); E.box(pale, 0, hh, E.w, hh + .4, -.6, .7, skip=''); E.box(st, 0, hh + .4, E.w, hh + 1.6, -.6, .05, skip=''); E.box(pale, 0, hh + 1.6, E.w, hh + 1.85, -.7, .2, skip=''); E.box(st, 0, 0, E.w, .8, 0, .15)
         solid.box('concrete', E.at(E.w / 2, 4, -6), (E.w, 12, 12), E.R); q = [E.at(0, hh + .5, 0), E.at(E.w, hh + .5, 0), E.at(E.w, hh + .5, -14), E.at(0, hh + .5, -14)]; M.quad('slate', *q); q = [E.at(E.w, 0, -13), E.at(0, 0, -13), E.at(0, hh, -13), E.at(E.w, hh, -13)]; k = round(E.w / 5); M.quad(st, *q); q = [p + E.n * -.05 for p in q]; q[2], q[3] = q[1] + U * 4.6, q[0] + U * 4.6; concourse_wall(M, Face(M, tuple(E.at(E.w, 0, -13.05)[[0, 2]]), tuple(E.at(0, 0, -13.05)[[0, 2]]), 0.), E.a[1])
         for u in (0, E.w): q = [E.at(u, 0, 0), E.at(u, 0, -14), E.at(u, hh, -14), E.at(u, hh, 0)]; M.quad(st, *q); M.quad(st, *q[::-1])
     strip = lambda p0, p1, d0, d1: (lambda n: Polygon([(p0[0] + n[0] * d0, p0[1] + n[1] * d0), (p1[0] + n[0] * d0, p1[1] + n[1] * d0), (p1[0] + n[0] * d1, p1[1] + n[1] * d1), (p0[0] + n[0] * d1, p0[1] + n[1] * d1)]))(np.array([p0[1] - p1[1], p1[0] - p0[0]]) / math.dist(p0, p1))
     cut = shed.difference(unary_union([strip((-1099, 106.2), (-1041.5, 84.8), -6, 13.4), strip((-975.5, 62.2), (-917, 43), -6, 13.4), Polygon([tuple(F.at(u, 0, d)[[0, 2]]) for u, d in ((-1, 3), (W + 1, 3), (W + 1, -dp), (-1, -dp))])])); cut = max(polys(cut), key=lambda q: q.area)
-    train_shed(M, G, F, W, dp, cut, solid, g)
+    train_shed(M, G, F, W, dp, cut, solid, g); st, pale = 'honey', 'honey_pale'
     M.save('central_station'); G.save('ground_station', 60, False)
 
 def concourse_wall(M, I, gy):

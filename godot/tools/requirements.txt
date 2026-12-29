@@ -6,3 +6,4 @@ pyproj
 mapbox_earcut
 networkx
 matplotlib
+scikit-image

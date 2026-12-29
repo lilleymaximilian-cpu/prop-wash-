@@ -18,7 +18,7 @@ extends RigidBody3D
 const R := 0.36
 const WHEEL_INERTIA := 1.6
 const REST := 0.13
-const AXLES := [Vector3(-0.855, R, -1.45), Vector3(0.855, R, -1.45), Vector3(-0.855, R, 1.4), Vector3(0.855, R, 1.4)]
+const AXLES := [Vector3(-0.80, R, -1.25), Vector3(0.80, R, -1.25), Vector3(-0.785, R, 1.207), Vector3(0.785, R, 1.207)]
 
 var gear := 1            # -1 reverse, 1 to 7 forwards
 var revs := 900.0
@@ -45,7 +45,7 @@ func _ready() -> void:
 	mass = 1450.0
 	collision_mask = 5      # the city and other cars
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, 0.40, 0.16)
+	center_of_mass = Vector3(0, 0.40, 0.14)
 	inertia = Vector3(2300, 2450, 620)
 	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
 	angular_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
@@ -74,13 +74,13 @@ func _ready() -> void:
 		var hub := Node3D.new()
 		hub.position = AXLES[i]
 		add_child(hub)
-		var w: Node3D = load("res://assets/models/car_wheel.glb").instantiate()
+		var w: Node3D = load("res://assets/models/car_wheel%s.glb" % ("" if i < 2 else "_back")).instantiate()
 		hub.add_child(w)
 		w.rotation.y = PI if i % 2 == 0 else 0.0
 		wheels.append(hub)
 	for x in [-0.68, 0.68]:
 		var l := SpotLight3D.new()
-		l.position = Vector3(x, 0.66, -2.05)
+		l.position = Vector3(x, 0.66, -2.40)      # just clear of the nose, or the car would shade its own lamps
 		l.rotation_degrees.x = -4.5
 		l.spot_range = 70.0
 		l.spot_angle = 30.0
@@ -95,7 +95,7 @@ func _ready() -> void:
 func set_lights(on: bool) -> void:
 	for l in _lights:
 		l.visible = on
-		l.light_energy = 9.0
+		l.light_energy = 30.0
 
 func place(t: Transform3D) -> void:
 	home = t

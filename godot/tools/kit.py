@@ -38,8 +38,12 @@ S = dict(
     parking=style(wall='concrete_pale', ground='concrete', fh=2.8, gh=3.0, bay=5., w=4.6, h=1.5, sill=1.0, nx=1, deep=.4, glass='black', frame='steel'),
 )
 SHOPCOL = ['iron', 'paint_teal', 'paint_blue', 'alu_grey', 'alu_dark', 'black', 'sandstone_pale']
-SHOPS = ['Bridge Coffee', 'Quay Ingredient', 'North Shore', 'The Tide Room', 'Keel & Co', 'Riverhouse', 'Bar Tideway', 'Sandhill Kitchen', 'Vault 39', 'Broad Chare', 'Ferry & Finch', 'Slack Water']
+SHOPS = ['Bridge Coffee', 'Quay Ingredient', 'North Shore', 'The Tide Room', 'Keel & Co', 'Riverhouse', 'Bar Tideway', 'Sandhill Kitchen', 'Vault 39', 'Broad Chare', 'Ferry & Finch', 'Slack Water', 'Otter & Oak', 'The Long Table', 'Pilot House', 'Marram', 'Candlewick', 'Sallyport Books', 'Lowtide', 'Grain & Glass', 'Hawthorn', 'The Chart Room', 'Swift & Sons', 'Tollhouse']
 
+NAMED_ = []
+def fresh(at, names):
+    """The name last used furthest from here."""
+    k = max(names, key=lambda n: (min([(x - at[0]) ** 2 + (z - at[2]) ** 2 for x, z, m in NAMED_ if m == n], default=1e9), n)); NAMED_.append((at[0], at[2], k)); return k
 def shopfront(F, u0, u1, h, rnd, named=True):
     """A modern shop or restaurant front: big glass, stall riser, slim frame, fascia with a lit name."""
     c = rnd.choice(SHOPCOL); w = u1 - u0; F.rect('black', u0, 0, u1, h, -.34); fas = .62; H1 = h - .35
@@ -47,7 +51,7 @@ def shopfront(F, u0, u1, h, rnd, named=True):
     for a, b in ((u0 + .22, d), (d + 1.15, u1 - .22)):
         if b - a > .4: F.box(c, a, 0, b, .42, -.3, 0); F.window(a, .42, b, H1 - fas - .05, -.22, 'alu_dark', max(1, round((b - a) / 1.7)), glass='glass_shop', edge=.05, splits=[.82], bar=.04)
     F.window(d, .02, d + 1.15, H1 - fas - .05, -.5, 'alu_dark', 1, glass='glass_shop', splits=[.8]); F.box('steel', d + .95, .9, d + 1.0, 1.6, -.46, -.36)
-    if named and w > 3.2: s = rnd.choice(SHOPS); sign(s, F.at((u0 + u1) / 2, H1 - fas / 2, .12), F.n, min(.42, (w - 1) / len(s) * 1.5), rnd.choice(('sign_warm', 'sign_white', 'alu_white')))
+    if named and w > 3.2: rnd.choice(SHOPS); s = fresh(F.at((u0 + u1) / 2, 0), SHOPS); sign(s, F.at((u0 + u1) / 2, H1 - fas / 2, .12), F.n, min(.42, (w - 1) / len(s) * 1.5), rnd.choice(('sign_warm', 'sign_white', 'alu_white')))
     lamp(F.at((u0 + u1) / 2, H1 - .1, 1.3), '#ffd9a0', 1.6, 7, angle=75, seen=90)
 
 def front(F, st, floors, y0, rnd, detail=1, party=False):

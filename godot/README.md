@@ -20,6 +20,7 @@ Use a downloaded build, or open this folder in Godot 4.6 and press F5. The first
 - `quayside.tscn` holds every building, sign and tree, so they can be moved in the editor. Rebuilding (below) overwrites it.
 - `scripts/car.gd` has every handling number at the top.
 - `tools/build.sh` rebuilds the city from map data. `tools/heroes.py` has the main buildings, one function each; `tools/centre_landmarks.py` has the city centre's, and `tools/centre_photos.py` the station, Monument and Haymarket. `tools/centre.py` builds the ordinary centre streets, with a `NAMED` list for giving a building its style and floors. `tools/roads.py` paints the road markings and places crossings, signals, bus stops, parked cars and street furniture. `tools/signs.py` draws the shop names; it only needs running to change them.
+- `tools/sculpt.py` turns a smooth solid into a mesh. `tools/coupe.py` uses it for the player's car, `tools/bus.py` for the buses, `tools/figures.py` for the people, and `tools/corner.py` for the statue and garden by St Mary's Cathedral.
 
 ## Tests
 - `godot --headless --fixed-fps 120 --path godot -- drive` drives the car round by itself and checks the start places, ten routes, brakes and railings. Set `PART=places,railings,walks`, `PART=people` or `PART=4` to run pieces side by side.

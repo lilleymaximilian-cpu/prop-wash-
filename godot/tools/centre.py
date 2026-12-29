@@ -35,6 +35,12 @@ def pick(b, p, rnd):
     if a > 3500 and not f and h < 9: return 'shed', 2
     return rnd.choice(('brick_new', 'buff', 'strip', 'grey', 'victorian', 'brick_dark', 'curtain')), int(f or max(2, round((h or rnd.choice((8, 11, 14))) / 3.4)))
 
+NAMED_ = []
+def shopname(at):
+    """A shop's number: its low six bits pick the name, always the one used furthest away."""
+    d = [9e9] * 64
+    for x, z, k in NAMED_: d[k] = min(d[k], (x - at[0]) ** 2 + (z - at[2]) ** 2)
+    m = max(d); o = [k for k in range(64) if d[k] >= m * .8]; r = random.Random(int(at[0] * 91 + at[2] * 37)); k = r.choice(o); NAMED_.append((at[0], at[2], k)); return (k + 64 * r.randrange(4)) / 255
 def bld(M, p, name, floors, seed, others=None, shops=False, lite=False, solid=None, stately=None):
     """One building. Upper floors are window-walls; ground floors step down the hill bay by bay; cornices, roofs and chimneys are modelled."""
     up, wall, shop, bay, fh, gh, roof, corn = ST[name]; r = tidy(p, .6 if not lite else 1.2)
@@ -55,7 +61,7 @@ def bld(M, p, name, floors, seed, others=None, shops=False, lite=False, solid=No
             u0, u1 = w * i / k, w * (i + 1) / k; g0 = min(H(*map(float, F.at(u0, 0)[[0, 2]])), H(*map(float, F.at(u1, 0)[[0, 2]]))) + .1; g0 = max(g0, T1 - 9); hgt = T1 - g0
             if g0 > lo: F.rect(wall, u0, lo, u1, g0)
             if hgt < 2.7: F.rect(wall, u0, g0, u1, T1); continue
-            c = min(hgt, 4.7 if s else gh + .3); j = 1 if s else max(1, round((u1 - u0) / bay)); M.quad(m, F.at(u0, g0), F.at(u1, g0), F.at(u1, g0 + c), F.at(u0, g0 + c), [(0, 0), (j, 0), (j, 1), (0, 1)], ((q * 255 + i * 17) % 251 / 255, (u1 - u0) / j / 10, c / 10, 1))
+            c = min(hgt, 4.7 if s else gh + .3); j = 1 if s else max(1, round((u1 - u0) / bay)); M.quad(m, F.at(u0, g0), F.at(u1, g0), F.at(u1, g0 + c), F.at(u0, g0 + c), [(0, 0), (j, 0), (j, 1), (0, 1)], (shopname(F.at((u0 + u1) / 2, 0)) if s else (q * 255 + i * 17) % 251 / 255, (u1 - u0) / j / 10, c / 10, 1))
             if hgt > c + .02: F.rect(wall, u0, g0 + c, u1, T1)
             if s and not lite and c > 3.4 and u1 - u0 > 2.6:
                 k_ = rnd.random(); y = g0 + c
