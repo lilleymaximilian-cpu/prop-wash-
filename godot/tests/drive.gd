@@ -1,7 +1,7 @@
 extends Node
 ## Drives the car round the Quayside by itself and reports whether it stays on the road, accelerates, brakes and stops.
 ## godot --headless --fixed-fps 120 --path godot -- drive
-## Set PART to one or more of: places, railings, walks, people, or a route number (0 upwards), to run them side by side. Without it, everything runs.
+## Set PART to one or more of: places, railings, walks, people, crash, or a route number (0 upwards), to run them side by side. Without it, everything runs.
 var game
 func _ready() -> void:
 	var bad := 0
@@ -71,7 +71,7 @@ func _ready() -> void:
 		while car.speed > 0.3 and car.gear > 0: await get_tree().physics_frame
 		print("   stopped from %.0f mph in %.1f m" % [from * 2.237, start.distance_to(car.global_position)])
 		car.brake = 0.0
-	# Drive along the lines people walk on, straight through them: everyone must get out of the way.
+	# Drive along the lines people walk on.
 	if part.is_empty() or "walks" in part:
 		# Nobody's walk may pass through anything solid.
 		await get_tree().physics_frame
@@ -87,6 +87,7 @@ func _ready() -> void:
 		print("walks: %d of %d blocked" % [blocked, game.people.walks.size()])
 		if blocked: bad += 1
 	if part.is_empty() or "people" in part:
+		var total := 0
 		for area in [Vector4(-700, -400, 150, 0), Vector4(-988, 89, 25, 0), Vector4(-790, -880, 150, 0), Vector4(-150, 60, 150, 0)]:      # Monument, station concourse, Haymarket, Quayside
 			# The longest walk thereabouts with room for a car between the street furniture.
 			var c: Curve3D = null
@@ -97,41 +98,110 @@ func _ready() -> void:
 				print("people: BAD  no clear walk near ", area)
 				bad += 1
 				continue
-			for pace in [6.0, 12.0, 20.0]:
+			for pace in [1.3, 9.0, 18.0]:      # a crawl may only nudge; faster knocks people down, and everyone gets up again
 				car.throttle = 0.0
+				car.brake = 0.0
 				car.steer = 0.0
-				car.reset()
-				for k in 720: await get_tree().physics_frame      # let everyone stroll back first
 				var a := c.sample_baked(1.0)
-				var limit := int(c.get_baked_length() / pace * 160.0) + 1200
 				car.place(Transform3D(Basis.looking_at(((c.sample_baked(5.0) - a) * Vector3(1, 0, 1)).normalized()), game.ground(a) + Vector3(0, 0.15, 0)))
-				var closest := 99.0
-				var ahead := {}
-				var when := ""
-				var fastest := 0.0
+				for k in 600: await get_tree().physics_frame
+				var before: int = game.people.struck
+				var limit := int(minf(c.get_baked_length(), 40.0 if pace < 2.0 else 999.0) / pace * 160.0) + 600
+				var inside := 0
+				var highest := 0.0
+				var lowest := 99.0
+				var furthest := 0.0
 				var at := 0.0
 				var i := 0
+				var hit_from := {}
 				while at < c.get_baked_length() - 8.0 and i < limit:
 					i += 1
 					at = c.get_closest_offset(car.global_position)
 					var l := car.to_local(c.sample_baked(at + 4.0 + car.speed * 0.4))
 					car.steer = clampf(atan2(l.x, -l.z) * 2.2, -1.0, 1.0)
-					car.throttle = 0.8 if car.speed < pace else 0.0
+					car.throttle = clampf((pace - car.speed) * 0.4, 0.0, 0.8)
+					car.brake = clampf((car.speed - pace) * 0.4 - 0.1, 0.0, 0.5)
 					await get_tree().physics_frame
-					fastest = maxf(fastest, car.speed)
 					for p in game.people.crowd:
-						var q: Vector3 = car.to_local(p.pos)
-						if absf(q.y) > 2.0: continue
-						if q.length() < 14.0 and p.side.length() > 1.0: ahead[p.look] = true
-						var side_gap := Vector2(maxf(absf(q.x) - 0.95, 0.0), maxf(absf(q.z) - 2.3, 0.0)).length()
-						if i > 2 and side_gap < closest:
-							closest = side_gap
-							when = "step %d, %.1f m/s, person at %.1f, %.1f from the car" % [i, car.speed, q.x, q.z]
-				var ok: bool = closest > 0.25 and at > c.get_baked_length() - 9.0 and ahead.size() > 0
-				print("people near %s: %s  drove %.0f of %.0f m, top %.0f m/s, %d stepped aside, nearest to the car's side %.2f m (%s)" % [a.round(), "ok" if ok else "BAD", at, c.get_baked_length(), fastest, ahead.size(), closest, when])
+						if p.body == null:
+							if p.pos.distance_squared_to(car.global_position) > 25.0: continue
+							var q: Vector3 = car.to_local(p.pos)
+							if absf(q.x) < 0.8 and absf(q.z) < 2.0 and absf(q.y) < 1.2: inside += 1
+						elif p.rise < 0.0:
+							if not hit_from.has(p.look): hit_from[p.look] = p.pos
+							var up: float = p.pos.y - game.ground(p.pos).y
+							highest = maxf(highest, up)
+							lowest = minf(lowest, up)
+							furthest = maxf(furthest, p.pos.distance_to(hit_from[p.look]))
+				var got: int = game.people.struck - before
+				total += got
+				car.throttle = 0.0
+				car.brake = 0.0
+				var upright := car.global_basis.y.y
+				await game.go_to("Under the Tyne Bridge" if area.x < -300.0 else "Haymarket")
+				car.place(Transform3D(car.global_basis, a + Vector3(0, 60, 0)))      # out of everyone's way, but near enough for them to carry on
+				car.freeze = true
+				for k in 1700: await get_tree().physics_frame
+				car.freeze = false
+				var left := 0
+				for p in game.people.crowd: left += int(p.body != null)
+				var ok: bool = inside == 0 and left == 0 and highest < 6.0 and lowest > -0.6 and furthest < 60.0 and upright > 0.9 and (got == 0 or pace > 2.0)
+				print("people near %s: %s  at %.1f m/s: %d knocked down, %d steps inside the car, thrown up to %.1f m high and %.0f m along, lowest %.2f m, %d still down later" % [a.round(), "ok" if ok else "BAD", pace, got, inside, highest, furthest, lowest, left])
 				if not ok: bad += 1
+		print("people knocked down in all: ", total)
+		if total == 0: bad += 1
 		car.throttle = 0.0
 		car.steer = 0.0
+	if part.is_empty() or "crash" in part:
+		# Head-on into a car in the traffic: both must give, and the other one must find its way back to its route.
+		for go in 3:
+			var t := Node3D.new()
+			t.set_script(load("res://scripts/traffic.gd"))
+			t.game = game
+			game.add_child(t)
+			var r: Curve3D = t.routes[go]
+			var from: Vector3 = r.sample_baked(100.0)
+			var to: Vector3 = r.sample_baked(130.0)
+			for o in t.cars:
+				if o.route != go: o.at = 1.0
+			var c: Dictionary = {}
+			for o in t.cars:
+				if o.route == go and c.is_empty(): c = o
+			c.at = 126.0
+			car.place(Transform3D(Basis.looking_at(((to - from) * Vector3(1, 0, 1)).normalized()), game.ground(from) + Vector3(0, 0.15, 0)))
+			c.want = 0.0
+			for o in t.cars:
+				if o != c: o.want = 0.0
+			for k in 60: await get_tree().physics_frame
+			c.v = 0.0
+			var was: Vector3 = c.node.global_position
+			var seen: bool = c.node.visible
+			var i := 0
+			car.throttle = 1.0
+			while t.hits == 0 and i < 900:
+				i += 1
+				var l := car.to_local(was)
+				car.steer = clampf(atan2(l.x, -l.z) * 2.0, -1.0, 1.0)
+				await get_tree().physics_frame
+			car.steer = 0.0
+			var at_hit := car.linear_velocity.length()
+			for k in 30: await get_tree().physics_frame
+			car.throttle = 0.0
+			car.brake = 0.6
+			var after := car.linear_velocity.length()
+			for k in 330: await get_tree().physics_frame
+			var moved: float = c.node.global_position.distance_to(was)
+			var level: float = c.node.global_basis.y.y
+			var low: float = c.node.global_position.y - game.ground(c.node.global_position).y
+			car.brake = 0.0
+			var mine := car.global_basis.y.y
+			await game.go_to("Haymarket")
+			for k in 1200: await get_tree().physics_frame
+			var ok: bool = seen and t.hits > 0 and moved > 0.8 and moved < 40.0 and mine > 0.95 and level > 0.9 and absf(low) < 0.4 and not c.loose
+			print("crash %d: %s  hit at %.0f mph, %.0f mph just after, other car shoved %.1f m, height %.2f, back in the traffic: %s" % [go, "ok" if ok else "BAD", at_hit * 2.237, after * 2.237, moved, low, not c.loose])
+			if not ok: bad += 1
+			t.queue_free()
+			await get_tree().physics_frame
 	if part.is_empty() or "railings" in part:
 		# Into the quay railings: they must hold.
 		await game.go_to("Law Courts")

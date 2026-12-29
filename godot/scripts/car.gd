@@ -33,6 +33,7 @@ var skid := [0.0, 0.0, 0.0, 0.0]
 var push := Vector3.ZERO  # smoothed acceleration in the car's own directions, for the camera
 var helm: Node3D          # the steering wheel
 var dial: Label3D
+var knock := 0.0          # a blow just taken, for the sound and the pad
 var _was := Vector3.ZERO
 var _smoke: Array[GPUParticles3D] = []
 var _buzz := 0.0
@@ -195,6 +196,7 @@ func _rumble(dt: float) -> void:
 		return
 	_buzz = 0.05
 	var hit := clampf(absf(push.y) / 14.0 - 0.25, 0.0, 0.7)
+	hit = maxf(hit, knock)
 	var weak := clampf(slide * 0.55 + (0.25 if _shift > 0.0 else 0.0), 0.0, 0.8)
 	for pad in Input.get_connected_joypads():
 		if weak + hit > 0.05: Input.start_joy_vibration(pad, weak, hit, 0.09)
@@ -338,6 +340,7 @@ func _physics_process(dt: float) -> void:
 	var a := global_basis.inverse() * (linear_velocity - _was) / dt
 	_was = linear_velocity
 	push = push.lerp(a.limit_length(25.0), 1.0 - exp(-dt * 6.0))
+	knock = maxf(0.0, knock - dt * 5.0)
 	helm.rotation.z = -steer * 2.6
 	for i in 2:
 		_smoke[i].emitting = skid[i + 2] > 0.35 and wet < 0.5

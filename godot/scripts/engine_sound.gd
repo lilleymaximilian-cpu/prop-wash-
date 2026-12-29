@@ -7,6 +7,8 @@ var _revs := 900.0
 var _load := 0.0
 var _slide := 0.0
 var _wind := 0.0
+var _hit := 0.0
+var _beat := 0.0
 var _low := 0.0
 var _low2 := 0.0
 var _band := 0.0
@@ -30,6 +32,9 @@ func _process(_dt: float) -> void:
 	var want_load := car.throttle if car.gear > 0 else car.brake
 	var want_slide := car.slide
 	var want_wind := clampf(absf(car.speed) / 70.0, 0.0, 1.0)
+	if car.knock > _hit:      # a dull thump
+		_hit = car.knock
+		_beat = 0.0
 	for i in n:
 		_revs += (car.revs - _revs) * 0.0016
 		_load += (want_load - _load) * 0.0012
@@ -45,6 +50,9 @@ func _process(_dt: float) -> void:
 		_band += (r - _band) * 0.35
 		_low2 += (_band - _low - _low2) * 0.5
 		s += _low * _wind * 0.45 + _low2 * _slide * 0.30 + sin(a * 0.0 + _band * 2.0) * _slide * 0.05
+		_hit *= 0.99965
+		_beat += 1.0 / RATE
+		s += (sin(TAU * (48.0 * _beat + 3.0 * (1.0 - exp(-_beat * 30.0)))) * 0.75 + _band * 0.5 * exp(-_beat * 45.0)) * _hit
 		out[i] = Vector2(s, s)
 	if n > 0:
 		p.push_buffer(out)

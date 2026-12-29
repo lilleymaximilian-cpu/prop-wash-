@@ -24,7 +24,7 @@ Use a downloaded build, or open this folder in Godot 4.6 and press F5. The first
 
 ## Tests
 - `godot --headless --fixed-fps 120 --path godot --script res://tests/feel.gd` prints acceleration, braking and cornering figures.
-- `godot --headless --fixed-fps 120 --path godot -- drive` drives the car round by itself and checks the start places, ten routes, brakes and railings. Set `PART=places,railings,walks`, `PART=people` or `PART=4` to run pieces side by side.
+- `godot --headless --fixed-fps 120 --path godot -- drive` drives the car round by itself and checks the start places, ten routes, brakes and railings. Set `PART=places,railings,walks`, `PART=people`, `PART=crash` or `PART=4` to run pieces side by side.
 - `... -- traffic_check` checks that traffic keeps its distance and keeps moving. `PART=0` to `PART=3` splits it.
 - `godot --path godot -- shots FOLDER Afternoon name:x,y,z:tx,ty,tz` saves pictures.
 

@@ -13,7 +13,7 @@ func _ready() -> void:
 		await game.go_to(place)
 		for i in 3: await get_tree().physics_frame
 		var near := 999.0
-		for c in game.traffic.find_children("*", "AnimatableBody3D", true, false): near = minf(near, c.global_position.distance_to(game.car.global_position))
+		for c in game.traffic.find_children("*", "RigidBody3D", true, false): near = minf(near, c.global_position.distance_to(game.car.global_position))
 		var hit := 999.0
 		var pair := 999.0
 		var spot := Vector3.ZERO

@@ -1,5 +1,5 @@
 shader_type spatial;
-// One pedestrian. INSTANCE_CUSTOM: x = clothes, y = step (0-1), z = how fast they are walking, w = height.
+// One pedestrian. INSTANCE_CUSTOM: x = clothes, y = step (0-1), z = how fast they are walking (below zero, how limp they are), w = height.
 varying flat vec4 who;
 varying flat float part;
 varying float high;
@@ -10,7 +10,9 @@ void vertex() {
 	high = VERTEX.y;
 	int limb = int(floor(COLOR.g * 8.0));
 	float take = COLOR.b;
-	float swing = sin(who.y * TAU) * who.z;
+	float go = max(who.z, 0.0);
+	float limp = max(-who.z, 0.0);
+	float swing = sin(who.y * TAU) * go;
 	vec3 at = VERTEX;
 	vec3 nor = NORMAL;
 	if (limb > 0) {
@@ -18,20 +20,21 @@ void vertex() {
 		float side = limb % 2 == 1 ? 1.0 : -1.0;
 		float hip = leg ? 0.92 : 1.375;
 		// Knees fold as the leg comes through; elbows are always a little bent and close as the arm swings forward.
-		float fold = leg ? max(0.0, side * cos(who.y * TAU)) * who.z * 0.95 : -(0.16 + 0.24 * who.z + 0.22 * side * swing);
+		float fold = leg ? max(0.0, side * cos(who.y * TAU)) * go * 0.95 + limp * (0.35 + 0.45 * h(floor(who.x * 97.0) + float(limb))) : -(0.16 + 0.24 * go + limp * h(floor(who.x * 89.0) + float(limb)) + 0.22 * side * swing);
 		float low = leg ? 0.50 : 1.125;
 		float t = fold * smoothstep(low + 0.05, low - 0.05, at.y) * smoothstep(0.0, 0.6, take);
 		vec3 q = at - vec3(0.0, low, 0.0);
 		at.yz = vec2(q.y * cos(t) + q.z * sin(t), q.z * cos(t) - q.y * sin(t)) + vec2(low, 0.0);
 		nor.yz = vec2(nor.y * cos(t) + nor.z * sin(t), nor.z * cos(t) - nor.y * sin(t));
 		float a = swing * (leg ? 0.46 : -0.40) * side * take;
+		a += limp * take * (h(floor(who.x * 83.0) + float(limb) * 3.0) - (leg ? 0.5 : 0.1)) * (leg ? 0.9 : 1.9);
 		q = at - vec3(0.0, hip, 0.0);
 		at.yz = vec2(q.y * cos(a) - q.z * sin(a), q.y * sin(a) + q.z * cos(a)) + vec2(hip, 0.0);
 		nor.yz = vec2(nor.y * cos(a) - nor.z * sin(a), nor.y * sin(a) + nor.z * cos(a));
 	}
 	VERTEX = at;
 	NORMAL = nor;
-	VERTEX.y += abs(cos(who.y * TAU)) * 0.025 * who.z;
+	VERTEX.y += abs(cos(who.y * TAU)) * 0.025 * go;
 	VERTEX *= who.w;
 }
 void fragment() {
