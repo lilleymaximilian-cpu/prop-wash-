@@ -1,4 +1,5 @@
 """Building kit: turns a mapped outline into a detailed building in a given style."""
+from shapely.geometry import Point
 from geo import *; from lib import *; import random, zlib
 SIGNS, LAMPS = [], []
 FRONT = LineString([(-420, 132), (-300, 112), (-190, 62), (-90, -8), (0, -58), (100, -115), (200, -160), (330, -190), (520, -190), (700, -200)])
@@ -97,18 +98,20 @@ def hip(M, mat, ring, y, rise, eaves=.35):
             u = unit(quad[1] - quad[0]); s = unit(np.cross(np.cross(u, quad[2] - quad[0]), u)); M.quad(mat, *quad, [((k - quad[0]) @ u, -((k - quad[0]) @ s)) for k in quad])
         M.flat('render_white', [tuple(k) for k in q], y, False)
     else:
-        i = p.buffer(-rise * 1.1, join_style='mitre')
-        steps = [polys(p.buffer(eaves - (rise * 1.1 + eaves) * k / 4, join_style='mitre')) for k in range(5)]
-        for k in range(4):
-            for A in steps[k]:
-                c = ccw(A.simplify(.1).exterior.coords); c.append(c[0]); D = (rise * 1.1 + eaves) / 4
-                for u, v in zip(c, c[1:]):
-                    u, v = np.array(u), np.array(v); L = np.linalg.norm(v - u); n = unit(np.array([v[1] - u[1], u[0] - v[0]])); 
-                    if L < .05: continue
-                    ins = 0; u2, v2 = u + n * D, v + n * D; dz = unit(v - u)
-                    y0, y1 = y + rise * k / 4, y + rise * (k + 1) / 4; M.quad(mat, V(u[0], y0, u[1]), V(v[0], y0, v[1]), V(v2[0], y1, v2[1]), V(u2[0], y1, u2[1]))
-            for A in steps[k + 1] if k < 3 else []: M.flat(mat, A.exterior.coords, y + rise * (k + 1) / 4 - .02)
-        for A in steps[4]: M.flat('roofing', A.exterior.coords, y + rise)
+        # Rings stepping inwards, each a little higher; every triangle is flat and its slates run down the slope.
+        import shapely
+        o = o.simplify(.15); edge = o.exterior; run = rise * 1.1 + eaves; hgt = lambda x, z: y + rise * min(1, edge.distance(Point(x, z)) / run)
+        steps = [o.buffer(-run * k / 4, join_style='mitre') for k in range(5)]
+        for k in range(5):
+            band = steps[k].difference(steps[k + 1]) if k < 4 else steps[4]
+            for A in polys(band):
+                if A.area < .02: continue
+                for t in shapely.constrained_delaunay_triangles(A).geoms:
+                    P = [V(c[0], hgt(*c), c[1]) for c in t.exterior.coords[:3]]; n = np.cross(P[1] - P[0], P[2] - P[0])
+                    if abs(n[1]) < 1e-6: continue
+                    if n[1] < 0: P = [P[0], P[2], P[1]]; n = -n
+                    n = unit(n); u = np.cross(V(0, 1, 0), n); flat_ = np.linalg.norm(u) < .05; u = V(1, 0, 0) if flat_ else unit(u); w = np.cross(u, n); M.tri_soup('roofing' if flat_ and k == 4 else mat, P, [tuple(n)] * 3, [(q @ u, q @ w) for q in P], (0, 1, 2))
+        M.flat('render_white', o.exterior.coords, y, False)
 
 def flat_roof(M, ring, y, st, rnd, detail=1, top=None):
     p = Polygon(ring); M.flat(st['rw'] if st['rw'] != 'slate' else 'roofing', ring, y); ph = .9; i = p.buffer(-.3, join_style='mitre')
