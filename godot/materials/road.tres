@@ -1,0 +1,15 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/road.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_c.jpg" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_n.jpg" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_r.jpg" id="t2"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="t3"]
+
+[resource]
+resource_name = "road"
+shader = ExtResource("s")
+shader_parameter/colour = ExtResource("t0")
+shader_parameter/bumps = ExtResource("t1")
+shader_parameter/rough_ao = ExtResource("t2")
+shader_parameter/macro = ExtResource("t3")

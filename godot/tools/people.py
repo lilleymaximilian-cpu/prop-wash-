@@ -16,7 +16,7 @@ def figure(M, woman):
 for n, w in (('person_a', False), ('person_b', True)): M = Mesh(); figure(M, w); M.save(n, None, False)
 def main():
     rnd = random.Random(5); W = load('segment', ALL); ground.seg = W; road = unary_union([g.buffer(w / 2 + .8) for _, g, w in ground.roads()]); B = unary_union([p.buffer(.9) for b in load('building', ALL) if b.get('class') != 'roof' for p in polys(b['g'])])
-    posts = [Point(*p).buffer(1.1) for p in json.load(open(f'{HERE}/data/walk_blocks.json'))]      # lamp posts and the like, as found by the drive test
+    posts = [Point(*p).buffer(1.1) for p in json.load(open(f'{HERE}/data/walk_blocks.json'))] + [Point(x, z).buffer(r + .35) for x, z, r in json.load(open(f'{HERE}/data/street_spots.json'))]      # lamp posts and the like, as found by the drive test
     keep = unary_union(posts + [Point(-741, -478).buffer(8.2), Point(-792, -919).buffer(6), Point(-733.5, -455).buffer(6.5), Point(-729, -487).buffer(1.6), Point(-734, -489.5).buffer(1.6)]); bad = unary_union([road, B, keep, river.buffer(3)]); L = []
     def add(a, b, n):
         for _ in range(n):

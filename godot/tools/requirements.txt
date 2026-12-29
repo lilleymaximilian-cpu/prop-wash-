@@ -5,3 +5,4 @@ shapely>=2.1
 pyproj
 mapbox_earcut
 networkx
+matplotlib

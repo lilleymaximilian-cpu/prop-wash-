@@ -24,6 +24,15 @@ def main():
         l = LineString(q); n = int(l.length / 3); pts = []
         for i in range(n + 1):
             s = l.length * i / n; a, b = np.array(l.interpolate(max(s - 2.5, 0)).coords[0]), np.array(l.interpolate(min(s + 2.5, l.length)).coords[0]); d = (b - a) / max(np.linalg.norm(b - a), .01); w = (a + b) / 2 + np.array([d[1], -d[0]]) * 1.75; pts.append([round(float(w[0]), 2), round(H(float(w[0]), float(w[1])), 2), round(float(w[1]), 2)])
+        # Keeping left on a tight left-hand bend folds the line back on itself: take the fold out, then ease the corner.
+        P = [np.array([k[0], k[2]]) for k in pts]; i = 1
+        while i < len(P) - 1:
+            u, v = P[i] - P[i - 1], P[i + 1] - P[i]
+            if u @ v <= .25 * np.linalg.norm(u) * np.linalg.norm(v) or np.linalg.norm(u) < 1.: del P[i]; i = max(1, i - 1)
+            else: i += 1
+        P = np.array(P); f = np.array(LineString(P).segmentize(2.).coords)
+        for _ in range(4): f[1:-1] = (f[:-2] + 2 * f[1:-1] + f[2:]) / 4
+        l = LineString(f); f = [l.interpolate(l.length * i / int(l.length / 3)).coords[0] for i in range(int(l.length / 3) + 1)]; pts = [[round(x, 2), round(H(x, z), 2), round(z, 2)] for x, z in f]
         out.append(pts); print(len(pts) * 3, 'm')
     json.dump(out, open(f'{HERE}/../assets/routes.json', 'w'))
 main()

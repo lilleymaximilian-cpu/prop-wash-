@@ -94,7 +94,12 @@ def bus_stop(M, w, d):
     for s in (-1.8, 0, 1.8): M.box('alu_dark', p + x * s + V(0, 1.2, 0), (.08, 2.4, .08), X)
     M.box('alu_dark', p + z * .6 + V(0, 2.45, 0), (4.0, .1, 1.5), X); M.box('alu_dark', p + z * .15 + V(0, .5, 0), (3.2, .05, .35), X)
     for s in (-.9, .9): q = p + x * s; M.quad('clear', q - x * .85 + V(0, .2, 0), q + x * .85 + V(0, .2, 0), q + x * .85 + V(0, 2.3, 0), q - x * .85 + V(0, 2.3, 0))
-    M.box('sign_white', p + x * 1.95 + z * .6 + V(0, 1.3, 0), (.1, 1.9, 1.2), X); lamp(p + z * .7 + V(0, 2.35, 0), '#eef4ff', 1.3, 6, angle=75, seen=110)
+    # The advert panel: a dark case with a simple made-up poster on each side.
+    c = p + x * 1.95 + z * .6 + V(0, 1.3, 0); k = int(abs(w[0] * 7 + w[1] * 13)) % 4; ink = [('paint_green', 'paint_yellow'), ('bridge_red', 'sign_white'), ('paint_yellow', 'gloss_black'), ('sign_white', 'paint_green')][k]
+    M.box('alu_dark', c, (.12, 2.0, 1.3), X); M.box('sign_white', c, (.13, 1.8, 1.12), X); M.box(ink[0], c + V(0, .22, 0), (.14, 1.3, 1.06), X)
+    for sg in (-1, 1): M.tube(ink[1], [c + x * sg * .06 + V(0, .32, 0), c + x * sg * .08 + V(0, .32, 0)], .34, 24)
+    M.box(ink[0], c + V(0, .32 - .17 * (k % 2), 0) , (.17, .1, .5), X); [M.box('gloss_black', c + V(0, y, 0), (.14, h, l), X) for y, h, l in ((-.56, .09, .8), (-.70, .04, .62), (-.78, .04, .5))]
+    lamp(p + z * .7 + V(0, 2.35, 0), '#eef4ff', 1.3, 6, angle=75, seen=110)
 
 def signal(M, w, face):
     p = V(w[0], Gh(*w), w[1]); f = V(face[0], 0, face[1]); x = np.cross(V(0, 1, 0), f); X = [x, V(0, 1, 0), f]; M.tube('alu_dark', [p, p + V(0, 3.4, 0)], .057, 10); c = p + V(0, 2.85, 0) + f * .18; M.box('black', c, (.36, 1.1, .2), X); M.box('black', c - f * .06, (.56, 1.3, .03), X)
@@ -198,4 +203,4 @@ def main():
         q = 4 * u * (1 - u); lamp(A + (B - A) * u + sd * (17.5 * q + (-3.4 if k % 2 else 3.0)) + V(0, (2.5 if k % 2 else 1.0) + 46 * q, 0), ('#ff3aa8', '#b04cff', '#4a6bff', '#35b8ff', '#4a6bff', '#b04cff', '#ff3aa8')[min(6, k * 7 // 30)], 5, 15, 'omni', seen=900)
     M.save('street'); solid.save('solid_street'); json.dump([SIGNS, LAMPS], open(f'{HERE}/data/street_extra.json', 'w')); json.dump(dict(inst=inst, cars=cars), open(f'{HERE}/data/street_inst.json', 'w')); print(len(inst), 'trees', len(LAMPS), 'lamps', len(cars), 'parked cars')
 load_roads = [q for s in load('segment') if s['subtype'] == 'road' and s['class'] in ('secondary', 'primary', 'trunk', 'unclassified', 'service', 'residential') for q in getattr(s['g'], 'geoms', [s['g']])]
-main()
+if __name__ == '__main__': main()

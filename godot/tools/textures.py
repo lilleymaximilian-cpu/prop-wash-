@@ -43,9 +43,9 @@ def brick(name, a, b, c, mortar, seed):
     save(name, col, h, .86 + .05 * fine - .04 * v1 * m, 1.0, S, .72 + .28 * m)
 
 def ashlar():
-    S = 3.6; d, v, fx, fy = blocks(4, 12, .01, 31, jitter=.22, size=S); f = noise(32, .8, 12); b = noise(33, 1.7); bed = noise(34, 1.3, 3, 120)
-    m = smooth(.002, .006, d + f * .0006); col = mix([.645, .565, .435], [.695, .62, .49], v(1)); col = mix(col, [.58, .52, .42], smooth(.8, 1, v(2)) * .45)
-    col = col * (1 + .045 * f + .05 * bed + .05 * b)[..., None]; col = mix(np.array([.46, .42, .35]) * (1 + .05 * f)[..., None], col, m)
+    S = 3.6; d, v, fx, fy = blocks(4, 9, .01, 31, jitter=.22, size=S); f = noise(32, .8, 12); b = noise(33, 1.7); bed = noise(34, 1.3, 3, 120)
+    m = smooth(.002, .006, d + f * .0006); col = mix([.655, .58, .455], [.685, .61, .485], v(1)); col = mix(col, [.62, .55, .44], smooth(.75, 1, v(2)) * .4)
+    col = col * (1 + .028 * f + .020 * bed + .022 * b)[..., None]; col = mix(np.array([.46, .42, .35]) * (1 + .05 * f)[..., None], col, m)
     save('ashlar', col, m * .004 + f * .0004 + bed * .0004, .88 + .03 * f, 1.0, S, .8 + .2 * m)
 
 def render():
@@ -59,7 +59,7 @@ def concrete():
 def paving():
     # Modern sawn stone, 600 x 400 mm in courses: warm grey and buff mixed.
     S = 3.6; d, v, fx, fy = blocks(6, 9, .006, 61, offset=.5, size=S); f = noise(62, .5, 30); b = noise(63, 1.6); vein = noise(64, 1.5, 2, 80)
-    m = smooth(.0015, .004, d); t = v(1); col = mix([.47, .455, .43], [.58, .55, .50], t); col = mix(col, [.40, .395, .385], (v(2) > .82) * .8)
+    m = smooth(.0015, .004, d); t = v(1); col = mix([.50, .485, .46], [.56, .54, .505], t); col = mix(col, [.45, .44, .43], (v(2) > .85) * .7)
     spots = smooth(2.6, 3.0, noise(65, .9, 8, 90)); col = col * (1 + .045 * f + .05 * vein + .055 * b - .22 * spots)[..., None]
     col = mix(np.array([.25, .24, .23]), col, m); save('paving', col, m * .003 + v(3) * .0012 * m + f * .00018, .74 + .05 * f + .05 * b - .06 * t, 1.0, S, .7 + .3 * m)
 

@@ -83,12 +83,20 @@ def station(front, shed, solid):
             P = [(c - (r + .2) * math.cos(q), y + (r + .2) * math.sin(q)) for q in np.linspace(0, math.pi, 15)]; [M.bar(pale, E.at(*p, .07), E.at(*q, .07), .36, .14, up=E.n) for p, q in zip(P, P[1:])]; E.box(pale, c - 1.3, 4.35, c + 1.3, 4.75, 0, .3, skip=''); E.box(pale, c - 1.2, .85, c + 1.2, 1.1, 0, .22, skip='')
             if i % 2 == 0: k = E.at(x0 + .1, 4.6, .7); M.bar('gloss_black', E.at(x0 + .1, 5, 0), k + U * .4, .06); lathe(M, 'lamp', k, [(.08, .35), (.2, .3), (.14, 0), (.02, -.02)], 8); lamp(k, '#fff0d8', 2.5, 9, seen=200)
         E.box(pale, 0, 5.2, E.w, 5.45, 0, .16); E.box(pale, 0, hh - .5, E.w, hh, 0, .3, skip=''); E.box(pale, 0, hh, E.w, hh + .4, -.6, .7, skip=''); E.box(st, 0, hh + .4, E.w, hh + 1.6, -.6, .05, skip=''); E.box(pale, 0, hh + 1.6, E.w, hh + 1.85, -.7, .2, skip=''); E.box(st, 0, 0, E.w, .8, 0, .15)
-        solid.box('concrete', E.at(E.w / 2, 4, -6), (E.w, 12, 12), E.R); q = [E.at(0, hh + .5, 0), E.at(E.w, hh + .5, 0), E.at(E.w, hh + .5, -14), E.at(0, hh + .5, -14)]; M.quad('slate', *q); q = [E.at(E.w, 0, -13), E.at(0, 0, -13), E.at(0, hh, -13), E.at(E.w, hh, -13)]; k = round(E.w / 5); M.quad(st, *q); q = [p + E.n * -.05 for p in q]; q[2], q[3] = q[1] + U * 4.6, q[0] + U * 4.6; M.quad('f_shop_stone', *q, [(0, 0), (k, 0), (k, 1), (0, 1)], (.3, .5, .46, 1))
+        solid.box('concrete', E.at(E.w / 2, 4, -6), (E.w, 12, 12), E.R); q = [E.at(0, hh + .5, 0), E.at(E.w, hh + .5, 0), E.at(E.w, hh + .5, -14), E.at(0, hh + .5, -14)]; M.quad('slate', *q); q = [E.at(E.w, 0, -13), E.at(0, 0, -13), E.at(0, hh, -13), E.at(E.w, hh, -13)]; k = round(E.w / 5); M.quad(st, *q); q = [p + E.n * -.05 for p in q]; q[2], q[3] = q[1] + U * 4.6, q[0] + U * 4.6; concourse_wall(M, Face(M, tuple(E.at(E.w, 0, -13.05)[[0, 2]]), tuple(E.at(0, 0, -13.05)[[0, 2]]), 0.), E.a[1])
         for u in (0, E.w): q = [E.at(u, 0, 0), E.at(u, 0, -14), E.at(u, hh, -14), E.at(u, hh, 0)]; M.quad(st, *q); M.quad(st, *q[::-1])
     strip = lambda p0, p1, d0, d1: (lambda n: Polygon([(p0[0] + n[0] * d0, p0[1] + n[1] * d0), (p1[0] + n[0] * d0, p1[1] + n[1] * d0), (p1[0] + n[0] * d1, p1[1] + n[1] * d1), (p0[0] + n[0] * d1, p0[1] + n[1] * d1)]))(np.array([p0[1] - p1[1], p1[0] - p0[0]]) / math.dist(p0, p1))
     cut = shed.difference(unary_union([strip((-1099, 106.2), (-1041.5, 84.8), -6, 13.4), strip((-975.5, 62.2), (-917, 43), -6, 13.4), Polygon([tuple(F.at(u, 0, d)[[0, 2]]) for u, d in ((-1, 3), (W + 1, 3), (W + 1, -dp), (-1, -dp))])])); cut = max(polys(cut), key=lambda q: q.area)
     train_shed(M, G, F, W, dp, cut, solid, g)
     M.save('central_station'); G.save('ground_station', 60, False)
+
+def concourse_wall(M, I, gy):
+    """Inside wall of the station: shop units under round-headed windows, between flat pilasters."""
+    n = max(1, round(I.w / 6.2)); b_ = I.w / n; I.box(st, 0, gy, I.w, gy + .5, 0, .12); I.box(pale, 0, gy + 4.55, I.w, gy + 4.85, 0, .22, skip=''); I.box(pale, 0, gy + 7.2, I.w, gy + 7.55, 0, .3, skip='')
+    for i in range(n):
+        u0 = i * b_; c_ = u0 + b_ / 2; k_ = (i * 53 + int(I.w * 7)) % 200 / 255; h_ = min(b_ / 2 - .8, 1.7); I.box(pale, u0 - .3, gy, u0 + .3, gy + 7.2, 0, .18)
+        M.quad('f_shop_dark' if i % 3 else 'f_shop_pale', I.at(u0 + .45, gy + .02, .10), I.at(u0 + b_ - .45, gy + .02, .10), I.at(u0 + b_ - .45, gy + 4.5, .10), I.at(u0 + .45, gy + 4.5, .10), [(0, 0), (1, 0), (1, 1), (0, 1)], (k_, (b_ - .9) / 10, .448, 1))
+        P_ = [I.at(c_ - h_ * math.cos(q), gy + 5.15 + h_ * math.sin(q), .05) for q in np.linspace(0, math.pi, 17)]; M.tri_soup('glass_dark', [I.at(c_, gy + 5.15, .05)] + P_, [I.n] * 18, [(0, 0)] * 18, sum([[0, j + 2, j + 1] for j in range(16)], []), (.4, .3, .3, 1)); [M.bar(pale, x_, y_, .22, .12, up=I.n) for x_, y_ in zip(P_, P_[1:])]; [M.bar('steel_white', I.at(c_, gy + 5.15, .09), I.at(c_ - h_ * math.cos(q), gy + 5.15 + h_ * math.sin(q), .09), .06) for q in (math.pi / 3, math.pi / 2, 2 * math.pi / 3)]
 
 def train_shed(M, G, F, W, dp, shed, solid, gy):
     """The curved train shed: boarded barrel roofs on dark iron ribs, a glazed strip along each crown, grey columns, trains in the platforms."""
@@ -109,6 +117,9 @@ def train_shed(M, G, F, W, dp, shed, solid, gy):
         E = Face(M, x, y, 0.); lo = min(H(*map(float, x)), H(*map(float, y))) - 1; m = Point((x[0] + y[0]) / 2, (x[1] + y[1]) / 2)
         if way.contains(m): continue
         E.rect(st, 0, lo, E.w, gy + 9.2); I = Face(M, y, x, 0.); I.rect(st, 0, gy, I.w, gy + 7.7); solid.quad('concrete', E.at(0, lo), E.at(E.w, lo), E.at(E.w, gy + 9), E.at(0, gy + 9))
+        if I.w > 5: concourse_wall(M, I, gy)
+        if I.w > 5:
+            n = max(1, round(E.w / 5)); [E.box(pale, u - .35, lo, u + .35, gy + 7.4, 0, .16) for u in np.linspace(.35, E.w - .35, n + 1)]; E.box(pale, 0, gy + 4.4, E.w, gy + 4.7, 0, .14)
         if E.w > 5 and E.n[2] > .2: E.box(pale, 0, gy + 7.4, E.w, gy + 8., 0, .4)
     rise = 8.6; sp = 7.7; pt = lambda a, r0, r1, k, d=0.: at(a, r0 + (r1 - r0) * k / N, sp - d + rise * math.sin(math.pi * k / N) ** .72)
     inside = shed.union(hall).buffer(.8); shapely.prepare(inside); ok = lambda p: inside.contains(Point(p[0], p[2]))
@@ -316,7 +327,12 @@ def hub(p, metro, bus, solid):
         t = k * math.pi / 2; m = edge(t); v = V(m[0] - c.x, 0, m[1] - c.y); n = unit(v); sd = np.cross(U, n); hw = min(math.dist(edge(t - .62), edge(t + .62)) / 2, 16.); P = [V(m[0], g, m[1]) + n * (.9 - 2.4 * (abs(math.cos(q)) ** 3)) + sd * hw * math.cos(q) + U * 13.6 * math.sin(q) ** .82 for q in np.linspace(0, math.pi, 33)]; [M.bar('zinc', x, y, 1.5, .75) for x, y in zip(P, P[1:])]; [M.bar('panel_silver', x - n * .1, y - n * .1, 1.2, .95) for x, y in zip(P, P[1:])]; flood(V(m[0], g + .4, m[1]) + n * 2.5, tuple(U - n * .3), 6, 22, '#fff0d8', 40)
         F = Face(M, tuple((V(m[0], 0, m[1]) + n * .25 - sd * 3)[[0, 2]]), tuple((V(m[0], 0, m[1]) + n * .25 + sd * 3)[[0, 2]]), g); F = F if F.n @ n > 0 else Face(M, tuple(F.b[[0, 2]]), tuple(F.a[[0, 2]]), g); F.box('panel_silver', 0, 0, 6, 3.4, -.2, .5, skip=''); F.window(.4, 0, 5.6, 2.9, .55, 'alu_dark', 4, glass='glass_shop'); lamp(F.at(3, 3, 1.5), '#fff0d8', 3, 10, seen=240)
     solid.wall('concrete', ccw(ring.simplify(.4).exterior.coords), g - 2, g + 14)
-    q = metro.centroid; w = V(q.x, H(q.x, q.y) + .1, q.y); R = turn(1.22); M.box('panel_silver', w + U * 3.1, (13, .4, 6.4), R); M.box('glass_shop', w + U * 1.5, (11.4, 2.8, 4.8), R, (.3, .3, .3, 1)); M.box('paint_yellow', w + U * 1.4, (8, 2.4, 3.6), R); solid.box('concrete', w + U * 1.5, (11.6, 4, 5), R)
+    q = metro.centroid; w = V(q.x, H(q.x, q.y) + .1, q.y); R = turn(1.22); M.box('panel_silver', w + U * 3.1, (13, .4, 6.4), R); 
+    for sx, sz, l, ax in ((0, 1, 11.4, 0), (0, -1, 11.4, 0), (1, 0, 4.8, 2), (-1, 0, 4.8, 2)):       # the Metro entrance: glazed on every side, a yellow band above the doors
+        m_ = w + R[0] * sx * 5.7 + R[2] * sz * 2.4; e_ = R[ax] * l / 2; F = Face(M, tuple((m_ - e_)[[0, 2]]), tuple((m_ + e_)[[0, 2]]), w[1]); F = F if F.n @ (m_ - w) > 0 else Face(M, tuple(F.b[[0, 2]]), tuple(F.a[[0, 2]]), w[1]); n = round(l / 1.9)
+        F.box('paint_yellow', 0, 2.45, l, 2.9, -.1, .06, skip=''); F.box('panel_dark', 0, -.6, l, .15, -.1, .05, skip='')
+        for i in range(n): F.window(l * i / n, .15, l * (i + 1) / n, 2.45, 0, 'alu_dark', 2 if i % 3 == 1 else 1, glass='glass_shop', splits=[.85], seed=i)
+    solid.box('concrete', w + U * 1.5, (11.6, 4, 5), R)
     for s in (-1, 1): sign('HAYMARKET', w + R[2] * s * 3.24 + U * 3.1, R[2] * s, .34, 'gloss_black'); u = w + R[2] * s * 3.0 + R[0] * 7.4; M.box('paint_yellow', u + U * 3.4, (1.1, 1.1, 1.1), R); M.box('alu_dark', u + U * 1.4, (.16, 2.9, .16), R); [sign('M', u + U * 3.4 + e_ * .56, e_, .95, 'black') for e_ in (R[0], R[2], -R[2])]
     memorial(M, solid); M.save('haymarket')
 
@@ -349,7 +365,12 @@ def bus_store(p, bus, solid):
     for a in (2.5, 1.7): e = V(math.cos(a), 0, math.sin(a)); F = Face(M, tuple((q + e * 4.12 + np.cross(U, e) * 1.5)[[0, 2]]), tuple((q + e * 4.12 - np.cross(U, e) * 1.5)[[0, 2]]), g); F = F if F.n @ e > 0 else Face(M, tuple(F.b[[0, 2]]), tuple(F.a[[0, 2]]), g); dial(F, F.w / 2, 11.2, 1.1, .1)
     # Bus station: a long grey canopy, glass waiting hall and railings.
     r = tidy(bus, .4); gb = max(H(float(a), float(b)) for a, b in r) + .1; M.wall('panel_silver', r, gb + 4.0, gb + 4.9); M.flat('zinc', r, gb + 4.9); M.flat('panel_white', r, gb + 4.0, False); inner = bus.buffer(-3.2)
-    for s in polys(inner): z = tidy(s, .4); M.wall('glass_shop', z, gb - .6, gb + 4.0, col=(.3, .3, .4, 1)); solid.wall('concrete', z, gb - 1, gb + 5); [M.bar('alu_dark', V(p_.x, gb - .5, p_.y), V(p_.x, gb + 4, p_.y), .1) for p_ in [s.exterior.interpolate(t) for t in np.arange(0, s.exterior.length, 2.2)]]
+    for s in polys(inner): z = tidy(s, .4); solid.wall('concrete', z, gb - 1, gb + 5)
+    for z in [tidy(s, .4) for s in polys(inner)]:
+        for a, b in zip(z, z[1:] + z[:1]):      # glazed bays, with doors every fourth one
+            F = Face(M, a, b, gb); n = max(1, round(F.w / 2.4)); F.rect('panel_dark', 0, -1.2, F.w, .12)
+            for i in range(n): u0, u1 = F.w * i / n, F.w * (i + 1) / n; F.window(u0, .12, u1, 4.0, 0, 'alu_dark', 2 if i % 4 == 2 else 1, glass='glass_shop', splits=[.62], seed=i); F.box('paint_yellow' if i % 4 == 2 else 'white', u0 + .1, 1.22, u1 - .1, 1.3, .0, .02) if i % 4 == 2 else None
+            [F.box('steel_white', u - .06, 0, u + .06, 4.0, .05, .3) for u in np.arange(0, F.w + .1, F.w / max(1, round(F.w / 4.8)))]
     for a, b in zip(r, r[1:] + r[:1]):
         F = Face(M, a, b, gb)
         if F.w > 10 or F.n[2] > .5 and F.w > 5: sign('HAYMARKET', F.at(F.w / 2, 4.45, .08), F.n, .62, 'gloss_black'); [lamp(F.at(u, 3.9, -1.6), '#f4f6ff', 3.5, 11, seen=220) for u in np.arange(5, F.w, 9)]

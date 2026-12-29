@@ -55,3 +55,14 @@ def H(x, z):
     if not isinstance(x, (int, float)): return nd.map_coordinates(_h, [(_z0 - np.asarray(z, float)) / _st, (np.asarray(x, float) - _x0) / _st], order=1, mode='nearest')
     r, c = min(max((_z0 - z) / _st, 0), _hh - 1.001), min(max((x - _x0) / _st, 0), _hw - 1.001); i, j = int(r), int(c); r -= i; c -= j; a, b = _g[i], _g[i + 1]
     return (a[j] * (1 - c) + a[j + 1] * c) * (1 - r) + (b[j] * (1 - c) + b[j + 1] * c) * r
+
+def driven():
+    """The lines cars drive along, and the places where they turn sharply, where a car swings wide or cuts in and needs more room."""
+    import json, os
+    lines, tight = [], []
+    for r in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../assets/routes.json'))):
+        p = np.array(r)[:, [0, 2]]; lines.append(LineString(p))
+        for i in range(3, len(p) - 3):
+            u, v = p[i] - p[i - 3], p[i + 3] - p[i]
+            if u @ v < .965 * np.linalg.norm(u) * np.linalg.norm(v): tight.append(Point(p[i]))
+    a, b = unary_union(lines), unary_union(tight); shapely.prepare(a); shapely.prepare(b); return a, b

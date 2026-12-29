@@ -57,6 +57,11 @@ def bld(M, p, name, floors, seed, others=None, shops=False, lite=False, solid=No
             if hgt < 2.7: F.rect(wall, u0, g0, u1, T1); continue
             c = min(hgt, 4.7 if s else gh + .3); j = 1 if s else max(1, round((u1 - u0) / bay)); M.quad(m, F.at(u0, g0), F.at(u1, g0), F.at(u1, g0 + c), F.at(u0, g0 + c), [(0, 0), (j, 0), (j, 1), (0, 1)], ((q * 255 + i * 17) % 251 / 255, (u1 - u0) / j / 10, c / 10, 1))
             if hgt > c + .02: F.rect(wall, u0, g0 + c, u1, T1)
+            if s and not lite and c > 3.4 and u1 - u0 > 2.6:
+                k_ = rnd.random(); y = g0 + c
+                if k_ < .20:      # awning
+                    m_ = rnd.choice(('paint_green', 'paint_red', 'paint_blue', 'render_cream', 'panel_dark', 'paint_teal')); a_, b_ = u0 + .35, u1 - .35; P_ = [F.at(a_, y - 1.12, .04), F.at(b_, y - 1.12, .04), F.at(b_, y - 1.75, 1.25), F.at(a_, y - 1.75, 1.25)]; M.quad(m_, P_[3], P_[2], P_[1], P_[0]); M.quad(m_, *P_); D_ = V(0, -.2, 0); M.quad(m_, P_[3] + D_, P_[2] + D_, P_[2], P_[3]); M.quad(m_, P_[2] + D_, P_[3] + D_, P_[3], P_[2]); [M.bar('alu_grey', F.at(q_, y - 1.9, .05), F.at(q_, y - 1.72, 1.2), .03) for q_ in (a_, b_)]
+                elif k_ < .52: q_ = u0 + .3; M.bar('gloss_black', F.at(q_, y - .1, 0), F.at(q_, y - .1, .85), .035); M.box(rnd.choice(('paint_red', 'paint_blue', 'panel_dark', 'paint_teal', 'white', 'gold')), F.at(q_, y - .48, .52), (.05, .62, .62), F.R); M.box('white' , F.at(q_, y - .48, .52), (.06, .2, .4), F.R)
         if lite: continue
         if corn:
             F.box(corn, 0, T1 - .22, w, T1 + .06, 0, .22, skip='')
@@ -168,7 +173,8 @@ def railway():
 def furniture(solid):
     """Lamp posts, bollards, benches, metro signs and street trees."""
     M = Mesh(); rnd = random.Random(8); inst = []; done = shapely.STRtree([]); pts = []; tr = shapely.STRtree(polys(BUILT_)); near_b = tr.geometries; B = lambda q: q.distance(near_b[tr.nearest(q)])
-    def free(x, z, r=.8): q = Point(x, z); return math.dist((x, z), (-741, -478)) > 30 and math.dist((x, z), (-792, -919)) > 9 and CIN.contains(q) and not ROAD8.contains(q) and B(q) > r and not any((x - a) ** 2 + (z - b) ** 2 < 170 for a, b in pts)
+    ways, tight = driven()
+    def free(x, z, r=.8): q = Point(x, z); return not ways.dwithin(q, 1.9) and not tight.dwithin(q, 4.1) and math.dist((x, z), (-741, -478)) > 30 and math.dist((x, z), (-792, -919)) > 9 and CIN.contains(q) and not ROAD8.contains(q) and B(q) > r and not any((x - a) ** 2 + (z - b) ** 2 < 170 for a, b in pts)
     for s, g, w in ground.roads():
         if s['class'] in ('service', 'motorway', 'living_street') or not CIN.intersects(g): continue
         for k, d in enumerate(np.arange(6, g.length, 17.)):
@@ -192,7 +198,7 @@ def furniture(solid):
         if len(inst) < 330 and green.contains(Point(x, z)) and not AREA.contains(Point(x, z)) and B(Point(x, z)) > 5 and all((x - a) ** 2 + (z - b) ** 2 > 90 for a, b in inst): inst.append((x, z))
     for x, z in ((-948, 27),):      # Metro
         y = H(float(x), float(z)); M.box('alu_dark', V(x, y + 1.6, z), (.35, 3.2, .35)); M.box('paint_yellow', V(x, y + 4.0, z), (1.7, 1.7, 1.7)); [sign('M', V(x, y + 4.0, z) + n * .87, n, 1.5, 'black') for n in (V(0, 0, 1), V(0, 0, -1), V(1, 0, 0), V(-1, 0, 0))]; solid.box('concrete', V(x, y + 1.5, z), (.4, 3, .4))
-    M.save('city_street'); return [dict(model=f'prop_tree_{"abc"[i % 3]}', at=[round(x, 2), round(H(float(x), float(z)) + .05, 2), round(z, 2)], turn=round(rnd.random() * 6.28, 2), scale=round(rnd.uniform(.95, 1.5), 2)) for i, (x, z) in enumerate(inst)]
+    json.dump([[round(float(a), 1), round(float(b), 1)] for a, b in pts + inst], open(f'{HERE}/data/posts.json', 'w')); M.save('city_street'); return [dict(model=f'prop_tree_{"abc"[i % 3]}', at=[round(x, 2), round(H(float(x), float(z)) + .05, 2), round(z, 2)], turn=round(rnd.random() * 6.28, 2), scale=round(rnd.uniform(.95, 1.5), 2)) for i, (x, z) in enumerate(inst)]
 
 def post(M, e, n, h=8.):
     if STONE.contains(Point(*e)) and Point(*e).distance(Point(-1010, 55)) > 90: import centre_photos; centre_photos.lantern_post(M, V(e[0], H(*map(float, e)) + .1, e[1])); return

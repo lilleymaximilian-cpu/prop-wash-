@@ -5,5 +5,6 @@ cd "$(dirname "$0")"; P=${PYTHON:-python3}
 $P textures.py > /dev/null & $P materials.py & $P car.py & $P bridges.py & wait
 $P ground.py & $P ground.py wide & wait
 $P city.py & $P heroes.py & $P street.py & $P routes.py & wait
-$P centre.py buildings & $P centre.py places & $P people.py & wait
+$P centre.py buildings & $P centre.py places & wait
+$P roads.py; $P people.py
 $P scene.py

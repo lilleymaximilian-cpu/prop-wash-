@@ -34,6 +34,7 @@ func _ready() -> void:
 		var air := 0
 		var steps := 0
 		var at := 0.0
+		var still := 0
 		while steps < 120 * 420:
 			await get_tree().physics_frame
 			steps += 1
@@ -46,6 +47,10 @@ func _ready() -> void:
 			fastest = maxf(fastest, car.speed)
 			if car.load_now.max() <= 0.0: air += 1
 			if at > c.get_baked_length() - 25.0: break
+			still = still + 1 if car.speed < 0.3 and steps > 600 else 0
+			if still > 1200:
+				print("   stuck against ", _touching(car))
+				break
 			var goal := c.sample_baked(at + 5.0 + car.speed * 0.45)
 			var l := car.to_local(goal)
 			car.steer = clampf(atan2(l.x, -l.z) * 2.2, -1.0, 1.0)
@@ -83,11 +88,15 @@ func _ready() -> void:
 		if blocked: bad += 1
 	if part.is_empty() or "people" in part:
 		for area in [Vector4(-700, -400, 150, 0), Vector4(-988, 89, 25, 0), Vector4(-790, -880, 150, 0), Vector4(-150, 60, 150, 0)]:      # Monument, station concourse, Haymarket, Quayside
-			# The longest walk thereabouts.
+			# The longest walk thereabouts with room for a car between the street furniture.
 			var c: Curve3D = null
 			for w in game.people.walks:
 				var mid: Vector3 = w.sample_baked(w.get_baked_length() * 0.5)
-				if Vector2(mid.x - area.x, mid.z - area.y).length() < area.z and (c == null or w.get_baked_length() > c.get_baked_length()): c = w
+				if Vector2(mid.x - area.x, mid.z - area.y).length() < area.z and (c == null or w.get_baked_length() > c.get_baked_length()) and _wide_enough(w, car): c = w
+			if c == null:
+				print("people: BAD  no clear walk near ", area)
+				bad += 1
+				continue
 			for pace in [6.0, 12.0, 20.0]:
 				car.throttle = 0.0
 				car.steer = 0.0
@@ -135,3 +144,36 @@ func _ready() -> void:
 		if not held: bad += 1
 	print("DRIVE TEST ", "PASSED" if bad == 0 else "FAILED: %d" % bad)
 	get_tree().quit(bad)
+
+func _wide_enough(w: Curve3D, car: Car) -> bool:
+	var space: PhysicsDirectSpaceState3D = game.get_world_3d().direct_space_state
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.8, 0.7, 4.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 5
+	q.exclude = [car.get_rid()]
+	for d in range(1, int(w.get_baked_length()), 2):
+		var a := w.sample_baked(d)
+		var along := (w.sample_baked(d + 1.0) - w.sample_baked(d - 1.0)) * Vector3(1, 0, 1)
+		if along.length() < 0.1: continue
+		q.transform = Transform3D(Basis.looking_at(along.normalized()), a + Vector3.UP * 0.62)
+		if not space.intersect_shape(q, 1).is_empty(): return false
+	return true
+
+## What the car is jammed against: the names of the solid things round it and where they touch.
+func _touching(car: Car) -> String:
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.3, 0.8, 5.0)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = box
+	q.collision_mask = 5
+	q.exclude = [car.get_rid()]
+	q.transform = car.global_transform.translated_local(Vector3(0, 0.75, 0))
+	var out := ""
+	for h in game.get_world_3d().direct_space_state.intersect_shape(q, 8):
+		var one: Node = h.collider
+		out += "%s at %s; " % [one.name, one.global_position]
+	var pts: Array = game.get_world_3d().direct_space_state.collide_shape(q, 8)
+	for i in range(1, pts.size(), 2): out += "%s " % car.to_local(pts[i]).snapped(Vector3.ONE * 0.1)
+	return out + " world %s" % [pts.slice(0, 4)]

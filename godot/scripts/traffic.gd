@@ -1,7 +1,7 @@
 extends Node3D
 ## Cars that drive the mapped routes, slow for whatever is in front, and stay out of your way.
 
-const PAINTS := ["1c2023", "d8dadb", "7e858b", "24406e", "8c1d1d", "b9bdc0", "33383c", "e8e8e4", "3c5a4a", "a9672a"]
+const PAINTS := ["9aa1a6", "d8dadb", "2a2f36", "24406e", "8c1d1d", "b9bdc0", "5b6b78", "e8e8e4", "3c5a4a", "a9672a"]
 const CRUISE := 11.5
 var game
 var cars := []

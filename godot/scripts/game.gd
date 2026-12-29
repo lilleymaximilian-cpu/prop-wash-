@@ -18,8 +18,8 @@ const MOODS := {
 	"Afternoon": {sun = Color(1.0, 0.95, 0.87), power = 1.9, up = 38.0, round = 215.0, top = Color(0.13, 0.30, 0.62), low = Color(0.60, 0.73, 0.87), cover = 0.42, lit = Color(1.45, 1.42, 1.38), dark = Color(0.66, 0.73, 0.83), sky = 1.0, amb = 0.8, night = 0.0, fog = 0.0005, wet = 0.0, expo = 1.12},
 	"Golden hour": {sun = Color(1.0, 0.74, 0.48), power = 2.1, up = 13.0, round = 243.0, top = Color(0.15, 0.27, 0.52), low = Color(0.74, 0.68, 0.64), cover = 0.38, lit = Color(1.45, 1.14, 0.95), dark = Color(0.50, 0.50, 0.62), sky = 0.9, amb = 0.9, night = 0.25, fog = 0.0007, wet = 0.0, expo = 1.15},
 	"Rain": {sun = Color(0.82, 0.88, 0.95), power = 0.3, up = 48.0, round = 200.0, top = Color(0.42, 0.47, 0.53), low = Color(0.62, 0.66, 0.70), cover = 1.0, lit = Color(0.80, 0.84, 0.88), dark = Color(0.42, 0.46, 0.51), sky = 0.85, amb = 1.0, night = 0.3, fog = 0.0025, wet = 1.0, expo = 1.45},
-	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.09, up = 40.0, round = 160.0, top = Color(0.018, 0.030, 0.105), low = Color(0.085, 0.10, 0.21), cover = 0.4, lit = Color(0.13, 0.125, 0.15), dark = Color(0.04, 0.046, 0.07), sky = 1.0, amb = 1.0, night = 1.0, fog = 0.0010, wet = 0.0, expo = 2.15},
-	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.05, up = 40.0, round = 160.0, top = Color(0.05, 0.056, 0.08), low = Color(0.15, 0.14, 0.15), cover = 1.0, lit = Color(0.15, 0.14, 0.15), dark = Color(0.06, 0.064, 0.08), sky = 1.0, amb = 1.0, night = 1.0, fog = 0.0022, wet = 1.0, expo = 2.15},
+	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.09, up = 40.0, round = 160.0, top = Color(0.018, 0.030, 0.105), low = Color(0.085, 0.10, 0.21), cover = 0.4, lit = Color(0.13, 0.125, 0.15), dark = Color(0.04, 0.046, 0.07), sky = 1.0, amb = 1.6, night = 1.0, fog = 0.0010, wet = 0.0, expo = 2.15},
+	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.05, up = 40.0, round = 160.0, top = Color(0.05, 0.056, 0.08), low = Color(0.15, 0.14, 0.15), cover = 1.0, lit = Color(0.15, 0.14, 0.15), dark = Color(0.06, 0.064, 0.08), sky = 1.0, amb = 1.6, night = 1.0, fog = 0.0022, wet = 1.0, expo = 2.15},
 }
 const VIEWS := ["Chase", "Bonnet", "Low", "Free"]
 
@@ -233,7 +233,7 @@ func _lamps() -> void:
 
 func _solid() -> void:
 	# Things the car can touch. Layer 1 is everything solid, layer 2 the ground only.
-	for n in ["ground", "ground_centre", "ground_station", "solid_buildings", "solid_street", "solid_centre", "solid_places"]:
+	for n in ["ground", "ground_centre", "ground_station", "solid_buildings", "solid_street", "solid_centre", "solid_places", "solid_roads"]:
 		var path := "res://assets/models/%s.glb" % n
 		if not ResourceLoader.exists(path):
 			continue
@@ -259,6 +259,8 @@ func set_mood(m: String) -> void:
 	for p in [["top", o.top], ["horizon", o.low], ["cloud_lit", o.lit], ["cloud_dark", o.dark], ["cover", o.cover], ["power", o.sky], ["stars", o.night * (1.0 - o.wet)], ["low", o.low * 0.45]]:
 		sky_mat.set_shader_parameter(p[0], p[1])
 	env.ambient_light_energy = o.amb
+	env.ambient_light_color = Color(0.150, 0.135, 0.140)      # the glow a city gives its own night sky
+	env.ambient_light_sky_contribution = 1.0 - 0.6 * maxf(0.0, o.night - 0.3) / 0.7
 	env.fog_density = o.fog
 	env.fog_light_color = o.low
 	env.fog_light_energy = 0.9 if o.night < 0.9 else 1.0

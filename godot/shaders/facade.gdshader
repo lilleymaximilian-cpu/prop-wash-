@@ -19,6 +19,7 @@ uniform int head = 0;             // 0 flat, 1 round arch, 2 pediments on the fi
 uniform float pilaster = 0.0;     // width of the pilasters between bays
 uniform float band = 0.12;        // string course at each floor
 uniform bool shop = false;
+uniform sampler2D names : filter_linear_mipmap_anisotropic;      // 64 invented shop names, four across
 uniform float lit = 0.35;
 global uniform float night;
 global uniform float indoor;
@@ -76,15 +77,23 @@ void fragment() {
 	float shade = 1.0;
 	if (s > 0.0) {
 		if (shop) {
-			vec3 paint = 0.12 + 0.55 * vec3(h(id + 1.0), h(id + 1.0) * 0.9 + 0.1 * h(id + 2.0), h(id + 2.0));
-			paint = mix(vec3(0.05, 0.055, 0.06), paint * vec3(0.5, 0.6, 0.65), step(0.45, h(id + 4.0)));
+			float pk = h(id + 4.0) * 9.0;
+			vec3 paint = pk < 2.5 ? vec3(0.018, 0.02, 0.022) : pk < 3.5 ? vec3(0.02, 0.05, 0.045) : pk < 4.5 ? vec3(0.02, 0.035, 0.08) : pk < 5.3 ? vec3(0.13, 0.02, 0.025) : pk < 6.2 ? vec3(0.62, 0.60, 0.54) : pk < 7.0 ? vec3(0.17, 0.23, 0.20) : pk < 8.0 ? vec3(0.07, 0.075, 0.08) : vec3(0.32, 0.27, 0.20);
 			float top = lo + hs.y * 2.0;
 			if (p.y > top + 0.03 && p.y < top + 0.72 && abs(p.x) < hs.x) {
 				col = paint; rough = 0.45;
-				// A lit name, as a plain bar of letters.
-				float len = hs.x * (0.35 + 0.3 * h(id + 6.0));
-				float letters = step(abs(p.x), len) * step(abs(p.y - top - 0.37), 0.13) * step(0.3, fract(p.x * 3.4 + 0.2)) * step(0.28, h(floor(p.x * 3.4 + 0.2) + id) + 0.35 * step(0.05, abs(p.y - top - 0.37)));
-				col = mix(col, vec3(0.85), letters); glow = vec3(1.0, 0.9, 0.72) * letters * (0.15 + night * 1.2);
+				// The shop's name.
+				float tall = min(0.60, hs.x * 2.0 / 8.2);
+				vec2 t2 = vec2(p.x / (tall * 8.0), -(p.y - top - 0.375) / tall) + 0.5;
+				float nm = floor(h(id + 6.0) * 63.99);
+				float letters = 0.0;
+				if (all(greaterThan(t2, vec2(0.01))) && all(lessThan(t2, vec2(0.99)))) letters = textureGrad(names, (vec2(mod(nm, 4.0), floor(nm / 4.0)) + t2) / vec2(4.0, 16.0), dFdx(UV) * size / (tall * vec2(32.0, -16.0)), dFdy(UV) * size / (tall * vec2(32.0, -16.0))).r;
+				float bright = dot(paint, vec3(0.333));
+				vec3 ink = bright > 0.3 ? vec3(0.03, 0.035, 0.04) : h(id + 12.0) > 0.6 ? vec3(0.72, 0.52, 0.22) : vec3(0.85, 0.84, 0.80);
+				col = mix(col, ink, letters); glow = ink * letters * (bright > 0.3 ? 0.0 : 0.08 + night * 1.0) + paint * night * 0.35;
+				// Moulding round the board, and the shadow under its lip.
+				float rim = min(min(p.y - top - 0.03, top + 0.72 - p.y), hs.x - abs(p.x));
+				col *= 1.0 + 0.5 * smoothstep(0.012 + px, 0.0, abs(rim - 0.045)); shade *= mix(0.72, 1.0, smoothstep(0.0, 0.12, top + 0.72 - p.y));
 			} else { col = stone; }
 			if (p.y > size.y - 0.2) col = stone * 1.1;
 			shade *= 1.0 - 0.45 * smoothstep(0.14, 0.0, size.y - 0.2 - p.y) * step(p.y, size.y - 0.2);
@@ -124,7 +133,8 @@ void fragment() {
 		f = max(f, smoothstep(0.03 + px, 0.03, gx) * step(0.5, k - 1.0));
 		float cb = shop ? 0.82 : crossbar;
 		if (cb > 0.0) f = max(f, smoothstep(0.03 + px, 0.03, abs(q.y - lo - hs.y * 2.0 * cb)));
-		if (shop && q.y < lo + 0.38) f = 1.0;
+		bool riser = shop && q.y < lo + 0.38;
+		if (riser) f = 1.0;
 		// The room behind
 		float dep = shop ? 5.0 : 4.0;
 		vec2 far = (step(vec2(0.0), d.xy) * 2.0 - 1.0) * vec2(size.x * 0.5, size.y * 0.5) - (q - vec2(0.0, size.y * 0.5));
@@ -136,6 +146,29 @@ void fragment() {
 		else if (tt == tx.y) room = d.y > 0.0 ? vec3(0.85) : vec3(0.25, 0.22, 0.2);
 		else room *= 0.85;
 		room *= mix(1.0, 0.45, clamp(e3.z / dep, 0.0, 1.0));
+		if (shop && tz < 1e4) {
+			// The window display: things on stands just inside, a backdrop in some, and posters on the glass.
+			vec2 w2 = q + d.xy / d.z * 0.55;
+			float each = floor((w2.x + hs.x) / 0.62), fx = fract((w2.x + hs.x) / 0.62) - 0.5, tallness = 0.75 + 1.0 * h(each * 3.0 + id + 31.0);
+			vec3 hue = mix(vec3(0.08 + 0.7 * h(each + id + 32.0)), 0.10 + 0.6 * vec3(h(each + id + 32.0), h(each + id + 33.0) * 0.7, h(each + id + 34.0) * 0.8), 0.6);
+			float kind = h(id + 35.0);
+			if (kind < 0.35) {      // clothes on stands
+				float body = w2.y < tallness * 0.5 + 0.35 ? 0.03 : w2.y < tallness * 0.5 + 1.05 ? 0.17 + 0.06 * sin((w2.y - tallness * 0.5) * 7.0) : 0.0;
+				float headd = length(vec2(fx * 0.62, w2.y - tallness * 0.5 - 1.17));
+				if (abs(fx * 0.62) < body && h(each + id) > 0.25) room = hue * 0.8; else if (headd < 0.09 && h(each + id) > 0.25) room = vec3(0.72, 0.66, 0.6);
+			} else if (kind < 0.75) {      // shelves of goods
+				float sh = floor(w2.y / 0.42), sx = floor((w2.x + hs.x) / 0.17);
+				float hh = 0.10 + 0.24 * h(sx + sh * 7.0 + id);
+				if (w2.y < 1.75 + 0.42 * floor(h(id + 36.0) * 2.0) && w2.y > 0.42) {
+					if (fract(w2.y / 0.42) < 0.07) room = vec3(0.45, 0.36, 0.26);
+					else if (fract(w2.y / 0.42) * 0.42 < hh && fract((w2.x + hs.x) / 0.17) > 0.14) { float g1 = h(sx + sh * 9.0 + id + 41.0); room = mix(vec3(0.15 + 0.6 * g1), vec3(0.2 + 0.6 * h(sx + id + 42.0), 0.18 + 0.4 * g1, 0.12 + 0.35 * h(sh + id + 43.0)), 0.55); }
+				}
+			} else if (w2.y < 1.0 && w2.y > 0.3) room = mix(vec3(0.35, 0.27, 0.2), hue, step(0.8, w2.y));      // tables
+			if (h(id + 37.0) > 0.62) {      // poster
+				vec2 b = abs(q - vec2((h(id + 38.0) - 0.5) * hs.x * 1.3, 1.45)) - vec2(0.32, 0.46);
+				if (max(b.x, b.y) < 0.0) { room = max(b.x, b.y) > -0.03 ? vec3(0.8) : mix(vec3(0.8, 0.12, 0.1), vec3(0.95, 0.75, 0.2), step(0.5, h(id + 39.0))); if (abs(b.y + 0.40) < 0.09 || abs(b.y + 0.2) < 0.03) room = vec3(0.92); }
+			}
+		}
 		if (!shop) {
 			if (h(id + 5.0) > 0.55 && q.y > lo + hs.y * 2.0 * (0.25 + 0.7 * h(id + 6.0))) room = vec3(0.62, 0.61, 0.58);
 			else if (h(id + 7.0) > 0.7 && hs.x - abs(q.x) < hs.x * 0.3) room = vec3(0.5, 0.49, 0.47);
@@ -143,7 +176,8 @@ void fragment() {
 		float on = step(1.0 - (shop ? 0.9 : lit), h(id + 9.0));
 		vec3 lamp = mix(vec3(1.0, 0.74, 0.45), vec3(0.95, 0.96, 1.0), step(0.62, h(id + 11.0)));
 		vec3 em = room * indoor * (shop ? 1.0 : 0.5) + room * lamp * on * (night * (shop ? 0.9 : 0.55) + (shop ? 0.18 : 0.0));
-		col = mix(glass * 0.13, frame, f);
+		vec3 fr = shop ? (h(id + 14.0) > 0.45 ? vec3(0.02, 0.022, 0.025) : frame * 0.8) : frame;
+		col = mix(glass * 0.13, fr, f);
 		metal = 1.0 - f; rough = mix(0.05, 0.5, f);
 		glow = em * glass * (1.0 - f) * 0.85 * side;
 		n = normalize(NORMAL + (TANGENT * (h(id + 21.0) - 0.5) + BINORMAL * (h(id + 22.0) - 0.5)) * 0.014 * (1.0 - f));
