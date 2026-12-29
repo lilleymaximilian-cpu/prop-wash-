@@ -422,7 +422,9 @@ def teleports():
             if best is None or sc < best[0]: best = (sc, k)
         if best is None: raise SystemExit(f'no view of {name}')
         i, s = cand[best[1]]; x, y, z, tx, ty = (float(v) for v in paths[i].at(s)); a = math.atan2(ty, tx); to = math.atan2(c[1] - y, c[0] - x)
-        if math.cos(a - to) < 0: a += math.pi
+        o_ = ws[i]['oneway'] if ws[i]['access'] == 'all' and ws[i]['cls'] != 'pedestrian' else 0
+        if (o_ < 0) or (not o_ and math.cos(a - to) < 0): a += math.pi
+        if not ws[i]['oneway'] and ws[i]['cls'] != 'pedestrian': q_ = min(ws[i]['w'] / 4, 1.8); x, y = x - math.sin(a) * q_, y + math.cos(a) * q_      # start in the left lane
         lon, lat = local_to_lonlat(*c); out.append(dict(key=key, name=name, x=round(x, 2), y=round(y, 2), z=round(float(onroad(x, y, z)), 2), r=round(a, 3), look=round(to, 3), at=[round(v, 2) for v in c], street=ws[i]['name'], d=round(float(d[best[1]]), 1)))
     return out
 

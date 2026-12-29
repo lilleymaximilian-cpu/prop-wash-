@@ -25,14 +25,14 @@ Made by `pipeline/validate.py`. Area: 2.2 × 2.2 km round Grey's Monument, Briti
 ## What's in the city
 
 - 2,495 roads and paths, 131 km
-- 1,570 buildings, plus 11 landmark footprints built by hand and five bridges and monuments
+- 1,567 buildings, plus 11 landmark footprints built by hand and five bridges and monuments
 - 166 places where a restricted street meets an open one
 
 ## Where building heights came from
 
 | Source | Buildings | Share |
 |---|---|---|
-| typical for its street and era (a guess) | 824 | 52% |
+| typical for its street and era (a guess) | 821 | 52% |
 | Microsoft building heights, scaled | 470 | 30% |
 | storeys in OSM | 230 | 15% |
 | published figure | 40 | 3% |

@@ -25,7 +25,7 @@ row('Road centrelines, typical (median)', f'{np.median(d):.2f} m', '', True)
 # Coordinates.
 import pyproj
 if (RAW / 'proj').exists(): pyproj.datadir.append_data_dir(str(RAW / 'proj'))
-x, y = to_bng(*[np.array([v]) for v in (1.716073973, 52.658007833)]) if False else to_local(np.array([-1.61315]), np.array([54.97385]))
+x, y = to_local(np.array([-1.61315]), np.array([54.97385]))
 row("Grey's Monument from the map origin", f'{np.hypot(x[0], y[0]):.1f} m', 'under 5 m', np.hypot(x[0], y[0]) < 5)
 # Heights: road surface against the Environment Agency terrain where the road is on the ground.
 on = np.zeros(len(net['P']), bool); dk = np.zeros(len(net['P']), bool)
@@ -41,6 +41,13 @@ for t in ('building', 'building_part'):
 from buildings import HAND
 for w, k in HAND.items():
     a, b = shapely.Polygon(lm['buildings'][k]['rings'][0]).centroid, shapely.Polygon(max(getattr(src[w], 'geoms', [src[w]]), key=lambda q: q.area).exterior).centroid; row(f'Landmark: {k}', f'{a.distance(b):.2f} m', 'under 5 m', a.distance(b) < 5)
+lk = {t['key']: t['at'] for t in places['teleports']}; gold = {}
+for w, k in HAND.items(): c = shapely.Polygon(max(getattr(src[w], 'geoms', [src[w]]), key=lambda q: q.area).exterior).centroid; gold[k] = [round(c.x, 2), round(c.y, 2)]
+br = collections.defaultdict(list)
+for r in pq.read_table(RAW / 'overture-segment.parquet').to_pylist():
+    nm = (r['names'] or {}).get('primary')
+    if nm in ('Tyne Bridge', 'Swing Bridge', 'High Level Bridge', 'Gateshead Millennium Bridge') and r['subtype'] == 'road': g_ = shapely.from_wkb(r['geometry']); br[nm] += np.column_stack(to_local(*np.array(g_.coords).T)).round(2).tolist()
+json.dump(dict(note='Taken from the downloaded map data by pipeline/validate.py; metres from the local origin.', landmarks=gold, bridges=br), open(ROOT / 'tests' / 'sources.json', 'w'))
 h = collections.Counter(m['src'] for m in meta); n = sum(h.values())
 names = {'typical': 'typical for its street and era (a guess)', 'overture ml': 'Microsoft building heights, scaled', 'osm levels': 'storeys in OSM', 'published': 'published figure', 'osm height': 'height in OSM'}
 doc = f'''# Validation report

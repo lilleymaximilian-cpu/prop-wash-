@@ -117,6 +117,7 @@ def main():
     gd = pickle.load(open(WORK / 'polys.pkl', 'rb')); passage = gd['passage']; streets = unary_union([gd['car'], gd['ped']]).buffer(0); shapely.prepare(streets)
     tags = json.loads((RAW / 'osm-tags.json').read_text())
     area = shapely.box(X0 + 1, Y0 + 1, X1 - 1, Y1 - 1)
+    river = pickle.load(open(WORK / 'ground.pkl', 'rb'))['river']; shapely.prepare(river)
     B = []
     parts = pq.read_table(RAW / 'overture-building_part.parquet').to_pylist()
     for r in pq.read_table(RAW / 'overture-building.parquet').to_pylist() + [dict(p, part=1, **{'class': None}) for p in parts]:
@@ -128,6 +129,7 @@ def main():
         if r['class'] == 'roof' or t.get('building') == 'roof': kind = 'canopy'
         else: kind = 'building'
         if t.get('location') == 'underground' or (t.get('layer') or '0').startswith('-'): continue
+        if river.intersection(g).area > .6 * g.area: continue      # fenders and bridge guards mapped as buildings
         B.append(dict(id=w or r['id'], name=(r['names'] or {}).get('primary') or '', g=g, mlh=r['height'], tags=t, kind=kind, c=(g.representative_point().x, g.representative_point().y), n=r['num_floors'], part=r.get('part'), **{'class': r['class']}))
     # Parts replace nothing; keep one only where it stands above its building.
     tree = STRtree([b['g'] for b in B]); 

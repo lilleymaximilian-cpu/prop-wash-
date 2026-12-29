@@ -8,7 +8,7 @@ interface Car { seg: Seg; d: number; lane: number; v: number; next: Seg | null; 
 
 /** Everyday traffic: follows the real road network on the left, stops at reds and behind whatever's in front. */
 export class Traffic {
-  readonly cars: Car[] = []; private readonly segs: Seg[] = []; private readonly out = new Map<number, Seg[]>(); private readonly mesh: InstancedMesh[]; private t = 0;
+  readonly cars: Car[] = []; private readonly segs: Seg[] = []; private readonly out = new Map<number, Seg[]>(); private readonly mesh: InstancedMesh[]; private t = 0; private readonly ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
   constructor(net: Net, private readonly world: RAPIER.World, scene: Scene, readonly n: number) {
     const uses = new Map<number, number>(); for (const r of net.roads) if (r.c !== 'rail' && r.a === 'all' && r.c !== 'service') r.k.forEach((k, i) => uses.set(k, (uses.get(k) ?? 0) + (i === 0 || i === r.k.length - 1 ? 1 : 2)));
     net.roads.forEach((r, ri) => {
@@ -51,7 +51,7 @@ export class Traffic {
       if (c.v < 0.2) { c.wait += dt; if (c.wait > 40) c.live = false; } else c.wait = 0;
       const turn = c.next && g.L - c.d < 14 ? Math.max(0.35, this.bend(g, c.next)) : 1, want = Math.min(g.v * turn, Math.sqrt(Math.max(0, gap) * 5)); c.v += Math.max(-7 * dt, Math.min(2.2 * dt, want - c.v)); c.d += Math.max(0, c.v) * dt;
       if (c.d >= g.L) { if (!c.next) { c.live = false; continue; } c.d -= g.L; c.seg = c.next; c.lane = Math.min(c.lane, c.seg.lanes - 1); c.next = null; }
-      this.place(c.seg, Math.min(c.d, c.seg.L), c.lane, p, dir); c.pos.x += (p.x - c.pos.x) * Math.min(1, dt * 5) + dir.x * 0; c.pos.z += (p.z - c.pos.z) * Math.min(1, dt * 5); c.pos.y += (p.y - c.pos.y) * Math.min(1, dt * 9); c.dir.lerp(dir, Math.min(1, dt * 4.5)).normalize(); q.setFromUnitVectors(X, c.dir); 
+      this.place(c.seg, Math.min(c.d, c.seg.L), c.lane, p, dir); if (c.pos.distanceTo(me) < 130) { this.ray.origin = { x: c.pos.x, y: p.y + 1.3, z: c.pos.z }; const h = this.world.castRay(this.ray, 2.6, true, undefined, 0x00020001, undefined, c.body); if (h) p.y = this.ray.origin.y - h.timeOfImpact; } c.pos.x += (p.x - c.pos.x) * Math.min(1, dt * 5) + dir.x * 0; c.pos.z += (p.z - c.pos.z) * Math.min(1, dt * 5); c.pos.y += (p.y - c.pos.y) * Math.min(1, dt * 14); c.dir.lerp(dir, Math.min(1, dt * 4.5)).normalize(); q.setFromUnitVectors(X, c.dir); 
       const yaw = Math.atan2(-c.dir.z, c.dir.x), pitch = Math.asin(c.dir.y); q.setFromAxisAngle(new Vector3(0, 1, 0), yaw).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), pitch)); c.body.setNextKinematicTranslation({ x: c.pos.x, y: c.pos.y + 0.75, z: c.pos.z }); c.body.setNextKinematicRotation(q);
     }
     const n = [0, 0, 0], m = new Matrix4(), one = new Vector3(1, 1, 1); for (const c of this.cars) { const k = c.kind, i = n[k]!++; if (c.hit > 0) { const r = c.body.rotation(); q.set(r.x, r.y, r.z, r.w); m.compose(p.copy(c.pos).add(new Vector3(0, 0.75, 0)).sub(new Vector3(0, 0.75, 0).applyQuaternion(q)), q, one); } else { q.setFromAxisAngle(new Vector3(0, 1, 0), Math.atan2(-c.dir.z, c.dir.x)).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.asin(Math.max(-1, Math.min(1, c.dir.y))))); m.compose(c.pos, q, one); } this.mesh[k]!.setMatrixAt(i, m); this.mesh[k]!.setColorAt(i, c.col); }
