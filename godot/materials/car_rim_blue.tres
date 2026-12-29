@@ -4,6 +4,6 @@
 [resource]
 resource_name = "car_rim_blue"
 vertex_color_use_as_albedo = true
-albedo_color = Color(0.1412, 0.2471, 0.4863, 1)
-metallic = 0.35
-roughness = 0.32
+albedo_color = Color(0.0627, 0.1255, 0.2471, 1)
+metallic = 0.55
+roughness = 0.3

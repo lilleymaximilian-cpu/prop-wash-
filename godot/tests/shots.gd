@@ -27,6 +27,23 @@ func _ready() -> void:
 			game.get_viewport().get_texture().get_image().save_jpg(a[1] + "/" + "_".join(p).replace(" ", "") + ".jpg", 0.92)
 			print("shot ", s)
 			continue
+		if p[0] == "car":      # car:PLACE:x,y,z:tx,ty,tz:fov:name, measured from the car itself
+			await game.go_to(p[1])
+			ui.visible = false
+			game.testing = true
+			RenderingServer.render_loop_enabled = false
+			for i in 200: await get_tree().physics_frame
+			RenderingServer.render_loop_enabled = true
+			var from := p[2].split_floats(",")
+			var aim := p[3].split_floats(",")
+			var ct: Transform3D = game.car.global_transform
+			game.cam.fov = float(p[4])
+			game.cam.look_at_from_position(ct * Vector3(from[0], from[1], from[2]), ct * Vector3(aim[0], aim[1], aim[2]))
+			game.cam.reset_physics_interpolation()
+			for i in 16: await RenderingServer.frame_post_draw
+			game.get_viewport().get_texture().get_image().save_jpg(a[1] + "/" + p[5] + ".jpg", 0.92)
+			print("shot ", p[5])
+			continue
 		if p[0] == "bus":      # bus:PLACE: the nearest bus in the traffic there
 			await game.go_to(p[1])
 			RenderingServer.render_loop_enabled = false

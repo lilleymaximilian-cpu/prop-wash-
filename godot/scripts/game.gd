@@ -22,7 +22,7 @@ const MOODS := {
 	"Night": {sun = Color(0.55, 0.66, 0.95), power = 0.09, up = 40.0, round = 160.0, top = Color(0.018, 0.030, 0.105), low = Color(0.085, 0.10, 0.21), cover = 0.4, lit = Color(0.13, 0.125, 0.15), dark = Color(0.04, 0.046, 0.07), sky = 1.0, amb = 2.1, night = 1.0, fog = 0.0010, wet = 0.0, expo = 2.15},
 	"Night rain": {sun = Color(0.55, 0.66, 0.95), power = 0.05, up = 40.0, round = 160.0, top = Color(0.05, 0.056, 0.08), low = Color(0.15, 0.14, 0.15), cover = 1.0, lit = Color(0.15, 0.14, 0.15), dark = Color(0.06, 0.064, 0.08), sky = 1.0, amb = 2.1, night = 1.0, fog = 0.0022, wet = 1.0, expo = 2.15},
 }
-const VIEWS := ["Chase", "Bonnet", "Low", "Free"]
+const VIEWS := ["Chase", "Cockpit", "Bonnet", "Low", "Free"]
 
 var car: Car
 var cam: Camera3D
@@ -43,6 +43,7 @@ var gear_label: Label
 var hint: Label
 var hint_time := 9.0
 var trail := Vector3.ZERO
+var clock := 0.0
 var testing := false
 var traffic: Node3D
 var people: Node3D
@@ -433,6 +434,7 @@ func _camera(dt: float) -> void:
 	var t := car.get_global_transform_interpolated()
 	var fwd := -t.basis.z
 	var stick := Vector2(Input.get_axis("look_left", "look_right"), Input.get_axis("look_up", "look_down"))
+	car.dial.visible = VIEWS[view] == "Cockpit"
 	look = look.lerp(stick, 1.0 - exp(-dt * 9.0))
 	match VIEWS[view]:
 		"Chase":
@@ -449,9 +451,19 @@ func _camera(dt: float) -> void:
 			var h := get_world_3d().direct_space_state.intersect_ray(q)
 			if h:
 				want = h.position + h.normal * 0.25
+			# Falls back under power, closes up under braking, and trembles a little when flat out.
+			var fast := clampf((absf(car.speed) - 25.0) / 50.0, 0.0, 1.0)
+			clock += dt
+			want += d * clampf(-car.push.z * 0.035, -0.35, 0.45) + Vector3(sin(clock * 31.0), sin(clock * 37.0 + 1.0), 0) * 0.012 * fast
 			cam.global_position = want
 			cam.look_at(focus + Vector3(0, 0.25, 0))
-			cam.fov = 58.0 + minf(absf(car.speed) * 0.32, 18.0)
+			cam.rotate_object_local(Vector3.BACK, clampf(car.push.x * 0.0016, -0.025, 0.025))
+			cam.fov = 56.0 + minf(absf(car.speed) * 0.34, 20.0)
+		"Cockpit":
+			var h := Vector3(0.36, 1.06, 0.10) - Vector3(car.push.x, car.push.y * 0.6, car.push.z).limit_length(14.0) * Vector3(0.004, 0.002, 0.005)
+			cam.global_transform = t * Transform3D(Basis(Vector3.UP, -look.x * 2.4 - car.steer * 0.12) * Basis(Vector3.RIGHT, -look.y * 0.6 - 0.05), h)
+			cam.fov = 70.0
+			car.dial.text = "%d    %s" % [int(round(absf(car.speed) * 2.237)), "R" if car.gear < 0 else str(car.gear)]
 		"Bonnet", "Low":
 			var p := Vector3(0, 1.12, -0.55) if VIEWS[view] == "Bonnet" else Vector3(0, 0.52, -2.35)
 			cam.global_transform = t * Transform3D(Basis(Vector3.UP, -look.x * 2.6) * Basis(Vector3.RIGHT, -look.y * 0.6 - 0.03), p)

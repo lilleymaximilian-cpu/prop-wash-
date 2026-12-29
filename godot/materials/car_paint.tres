@@ -3,9 +3,9 @@
 
 [resource]
 resource_name = "car_paint"
-albedo_color = Color(0.9333, 0.9412, 0.9451, 1)
+albedo_color = Color(0.8314, 0.8392, 0.8471, 1)
 metallic = 0.0
-roughness = 0.3
+roughness = 0.24
 clearcoat_enabled = true
 clearcoat = 1.0
 clearcoat_roughness = 0.03
