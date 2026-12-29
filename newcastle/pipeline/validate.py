@@ -70,7 +70,7 @@ Made by `pipeline/validate.py`. Area: {(X1 - X0) / 1000:.1f} × {(Y1 - Y0) / 100
 |---|---|---|
 ''' + '\n'.join(f'| {names[k]} | {v} | {100 * v / n:.0f}% |' for k, v in h.most_common()) + '''
 
-There is no surface model (DSM) in these heights: the Environment Agency's download service couldn't be reached, so most heights are estimates. See DECISIONS.md.
+Measured heights use the Environment Agency's 2022 surveys. The rest are missing from the survey, or newer than it. See DECISIONS.md.
 
 The driving surface itself (steps, gaps and headroom, measured on the finished collision meshes) is checked by `npm test`.
 '''

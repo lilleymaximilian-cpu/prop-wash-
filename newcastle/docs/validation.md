@@ -39,6 +39,6 @@ Made by `pipeline/validate.py`. Area: 2.2 × 2.2 km round Grey's Monument, Briti
 | height in OSM | 1 | 0% |
 | published figure | 1 | 0% |
 
-There is no surface model (DSM) in these heights: the Environment Agency's download service couldn't be reached, so most heights are estimates. See DECISIONS.md.
+Measured heights use the Environment Agency's 2022 surveys. The rest are missing from the survey, or newer than it. See DECISIONS.md.
 
 The driving surface itself (steps, gaps and headroom, measured on the finished collision meshes) is checked by `npm test`.
