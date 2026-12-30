@@ -94,7 +94,8 @@ def shell(M, step, inside=True):
     R.append(('car_tail', lambda v, n: lo(.0085 - np.abs(v[:, 1] - ly(v) - .006), v[:, 2] - 1.86))); R.append(('car_tail', lambda v, n: lo(lo(.0065 - np.abs(v[:, 1] - ly(v) + .024), lo(v[:, 0] - .56, .80 - v[:, 0])), v[:, 2] - 1.90)))
     R.append(('car_reflector', lambda v, n: lo(lo(.020 - np.abs(v[:, 1] - .425 - .05 * (v[:, 0] - .6)), lo(v[:, 0] - .50, .700 - v[:, 0])), v[:, 2] - 1.9)))
     R.append(('car_black', lambda v, n: lo(np.maximum(AF + .003 - np.hypot(v[:, 1] - .352, v[:, 2] - FZ), AR + .003 - np.hypot(v[:, 1] - .352, v[:, 2] - RZ)), v[:, 0] - .5)))      # inside the wheel arches
-    v, n, parts = paint(v, n, t, 'car_paint', R); k = np.array([-1, 1, 1]); put(M, v, n, parts); put(M, v * k, n * k, parts)
+    v, n, parts = paint(v, n, t, 'car_paint', R); k = np.array([-1, 1, 1])
+    for m, tri in parts.items(): a, b, c, _ = thin(v, n, tri, .16 if inside else .5); put(M, a, b, {m: c}); put(M, a * k, b * k, {m: c})
     if not inside: return
     g = lambda P: smin(smin(body(P, False) - .035, P[..., 1] - .30, .05), smin(P[..., 2] + 1.02 - .24 * ss(.82, .70, P[..., 1]), 1.62 - P[..., 2], .05), .03)
     v, n, t = mesh(g, (0., .25, -1.1), (1., 1.32, 1.7), .035); v[:, 0] = np.maximum(v[:, 0], 0); W = windows(-.004); o = v + n * .035; v, n, parts = paint(v, n, t, 'car_cabin', [('hole', lambda v, n, w=w: w(v + n * .035, n)) for w in W]); q = orient(v, -n, parts['car_cabin'])

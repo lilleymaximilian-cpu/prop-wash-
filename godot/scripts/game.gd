@@ -31,7 +31,15 @@ var sun: DirectionalLight3D
 var sky_mat: ShaderMaterial
 var rain: GPUParticles3D
 var mood := "Afternoon"
-var quality := 2
+var quality := 1
+var auto := true          # finds the best picture this computer can keep smooth
+var share := 1.0          # of the resolution, lowered by the automatic setting
+var parts := []           # [thing drawn, how far off it is drawn, whether it casts a shadow]
+var fps_label: Label
+var _spent := 0.0
+var _frames := 0
+var _calm := 0
+var _settling := 6.0      # seconds after arriving somewhere when the speed is not a fair guide
 var view := 0
 var lamps: Array[Light3D] = []
 var look := Vector2.ZERO
@@ -53,6 +61,8 @@ func _ready() -> void:
 	_light()
 	_lamps()
 	_solid()
+	_hide_behind()
+	_ranges()
 	car = Car.new()
 	car.name = "Car"
 	add_child(car)
@@ -77,11 +87,14 @@ func _ready() -> void:
 	people.game = self
 	add_child(people)
 	go_to("Under the Tyne Bridge")
+	_remember()
 	set_mood(mood)
 	set_quality(quality)
 	var args := OS.get_cmdline_user_args()
 	if args.size() > 0:
 		testing = true
+		auto = false
+		share = 1.0
 		var t := Node.new()
 		t.set_script(load("res://tests/%s.gd" % args[0]))
 		t.game = self
@@ -93,6 +106,7 @@ func ground(p: Vector3) -> Vector3:
 	return h.position if h else p
 
 func go_to(place: String) -> void:
+	_settling = maxf(_settling, 3.0)
 	await get_tree().physics_frame
 	var a := ground(PLACES[place][0])
 	var b: Vector3 = PLACES[place][1]
@@ -268,7 +282,8 @@ func set_mood(m: String) -> void:
 	env.fog_light_energy = 0.9 if o.night < 0.9 else 1.0
 	env.fog_sun_scatter = 0.15 if o.cover < 0.9 else 0.0
 	env.tonemap_exposure = o.expo
-	env.volumetric_fog_enabled = o.night > 0.9 and quality > 1
+	env.volumetric_fog_enabled = o.night > 0.9 and quality > 2
+	env.ssr_enabled = quality >= 3 or (quality == 2 and o.wet > 0.5)
 	env.volumetric_fog_density = 0.006 if o.wet < 0.5 else 0.013
 	env.volumetric_fog_albedo = Color(0.8, 0.85, 0.9)
 	RenderingServer.global_shader_parameter_set("night", o.night)
@@ -287,19 +302,140 @@ func set_mood(m: String) -> void:
 	car.set_lights(o.night > 0.2)
 	car.wet = o.wet
 
+## Buildings hide whatever stands behind them, so it need not be drawn at all.
+func _hide_behind() -> void:
+	var v := PackedVector3Array()
+	var ix := PackedInt32Array()
+	for n in ["solid_buildings", "solid_centre"]:
+		var s: Node3D = load("res://assets/models/%s.glb" % n).instantiate()
+		for m in s.find_children("*", "MeshInstance3D", true, false):
+			var f: PackedVector3Array = m.mesh.get_faces()
+			for i in range(0, f.size(), 3):
+				var a := f[i]
+				var b := f[i + 1]
+				var c := f[i + 2]
+				var out := (b - a).cross(c - a).normalized()
+				if absf(out.y) > 0.3: continue      # walls only
+				var top := maxf(a.y, maxf(b.y, c.y))
+				if top - minf(a.y, minf(b.y, c.y)) < 5.0: continue
+				for p: Vector3 in [a, b, c]:      # kept a little inside the real walls and below their tops
+					ix.append(v.size())
+					v.append(Vector3(p.x, p.y - (2.0 if top - p.y < 0.5 else 0.0), p.z))
+		s.free()
+	var o := OccluderInstance3D.new()
+	o.occluder = ArrayOccluder3D.new()
+	o.occluder.set_arrays(v, ix)
+	add_child(o)
+
+## How far off each kind of thing is worth drawing, and whether its shadow would ever be noticed.
+func _ranges() -> void:
+	var city: Node = get_node("Quayside") if has_node("Quayside") else null
+	if city == null: return
+	for top in city.get_children():
+		var flat: bool = top.name.begins_with("ground") or top.name.begins_with("roads") or top.name == "skyline"
+		for m: GeometryInstance3D in top.find_children("*", "GeometryInstance3D", true, false):
+			if flat or top.name == "Signs": m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			if top.name == "Signs": m.visibility_range_end = 220.0
+			if m.visibility_range_end == 0.0:      # small things on the ground vanish into the distance long before buildings do
+				var most: float = {"roads": 480.0, "street": 420.0, "city_street": 420.0, "Trees": 700.0, "ground_centre": 1000.0, "ground": 1400.0}.get(String(top.name), 0.0)
+				if most > 0.0: m.visibility_range_end = most
+			if m.visibility_range_end > 0.0:
+				parts.append([m, m.visibility_range_end])
+
 func set_quality(q: int) -> void:
 	quality = q
-	env.sdfgi_enabled = q >= 2
+	env.sdfgi_enabled = q >= 3
 	env.ssao_enabled = q >= 1
-	env.ssil_enabled = q >= 3
-	env.ssr_enabled = q >= 1
-	env.volumetric_fog_enabled = q >= 2 and MOODS[mood].night > 0.9
-	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q < 3 else Viewport.SCALING_3D_MODE_BILINEAR
-	get_viewport().scaling_3d_scale = [0.6, 0.77, 1.0, 1.0][q]
-	get_viewport().use_taa = q >= 2
-	if q == 2:
-		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	sun.directional_shadow_max_distance = [160.0, 260.0, 380.0, 520.0][q]
+	env.ssil_enabled = false
+	env.ssr_enabled = q >= 3 or (q == 2 and MOODS[mood].wet > 0.5)
+	env.ssr_max_steps = 72 if q >= 3 else 32
+	env.volumetric_fog_enabled = q >= 3 and MOODS[mood].night > 0.9
+	env.glow_enabled = q >= 1
+	RenderingServer.environment_set_ssao_quality([RenderingServer.ENV_SSAO_QUALITY_VERY_LOW, RenderingServer.ENV_SSAO_QUALITY_LOW, RenderingServer.ENV_SSAO_QUALITY_MEDIUM, RenderingServer.ENV_SSAO_QUALITY_MEDIUM][q], true, 0.5, 2, 50, 300)
+	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 3072, 4096][q], true)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
+	sun.light_angular_distance = 0.5 if q >= 3 else 0.0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q >= 2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sun.directional_shadow_split_1 = 0.06 if q >= 2 else 0.18
+	sun.directional_shadow_blend_splits = q >= 3
+	sun.directional_shadow_max_distance = [70.0, 120.0, 220.0, 420.0][q]
+	var view := get_viewport()
+	view.use_taa = q >= 3
+	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if q < 3 else Viewport.SCREEN_SPACE_AA_DISABLED
+	view.mesh_lod_threshold = [4.0, 2.0, 1.2, 1.0][q]
+	view.positional_shadow_atlas_size = [1024, 2048, 2048, 4096][q]
+	var far: float = [0.45, 0.65, 0.9, 1.0][q]
+	for p in parts: p[0].visibility_range_end = p[1] * far
+	for l in lamps:
+		if not l.has_meta("far"): l.set_meta("far", l.distance_fade_begin)
+		l.distance_fade_begin = l.get_meta("far") * far
+		l.distance_fade_length = 40.0 * far
+	if traffic: traffic.reach(far)
+	if people: people.near = 130.0 * far
+	_resolution()
+
+## No picture is drawn finer than it needs to be: big screens are drawn smaller and scaled up.
+func _resolution() -> void:
+	var view := get_viewport()
+	var size := Vector2(get_window().size)
+	var budget: float = [0.92e6, 1.6e6, 2.4e6, 9e6][quality]
+	var k := clampf(sqrt(budget / maxf(size.x * size.y, 1.0)), 0.3, 1.0) * share
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if k < 0.99 and quality > 0 else Viewport.SCALING_3D_MODE_BILINEAR
+	view.scaling_3d_scale = k
+
+## Every two seconds, see how smooth it is, and trade picture for speed or back again.
+func _steady(dt: float) -> void:
+	if not get_window().has_focus() and not testing and DisplayServer.get_name() != "headless" and not OS.has_environment("UNFOCUSED"):
+		_settling = 2.0
+	if _settling > 0.0:
+		_settling -= minf(dt, 0.5)
+		_spent = 0.0
+		_frames = 0
+		return
+	_spent += dt
+	_frames += 1
+	if _spent < 2.0: return
+	var fps := _frames / _spent
+	_spent = 0.0
+	_frames = 0
+	if fps_label.visible: fps_label.text = "%d fps   %s%s   %d%%" % [int(round(fps)), ["Low", "Medium", "High", "Very high"][quality], " (auto)" if auto else "", int(round(get_viewport().scaling_3d_scale * 100.0))]
+	if not auto or testing or menu.visible: return
+	if fps < 50.0:
+		_calm = 0
+		if share > 0.75 and fps > 32.0: share = maxf(0.7, share - 0.12)
+		elif quality > 0:
+			share = 1.0
+			set_quality(quality - 1)
+			_keep()
+			return
+		elif share > 0.55: share = maxf(0.5, share - 0.15)
+		else: return
+		_resolution()
+	elif fps > 57.0 and share < 1.0:
+		_calm += 1
+		if _calm >= 5:      # ten good seconds before asking for more
+			_calm = -10
+			share = minf(1.0, share + 0.08)
+			_resolution()
+
+func _choose(q: int) -> void:
+	_settling = 2.0
+	auto = q < 0
+	share = 1.0
+	set_quality(1 if auto else q)
+	_keep()
+
+func _keep() -> void:
+	var f := ConfigFile.new()
+	f.set_value("picture", "quality", quality)
+	f.set_value("picture", "auto", auto)
+	f.save("user://settings.cfg")
+
+func _remember() -> void:
+	var f := ConfigFile.new()
+	if OS.get_cmdline_user_args().is_empty() and f.load("user://settings.cfg") == OK:
+		quality = clampi(int(f.get_value("picture", "quality", 1)), 0, 3)
+		auto = bool(f.get_value("picture", "auto", true))
 
 func _screen() -> void:
 	var ui := CanvasLayer.new()
@@ -312,6 +448,8 @@ func _screen() -> void:
 	_text(box, "mph", 24, Control.PRESET_BOTTOM_RIGHT, Rect2(-92, -84, 80, 40), HORIZONTAL_ALIGNMENT_LEFT)
 	gear_label = _text(box, "1", 40, Control.PRESET_BOTTOM_RIGHT, Rect2(-92, -136, 60, 50), HORIZONTAL_ALIGNMENT_LEFT)
 	hint = _text(box, "Esc or Start: menu     C or Y: camera     L or D-pad right: time and weather", 22, Control.PRESET_CENTER_BOTTOM, Rect2(-560, -66, 1120, 40), HORIZONTAL_ALIGNMENT_CENTER)
+	fps_label = _text(box, "", 22, Control.PRESET_TOP_LEFT, Rect2(24, 16, 500, 40), HORIZONTAL_ALIGNMENT_LEFT)
+	fps_label.visible = false
 	menu = PanelContainer.new()
 	menu.set_anchors_preset(Control.PRESET_CENTER_LEFT)
 	menu.offset_left = 80
@@ -347,8 +485,8 @@ func _screen() -> void:
 	_heading(col, "Picture quality")
 	var row2 := HBoxContainer.new()
 	col.add_child(row2)
-	for i in 4:
-		_button(row2, ["Low", "Medium", "High", "Very high"][i], func(): set_quality(i))
+	for i in 5:
+		_button(row2, ["Auto", "Low", "Medium", "High", "Very high"][i], func(): _choose(i - 1))
 	_button(col, "Quit", func(): get_tree().quit())
 	menu.visible = false
 
@@ -395,6 +533,9 @@ func _close() -> void:
 	car.driven = true
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_F:
+		fps_label.visible = not fps_label.visible
+		fps_label.text = "..."
 	if e.is_action_pressed("menu"):
 		if menu.visible: _close()
 		else: _open()
@@ -421,6 +562,7 @@ func _unhandled_input(e: InputEvent) -> void:
 func _process(dt: float) -> void:
 	if car == null:
 		return
+	_steady(dt)
 	speed_label.text = str(int(round(absf(car.speed) * 2.237)))
 	gear_label.text = "R" if car.gear < 0 else str(car.gear)
 	hint_time -= dt

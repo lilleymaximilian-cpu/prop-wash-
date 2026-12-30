@@ -64,3 +64,12 @@ def put(M, v, n, parts, col=None, uv=1.):
 def mirror(v, n, t):
     """The other half of something sculpted for x > 0."""
     k = np.array([-1, 1, 1]); return np.vstack([v, v * k]), np.vstack([n, n * k]), np.vstack([t, t[:, ::-1] + len(v)])
+
+def thin(v, n, tri, share, floor=400):
+    """Fewer triangles for the same shape. Edges stay exactly where they are, so neighbouring parts still meet."""
+    import pyfqmr
+    from scipy.spatial import cKDTree
+    tri = np.asarray(tri).reshape(-1, 3)
+    if len(tri) < floor: return v, n, tri, np.arange(len(v))
+    u, inv = np.unique(tri, return_inverse=True); q = pyfqmr.Simplify(); q.setMesh(v[u].astype(float), inv.reshape(-1, 3)); q.simplify_mesh(target_count=max(floor, int(len(tri) * share)), aggressiveness=4, preserve_border=True, verbose=False)
+    a, t, _ = q.getMesh(); t = np.asarray(t).reshape(-1, 3); near = u[cKDTree(v[u]).query(a)[1]]; return a, n[near], t, near

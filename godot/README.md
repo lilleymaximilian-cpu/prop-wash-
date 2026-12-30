@@ -15,6 +15,7 @@ Use a downloaded build, or open this folder in Godot 4.6 and press F5. The first
 | Time and weather | D-pad right | L |
 | Put the car back | D-pad down | R |
 | Menu: places, weather, picture quality | Start | Esc |
+| Show frames per second | | F |
 
 ## Change things
 - `quayside.tscn` holds every building, sign and tree, so they can be moved in the editor. Rebuilding (below) overwrites it.
@@ -29,3 +30,6 @@ Use a downloaded build, or open this folder in Godot 4.6 and press F5. The first
 - `godot --path godot -- shots FOLDER Afternoon name:x,y,z:tx,ty,tz` saves pictures.
 
 Sources, licences and what is approximate: [ATTRIBUTION.md](ATTRIBUTION.md).
+
+## Speed
+Picture quality starts on Auto: Medium, then lower if the computer cannot hold about 50 frames a second. `-- perf [quality]` counts what each view draws; `-- auto` checks that Auto steps down on a slow computer. Buildings hide what is behind them (`_hide_behind` in `scripts/game.gd`).

@@ -47,7 +47,9 @@ def make(name, k, step, eyes=True):
     wd = 1 - .10 * k.get('slim', 0); arm = np.maximum(capsule(np.stack([ax, y, v[:, 2]], 1), (.185 * wd, 1.36, .008), (.226 * wd, 1.125, .02), .052), capsule(np.stack([ax, y, v[:, 2]], 1), (.226 * wd, 1.125, .02), (.25 * wd, .74, -.06), .05)); wa = ease(-.030 - k['top'], -.004 - k['top'] * .2, arm) * ease(.125, .165, ax) * ease(1.45, 1.33, y); wl = ease(.98, .78, y) * np.maximum(ease(.0, .035, ax), ease(.80, .70, y)) * (1 - wa)
     limb = np.where(wa > wl, np.where(x < 0, 3, 4), np.where(x < 0, 1, 2)); w = np.maximum(wa, wl)
     for m, tri in P.items():
-        m = int(m); tri = orient(v, n, tri); u, inv = np.unique(tri, return_inverse=True); ww = w[u] * np.where((m == 1) & (limb[u] < 3), .55, 1) if 'coat' in k else w[u]; M.tri_soup('person', v[u], n[u], [(0, 0)] * len(u), inv.ravel()); b = M._b('person'); b['c'][-len(u):] = [(m / 8 + .02, l / 8 + .02, float(q), 1) for l, q in zip(limb[u], ww)]
+        m = int(m); tri = orient(v, n, tri)
+        if not eyes: _, _, tri, near = thin(v, n, tri, .16, 40); tri = near[tri]; tri = tri[(tri[:, 0] != tri[:, 1]) & (tri[:, 1] != tri[:, 2]) & (tri[:, 0] != tri[:, 2])]
+        u, inv = np.unique(tri, return_inverse=True); ww = w[u] * np.where((m == 1) & (limb[u] < 3), .55, 1) if 'coat' in k else w[u]; M.tri_soup('person', v[u], n[u], [(0, 0)] * len(u), inv.ravel()); b = M._b('person'); b['c'][-len(u):] = [(m / 8 + .02, l / 8 + .02, float(q), 1) for l, q in zip(limb[u], ww)]
     if eyes:
         C = lambda p: (p / 8 + .02, .02, 0, 1)
         for s in (-1, 1): M.tube('person', [V(s * .032, 1.638, -.072), V(s * .032, 1.638, -.0835)], [.0105, .0085], 10, True, C(6)); M.tube('person', [V(s * .032, 1.638, -.080), V(s * .032, 1.637, -.0852)], .0062, 8, True, C(4)); M.tube('person', [V(s * .017, 1.660, -.0925), V(s * .034, 1.664, -.089), V(s * .050, 1.658, -.078)], [.0035, .0045, .002], 5, True, C(3)); M.tube('person', [V(s * .020, 1.6435, -.084), V(s * .032, 1.6475, -.0855), V(s * .044, 1.6435, -.080)], [.003, .0042, .003], 6, True, C(0))

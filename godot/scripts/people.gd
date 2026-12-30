@@ -1,7 +1,7 @@
 extends Node3D
 ## People strolling along the mapped walks. They try to get out of your car's way, but only as fast as a person can.
 ## Anyone hit is thrown and tumbles under real physics, lies there for a few seconds, then gets up and walks on.
-const NEAR := 130.0
+var near := 130.0
 const CLOSE := 24.0      # nearer than this, the detailed figures
 const KINDS := ["a", "b", "c", "d", "e", "f"]
 const SOFT := 1.8        # m/s: slower than this, the car only nudges people
@@ -12,6 +12,7 @@ var crowd := []
 var meshes: Array[MultiMesh] = []
 var down := []           # people on the ground, longest first
 var struck := 0
+var handy := []          # those near enough to the car to be hit soon
 
 func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -37,6 +38,7 @@ func _ready() -> void:
 		var i := MultiMeshInstance3D.new()
 		i.multimesh = mm
 		i.material_override = mat
+		if k % 2: i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		i.custom_aabb = AABB(Vector3(-2000, -10, -2000), Vector3(4000, 200, 4000))
 		add_child(i)
 		meshes.append(mm)
@@ -48,13 +50,14 @@ func _process(dt: float) -> void:
 	var v: Vector3 = game.car.linear_velocity
 	var n := PackedInt32Array()
 	n.resize(meshes.size())
+	handy.clear()
 	for p in crowd:
 		if p.body != null:
 			_lying(p, dt, eye, n)
 			continue
 		var c: Curve3D = walks[p.walk]
 		var here: Vector3 = c.sample_baked(p.at)
-		if here.distance_squared_to(eye) > NEAR * NEAR and here.distance_squared_to(car) > NEAR * NEAR: continue
+		if here.distance_squared_to(eye) > near * near and here.distance_squared_to(car) > near * near: continue
 		var d: Vector3 = (c.sample_baked(p.at + 0.6) - c.sample_baked(p.at - 0.6)) * p.way
 		d.y = 0.0
 		d = d.normalized()
@@ -97,6 +100,7 @@ func _process(dt: float) -> void:
 		p.step = fposmod(p.step + dt * p.pace * p.go * 0.72, 1.0)
 		if d.length_squared() < 0.5: d = Vector3.FORWARD
 		p.pos = at
+		if at.distance_squared_to(car) < 900.0: handy.append(p)
 		p.face = d
 		var which: int = p.kind * 2 + (0 if at.distance_squared_to(eye) < CLOSE * CLOSE else 1)
 		var m: MultiMesh = meshes[which]
@@ -111,12 +115,19 @@ func _draw(p: Dictionary, t: Transform3D, act: float, eye: Vector3, n: PackedInt
 	meshes[which].set_instance_custom_data(n[which], Color(p.look, p.step, act, p.tall))
 	n[which] += 1
 
-func _physics_process(_dt: float) -> void:
+func _physics_process(dt: float) -> void:
 	if game == null or game.car == null: return
 	var car: Car = game.car
 	var v := car.linear_velocity
 	if v.length() < SOFT: return
-	for p in crowd:
+	for p in down:      # nobody rides along on the car: the wind and the smooth paint slide them off the nearer side
+		if p.body == null or p.rise >= 0.0: continue
+		var on := car.to_local(p.pos)
+		if absf(on.x) < 1.3 and absf(on.z) < 2.6 and on.y > 0.2 and on.y < 2.2:
+			p.ride = p.get("ride", 0.0) + dt
+			if p.ride > 0.35: p.body.apply_central_force((car.global_basis.x * (1.0 if on.x >= 0.0 else -1.0) * 11.0 - v.normalized() * 3.0) * p.body.mass)
+		else: p.ride = 0.0
+	for p in handy:
 		if p.body != null or p.pos.distance_squared_to(car.global_position) > 16.0: continue
 		var q := car.to_local(p.pos)
 		if absf(q.x) < 1.14 and absf(q.z) < 2.38 and absf(q.y) < 1.2: _strike(p, car, q, v)
@@ -156,6 +167,7 @@ func _strike(p: Dictionary, car: Car, q: Vector3, v: Vector3) -> void:
 	car.knock = maxf(car.knock, clampf(fast / 16.0, 0.2, 1.0))
 	p.body = b
 	p.still = 0.0
+	p.ride = 0.0
 	p.rise = -1.0
 	down.append(p)
 
@@ -168,7 +180,7 @@ func _lying(p: Dictionary, dt: float, eye: Vector3, n: PackedInt32Array) -> void
 		p.pos = t.origin
 		p.act = move_toward(p.act, -1.0, dt * 6.0)
 		p.still = p.still + dt if b.linear_velocity.length() < 0.4 else 0.0
-		if t.origin.y < -1.0 or minf(t.origin.distance_to(eye), t.origin.distance_to(game.car.global_position)) > NEAR:      # in the river, or left far behind
+		if t.origin.y < -1.0 or minf(t.origin.distance_to(eye), t.origin.distance_to(game.car.global_position)) > near:      # in the river, or left far behind
 			p.side = Vector3.ZERO
 			_stand(p)
 			return

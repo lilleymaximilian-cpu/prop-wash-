@@ -9,6 +9,7 @@ var routes := []
 var paints := {}
 var _tick := 0
 var hits := 0
+var ranges := []
 var parked: Array[RigidBody3D] = []
 var _reach := BoxShape3D.new()
 var joins := []      # for each route: where it joins an earlier one, as [distance along this, the other route, distance along that]
@@ -89,6 +90,8 @@ func _build(lods: Array, size: Vector3, hex: String, moving: bool) -> RigidBody3
 		for m in s.find_children("*", "MeshInstance3D", true, false):
 			m.visibility_range_begin = lod[1]
 			m.visibility_range_end = lod[2]
+			if lod[1] > 0.0: m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			ranges.append([m, lod[1], lod[2]])
 			for i in m.mesh.get_surface_count():
 				if m.mesh.surface_get_material(i).resource_name == "hatch_paint":
 					m.set_surface_override_material(i, _paint(hex))
@@ -169,6 +172,12 @@ func _wreck(c: Dictionary, me: Vector3, dt: float, now := false) -> void:
 	b.visible = false
 	b.position.y = -60.0
 	c.loose = false
+
+## How far off cars are drawn, for slower computers.
+func reach(k: float) -> void:
+	for r in ranges:
+		r[0].visibility_range_begin = r[1] * k
+		r[0].visibility_range_end = r[2] * k * (0.75 if r[1] > 0.0 else 1.0)
 
 func _settle(b: RigidBody3D) -> void:
 	var size: Vector3 = b.get_meta("size")
