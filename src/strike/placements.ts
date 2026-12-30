@@ -469,6 +469,7 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number; pain
  */
 export const VEHICLE_PARK: typeof PARKED = [
   // The light stuff in a row along the north wall, clear of the drone pad.
+  { kind: 'buggy', x: 226.5, z: 125.5, heading: 180 },
   { kind: 'humvee', x: 231.5, z: 125.5, heading: 180 },
   { kind: 'humveeBed', x: 236.5, z: 125.5, heading: 180 },
   { kind: 'humveeArmour', x: 241.5, z: 125.5, heading: 180 },
