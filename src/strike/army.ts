@@ -7,6 +7,7 @@ import {
   LinearMipmapNearestFilter,
   LoadingManager,
   Mesh,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   NoColorSpace,
   Object3D,
@@ -109,7 +110,9 @@ export function liveryOf(kind: string, paint: number): Livery {
 
 /** Beyond these (m from the camera) the lighter versions are drawn; the detailed one is sent for from FETCH. */
 const NEAR = 13;
-const MIDDLE = 38;
+/** Parked or passing, you have to be nearer than that: only one or two are ever drawn bolt by bolt at once. */
+const NEAR_PARKED = 8.5;
+const MIDDLE = 34;
 const FETCH = 55;
 
 interface Raw {
@@ -161,6 +164,8 @@ export function setArmyLight(tex: Texture, night: boolean): void {
   level = night ? 0.05 : 0.42;
   dark = night ? 1 : 0;
   nightly.value = dark;
+  if (night) (skyUp.value.setRGB(0.012, 0.011, 0.009), skyDown.value.setRGB(0.005, 0.005, 0.004));
+  else (skyUp.value.setRGB(0.37, 0.37, 0.35), skyDown.value.setRGB(0.12, 0.11, 0.08));
   all.forEach(light);
 }
 
@@ -338,9 +343,9 @@ const HOW = MADE_OF.map(([, r, m, g, w]) => new Vector4(r, m, g, w));
 /** Everything that can change about one vehicle's looks; its materials all read these. */
 class Live {
   /** Wheels rolled (rad), steered (rad), left and right tracks run (m). */
-  readonly move = { value: new Vector4() };
+  readonly move = { value: new Vector4(0, 0, 0, 0) };
   /** Gun recoil (m), its elevation (rad), how dented, how burnt (0–1; 2 a wreck). */
-  readonly state = { value: new Vector4() };
+  readonly state = { value: new Vector4(0, 0, 0, 0) };
   /** Headlamps and tail lamps, 0–1; the track's pitch (m); a number to tell it from others of its kind. */
   readonly lamps = { value: new Vector4(0, 0, 0.15, 0) };
   readonly a = { value: new Color() };
@@ -365,7 +370,7 @@ const VERTEX = `
   }
 `;
 const PIXEL = `
-  uniform sampler2D uWear; uniform float uNight; uniform vec4 uState, uLamps; uniform vec3 uA, uB, uC; uniform vec2 uPattern;
+  uniform sampler2D uWear; uniform float uNight; uniform vec3 uSkyUp, uSkyDown; uniform vec4 uState, uLamps; uniform vec3 uA, uB, uC; uniform vec2 uPattern;
   varying vec4 vKit; varying vec4 vHow; varying vec3 vMade; varying vec3 vAt; varying vec3 vFace; varying float vPainted;
   float aRough, aMetal, aBump, aSky; vec3 aGlow; vec2 aUv;
   // Blobs that run on round corners: waves bent by other waves, through the whole vehicle.
@@ -429,11 +434,26 @@ const SURFACE = (lv: number): string => `
   diffuseColor.rgb = col * (1.0 - 0.4 * uNight);
 `;
 
-function material(live: Live, lv: number): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 });
+const SHEEN = `
+  { vec3 up = inverseTransformDirection(normal, viewMatrix); vec3 v = normalize(vViewPosition);
+    vec3 sky = mix(uSkyDown, uSkyUp, up.y * 0.5 + 0.5); float rim = 1.0 - clamp(dot(normal, v), 0.0, 1.0); rim *= rim; rim *= rim;
+    reflectedLight.directDiffuse *= 1.0 - aMetal * 0.7;
+    reflectedLight.indirectDiffuse = reflectedLight.indirectDiffuse * (1.0 - aMetal) + sky * (diffuseColor.rgb + 0.04 + rim * 0.4 * (1.0 - aRough)); }`;
+
+/** Sky light for the plainer lighting below: what the sky picture gives the full one, from above and from below. */
+const skyUp = { value: new Color(0.0, 0.0, 0.0) };
+const skyDown = { value: new Color(0.0, 0.0, 0.0) };
+
+/**
+ * The full lighting (reflections and all) is only for the one you're stood by:
+ * it costs several times the plain sort, and from NEAR on nobody can tell, as
+ * the sky's light and a sheen are put back in by hand.
+ */
+function material(live: Live, lv: number): MeshStandardMaterial | MeshLambertMaterial {
+  const m = lv === 0 ? new MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 1 }) : new MeshLambertMaterial({ color: 0xffffff });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, {
-      uMove: live.move, uState: live.state, uLamps: live.lamps, uA: live.a, uB: live.b, uC: live.c, uPattern: live.pattern, uWear: wear, uNight: nightly,
+      uMove: live.move, uState: live.state, uLamps: live.lamps, uA: live.a, uB: live.b, uC: live.c, uPattern: live.pattern, uWear: wear, uNight: nightly, uSkyUp: skyUp, uSkyDown: skyDown,
       uCol: { value: COLOURS }, uHow: { value: HOW },
     });
     sh.vertexShader = `${VERTEX}\n varying float vId;\n${sh.vertexShader
@@ -458,11 +478,13 @@ function material(live: Live, lv: number): MeshStandardMaterial {
           normal = normalize(abs(det) * normal - g * nearby * 1.6);
         }` : '')
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = aGlow;')
-      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= aSky; reflectedLight.indirectSpecular *= aSky * aSky; reflectedLight.directDiffuse *= mix(0.35, 1.0, smoothstep(0.0, 0.45, aSky)); reflectedLight.directSpecular *= smoothstep(0.1, 0.6, aSky);')}`;
+      .replace('#include <aomap_fragment>', `${lv ? SHEEN : ''} reflectedLight.indirectDiffuse *= aSky; reflectedLight.indirectSpecular *= aSky * aSky; reflectedLight.directDiffuse *= mix(0.35, 1.0, smoothstep(0.0, 0.45, aSky)); reflectedLight.directSpecular *= smoothstep(0.1, 0.6, aSky);`)}`;
   };
   m.customProgramCacheKey = () => `army${lv}`;
-  all.add(m);
-  light(m);
+  if (m instanceof MeshStandardMaterial) {
+    all.add(m);
+    light(m);
+  }
   return m;
 }
 
@@ -478,7 +500,7 @@ export class ArmyVehicle {
   readonly body = new Group();
   readonly pieces = new Map<string, Group>();
   readonly live = new Live();
-  private readonly mats: MeshStandardMaterial[];
+  private readonly mats: (MeshStandardMaterial | MeshLambertMaterial)[];
   private readonly model: Model;
 
   constructor(readonly id: string, paint: number, /** Wheels left off, to hang on the suspension. */ readonly loose = false) {
@@ -564,7 +586,7 @@ export class ArmyVehicle {
     if (m.near === 'yes') arrive();
     else m.waiting.push(arrive);
     lod.addLevel(near, 0, 0.06);
-    lod.addLevel(mid, NEAR, 0.06);
+    lod.addLevel(mid, this.loose || this.id === 'gunship' || this.id === 'lifter' ? NEAR : NEAR_PARKED, 0.06);
     lod.addLevel(far, MIDDLE, 0.06);
     if (m.near !== 'yes') {
       mid.onBeforeRender = near.onBeforeRender = () => {
@@ -626,7 +648,7 @@ export class ArmyVehicle {
     const r = this.pieces.get('radar');
     if (r) radars.delete(r);
     for (const m of this.mats) {
-      all.delete(m);
+      if (m instanceof MeshStandardMaterial) all.delete(m);
       m.dispose();
     }
   }

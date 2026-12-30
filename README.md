@@ -158,6 +158,25 @@ How it looks: the light in the bank was worked out once, by following rays round
 
 **The number 13 bus:** a yellow double-decker drives a loop of the town with five stops (Coach and Horses, City, Spoons and cinema, Town Road, Banjo's). It pulls in, opens its doors, and people get on and off. Walk up to it and press **D-pad up** (**F**) to take it over: it's heavy and slow to turn, with a chase view and a cab view (**Y** / **C**). In co-op a friend can ride along, including at the front of the top deck. It takes about three times the rounds a car does. Like the tank, it isn't in the Hangar, and you're back to your own car when you respawn.
 
+**The army's vehicles** are all there to be taken, the same way as any other: walk up and press **D-pad up** (**F**). You drive with the usual controls, **RB** (**K** or left click) fires the gun if there is one, the **right stick** aims it, **Y** (**C**) looks through its sight, and **X** (**E**) works the one trick each has. The bar at the bottom left is how much the vehicle has left. It scorches, dents, smokes and burns on the way down, and leaves a wreck. Whatever you took goes back when you respawn.
+
+| Vehicle | Good for | Weak spot | X / E | Where |
+| --- | --- | --- | --- | --- |
+| Humvee (roof gun) | quick, seats five, a gun that points anywhere | thin doors | horn | along the base's north wall |
+| Humvee pickup | six people, off the road | no gun, no armour | winch: tows other vehicles from either end | north wall |
+| Armoured Humvee | shrugs off rounds | slow to get going, no gun | smoke screen (nobody sees through it, police and soldiers included) | north wall |
+| Desert buggy | quickest off the road | nothing between you and the bullets | boost | north wall |
+| Army motorbike | fastest, goes anywhere | you're in the open | wheelie | north wall, and the hilltop camp |
+| Troop carrier (8 wheels) | autocannon, machine gun, room for six | slow to turn | smoke screen | in the base |
+| Cargo truck | seats in the back under the canvas | slow, no gun | horn | in the base and at the checkpoint |
+| Rocket truck | flattens a yard up to a hill away | helpless close in; stop and raise the launcher first | raises the launcher | by the base's tents |
+| Anti-aircraft tank | murder on anything that flies | won't stop a tank | radar: finds and tracks aircraft | back corner of the base |
+| Armoured bulldozer | pushes other vehicles out of the way, takes a beating | very slow | lifts the blade | outside the south wall |
+| Scout robot | a look round corners: you stay where you are and see through its camera, up to 260 m away | one burst finishes it | night camera | in the base, by the vehicle park |
+| Tank | the most armour and the biggest gun | slow | (none) | in the base |
+
+With someone else in the gunner's seat, they take over the gun while you drive. There's one of each (two motorbikes), and they're not in Zombies, races or the 1v1 modes. The two army helicopters have been rebuilt too, with navigation lights; X / E on the transport works its rear ramp.
+
 **Tank gunner:** in co-op a second player can get in while someone's driving: walk up to it and press **D-pad up** (**F**). They ride in the turret and take over the guns: the **right stick** turns the turret (on the driver's screen too), **RT** fires the cannon and **LT** the machine gun. While someone's in the gunner's seat the driver just drives.
 
 **The military base** has a two-storey headquarters with roof aerials and a dish, two barracks huts, a gatehouse with a barrier arm at the west gate, a sandbagged bunker, a flagpole, a generator and fuel tank, stacks of drums and crates, watchtowers on all four corners and razor wire along the top of the walls. Five floodlight masts light it up at night (drive into one, or blow it up, and it goes over like a street lamp, dark until it's put back up), and there are more guards on the towers, the HQ door and roof, the gate and the bunker.
@@ -494,7 +513,7 @@ After loading, the main menu has tabs along the top: **Play**, **Loadout**, **Mu
 ## Credits
 
 - Walking and running are fitted to motion capture from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu), created with funding from NSF EIA-0196217, free to use (`src/strike/gait.ts`). On top of that he steps at the rate real runners do (about 2.8 steps a second at a walk, 3.4 flat out), lands with his boot flat under him, leans into a sprint from the hips, keeps his shoulders and the rifle steady over his legs, and side-steps with shorter steps still.
-- Lettering on the race boards, police vehicles and uniforms is drawn from Archivo by Omnibus-Type (SIL Open Font License).
+- Lettering on the race boards, police and army vehicles and uniforms is drawn from Archivo by Omnibus-Type (SIL Open Font License).
 - "Car Concept" by Eric Chadwick, © 2024 Darmstadt Graphics Group GmbH, licensed CC BY 4.0, from the Khronos glTF Sample Assets: the race car in earlier versions, no longer in the game. A framed credit still hangs on the warehouse's east wall.
 
 **The rifle warehouse (Warehouse card):** a 92 × 60 m distribution shed with a 12.5 m roof, used by Warehouse Solo and Rifle 1v1 (`src/world/structures/rifleArena.ts`). Three rows of 5.6 m racking with stocked shelves fill the north; a main floor in the middle has a container divider, forklifts, a conveyor and crate walls with narrow gaps in the top row to peek and shoot through; roofed office and dock blocks (desks, records room, break room, a lorry trailer bay, roller doors) sit either side of a hall under the mezzanine, whose shift office has its own roof. Upstairs: a catwalk along the north wall, an east–west gantry over the main floor and the mezzanine, joined by a bridge, with six flights of stairs. Railings stop you walking off but let bullets through. Floor markings sit in separate layers so nothing flickers.
