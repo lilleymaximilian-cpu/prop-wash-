@@ -211,7 +211,6 @@ export async function loadArmy(ids: readonly string[]): Promise<void> {
     wear.value.wrapS = wear.value.wrapT = RepeatWrapping;
     wear.value.colorSpace = NoColorSpace;
     wear.value.minFilter = LinearMipmapLinearFilter;
-    wear.value.anisotropy = 4;
   }
   await Promise.all(
     ids.map(async (id) => {
@@ -368,7 +367,7 @@ const VERTEX = `
 const PIXEL = `
   uniform sampler2D uWear; uniform float uNight; uniform vec4 uState, uLamps; uniform vec3 uA, uB, uC; uniform vec2 uPattern;
   varying vec4 vKit; varying vec4 vHow; varying vec3 vMade; varying vec3 vAt; varying vec3 vFace; varying float vPainted;
-  float aRough, aMetal, aBump, aSky; vec3 aGlow; vec2 aUv, aDx, aDy;
+  float aRough, aMetal, aBump, aSky; vec3 aGlow; vec2 aUv;
   // Blobs that run on round corners: waves bent by other waves, through the whole vehicle.
   float blob(vec3 p) { p *= 1.22; return sin(p.x * 1.7 + 1.6 * sin(p.z * 1.15 + p.y * 0.7)) + sin(p.z * 1.45 + 1.3 * sin(p.y * 1.9 + p.x * 1.2)) + 0.6 * sin(p.y * 2.6 + p.z * 0.6 - p.x * 1.1); }
   float band(vec3 p) { return sin(p.z * 1.25 + p.y * 1.5 + 0.9 * sin(p.x * 1.4 + p.z * 0.8)) * 1.7 + 0.5 * sin(p.z * 3.1 - p.y * 2.2); }
@@ -384,14 +383,15 @@ const SURFACE = (lv: number): string => `
     col *= cam / max(uA, vec3(0.01));
   }
   ${lv < 2 ? `
+  // Which way it faces picks how the picture's laid on. How small it's drawn is worked out once, by hand:
+  // letting the graphics card do it for each lookup costs several times as much.
+  aUv = af.y > af.x && af.y > af.z ? vAt.xz : af.x > af.z ? vAt.zy : vAt.xy;
   vec3 px = dFdx(vAt), py = dFdy(vAt);
-  if (af.y > af.x && af.y > af.z) { aUv = vAt.xz; aDx = px.xz; aDy = py.xz; }
-  else if (af.x > af.z) { aUv = vAt.zy; aDx = px.zy; aDy = py.zy; }
-  else { aUv = vAt.xy; aDx = px.xy; aDy = py.xy; }
-  vec3 t = textureGrad(uWear, aUv * 0.62, aDx * 0.62, aDy * 0.62).rgb;
-  vec3 far = textureGrad(uWear, aUv * 0.17 + 0.37, aDx * 0.17, aDy * 0.17).rgb;
+  float size = 0.5 * log2(max(min(dot(px, px), dot(py, py)), max(dot(px, px), dot(py, py)) * 0.15) + 1e-12) + 9.0;
+  vec3 t = textureLod(uWear, aUv * 0.62, size - 0.69).rgb;
+  vec3 far = textureLod(uWear, aUv * 0.17 + 0.37, size - 2.56).rgb;
   float side = 1.0 - af.y;
-  float run = textureGrad(uWear, vec2(aUv.x * 1.9, aUv.y * 0.1), vec2(aDx.x * 1.9, aDx.y * 0.1), vec2(aDy.x * 1.9, aDy.y * 0.1)).r;
+  float run = textureLod(uWear, vec2(aUv.x * 1.9, aUv.y * 0.1), size - 0.6).r;
   ` : `vec3 t = vec3(0.5, 0.5, 0.0); vec3 far = vec3(0.5); float side = 1.0 - af.y; float run = 0.5;`}
   float blotch = t.r * 0.55 + far.r * 0.45;
   // Sun-faded on top, uneven all over; cloth and rubber mottled too.

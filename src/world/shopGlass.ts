@@ -36,6 +36,11 @@ export class ShopGlass {
     this.panes.push({ mesh, handle, centre: centre.clone(), out: 0 });
   }
 
+  /** Every pane, whole or not. */
+  get meshes(): Mesh[] {
+    return this.panes.map((p) => p.mesh);
+  }
+
   /** The pane (index) whose collider is `handle`, or −1. */
   byCollider(handle: number): number {
     return this.panes.findIndex((p) => p.handle === handle && p.out === 0);

@@ -1,5 +1,5 @@
 import { SmallThings } from './smallThings';
-import { type Mesh, MeshBasicMaterial, type Object3D, type Scene, Vector3, type WebGLRenderer } from 'three';
+import { Mesh, MeshBasicMaterial, type Object3D, PlaneGeometry, type Scene, Vector3, type WebGLRenderer } from 'three';
 import { MAX_HALF_HEIGHT } from '../loadout';
 import type { CollisionWorld } from '../physics/collision';
 import { CLOSE_RANGE, FINE_RANGE, SMALL_RANGE, StaticBuilder } from './builder';
@@ -358,7 +358,9 @@ export function buildMap(scene: Scene, renderer: WebGLRenderer, collision: Colli
   }
 
   // Pints, plaques, posters, screens: each a draw of its own, and invisible specks from across town.
-  const small = new SmallThings([...pub, ...spoons, ...parade, ...banjo.decor, ...offLicence.decor]);
+  // (So is every other sign on the map, and every pane of shop window.)
+  const signs = scene.children.filter((o) => o instanceof Mesh && o.geometry instanceof PlaneGeometry && !sniperExtras.includes(o));
+  const small = new SmallThings(new Set([...pub, ...spoons, ...parade, ...banjo.decor, ...offLicence.decor, ...signs]), shopGlass.meshes);
 
   const { gates, group } = buildGates(GATES, collision);
   scene.add(group);
