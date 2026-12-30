@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Line, LineBasicMaterial, SRGBColorSpace, Sprite, SpriteMaterial, Vector3, type Scene, type Texture } from 'three';
+import { BufferAttribute, BufferGeometry, CanvasTexture, DoubleSide, Mesh, MeshLambertMaterial, SRGBColorSpace, Sprite, SpriteMaterial, Vector3, type Scene, type Texture } from 'three';
 import { terrainHeight } from '../world/terrain';
 
 /*
@@ -141,28 +141,53 @@ export function smokeBetween(a: Vector3, b: Vector3): boolean {
 
 const SEGMENTS = 14;
 /** A winch's wire rope: slack it sags, and pulls straight as it takes the weight. */
+const SIDES = 6;
+const CABLE_R = 0.03;
 export class Rope {
-  private readonly line: Line;
-  private readonly at = new BufferAttribute(new Float32Array((SEGMENTS + 1) * 3), 3);
+  private readonly cable: Mesh;
+  private readonly at = new BufferAttribute(new Float32Array((SEGMENTS + 1) * SIDES * 3), 3);
 
   constructor(scene: Scene) {
-    const g = new BufferGeometry().setAttribute('position', this.at);
-    this.line = new Line(g, new LineBasicMaterial({ color: 0x17181a }));
-    this.line.frustumCulled = false;
-    this.line.visible = false;
-    scene.add(this.line);
+    const normals = new Float32Array((SEGMENTS + 1) * SIDES * 3);
+    const g = new BufferGeometry().setAttribute('position', this.at).setAttribute('normal', new BufferAttribute(normals, 3));
+    const faces: number[] = [];
+    for (let i = 0; i < SEGMENTS; i++)
+      for (let k = 0; k < SIDES; k++) {
+        const a = i * SIDES + k;
+        const b = i * SIDES + ((k + 1) % SIDES);
+        faces.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+      }
+    g.setIndex(faces);
+    this.cable = new Mesh(g, new MeshLambertMaterial({ color: 0x9a9da0, side: DoubleSide }));
+    this.cable.frustumCulled = false;
+    this.cable.visible = false;
+    scene.add(this.cable);
   }
 
+  /** A steel cable from `a` to `b`, hanging `sag` m in the middle. */
   show(a: Vector3, b: Vector3, sag: number): void {
+    const n = this.cable.geometry.getAttribute('normal') as BufferAttribute;
+    const len = Math.hypot(b.x - a.x, b.z - a.z) || 1;
+    // Square to the cable, on the flat.
+    const sx = -(b.z - a.z) / len;
+    const sz = (b.x - a.x) / len;
     for (let i = 0; i <= SEGMENTS; i++) {
       const k = i / SEGMENTS;
-      this.at.setXYZ(i, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k - Math.sin(k * Math.PI) * sag, a.z + (b.z - a.z) * k);
+      const y = a.y + (b.y - a.y) * k - Math.sin(k * Math.PI) * sag;
+      for (let j = 0; j < SIDES; j++) {
+        const t = (j / SIDES) * Math.PI * 2;
+        const c = Math.cos(t);
+        const u = Math.sin(t);
+        this.at.setXYZ(i * SIDES + j, a.x + (b.x - a.x) * k + sx * c * CABLE_R, y + u * CABLE_R, a.z + (b.z - a.z) * k + sz * c * CABLE_R);
+        n.setXYZ(i * SIDES + j, sx * c, u, sz * c);
+      }
     }
     this.at.needsUpdate = true;
-    this.line.visible = true;
+    n.needsUpdate = true;
+    this.cable.visible = true;
   }
 
   hide(): void {
-    this.line.visible = false;
+    this.cable.visible = false;
   }
 }

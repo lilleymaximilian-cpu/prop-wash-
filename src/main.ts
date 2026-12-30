@@ -4294,12 +4294,18 @@ function launchSmoke(at: Vector3, heading: number): void {
 }
 
 const hookables: MissileTarget[] = [];
+/** The winch cable's end on the vehicle: out over whichever bumper faces the load. */
+function winchHook(c: Pick<Car, 'local'>, load: Vector3, out: Vector3): Vector3 {
+  const front = c.local(2.6, 0.7, out).distanceToSquared(load);
+  if (c.local(-2.6, 0.7, out).distanceToSquared(load) > front) c.local(2.6, 0.7, out);
+  return out;
+}
+
 function hookUp(): void {
-  car.local(2.6, 0.7, hookAt);
   let best = 13;
   for (const t of strike.lockables(hookables)) {
     if (t.m !== 'v') continue;
-    const d = strike.vehicleCentre(t.i, towAt).distanceTo(hookAt);
+    const d = strike.vehicleCentre(t.i, towAt).distanceTo(winchHook(car, towAt, hookAt));
     if (d < best) {
       best = d;
       winched = t.i;
@@ -4314,7 +4320,7 @@ function hookUp(): void {
   setRope(coop.me, winched);
   sound.door(0.5, true, false);
   trickOn = true;
-  osd.flash('WINCH ON  ·  BACK UP TO DRAG IT', 2);
+  osd.flash('WINCH ON  ·  DRIVE AWAY TO DRAG IT', 2);
 }
 
 function letGo(): void {
@@ -4343,9 +4349,10 @@ function trickFromRoom(msg: { t: string; [k: string]: unknown }, from: number): 
 }
 
 /** Towards the winch at up to a jog, or as fast as you're backing away. */
+const ownVel = new Vector3();
 function pullTow(dt: number): void {
   strike.vehicleCentre(winched, towAt);
-  car.local(2.6, 0.7, hookAt);
+  winchHook(car, towAt, hookAt);
   const x = hookAt.x - towAt.x;
   const z = hookAt.z - towAt.z;
   const d = Math.hypot(x, z);
@@ -4355,12 +4362,21 @@ function pullTow(dt: number): void {
     return;
   }
   winchTug -= dt;
-  if (winchTug > 0 || d < 4.2) return;
+  if (winchTug > 0) return;
   winchTug = 0.12;
+  strike.vehicleVelocity(winched, towVel);
+  if (d < 4.6) {
+    // Close up behind you: it slows down with you instead of rolling into you.
+    const closing = (towVel.x * x + towVel.z * z) / d;
+    car.velocity(ownVel);
+    const mine = (ownVel.x * x + ownVel.z * z) / d;
+    const over = closing - Math.max(0, mine);
+    if (over > 0.2) coop.knockVehicle(winched, (-x / d) * over, (-z / d) * over, 0);
+    return;
+  }
   // A bigger vehicle comes slower.
   const strength = Math.min(1, 4200 / strike.vehicleMass(winched));
-  const v = Math.max(0, Math.min(9, (d - 4.2) * 2.4)) * (0.35 + 0.65 * strength);
-  strike.vehicleVelocity(winched, towVel);
+  const v = Math.max(0, Math.min(12, (d - 4.6) * 2.4)) * (0.35 + 0.65 * strength);
   const dx = (x / d) * v - towVel.x;
   const dz = (z / d) * v - towVel.z;
   if (Math.hypot(dx, dz) > 0.25) coop.knockVehicle(winched, dx, dz, 0);
@@ -4458,8 +4474,8 @@ function updateTricks(dt: number): void {
       setRope(who, -1);
       continue;
     }
-    c.local(2.55, 0.72, hookAt);
     strike.vehicleCentre(r.to, towAt);
+    winchHook(c, towAt, hookAt);
     const d = Math.hypot(towAt.x - hookAt.x, towAt.z - hookAt.z) || 1;
     const reach = Math.min(d * 0.8, strike.vehicleReach(r.to, Math.atan2(towAt.x - hookAt.x, hookAt.z - towAt.z)));
     towAt.set(towAt.x + ((hookAt.x - towAt.x) / d) * reach, towAt.y + 0.65, towAt.z + ((hookAt.z - towAt.z) / d) * reach);
