@@ -478,6 +478,7 @@ export const VEHICLE_PARK: typeof PARKED = [
   { kind: 'mlrs', x: 254, z: 161.5, heading: 90 },
   { kind: 'flak', x: 284, z: 160, heading: 270 },
   // The bulldozer outside, by the transport.
+  { kind: 'dozer', x: 262, z: 193, heading: 270 },
   { kind: 'moto', ...at(HILLTOP, 10, 6), heading: 130 },
 ];
 
