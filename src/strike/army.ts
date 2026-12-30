@@ -120,7 +120,7 @@ interface Raw {
   hub: Uint8Array;
   index: Uint16Array | Uint32Array;
 }
-type Place = [piece: string, x: number, y: number, z: number, kind: number, flip: boolean];
+type Place = [piece: string, x: number, y: number, z: number, kind: number, flip: boolean, r?: number];
 type Track = [piece: string, x: number, links: [number, number, number][]];
 interface Head {
   scale: number;
@@ -140,7 +140,7 @@ interface Model {
 }
 
 /** The ones with a model: tools/army/v_<name>.py. */
-export const ARMY = ['jeep'] as const;
+export const ARMY = ['jeep', 'technical', 'truck', 'tanker', 'mrap', 'apc', 'sam', 'tank'] as const;
 
 const models = new Map<string, Model>();
 const wear = { value: null as Texture | null };
@@ -157,7 +157,7 @@ function light(m: MeshStandardMaterial): void {
 const nightly = { value: 0 };
 export function setArmyLight(tex: Texture, night: boolean): void {
   env = tex;
-  level = night ? 0.09 : 0.42;
+  level = night ? 0.05 : 0.42;
   dark = night ? 1 : 0;
   nightly.value = dark;
   all.forEach(light);
@@ -250,12 +250,12 @@ function geometry(m: Model, piece: string, lv: number, rolling: boolean): Buffer
   const still = [0, 0, 0, 0] as const;
   if (base) parts.push({ r: base, put: () => {}, hub: still });
   if (rolling) {
-    for (const [name, x, y, z, kind, flip] of m.head.places) {
+    for (const [name, x, y, z, kind, flip, rad] of m.head.places) {
       const r = m.raw.get(`${name}/${lv}`);
       if (!r) continue;
       const f = flip ? -1 : 1;
       parts.push({
-        r, hub: [kind === 3 ? y : x, y, z, kind],
+        r, hub: [kind === 3 ? rad ?? y : x, y, z, kind],
         put: (p, n) => {
           p.set(p.x * f + x, p.y + y, p.z * f + z);
           n.set(n.x * f, n.y, n.z * f);
@@ -365,7 +365,7 @@ const VERTEX = `
   }
 `;
 const PIXEL = `
-  uniform sampler2D uWear; uniform vec4 uState, uLamps; uniform vec3 uA, uB, uC; uniform vec2 uPattern;
+  uniform sampler2D uWear; uniform float uNight; uniform vec4 uState, uLamps; uniform vec3 uA, uB, uC; uniform vec2 uPattern;
   varying vec4 vKit; varying vec4 vHow; varying vec3 vMade; varying vec3 vAt; varying vec3 vFace; varying float vPainted;
   float aRough, aMetal, aBump, aSky; vec3 aGlow; vec2 aUv, aDx, aDy;
   // Blobs that run on round corners: waves bent by other waves, through the whole vehicle.
@@ -399,7 +399,7 @@ const SURFACE = (lv: number): string => `
   aRough = clamp(aRough + hard * (t.g - 0.5) * 0.3, 0.04, 1.0);
   aBump = (t.g - 0.5) * (hard > 0.5 ? 0.0016 : 0.0035) * step(0.3, vHow.x) - t.b * hard * 0.0016;
   // Rain streaks down the sides, grime in the corners.
-  col *= 1.0 - side * smoothstep(0.52, 0.85, run) * 0.3 * hard;
+  col *= 1.0 - side * smoothstep(0.5, 0.95, run * (0.6 + 0.7 * far.g)) * 0.24 * hard;
   col *= mix(0.55, 1.0, smoothstep(0.1, 0.75, aSky));
   // Paint gone from the edges, and scratched off here and there: primer round it, bare steel in the middle.
   float worn = vKit.x * (0.1 + 0.5 * blotch + 0.62 * t.g) + t.b * (0.42 + 0.45 * vKit.x) * smoothstep(0.42, 0.7, far.r);
@@ -423,7 +423,7 @@ const SURFACE = (lv: number): string => `
     ash = mix(ash, vec3(0.16, 0.155, 0.15), step(1.5, uState.w) * smoothstep(0.55, 0.9, face.y * far.r * 1.5) * 0.5);
     col = mix(col, ash, gone * 0.96); aRough = mix(aRough, 0.97, gone); aMetal *= 1.0 - gone; aGlow *= 1.0 - gone;
   }
-  diffuseColor.rgb = col;
+  diffuseColor.rgb = col * (1.0 - 0.4 * uNight);
 `;
 
 function material(live: Live, lv: number): MeshStandardMaterial {
@@ -495,6 +495,7 @@ export class ArmyVehicle {
       shape.position.set(-at[0], -at[1], -at[2]);
       g.add(shape);
       this.pieces.set(name, g);
+      if (name === 'radar') radars.add(g);
     }
     // A turret is handed over by itself (it can be blown off); everything else rides on what it's fixed to.
     for (const [name, g] of this.pieces) {
@@ -588,7 +589,7 @@ export class ArmyVehicle {
   /** Move it on `metres` (its wheels' radius `r`), the front wheels turned `steer` (rad, + left), turning by `yaw` (rad, + right) with tracks `half` m out. */
   drive(metres: number, r: number, steer: number, yaw = 0, half = 1.5): void {
     const v = this.live.move.value;
-    v.x = (v.x - metres / r) % (Math.PI * 2);
+    v.x = (v.x - metres / (r || 0.4)) % (Math.PI * 2);
     v.y = steer;
     v.z = (v.z + metres + yaw * half) % 1000;
     v.w = (v.w + metres - yaw * half) % 1000;
@@ -608,14 +609,30 @@ export class ArmyVehicle {
   /** How knocked about: 0 fine, up to 1 burning, 2 a burnt-out wreck. */
   hurt(k: number): void {
     this.live.state.value.w = k;
-    this.live.state.value.z = Math.min(1, k * 1.2);
+    // Thick armour burns black but hardly bends.
+    this.live.state.value.z = Math.min(1, k * 1.2) * (THICK.has(this.id) ? 0.22 : 0.9);
   }
 
   dispose(): void {
+    const r = this.pieces.get('radar');
+    if (r) radars.delete(r);
     for (const m of this.mats) {
       all.delete(m);
       m.dispose();
     }
+  }
+}
+
+/** Armour too thick to crumple. */
+const THICK = new Set(['tank', 'apc', 'mrap', 'flak', 'dozer']);
+
+/** Every radar on the map, and one turn of them all on by `dt` seconds. */
+const radars = new Set<Group>();
+export function turnRadars(dt: number): void {
+  for (const r of radars) {
+    if (!r.parent?.visible || armyOf(r.children[0])?.live.state.value.w === 2) continue;
+    r.rotation.y = (r.rotation.y - dt * 1.9) % (Math.PI * 2);
+    r.updateMatrixWorld();
   }
 }
 

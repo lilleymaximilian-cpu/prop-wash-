@@ -653,7 +653,7 @@ def wheel(name, r, w, rim, blocks=20, tread='block', nuts=8, hubcap='reduction',
 def put_wheel(name, x, y, z, kind, r=None):
     """Stand a wheel at both sides: kind 1 rolls, 2 steers too."""
     for s in (1, -1):
-        MODEL.places.append([name, s * x, y, z, kind, s < 0])
+        MODEL.places.append([name, s * x, y, z, kind, s < 0] + ([r] if r and kind == 3 else []))
     MODEL.muddy.append([x, y, z, (r or y) * 1.45])
 
 
@@ -993,6 +993,170 @@ def spare(x, y, z, r, w):
         bolt((-h * .52 - .01, 0, 0), (-1, 0, 0), .035, .03, STEEL)
 
 
+# ---- Bodywork --------------------------------------------------------------
+
+def plate(P, t, mat, b=.008, inset=0, lift=0, out=None, wear=1.0, soft=SOFT, mid=(0, 1.0, 0)):
+    """
+    A panel lying on a flat face: P are the face's corners in order (anywhere in
+    space), t its thickness. It faces away from the vehicle's middle, or along out.
+    """
+    from shapely.geometry import Polygon
+    P = np.asarray(P, float); c = P.mean(0); n = newell(P); n /= np.linalg.norm(n)
+    if n @ (np.asarray(out, float) if out is not None else c - np.asarray(mid, float)) < 0: n = -n
+    u = P[1] - P[0]; u -= n * (u @ n); u /= np.linalg.norm(u); v = np.cross(u, n)
+    q = np.stack([(P - c) @ u, (P - c) @ v], 1)
+    if inset:
+        g = Polygon(q).buffer(-inset, join_style=2, mitre_limit=4)
+        if g.is_empty: return
+        if g.geom_type != 'Polygon': g = max(g.geoms, key=lambda k: k.area)
+        q = np.array(g.exterior.coords)[:-1]
+    with at(*(c + n * lift), m=np.stack([u, n, v], 1)): prism(q, 'y', 0, t, mat, b, soft, wear=wear)
+
+
+def pane(P, inset=0, mat=GLASS, frame=.03, **k):
+    """A window on a flat face: a rubber (or painted) surround and the glass set in it."""
+    if LV < 2: plate(P, .014, RUBBER, .004, inset, **k)
+    plate(P, .018, mat, .002, inset + frame, wear=0, **k)
+
+
+def lid(P, inset=0, t=.018, gap=.012, mat=PAINT, b=.007, **k):
+    """A door or cover on a flat face, its shut line all round it."""
+    if LV < 2: plate(P, .003, GAP, 0, inset - gap if inset else 0, wear=0, **k)
+    plate(P, t, mat, b, inset if inset else gap, **k)
+
+
+def around(f, pts):
+    """Corners given as (z, y) on the side at x = f, or x = f(z, y) if it leans."""
+    return [(f(z, y) if callable(f) else f, y, z) for z, y in pts]
+
+
+def arch(z, y, r, x0, x1, a0, a1, t=.025, mat=PAINT, n=9):
+    """A curved mudguard over a wheel, from angle a0 to a1 (degrees up from the back)."""
+    k = (n, 6, 4)[LV]; th = np.radians(np.linspace(a0, a1, k))
+    pr = [(z + math.cos(a) * r, y + math.sin(a) * r) for a in th] + [(z + math.cos(a) * (r + t), y + math.sin(a) * (r + t)) for a in th[::-1]]
+    prism(pr, 'x', x0, x1, mat, .005, soft=.75)
+
+
+def bay(z, y, r, n=10, a0=0, a1=180):
+    """The points of a wheel arch cut up into a side outline, front to back (z, y)."""
+    k = (n, 7, 5)[LV]
+    return [(z - math.cos(a) * r, y + math.sin(a) * r) for a in np.radians(np.linspace(a0, a1, k))]
+
+
+def mirror_arm(x, y, z, up=.5, out=.24, w=.2, h=.36):
+    """A lorry's door mirror on its bracket (offside; mirrored for the other)."""
+    tube([(x, y, z), (x + out, y + .03, z - .06), (x + out, y + up, z - .06), (x, y + up - .04, z)], .011, GUNMETAL, 6, round_=.05)
+    with at(x + out, y + up * .5, z - .05, ry=-12): box(0, 0, 0, w, h, .045, GUNMETAL, .02); box(0, 0, .024, w * .86, h * .9, .004, CHROME, 0)
+
+
+def ladder(p0, p1, w, n, side=(1, 0, 0), r=.014, mat=GUNMETAL):
+    """Two rails and n rungs from p0 to p1."""
+    p0, p1, a = (np.asarray(q, float) for q in (p0, p1, side))
+    for s in (-1, 1): tube([p0 + a * s * w / 2, p1 + a * s * w / 2], r, mat, 6)
+    for i in range(n if LV < 2 else 0): q = p0 + (p1 - p0) * (i + .5) / n; tube([q - a * w / 2, q + a * w / 2], r * .85, mat, 6)
+
+
+def chassis(z0, z1, y, axles, r, x=1.1, w=.4, springs=True):
+    """A lorry's ladder frame with its axles; axles are z positions."""
+    for s in both():
+        prism([(z0, y - .11), (z1, y - .11), (z1, y + .11), (z0, y + .11)], 'x', w - .04, w + .04, GUNMETAL, .008)
+        if LV == 0: bolts((w + .042, y + .05, z0 + .3), (w + .042, y + .05, z1 - .2), int((z1 - z0) / .28), (1, 0, 0), .013, GUNMETAL)
+        for z in axles:
+            leaf(w + .11, r + .1, z, 1.15, w=.09); rod((w + .12, r, z + .16), (w + .02, y + .1, z + .3), .035, PAINT2, 10)
+    n = int((z1 - z0) / 1.1)
+    for i in range(n + 1): box(0, y, z0 + .06 + (z1 - z0 - .12) * i / n, w * 2 - .06, .16, .09, GUNMETAL, .006)
+    for z in axles: axle(r, z, x - .12, .065, diff=.0)
+    a = sorted(axles)
+    for p, q in zip(a, a[1:]): rod((0, r + .06, p + .2), (0, r + .06, q - .2), .045, STEEL, 8)
+
+
+def chevrons(x0, x1, y, z, h, n, out=1):
+    """A striped warning board across the back (or front)."""
+    w = (x1 - x0) / n
+    box((x0 + x1) / 2, y, z, x1 - x0, h, .012, YELLOW, .002)
+    if LV == 2: return
+    for i in range(n):
+        a = x0 + i * w; k = h * .5
+        q = [(a, y - h / 2), (a + w * .5, y - h / 2), (min(x1, a + w * .5 + k), y + h / 2), (min(x1, a + k), y + h / 2)]
+        plate([(p, r, z + out * .0065) for p, r in q], .001, BLACK, 0, out=(0, 0, out), wear=0)
+
+
+def cab_glass(A, T, inset=.09, split=0):
+    """A windscreen on the face with bottom corners A and top corners T (left, right), in one pane or two."""
+    A, T = np.asarray(A, float), np.asarray(T, float)
+    if not split: return pane([A[0], A[1], T[1], T[0]], inset)
+    m0, m1 = (A[0] + A[1]) / 2, (T[0] + T[1]) / 2; k = (A[1] - A[0]) * .0
+    pane([A[0], m0 - k, m1 - k, T[0]], inset * .62); pane([m0 + k, A[1], T[1], m1 + k], inset * .62)
+
+
+def wipers(A, T, n=2, lift=.03):
+    """Wiper arms parked on a windscreen."""
+    if LV: return
+    A, T = np.asarray(A, float), np.asarray(T, float); up = T.mean(0) - A.mean(0); ax = A[1] - A[0]; nr = np.cross(ax, up); nr /= np.linalg.norm(nr); nr = nr if nr[2] < 0 else -nr
+    for i in range(n):
+        o = A[0] + ax * ((i + .32) / n) + up * .1 + nr * lift; e = o + up * .52 + ax / n * .33
+        tube([o, e], .009, BLACK, 5); d = (up / np.linalg.norm(up)) * .24
+        tube([e - d + ax * .0, e + d * .75], .011, RUBBER, 4)
+        with at(*o): box(0, 0, 0, .05, .05, .04, GUNMETAL, .01)
+
+
+def cab_door(x, z0, z1, y0, ysill, ytop, zt0, zt1, wtop=None, steps=2, mat=PAINT):
+    """A lorry cab's side (offside): door with window, handle, grab rail, hinges and steps; the wall leans in from the sill to wtop."""
+    w = wtop or x
+    lid([(x, y0, z0), (x, y0, z1), (x, ysill, z1), (x, ysill, z0)], .0, t=.016, out=(1, 0, 0), mat=mat)
+    f = lambda z, y: x - (y - ysill) / (ytop - ysill) * (x - w)
+    pane(around(f, [(z0 + .06, ysill + .05), (z1 - .06, ysill + .05), (zt1 - .06, ytop - .06), (zt0 + .06, ytop - .06)]), .0, out=(1, 0, 0))
+    box(x + .03, ysill - .12, z1 - .16, .02, .035, .15, GUNMETAL, .006); box(x + .02, ysill - .12, z1 - .16, .02, .07, .2, mat, .008)
+    handle((x + .01, y0 + .25, z1 + .06), (x + .01, ysill + .35, z1 + .06), (1, 0, 0), .013, lift=.06)
+    if LV == 0:
+        for y in (y0 + .16, ysill - .14): box(x + .025, y, z0 + .03, .03, .05, .1, mat, .008); rod((x + .035, y - .045, z0 - .012), (x + .035, y + .045, z0 - .012), .014, STEEL, 7)
+        lid([(x + .016, y0 + .1, z0 + .14), (x + .016, y0 + .1, z1 - .3), (x + .016, ysill - .22, z1 - .3), (x + .016, ysill - .22, z0 + .14)], 0, t=.006, out=(1, 0, 0), gap=.004, mat=mat, b=.006)
+    for i in range(steps):
+        y = y0 - .2 - i * .3
+        box(x - .08, y, (z0 + z1) / 2 + .05, .2, .035, .5, GUNMETAL, .006)
+        for z in (-.24, .24): box(x - .1, y + .15, (z0 + z1) / 2 + .05 + z, .03, .3, .035, GUNMETAL, .004)
+
+
+def bed_side(x, z0, z1, y0, y1, n, mat=PAINT, t=.04):
+    """A lorry bed's drop side: planked steel panel with posts and catches."""
+    box(x, (y0 + y1) / 2, (z0 + z1) / 2, t, y1 - y0, z1 - z0, mat, .01)
+    L = (z1 - z0) / n
+    for i in range(n + 1): box(x + t * .5 + .012, (y0 + y1) / 2 - .02, z0 + i * L, .05, y1 - y0 + .06, .075, mat, .01)
+    if LV == 2: return
+    for i in range(n):
+        for k in (.27, .73):
+            y = y0 + (y1 - y0) * k; plate([(x + t / 2, y - .1, z0 + i * L + .08), (x + t / 2, y - .1, z0 + (i + 1) * L - .08), (x + t / 2, y + .1, z0 + (i + 1) * L - .08), (x + t / 2, y + .1, z0 + i * L + .08)], .012, mat, .01, out=(1, 0, 0))
+        if LV == 0:
+            box(x + t * .5 + .03, y1 - .06, z0 + (i + .5) * L, .03, .12, .05, GUNMETAL, .006); hinge((x + t * .5 + .02, y0 - .005, z0 + (i + .5) * L), (0, 0, 1), .018, .2)
+
+
+def tilt(x, y0, y1, z0, z1, hoops, mat=CANVAS, sag=.05, side_lace=True):
+    """A canvas cover stretched over hoops: it dips between them, bellies at the sides, and is laced down."""
+    n = ((hoops - 1) * 4 + 1, (hoops - 1) * 2 + 1, hoops)[LV]; rings = []; r = .24
+    prof = []
+    k = (6, 3, 2)[LV]
+    for a in np.linspace(0, math.pi / 2, k): prof.append((x - r + math.cos(a) * r, y1 - r + math.sin(a) * r))
+    prof += [(-a, b) for a, b in prof[::-1]]
+    base = [(x + .012, y0), (x + .008, (y0 + y1) / 2)]
+    prof = base + prof + [(-a, b) for a, b in base[::-1]]
+    for i in range(n):
+        t = i / (n - 1); f = (t * (hoops - 1)) % 1; d = sag * math.sin(f * math.pi) ** 1.0 if 0 < f < 1 else 0
+        ring = []
+        for j, (a, b) in enumerate(prof):
+            top = max(0, (b - y0) / (y1 - y0)); w = d * (top ** 2) * (.4 + .6 * (1 - abs(a) / x)); inx = d * .55 * math.sin(math.pi * min(1, top)) * (1 if a > 0 else -1)
+            ring.append((a - inx, b - w, z0 + (z1 - z0) * t))
+        rings.append(ring)
+    loft(rings[::-1], mat, .004, soft=.6, wear=0)
+    if LV == 0:
+        for s in (-1, 1):
+            tube([(s * (x + .02), y0 + .05, z0), (s * (x + .02), y0 + .05, z1)], .012, STRAP, 5)
+            for i in range(int((z1 - z0) / .3)):
+                z = z0 + .15 + i * .3; tube([(s * (x + .022), y0 + .05, z), (s * (x + .035), y0 - .08, z + .06), (s * (x + .022), y0 + .05, z + .12)], .006, STRAP, 4)
+        for i in range(hoops):
+            z = z0 + (z1 - z0) * i / (hoops - 1)
+            tube([(x + .016, y0 + .02, z), (x + .012, y1 - r, z), (x - r * .29, y1 - r * .29 + .003, z), (x - r, y1 + .012, z), (-x + r, y1 + .012, z), (-x + r * .29, y1 - r * .29 + .003, z), (-x - .012, y1 - r, z), (-x - .016, y0 + .02, z)], .013, mat, 6, round_=.06)
+
+
 # ---- Finishing -------------------------------------------------------------
 
 def split_long(P, A, F, L):
@@ -1055,9 +1219,10 @@ def finish(m, extra=None, ground=True, sky=None, lv=0, keep_hidden=False):
         occF = np.vstack([occF, extra[1] + len(P)]); occP = np.vstack([P, extra[0]])
     mesh = trimesh.Trimesh(occP, occF, process=False)
     if not keep_hidden:
+        own = trimesh.Trimesh(P, solid_, process=False)     # (not what's hidden by a turret: that turns)
         c = P[F].mean(1); fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True)
         see = np.zeros(len(F), bool)
-        for q in (c, P[F[:, 0]] * .9 + c * .1, P[F[:, 1]] * .9 + c * .1, P[F[:, 2]] * .9 + c * .1): see |= cast(mesh, q, fn, 40, 1, False)[1]
+        for q in (c, P[F[:, 0]] * .9 + c * .1, P[F[:, 1]] * .9 + c * .1, P[F[:, 2]] * .9 + c * .1): see |= cast(own, q, fn, 40, 1, False)[1]
         F = F[see]
     A = np.column_stack([N, mat, edge, hb])
     if lv < 2: P, A, F = split_long(P, A, F, (.42, 1.1)[lv])
@@ -1069,6 +1234,10 @@ def finish(m, extra=None, ground=True, sky=None, lv=0, keep_hidden=False):
     used, F = np.unique(F, return_inverse=True); F = F.reshape(-1, 3); first = first[used]
     P, N, mat, edge, hb = P[first], N[first], mat[first], edge[first], hb[first]
     ao, _ = cast(mesh, P, N, (56, 40, 32)[lv], .9, ground)
+    # A dark corner on a big triangle would smear right across it: even those out with what's round them.
+    e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); L = np.linalg.norm(P[e[:, 0]] - P[e[:, 1]], axis=1); w = np.bincount(e.ravel(), np.repeat(L, 2), len(P)); k = np.maximum(np.bincount(e.ravel(), minlength=len(P)), 1)
+    near = np.bincount(e[:, 0], ao[e[:, 1]], len(P)) + np.bincount(e[:, 1], ao[e[:, 0]], len(P)); near /= k
+    big_ = np.clip((w / k - .1) / .3, 0, 1); ao = np.maximum(ao, ao * (1 - big_) + (near * .5 + .5) * big_ * .92)
     return dict(P=P, N=N, F=F, mat=mat.astype(int), edge=edge, hub=hb.astype(int), ao=ao)
 
 
@@ -1109,7 +1278,7 @@ def make(name, build, turret_centre=None):
             M = levels[lv]; done = {k: q.done() for k, q in M.pieces.items()}
             # Everything as it stands, to work out what's in shadow.
             X, XF, n = [], [], 0
-            for nm, x, y, z, kd, flip in M.places:
+            for nm, x, y, z, kd, flip, *_ in M.places:
                 q = done[nm]
                 if q is None: continue
                 p = q['P'] * ([-1, 1, -1] if flip else [1, 1, 1]) + [x, y, z]; X.append(p); XF.append(q['F'] + n); n += len(p)

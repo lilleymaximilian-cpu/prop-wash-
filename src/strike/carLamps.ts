@@ -26,8 +26,6 @@ const GLOW = 4;
 type Lamp = readonly [x: number, y: number, z: number, w: number, h: number, kind: number];
 
 const pair = (x: number, y: number, z: number, w: number, h: number, kind: number): Lamp[] => [[x, y, z, w, h, kind], [-x, y, z, w, h, kind]];
-/** A usual back end: a tail lamp each side with a white one inside it. */
-const back = (x: number, y: number, z: number, w = 0.16, h = 0.1): Lamp[] => [...pair(x, y, z, w, h, TAIL), ...pair(x - w * 0.5 - 0.045, y, z, 0.07, h * 0.8, REVERSE)];
 const front = (x: number, y: number, z: number, w = 0.24, h = 0.16): Lamp[] => pair(x, y, z, w, h, HEAD);
 
 /** By kind of vehicle (strike/vehicle.ts KINDS). */
@@ -39,15 +37,15 @@ const LAMPS: Record<string, readonly Lamp[]> = {
   armedCar: [...pair(0.8, 0.98, 2.37, 0.16, 0.22, GLOW), ...pair(0.82, 0.86, 2.42, 0.2, 0.07, REVERSE), [0, 1.735, 2.13, 0.42, 0.02, BRAKE], ...front(0.72, 0.9, -2.38, 0.28, 0.1)],
   policeTruck: [...pair(1.02, 1.17, 3.065, 0.11, 0.11, GLOW), ...pair(1.02, 1.035, 3.065, 0.11, 0.07, REVERSE), [0, 2.53, 2.965, 0.4, 0.025, BRAKE], ...front(0.75, 1.16, -3.06, 0.17, 0.17)],
   jeep: [...pair(0.93, 0.83, 2.21, 0.13, 0.09, GLOW), ...pair(0.83, 0.83, 2.21, 0.05, 0.09, REVERSE), ...front(0.585, 0.92, -2.23, 0.17, 0.17)],
-  technical: [...back(0.8, 1.0, 2.61), [0, 1.98, 0.85, 0.3, 0.03, BRAKE]],
+  technical: [...pair(0.72, 0.84, 2.62, 0.11, 0.2, GLOW), ...pair(0.62, 0.84, 2.62, 0.05, 0.2, REVERSE), ...front(0.59, 0.84, -2.61, 0.25, 0.15)],
   offroader: [...pair(0.86, 1.35, 2.125, 0.12, 0.2, TAIL), ...pair(0.86, 1.2, 2.125, 0.1, 0.06, REVERSE), [0, 2.05, 2.21, 0.5, 0.04, BRAKE]],
   bus: [...pair(1.07, 1.7, 5.475, 0.15, 0.15, TAIL), ...pair(1.07, 1.26, 5.475, 0.15, 0.15, TAIL), ...pair(1.07, 1.04, 5.475, 0.13, 0.13, REVERSE), ...front(0.98, 0.91, -5.45, 0.24, 0.14)],
-  truck: back(1.0, 1.2, 3.88),
-  tanker: back(1.0, 1.2, 4.15),
-  mrap: back(1.05, 1.6, 2.75),
-  apc: back(1.2, 1.9, 3.66),
-  tank: back(1.45, 1.42, 3.27),
-  sam: back(1.0, 1.3, 3.95),
+  truck: [...pair(0.95, 0.96, 4.03, 0.26, 0.12, GLOW), ...pair(0.77, 0.96, 4.02, 0.05, 0.12, REVERSE), ...front(0.98, 1.19, -4.04, 0.19, 0.19)],
+  tanker: [...pair(0.98, 0.8, 4.41, 0.28, 0.1, GLOW), ...pair(0.79, 0.8, 4.4, 0.05, 0.1, REVERSE), ...front(0.99, 0.82, -4.52, 0.17, 0.17)],
+  mrap: [...pair(1.06, 1.5, 3.18, 0.22, 0.12, GLOW), ...pair(0.9, 1.5, 3.17, 0.05, 0.12, REVERSE), ...front(0.86, 1.24, -3.28, 0.23, 0.23)],
+  apc: [...pair(1.16, 1.5, 3.85, 0.2, 0.11, GLOW), ...pair(1.01, 1.5, 3.84, 0.05, 0.11, REVERSE), ...front(0.98, 1.74, -3.67, 0.17, 0.17)],
+  tank: [...pair(1.4, 1.36, 3.65, 0.22, 0.1, GLOW), ...pair(1.24, 1.36, 3.64, 0.05, 0.1, REVERSE), ...front(1.42, 1.3, -3.24, 0.15, 0.15)],
+  sam: [...pair(0.98, 1.02, 4.18, 0.26, 0.11, GLOW), ...pair(0.8, 1.02, 4.17, 0.05, 0.11, REVERSE), ...front(1.0, 0.88, -4.55, 0.17, 0.17)],
 };
 
 /** Most lamps lit at once, and how far off (m) they're still worth drawing. */

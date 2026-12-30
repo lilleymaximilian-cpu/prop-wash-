@@ -39,7 +39,7 @@ import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
 import { hatchbackTail, loadHatchback } from './strike/hatchback';
-import { ARMY, armyLamps, armyReady, loadArmy, setArmyLight } from './strike/army';
+import { ARMY, armyLamps, armyReady, loadArmy, setArmyLight, turnRadars } from './strike/army';
 import { isPoliceCar, loadPoliceCars, policeCarTail, setPoliceCarLight } from './strike/policeCars';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
 import { loadCops } from './police/bodies';
@@ -1944,6 +1944,7 @@ function frame(now: number): void {
     }
   }
   strike.setView(rig.camera, map.bankView.sealed ? 40 : scene.fog instanceof Fog ? scene.fog.far : Infinity, map.bankView);
+  turnRadars(dt);
   strike.update((coop.active || onTitle ? dt : uiOpen() ? 0 : dt * strikeTimeScale()) * (ragdollTest?.timeScale ?? 1), now / 1000);
   strike.playFootball(uiOpen() && !coop.active ? 0 : dt, rig.camera.position, walking && walkerDeadFor === null ? walker.pos : null);
   updatePumpFires(dt);
