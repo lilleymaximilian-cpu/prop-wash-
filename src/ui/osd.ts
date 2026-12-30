@@ -212,7 +212,7 @@ export class Osd {
     const now = performance.now() / 1000;
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    const mode = i.heli ? (i.heli.gunner ? 'DOOR GUNNER' : 'HELICOPTER') : i.car ? `${i.car.passenger ? 'PASSENGER' : i.car.name ?? 'DRIVING'} · ${i.car.tank && i.car.view === 'BONNET' ? 'GUN SIGHT' : i.car.view}` : i.foot ? `ON FOOT · ${i.foot.view === 'FIRST PERSON' ? '1P' : '3P'}` : `DRONE · ${i.drone.angleMode ? 'ANGLE' : 'ACRO'} · ${i.camera.toUpperCase()}`;
+    const mode = i.heli ? (i.heli.gunner ? 'DOOR GUNNER' : 'HELICOPTER') : i.car ? `${i.car.passenger ? 'PASSENGER' : 'DRIVING'} · ${i.car.tank && i.car.view === 'BONNET' ? 'GUN SIGHT' : i.car.view}` : i.foot ? `ON FOOT · ${i.foot.view === 'FIRST PERSON' ? '1P' : '3P'}` : `DRONE · ${i.drone.angleMode ? 'ANGLE' : 'ACRO'} · ${i.camera.toUpperCase()}`;
     const kind = mode.split(' · ')[0]!;
     if (kind !== this.mode) {
       this.mode = kind;
@@ -240,7 +240,7 @@ export class Osd {
     } else if (i.car) {
       if (i.car.passenger && i.car.tank) help = `GUNNER WITH P${i.car.passenger}\n${(i.car.arms ?? '').replace('RB /', 'RT /').replace('LB /', 'LT /')}\nA / R: CHANGE SEAT · Y / C: GUN SIGHT · D-PAD → / G: GET OUT`;
       else if (i.car.passenger) help = `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`;
-      else help = `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? i.car.arms : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.trick ? `\nX / E: ${i.car.trick}` : ''}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`;
+      else help = `${i.car.name ? `${i.car.name}\n` : ''}RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? i.car.arms : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.trick ? `\nX / E: ${i.car.trick}` : ''}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`;
       this.setWeapon(i.car.ammo ?? (i.car.name ? i.car.name : i.car.bus ? 'BUS' : 'CAR'), pad(Math.round(i.car.kmh), 3), 'KM/H', '', null);
       this.setHealth(i.car.hp ?? null);
     } else if (i.foot) {

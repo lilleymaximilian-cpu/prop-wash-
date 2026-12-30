@@ -740,7 +740,7 @@ export class Coop {
       if (!a || !b) return;
       this.hooks.gunfire(a, b, from, msg.s === 1, heaviness(msg.h));
       room.send({ ...msg, from }, from);
-    } else if (msg.t === 'rl-s' || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-')) {
+    } else if (msg.t === 'rl-s' || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('mv-')) {
       room.send({ ...msg, from }, from);
       this.hooks.game(msg, from);
     } else if (msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-') || msg.t.startsWith('rl-')) {
@@ -829,7 +829,7 @@ export class Coop {
         break;
       }
       default:
-        if ((msg.t.startsWith('rl-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) && from !== this.me) this.hooks.game(msg, from);
+        if ((msg.t.startsWith('rl-') || msg.t.startsWith('sb-') || msg.t.startsWith('wl-') || msg.t.startsWith('hx-') || msg.t.startsWith('mv-') || msg.t.startsWith('zb-') || msg.t.startsWith('rv-') || msg.t.startsWith('po-') || msg.t.startsWith('bk-')) && from !== this.me) this.hooks.game(msg, from);
     }
   }
 

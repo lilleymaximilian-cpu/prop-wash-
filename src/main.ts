@@ -2159,7 +2159,7 @@ function frame(now: number): void {
     soundOff: !sound.running,
     heli: flying || gunner ? { kmh: heli.speed * 3.6, alt: heli.pos.y - strike.floorBelow(heli.pos), rotor: heli.spool, gunner, weapons: gunner ? (cabinSeat >= 0 ? 'IN THE BACK' : 'DOOR GUN') : heli.kind === 'lifter' ? (heli.lit ? 'RAMP UP' : 'RAMP DOWN') : !heli.armed ? (heli.lit ? 'SEARCHLIGHT ON' : 'SEARCHLIGHT OFF') : !heliArmed ? 'WEAPONS OFF' : rocketReload > 0 ? `ROCKETS RELOADING ${Math.ceil(rocketReload)}` : `ROCKETS ${rocketsLeft}` } : null,
     car: driving
-      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !race.active, ammo: car.isTank ? armsLine(car) : driveGun ? ammoLine() : undefined, tank: car.isTank, arms: armsHelp(car), trick: trickHelp(), name: traits(car.kind).borrowed ? config.cars[carId()].label.toUpperCase() : undefined, bus: car.kind === 'bus' }
+      ? { kmh: car.kmh, view: carView === 'bonnet' ? 'BONNET' : 'CHASE', canGetOut: !race.active, ammo: car.isTank ? armsLine(car) : driveGun ? ammoLine() : undefined, tank: car.isTank, arms: armsHelp(car), trick: trickHelp(), name: traits(car.kind).borrowed ? config.cars[carId()].label.toUpperCase() : undefined, hp: traits(car.kind).borrowed || car.isTank ? Math.max(1, Math.ceil((vehicleHp / vehicleMax()) * 100)) : undefined, bus: car.kind === 'bus' }
       : ride && riding
         ? { kmh: Math.abs(ride.forwardSpeed) * 3.6, view: carView === 'bonnet' ? 'SEAT' : 'CHASE', canGetOut: true, passenger: riding.car, tank: inTank() === 'gunner', arms: armsHelp(ride), ammo: inTank() === 'gunner' ? armsLine(ride) : ammoLine(), hp: Math.max(0, Math.ceil(walkerHp)) }
         : null,
@@ -2497,8 +2497,8 @@ function dieInVehicle(message: string, from: Vector3, speed: number, by: number,
     leaveGunnerSeat();
   } else if (driving && robotHome) {
     // Only the robot's gone: you're stood where you left yourself.
+    carWear = 2;
     car.setLook(carId(), 2);
-    car.showDamage(2);
     carGone = true;
     leaveRobot('ROBOT LOST');
     if (wreck) return;
@@ -2508,10 +2508,13 @@ function dieInVehicle(message: string, from: Vector3, speed: number, by: number,
     driving = false;
     controls.zeroThrottle();
     if (wreck) {
-      carWear = 0;
+      carWear = 2; // (a burnt-out wreck)
       car.setLook(carId(), 2);
-      car.showDamage(2);
-      window.setTimeout(() => !driving && car.setLook(), 20000);
+      window.setTimeout(() => {
+        if (driving || carWear < 2) return;
+        carWear = 0;
+        car.setLook();
+      }, 20000);
     }
   } else if (riding) {
     rideCar()?.local(0, 0, centre);
@@ -4231,12 +4234,8 @@ function resetTrick(): void {
 /** What to say as you get into one you've taken. */
 function takenLine(id: CarId): string {
   if (id === 'bus') return 'YOU HAVE THE BUS';
-  const k = traits(config.cars[id].kind);
-  const parts = [`${config.cars[id].label.toUpperCase()}${id === 'robot' ? ' ONLINE' : ' TAKEN'}`];
-  if (k.arms && k.arms.main.kind !== 'none') parts.push(`RB ${k.arms.main.name}`);
-  if (k.arms?.coax) parts.push('LB MACHINE GUN');
-  if (k.trick) parts.push(`X / E ${TRICK_LABEL[k.trick][0]}`);
-  return parts.join('  ·  ');
+  // (What its buttons do comes up below, in the driving help.)
+  return `${config.cars[id].label.toUpperCase()}${id === 'robot' ? ' ONLINE' : ' TAKEN'}`;
 }
 
 function horn(at: Vector3, kind: string): void {
@@ -5567,6 +5566,7 @@ function trackVehicleHp(): void {
   const now = flying || gunner ? 'heli' : driving ? 'car' : riding ? `ride${riding.car}` : '';
   if (now !== hpFor) {
     hpFor = now;
+    if (now === 'car' && carWear >= 2) carWear = 0;
     vehicleHp = vehicleMax() * (now === 'car' ? 1 - carWear : 1);
   }
   if (now === 'car') carWear = Math.max(0, Math.min(1, 1 - vehicleHp / vehicleMax()));

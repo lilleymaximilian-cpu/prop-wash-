@@ -170,7 +170,7 @@ export class RemoteCar {
     const n = (v: number, lo: number, hi: number): number => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
     this.upSent = n(up, -1, 1.5);
     this.special = n(special, 0, 1);
-    this.damage = n(damage, 0, 1);
+    this.damage = n(damage, 0, 2);
     armyOf(this.model)?.hurt(this.damage);
   }
 
