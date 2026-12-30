@@ -141,6 +141,18 @@ export const config = {
     armedCar: { label: 'Armed response car', kind: 'armedCar', topSpeed: 54, accel: 7.6, brake: 11, grip: 9, maxSteerDeg: 32 },
     policeTruck: { label: 'Armoured police truck', kind: 'policeTruck', topSpeed: 36, accel: 4.6, brake: 8.5, grip: 7, maxSteerDeg: 31 },
     bus: { label: 'Bus', kind: 'bus', topSpeed: 21, accel: 2, brake: 6.5, grip: 5.5, maxSteerDeg: 40 },
+    // The army's: only by taking one where it stands (see physics/traits.ts for what each is good at).
+    humvee: { label: 'Humvee (roof gun)', kind: 'humvee', topSpeed: 36, accel: 5.6, brake: 9, grip: 7.8, maxSteerDeg: 33 },
+    humveeBed: { label: 'Humvee pickup', kind: 'humveeBed', topSpeed: 38, accel: 6.2, brake: 9.2, grip: 8, maxSteerDeg: 33 },
+    humveeArmour: { label: 'Armoured Humvee', kind: 'humveeArmour', topSpeed: 30, accel: 4.2, brake: 8, grip: 7, maxSteerDeg: 32 },
+    apc: { label: 'Troop carrier', kind: 'apc', topSpeed: 27, accel: 3.6, brake: 7.5, grip: 7.2, maxSteerDeg: 33 },
+    buggy: { label: 'Desert buggy', kind: 'buggy', topSpeed: 47, accel: 9.4, brake: 10.5, grip: 8.8, maxSteerDeg: 37 },
+    truck: { label: 'Cargo truck', kind: 'truck', topSpeed: 25, accel: 3, brake: 7, grip: 6, maxSteerDeg: 35 },
+    mlrs: { label: 'Rocket artillery truck', kind: 'mlrs', topSpeed: 24, accel: 2.8, brake: 7, grip: 6, maxSteerDeg: 34 },
+    flak: { label: 'Anti-aircraft tank', kind: 'flak', topSpeed: 21, accel: 4.4, brake: 7.5, grip: 10.5, maxSteerDeg: 44 },
+    moto: { label: 'Army motorbike', kind: 'moto', topSpeed: 52, accel: 10.2, brake: 10.5, grip: 9, maxSteerDeg: 34 },
+    dozer: { label: 'Armoured bulldozer', kind: 'dozer', topSpeed: 10, accel: 3.4, brake: 6.5, grip: 11, maxSteerDeg: 46 },
+    robot: { label: 'Scout robot', kind: 'robot', topSpeed: 7, accel: 6, brake: 8, grip: 9, maxSteerDeg: 44 },
     /** Only by stealing the one at the base (not in the Hangar). */
     tank: { label: 'Tank', kind: 'tank', topSpeed: 19, accel: 4, brake: 7, grip: 11, maxSteerDeg: 44 },
   },
@@ -197,6 +209,8 @@ export const config = {
     // Not drone payloads (left out of the Hangar's list): rounds from a gun on foot, and the launcher's missile.
     rounds: { label: 'Rounds', massKg: 0, radius: 0, personnel: 0, armour: 0, cover: 0, fireball: 0 },
     missile: { label: 'Missile', massKg: 0, radius: 7, personnel: 1, armour: 1.2, cover: 0.3, fireball: 3.2 },
+    // One artillery rocket: smaller, but they come in dozens.
+    rocket: { label: 'Rocket', massKg: 0, radius: 6, personnel: 1, armour: 0.7, cover: 0.3, fireball: 2.6 },
     // A petrol pump going up (world/pumps.ts).
     pump: { label: 'Petrol pump', massKg: 0, radius: 10, personnel: 1, armour: 0.9, cover: 0.35, fireball: 4.2 },
   },
@@ -246,6 +260,7 @@ export const config = {
     points: {
       hostile: 100, vip: 500, special: 1000, gremlin: 750, hoodie: 750, scrangini: 750, glutton: 750, charva: 500, boss: 0, civilian: 0,
       bus: 0, jeep: 150, offroader: 150, technical: 250, truck: 200, tanker: 300, mrap: 350, apc: 400, sam: 500, tank: 600, helicopter: 800,
+      humvee: 250, humveeBed: 200, humveeArmour: 350, buggy: 200, mlrs: 450, flak: 500, moto: 100, dozer: 400, robot: 100,
       car: 0, van: 0, supercar: 0, bike: 0, police: 0, armedCar: 0, policeTruck: 0,
       /** The blimp: a hit that holes it, and bringing it down (on the ground, or burst by a second hit). */
       blimpHit: 200, blimp: 1200,

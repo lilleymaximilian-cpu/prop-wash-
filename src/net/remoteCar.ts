@@ -2,11 +2,12 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { dropPoliceCar } from '../strike/policeCars';
 import { dropHatchback } from '../strike/hatchback';
 import { dropTownCar } from '../strike/townCar';
-import { Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
+import { Group, Matrix4, Quaternion, Vector3, type Object3D, type Scene } from 'three';
 import { config } from '../config';
 import { paint } from '../loadout';
 import { CAR_IDS, type CarId } from '../physics/car';
 import { GROUP, type CollisionWorld } from '../physics/collision';
+import { traits } from '../physics/traits';
 import { buildInterior } from '../world/structures/carInterior';
 import { armyOf } from '../strike/army';
 import { KINDS, kickTurret, rigTurret, vehicleModel, type KindId } from '../strike/vehicle';
@@ -150,6 +151,29 @@ export class RemoteCar {
   /** 1 braking, 2 reversing, 4 lights on (added up), as last heard. */
   lamps = 0;
 
+  /** On tracks? */
+  get tracked(): boolean {
+    return !!traits(this.kind).tracked;
+  }
+
+  /** The gun's elevation as its driver sent it, and while you're its gunner; its moving part (0–1); how knocked about it is (0–1). */
+  private upSent = 0;
+  private up = 0;
+  gunUp: number | null = null;
+  special = 0;
+  private specialAt = 0;
+  damage = 0;
+  private bars: Object3D | null = null;
+
+  /** The rest of what an army vehicle's doing: gun elevation, moving part, damage. */
+  receiveMore(up: number, special: number, damage: number): void {
+    const n = (v: number, lo: number, hi: number): number => (Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0);
+    this.upSent = n(up, -1, 1.5);
+    this.special = n(special, 0, 1);
+    this.damage = n(damage, 0, 1);
+    armyOf(this.model)?.hurt(this.damage);
+  }
+
   receive(now: number, pos: number[], quat: number[], car: string, colour: number, speed = 0, turret = 0, lamps = 0): void {
     this.lamps = Number.isFinite(lamps) ? lamps : 0;
     this.setLook(car, colour);
@@ -192,7 +216,12 @@ export class RemoteCar {
       const cur = this.turret.rotation.y;
       const d = Math.atan2(Math.sin(want - cur), Math.cos(want - cur));
       this.turret.rotation.y = this.turretAim !== null ? want : cur + d * 0.25;
-      kickTurret(this.turret, this.turretKick);
+      this.up = this.gunUp ?? this.up + (this.upSent - this.up) * 0.2;
+      kickTurret(this.turret, this.turretKick, this.up);
+    }
+    if (this.specialAt !== this.special) {
+      this.specialAt += Math.max(-0.03, Math.min(0.03, this.special - this.specialAt));
+      armyOf(this.model)?.raise(this.specialAt);
     }
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);
@@ -212,6 +241,7 @@ export class RemoteCar {
     this.lastYaw = yaw;
     const ahead = this.speed * dt;
     const steer = Math.max(-0.55, Math.min(0.55, Math.atan((-turn * 2.8) / (Math.abs(ahead) + 0.02))));
+    if (this.bars) this.bars.rotation.y = army.live.move.value.y;
     army.drive(ahead, KINDS[this.kind as KindId].wheels.r, army.live.move.value.y + (steer - army.live.move.value.y) * Math.min(1, dt * 8), turn, this.half.x * 0.85);
   }
 
@@ -241,6 +271,9 @@ export class RemoteCar {
     armyOf(this.model)?.dispose();
     this.model = vehicleModel(kind, paint(colour));
     this.turret = rigTurret(this.model, kind as KindId);
+    this.bars = armyOf(this.model)?.pieces.get('bars') ?? null;
+    this.specialAt = 0;
+    this.up = 0;
     this.group.add(this.model);
     this.half.set(...KINDS[kind].half);
     if (this.collider) this.collision.world.removeCollider(this.collider, false);

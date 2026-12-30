@@ -139,6 +139,57 @@ export const KINDS = {
     turret: { draw: samLauncher, centre: [0, 3.4, 1.7], half: [0.75, 1.2, 1.4] },
     seats: [{ hip: [-0.55, 1.85, -3.0], exposed: false }, { hip: [0.55, 1.85, -3.0], exposed: false }],
   },
+  // ---- The rest of the army's: drawn from their detailed models; the box-built ones here are only stand-ins if those can't be fetched.
+  humvee: {
+    name: 'HUMVEE', hp: 0.55, half: [1.09, 0.95, 2.5], hull: jeep, speed: 12, fireAt: [0, 1.4, -1.7], secondary: 2.8,
+    wheels: { at: wheelsAt([-0.92, 0.92], [-1.65, 1.65], 0.47), r: 0.47, w: 0.32 },
+    turret: { draw: apcTurret, centre: [0, 1.88, 0.3], half: [0.55, 0.35, 0.8] },
+    seats: [{ hip: [-0.5, 0.95, -0.1], exposed: false }, { hip: [0, 2.05, 0.62], exposed: true, pose: 'stand' }],
+  },
+  humveeBed: {
+    name: 'HUMVEE', hp: 0.5, half: [1.09, 0.95, 2.5], hull: jeep, speed: 12, fireAt: [0, 1.4, -1.7], secondary: 2.8,
+    wheels: { at: wheelsAt([-0.92, 0.92], [-1.65, 1.65], 0.47), r: 0.47, w: 0.32 },
+    seats: [{ hip: [-0.5, 0.95, -0.1], exposed: false }, { hip: [-0.78, 1.15, 0.9], exposed: true }],
+  },
+  humveeArmour: {
+    name: 'ARMOURED HUMVEE', hp: 0.8, half: [1.12, 0.97, 2.5], hull: jeep, speed: 11, fireAt: [0, 1.4, -1.7], secondary: 2.8,
+    wheels: { at: wheelsAt([-0.92, 0.92], [-1.65, 1.65], 0.47), r: 0.47, w: 0.32 },
+    seats: [{ hip: [-0.5, 0.95, -0.1], exposed: false }, { hip: [0.5, 0.95, -0.1], exposed: false }],
+  },
+  buggy: {
+    name: 'DESERT BUGGY', hp: 0.3, half: [0.98, 0.85, 1.95], hull: jeep, speed: 14, fireAt: [0, 0.9, 1.2], secondary: 2.2,
+    wheels: { at: [...wheelsAt([-0.93, 0.93], [-1.42], 0.42), ...wheelsAt([-0.93, 0.93], [1.38], 0.45)], r: 0.44, w: 0.3 },
+    turret: { draw: apcTurret, centre: [0, 1.72, 0.72], half: [0.4, 0.35, 0.8] },
+    seats: [{ hip: [-0.32, 0.74, 0.1], exposed: true, pose: 'drive' }, { hip: [0.32, 0.74, 0.1], exposed: true }],
+  },
+  mlrs: {
+    name: 'ROCKET LAUNCHER', hp: 0.65, half: [1.25, 1.5, 4.2], hull: truck, speed: 8, fireAt: [0, 2.2, 2.0], secondary: 6.5, cookOff: true,
+    wheels: { at: wheelsAt([-1.09, 1.09], [-3.05, 1.55, 2.95], 0.55), r: 0.55, w: 0.4 },
+    turret: { draw: samLauncher, centre: [0, 1.7, 2.35], half: [1.1, 0.6, 2.2] },
+    seats: [{ hip: [-0.55, 1.75, -2.9], exposed: false }, { hip: [0.55, 1.75, -2.9], exposed: false }],
+  },
+  flak: {
+    name: 'ANTI-AIRCRAFT TANK', hp: 1.05, half: [1.5, 1.25, 3.15], hull: tankHull, speed: 7, fireAt: [0, 1.6, 1.4], secondary: 3.6, cookOff: true,
+    wheels: { at: [], r: 0, w: 0 },
+    turret: { draw: tankTurret, centre: [0, 1.55, 0.35], half: [1.2, 0.5, 1.5] },
+    seats: [{ hip: [-0.5, 1.1, -1.6], exposed: false }, { hip: [0, 1.6, 0.6], exposed: false }],
+  },
+  moto: {
+    name: 'MOTORBIKE', hp: 0.2, half: [0.36, 0.55, 1.05], hull: bicycle, speed: 14, fireAt: [0, 0.6, 0.1], secondary: 0,
+    wheels: { at: [[0, 0.34, -0.74], [0, 0.34, 0.74]], r: 0.34, w: 0.12 },
+    seats: [{ hip: [0, 1.0, 0.3], exposed: true, pose: 'ride' }, { hip: [0, 1.04, 0.72], exposed: true, pose: 'ride' }],
+  },
+  dozer: {
+    name: 'ARMOURED BULLDOZER', hp: 1.5, half: [1.65, 1.55, 2.9], hull: tankHull, speed: 4, fireAt: [0, 1.8, -0.8], secondary: 2.4,
+    wheels: { at: [], r: 0, w: 0 },
+    seats: [{ hip: [0, 1.75, 0.6], exposed: false }],
+  },
+  robot: {
+    name: 'SCOUT ROBOT', hp: 0.12, half: [0.32, 0.26, 0.46], hull: () => {}, speed: 3, fireAt: [0, 0.3, 0], secondary: 0,
+    wheels: { at: [], r: 0, w: 0 },
+    turret: { draw: () => {}, centre: [0, 0.34, 0.02], half: [0.12, 0.2, 0.12] },
+    seats: [],
+  },
   tank: {
     name: 'TANK', hp: 1.4, half: [1.75, 1.35, 3.6], hull: tankHull, speed: 6, fireAt: [0, 2.0, 1.5], secondary: 3.6, cookOff: true,
     wheels: { at: [], r: 0, w: 0 },
@@ -1188,10 +1239,10 @@ export function vehicleModel(kindId: KindId, paint: number): Group {
  * the front), or null for a vehicle without one.
  */
 /** Slide a rigged turret `kick` m back along its gun (the recoil when it fires). */
-export function kickTurret(pivot: Group, kick: number): void {
+export function kickTurret(pivot: Group, kick: number, up?: number): void {
   const t = pivot.children[0];
   const v = armyOf(t?.children[0]);
-  if (v) return v.gun(kick, v.live.state.value.y);
+  if (v) return v.gun(kick, up ?? v.live.state.value.y);
   if (t) t.position.z = (t.userData.z0 as number ?? 0) + kick;
 }
 

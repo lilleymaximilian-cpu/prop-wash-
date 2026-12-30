@@ -1,3 +1,4 @@
+import { smokeBetween } from '../strike/gadgets';
 import { BoxGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, Vector3, type Color, type Scene } from 'three';
 import type { CollisionWorld } from '../physics/collision';
 import type { Message } from '../net/room';
@@ -682,7 +683,7 @@ export class Police {
     dir.copy(b).sub(a);
     const d = dir.length();
     if (d < 0.2) return true;
-    return this.h.collision.rayStatic(a, dir.divideScalar(d), d - 0.3, true) === null;
+    return this.h.collision.rayStatic(a, dir.divideScalar(d), d - 0.3, true) === null && !smokeBetween(a, b);
   }
 
   /** Can no player see this spot (and is it at least `min` m from them all)? */

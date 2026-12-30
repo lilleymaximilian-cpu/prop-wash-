@@ -175,6 +175,18 @@ export class LockBox {
     this.label.textContent = locked ? 'LOCKED' : 'LOCKING';
   }
 
+  /** A plain marker at (x, y) px with `text` under it; `on`: the sights are on it. */
+  mark(x: number, y: number, on: boolean, text: string): void {
+    this.ring.style.display = 'none';
+    const b = this.box.style;
+    b.display = 'block';
+    b.left = `${x}px`;
+    b.top = `${y}px`;
+    b.width = b.height = '40px';
+    this.box.classList.toggle('locked', on);
+    this.label.textContent = text;
+  }
+
   /** Size the search ring with nothing in it. */
   searching(ringPx: number): void {
     this.box.style.display = 'none';

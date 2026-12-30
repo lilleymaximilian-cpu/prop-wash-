@@ -463,6 +463,17 @@ export const PARKED: { kind: KindId; x: number; z: number; heading: number; pain
 ];
 
 /**
+ * The army's vehicle park: one of each, stood about the base for the taking
+ * (and a motorbike up at the hilltop camp). There's never more than one of
+ * each on the map: take one and it's gone from here until it comes back.
+ */
+export const VEHICLE_PARK: typeof PARKED = [
+  // The light stuff in a row along the north wall, clear of the drone pad.
+  // The rockets by the tents, the guns in the back corner of the yard.
+  // The bulldozer outside, by the transport.
+];
+
+/**
  * Vehicles driving the roads. Military ones carry an enemy crew in every
  * seat; civilian ones carry whoever `crew` lists (driver first). Each starts
  * on the road given and then roams the whole network (see the list's end).

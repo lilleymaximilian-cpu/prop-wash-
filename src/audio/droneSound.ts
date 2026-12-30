@@ -1,3 +1,4 @@
+import type { Voice } from '../physics/traits';
 import { drillSound } from './drill';
 import { config } from '../config';
 import { mixer } from './mixer';
@@ -348,6 +349,9 @@ export class DroneSound {
    * The car's engine: `revs` 0 (idle) to 1 (redline), `load` 0–1 (how hard
    * it's being pushed: louder and brighter on the throttle). Null switches it off.
    */
+  /** The engine of what you're in, when it isn't an ordinary car's (physics/traits.ts); null for that. Set it before setEngine. */
+  voice: Voice | null = null;
+
   setEngine(revs: number | null, load = 0, speed = 0, skid = 0, heavy = false, diesel = false, v10 = false): void {
     if (!this.started) return;
     const t = this.ctx.currentTime;
@@ -358,7 +362,8 @@ export class DroneSound {
     const e = this.engine;
     this.engineMix = revs === null ? 0 : 0.6 + 0.25 * revs + 0.15 * load;
     // The tank has its own voice (a gas turbine and clanking tracks); the V8 rests.
-    this.tankVoice(revs !== null && heavy ? revs : null, load, speed);
+    const vo = this.voice;
+    this.tankVoice(revs !== null && (heavy || vo?.tracks) ? revs : null, load, speed, !heavy);
     if (revs !== null && heavy) {
       e.out.gain.setTargetAtTime(0, t, 0.08);
       e.tyres.gain.setTargetAtTime(0, t, 0.08);
@@ -381,21 +386,22 @@ export class DroneSound {
     // firing cycle (two turns of the crank), so the uneven bangs come round at rpm / 120;
     // the eight firings a cycle are the main note. A little wander keeps it alive.
     // (The bus is a big slow diesel: a low clatter that never revs past 2300.)
-    const rpm = diesel ? 620 + revs * 1700 : 800 + revs * 6200;
-    const cycle = (rpm / 120) * (1 + (Math.random() - 0.5) * 0.006);
+    const rpm = vo ? vo.idle + revs * vo.span : diesel ? 620 + revs * 1700 : 800 + revs * 6200;
+    // (Fewer cylinders than the V8 whose bangs these are: they come that much further apart.)
+    const cycle = (rpm / 120) * (vo ? vo.cyl / 8 : 1) * (1 + (Math.random() - 0.5) * 0.006);
     const fire = cycle * 8;
     e.tone.frequency.setTargetAtTime(cycle, t, 0.035);
     e.tone2.frequency.setTargetAtTime(cycle * 1.0035, t, 0.035);
     e.crank.frequency.setTargetAtTime(cycle * 2, t, 0.035);
     e.pulse.frequency.setTargetAtTime(fire, t, 0.035);
     // Muffled at idle and coasting, opening up (and getting raspier) on the throttle.
-    e.filter.frequency.setTargetAtTime(260 + revs * 1500 + load * 1300, t, 0.05);
+    e.filter.frequency.setTargetAtTime((260 + revs * 1500 + load * 1300) * (vo?.bright ?? 1), t, 0.05);
     e.boom.frequency.setTargetAtTime(90 + revs * 60, t, 0.1);
     e.rasp.frequency.setTargetAtTime(Math.min(1800, fire * 2.2), t, 0.05);
     e.rasp.gain.setTargetAtTime(2 + 6 * load * revs, t, 0.06);
     // (Just started: nothing until the starter's done.)
     const running = !real && this.ctx.currentTime >= this.crankTill;
-    e.out.gain.setTargetAtTime(running ? 0.13 + 0.06 * revs + 0.1 * load : 0, t, 0.05);
+    e.out.gain.setTargetAtTime(running && !vo?.electric ? (0.13 + 0.06 * revs + 0.1 * load) * (vo?.level ?? 1) : 0, t, 0.05);
     e.exhaust.gain.setTargetAtTime(0.03 + 0.12 * load * (0.3 + revs), t, 0.05);
     e.exhaustFilter.frequency.setTargetAtTime(fire * 1.5, t, 0.04);
     // Induction roar: a breathy band that rises with revs, only really there on the throttle.
@@ -404,7 +410,12 @@ export class DroneSound {
     // Gearbox whine with road speed, faint.
     const v = Math.min(1, Math.abs(speed) / 60);
     e.whine.frequency.setTargetAtTime(180 + Math.abs(speed) * 22, t, 0.1);
-    e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
+    if (vo?.electric) {
+      // Little electric motors: a thin whine that climbs with speed, and nothing at all standing still.
+      const s = Math.min(1, Math.abs(speed) / 7);
+      e.whine.frequency.setTargetAtTime(240 + 900 * s, t, 0.06);
+      e.whineGain.gain.setTargetAtTime(0.035 * Math.min(1, s * 3) * (0.5 + 0.5 * load), t, 0.06);
+    } else e.whineGain.gain.setTargetAtTime(0.012 * v * (0.3 + load), t, 0.1);
     // Tyre roar: low rumble that grows with road speed.
     e.tyres.gain.setTargetAtTime(0.12 * v * v, t, 0.1);
     e.tyreFilter.frequency.setTargetAtTime(250 + 500 * v, t, 0.1);
@@ -424,7 +435,7 @@ export class DroneSound {
    * rumble, and the tracks clanking over the sprockets faster as it speeds up.
    * Built the first time it's needed. Null silences it.
    */
-  private tankVoice(revs: number | null, load: number, speed: number): void {
+  private tankVoice(revs: number | null, load: number, speed: number, tracksOnly = false): void {
     const ctx = this.ctx;
     const t = ctx.currentTime;
     if (revs === null) {
@@ -487,12 +498,12 @@ export class DroneSound {
     k.whine.frequency.setTargetAtTime(620 + 1500 * spin, t, 0.25);
     k.whine2.frequency.setTargetAtTime((620 + 1500 * spin) * 1.502, t, 0.25);
     k.whineFilter.frequency.setTargetAtTime(900 + 2200 * spin, t, 0.25);
-    k.whineGain.gain.setTargetAtTime(0.018 + 0.03 * spin, t, 0.2);
+    k.whineGain.gain.setTargetAtTime(tracksOnly ? 0 : 0.018 + 0.03 * spin, t, 0.2);
     k.rush.frequency.setTargetAtTime(500 + 1400 * spin, t, 0.2);
-    k.rushGain.gain.setTargetAtTime(0.05 + 0.16 * load + 0.05 * spin, t, 0.15);
+    k.rushGain.gain.setTargetAtTime(tracksOnly ? 0 : 0.05 + 0.16 * load + 0.05 * spin, t, 0.15);
     k.rumble.frequency.setTargetAtTime(32 + 22 * spin, t, 0.2);
     k.rumbleGain.gain.setTargetAtTime(0.16 + 0.1 * load, t, 0.15);
-    k.growlGain.gain.setTargetAtTime(0.5 + 0.6 * load + 0.4 * v, t, 0.15);
+    k.growlGain.gain.setTargetAtTime((0.5 + 0.6 * load + 0.4 * v) * (tracksOnly ? 0.5 : 1), t, 0.15);
     k.clank.frequency.setTargetAtTime(Math.max(0.5, Math.abs(speed) * 2.2), t, 0.1);
     k.clankDepth.gain.setTargetAtTime(0.07 * Math.min(1, Math.abs(speed) / 2), t, 0.1);
     k.clankFilter.frequency.setTargetAtTime(800 + 600 * v, t, 0.2);
@@ -1767,6 +1778,33 @@ export class DroneSound {
       o.start(at);
       o.stop(at + 0.25);
     }
+  }
+
+  /** A lorry's air horn (or a jeep's flat one), from `level` (0–1, by how far off it is). */
+  horn(level: number, big: boolean): void {
+    if (!this.started || level < 0.01) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const out = gain(ctx, 0, this.motorBus);
+    const tone = ctx.createBiquadFilter();
+    tone.type = 'lowpass';
+    tone.frequency.value = big ? 1500 : 2300;
+    tone.connect(out);
+    for (const f of big ? [185, 233, 277] : [392, 494]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      // Air gets into the trumpets a moment late: it slides up to its note.
+      o.frequency.setValueAtTime(f * 0.93, t);
+      o.frequency.exponentialRampToValueAtTime(f, t + 0.07);
+      o.connect(tone);
+      o.start(t);
+      o.stop(t + 1.1);
+    }
+    const len = big ? 0.95 : 0.45;
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.exponentialRampToValueAtTime(0.11 * Math.min(1, level), t + 0.04);
+    out.gain.setValueAtTime(0.11 * Math.min(1, level), t + len - 0.12);
+    out.gain.exponentialRampToValueAtTime(0.0001, t + len);
   }
 
   /** A door's latch and thump, or (`big`) a motor winding a gate or garage door along. */

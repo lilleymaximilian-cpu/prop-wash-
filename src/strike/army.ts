@@ -89,7 +89,8 @@ export type LiveryId = keyof typeof LIVERIES;
 
 /** What each kind may be painted. */
 const WEARS: Record<string, readonly LiveryId[]> = {
-  jeep: ['olive', 'woodland'], truck: ['woodland', 'olive'], tanker: ['olive'], tank: ['woodland'], sam: ['woodland'], technical: ['sand'], mrap: ['desert', 'tan'], apc: ['tan', 'desert'],
+  jeep: ['olive', 'woodland'], truck: ['woodland', 'olive'], tanker: ['olive'], tank: ['woodland'], sam: ['woodland'], technical: ['sand'], mrap: ['desert', 'tan'], apc: ['tan', 'desert'], gunship: ['olive'], lifter: ['olive'],
+  humvee: ['woodland', 'olive'], humveeBed: ['olive', 'woodland'], humveeArmour: ['desert'], buggy: ['sand'], mlrs: ['woodland'], flak: ['olive'], moto: ['olive'], dozer: ['tan'], robot: ['grey'],
 };
 /**
  * A vehicle's paint is one number like any other car's, so it stays the same
@@ -140,7 +141,7 @@ interface Model {
 }
 
 /** The ones with a model: tools/army/v_<name>.py. */
-export const ARMY = ['jeep', 'technical', 'truck', 'tanker', 'mrap', 'apc', 'sam', 'tank'] as const;
+export const ARMY = ['jeep', 'technical', 'truck', 'tanker', 'mrap', 'apc', 'sam', 'tank', 'gunship', 'lifter', 'humvee', 'humveeBed', 'humveeArmour', 'buggy', 'mlrs', 'flak', 'moto', 'dozer', 'robot'] as const;
 
 const models = new Map<string, Model>();
 const wear = { value: null as Texture | null };
@@ -593,6 +594,12 @@ export class ArmyVehicle {
     v.y = steer;
     v.z = (v.z + metres + yaw * half) % 1000;
     v.w = (v.w + metres - yaw * half) % 1000;
+  }
+
+  /** A bulldozer's blade lifted (0–1). */
+  raise(k: number): void {
+    const blade = this.pieces.get('blade');
+    if (blade) blade.rotation.x = k * 0.42;
   }
 
   lamps(head: number, tail: number): void {

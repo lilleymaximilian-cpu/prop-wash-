@@ -2,6 +2,7 @@
 
 
 def build():
+    MODEL.info['room'] = [1.26, 1.33, 3.32, -1.42, 4.08]    # you can see (and sit) in under the canvas
     AX = (-3.1, .9, 2.5)
     chassis(-4.0, 4.05, .86, AX, .55, 1.1)
     MODEL.sooty.append([1.05, 2.3, -1.85, .5])
@@ -95,8 +96,9 @@ def build():
     box(0, .8, 4.06, .3, .22, .06, GUNMETAL, .012); tube([(0, .85, 4.09), (0, .88, 4.2), (0, .8, 4.26), (0, .73, 4.2), (0, .74, 4.1)], .028, GUNMETAL, 8)
     shackle(.55, .84, 4.06, 1); shackle(-.55, .84, 4.06, 1)
     # --- Canvas, open at the back with its flap rolled up
-    top = 3.28; tilt(1.24, F + .6, top, B0 + .02, B1 - .04, 6)
-    box(0, F + 1.18, B1 - .034, 2.24, 1.05, .012, GAP, 0); roll((-1.0, top - .16, B1 + .02), (1.0, top - .16, B1 + .02), .085, CANVAS, 3)
+    top = 3.28; tilt(1.24, F + .6, top, B0 + .02, B1 - .04, 6, open_=LV == 0)
+    if LV: box(0, F + 1.18, B1 - .034, 2.24, 1.05, .012, GAP, 0)
+    roll((-1.0, top - .16, B1 + .02), (1.0, top - .16, B1 + .02), .085, CANVAS, 3)
     for s in both(): 
         prism([(1.24, F + .6), (.98, F + .6), (1.06, F + 1.1), (.86, top - .12), (1.1, top - .1), (1.22, top - .3)], 'z', B1 - .03, B1 + .0, CANVAS, .008)
         if LV == 0: tube([(1.0, F + .9, B1 + .012), (1.2, F + .95, B1 + .015)], .012, STRAP, 5)

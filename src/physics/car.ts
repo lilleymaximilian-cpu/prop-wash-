@@ -6,20 +6,21 @@ import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
 import { armyOf } from '../strike/army';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
-import { dropPoliceCar, isPoliceCar } from '../strike/policeCars';
+import { dropPoliceCar } from '../strike/policeCars';
 import { dropHatchback } from '../strike/hatchback';
 import { dropTownCar } from '../strike/townCar';
 import { terrainHeight } from '../world/terrain';
 import { type SkidMarks, WheelTrail } from '../world/skidMarks';
 import { onTarmac } from '../world/roads';
 import { TYRES } from './tuning';
+import { traits } from './traits';
 import { type TyreInput, type TyreSpec, TyreState, tyreStep } from './tyres';
 import { GROUP, type CollisionWorld, type SweepHit } from './collision';
 
 export type CarId = keyof typeof config.cars;
 export const CAR_IDS = Object.keys(config.cars) as CarId[];
 /** The cars you can pick in the Hangar: the tank has to be stolen. */
-export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => id !== 'tank' && id !== 'bus' && !isPoliceCar(id));
+export const HANGAR_IDS: CarId[] = CAR_IDS.filter((id) => !traits(config.cars[id].kind).borrowed);
 
 /** The car chosen in the Hangar (the first one if the saved choice is unknown). */
 /** A car every player must use for now (Race for Slips's supercar), whatever the Hangar says; null for the Hangar's. */
@@ -120,6 +121,17 @@ const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; 
   armedCar: { freq: 1.25, damping: 0.44, bump: 0.24 },
   policeTruck: { freq: 1.1, damping: 0.5, bump: 0.24 },
   mrap: { freq: 1.05, damping: 0.45, bump: 0.24 },
+  humvee: { freq: 1.15, damping: 0.42, bump: 0.27 },
+  humveeBed: { freq: 1.2, damping: 0.4, bump: 0.27 },
+  humveeArmour: { freq: 1.05, damping: 0.48, bump: 0.24 },
+  apc: { freq: 0.95, damping: 0.55, bump: 0.28 },
+  buggy: { freq: 1.05, damping: 0.34, bump: 0.36 },
+  truck: { freq: 1.1, damping: 0.48, bump: 0.24 },
+  mlrs: { freq: 1.05, damping: 0.55, bump: 0.22 },
+  flak: { freq: 1.05, damping: 0.7, bump: 0.32 },
+  moto: { freq: 1.55, damping: 0.45, bump: 0.2 },
+  dozer: { freq: 1.6, damping: 0.8, bump: 0.2 },
+  robot: { freq: 2.6, damping: 0.7, bump: 0.12 },
   bus: { freq: 1.15, damping: 0.6, bump: 0.2 },
 };
 /** Bounce off what it hits: this much of the speed into it comes back, gently at a nudge, hardly at all flat out. */
@@ -342,7 +354,11 @@ export class Car {
     armyOf(this.model)?.dispose();
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
     // Tracked: no wheels of its own to draw, so ride on hidden road wheels under the tracks.
-    if (!built.wheels.length) for (const z of [-2.6, 2.6]) for (const x of [-1.3, 1.3]) built.wheels.push({ mesh: new Mesh(), x, y: 0.5, z });
+    if (!built.wheels.length) {
+      const [hx, , hz] = kind.half;
+      const [x0, z0, r0] = this.spec.kind === 'tank' ? [1.3, 2.6, 0.5] : [hx * 0.74, hz * 0.72, Math.min(0.5, hz * 0.17)];
+      for (const z of [-z0, z0]) for (const x of [-x0, x0]) built.wheels.push({ mesh: new Mesh(), x, y: r0, z });
+    }
     this.model = built.body;
     this.turret = rigTurret(this.model, this.spec.kind as KindId);
     if (this.turret) this.turret.rotation.y = this.turretYaw;
@@ -358,6 +374,12 @@ export class Car {
       .filter((w) => w.z === frontZ || w.z === backZ)
       .map((w) => ({ part: w, x: w.x, f: -w.z, r: w.y, front: w.z === frontZ, comp: 0, ground: 0, contact: true, shown: 0, spin: 0 }));
     this.between = built.wheels.filter((w) => w.z !== frontZ && w.z !== backZ);
+    // Two wheels in line: each rides as a pair a little apart, or it'd fall over; it's drawn leaning instead (see place).
+    this.leans = this.wheels.length > 0 && this.wheels.every((w) => Math.abs(w.x) < 0.05);
+    this.tilt = 0;
+    if (this.leans) this.wheels = this.wheels.flatMap((w) => [w, { ...w, part: { mesh: new Mesh(), x: 0, y: w.part.y, z: w.part.z } }].map((o, i) => ({ ...o, x: i ? 0.3 : -0.3 })));
+    this.bars = armyOf(this.model)?.pieces.get('bars') ?? null;
+    this.boost = 1;
     this.trackAt = 0;
     for (const w of built.wheels) this.model.add(w.mesh);
     this.wheelbase = backZ - frontZ;
@@ -581,6 +603,37 @@ export class Car {
     this.collider.setEnabled(on);
   }
 
+  /** A motorbike: it leans into corners. */
+  leans = false;
+  private tilt = 0;
+  private wheelieBy = 0;
+  private frameDt = 0;
+  private bars: Object3D | null = null;
+  /** The engine giving this many times what it does (a buggy's boost). */
+  boost = 1;
+  /** Front wheel up in the air (0–1). */
+  wheelie = 0;
+
+  /** On tracks? */
+  get tracked(): boolean {
+    return !!traits(this.spec.kind).tracked;
+  }
+
+  /** How knocked about it looks: 0 fine, 1 nearly gone. */
+  showDamage(k: number): void {
+    armyOf(this.model)?.hurt(k);
+  }
+
+  /** Its moving part up (0–1): a bulldozer's blade. */
+  raise(k: number): void {
+    armyOf(this.model)?.raise(k);
+  }
+
+  /** Which way up it's drawn, leaning and all. */
+  get drawnQuat(): Quaternion {
+    return this.group.quaternion;
+  }
+
   /** Is the bodywork drawn (not in bonnet view)? */
   get bodyShown(): boolean {
     return this.model?.visible ?? true;
@@ -608,11 +661,11 @@ export class Car {
   }
 
   /** Turn the turret to `yaw` rad from the front (+ = to the left). */
-  setTurret(yaw: number, kick = 0): void {
+  setTurret(yaw: number, kick = 0, up?: number): void {
     this.turretYaw = yaw;
     if (this.turret) {
       this.turret.rotation.y = yaw;
-      kickTurret(this.turret, kick);
+      kickTurret(this.turret, kick, up);
     }
   }
 
@@ -651,7 +704,7 @@ export class Car {
   private readonly trail = new WheelTrail();
   /** Leave rubber on the road where its wheels are sliding. */
   leaveMarks(marks: SkidMarks): void {
-    if (this.airborne || this.isTank || Math.abs(this.speed) + Math.abs(this.side) < 1) {
+    if (this.airborne || this.tracked || Math.abs(this.speed) + Math.abs(this.side) < 1) {
       this.trail.lift();
       return;
     }
@@ -678,6 +731,7 @@ export class Car {
    */
   update(dt: number, input: DriveInput | null): number {
     let hardest = 0;
+    this.frameDt = dt;
     this.impact = null;
     // Paused (no time passing): nothing moves, and nothing may divide by the zero step.
     if (!(dt > 0)) {
@@ -730,7 +784,7 @@ export class Car {
       q.brake = 0;
       if (!input) q.brake = s.grip * 0.7;
       else {
-        if (this.speed > -0.5) q.drive = gas * (this.shifting > 0 && this.shiftUp ? 0.15 : 1) * s.accel * Math.max(0, 1 - this.speed / s.topSpeed);
+        if (this.speed > -0.5) q.drive = gas * (this.shifting > 0 && this.shiftUp ? 0.15 : 1) * s.accel * this.boost * Math.max(0, 1 - this.speed / (s.topSpeed * (1 + (this.boost - 1) * 0.35)));
         else more += gas * s.brake;
         // Pressed hard, the footbrake can use all the grip there is: the anti-lock keeps it there.
         if (this.speed > 0.5) q.brake = this.bite * Math.max(s.brake, s.grip * 1.2);
@@ -1137,6 +1191,20 @@ export class Car {
     }
     this.group.position.copy(this.pos).addScaledVector(UP, 0.05);
     this.group.quaternion.copy(this.quat);
+    if (this.leans) {
+      // Over into the corner as far as it's being pulled round (and the front up for a wheelie, about the back wheel).
+      const want = MathUtils.clamp(Math.atan((this.speed * this.yawRate) / G), -0.82, 0.82);
+      this.tilt += (want - this.tilt) * (1 - Math.exp(-9 * this.frameDt));
+      this.wheelieBy += (this.wheelie * 0.62 - this.wheelieBy) * (1 - Math.exp(-6 * this.frameDt));
+      this.group.quaternion.multiply(qb.setFromAxisAngle(Z, -this.tilt - this.roll));
+      if (this.wheelieBy > 0.002) {
+        const back = this.wheelbase / 2;
+        this.group.quaternion.multiply(qa.setFromAxisAngle(X, this.wheelieBy));
+        this.group.position.y += Math.sin(this.wheelieBy) * back;
+        this.group.position.addScaledVector(local.set(Math.sin(this.heading), 0, -Math.cos(this.heading)), -(1 - Math.cos(this.wheelieBy)) * back);
+      }
+    }
+    if (this.bars) this.bars.rotation.y = -this.tyres.angle;
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.quat);
   }

@@ -23,7 +23,7 @@ export interface OsdInfo {
   /** Carrying a bomb: strike tally instead of the race line. */
   strike: { bomb: string; score: number; hostiles: number; vips: number; vehicles: number; civilians: number } | null;
   /** Driving: speed and camera, in place of the drone's telemetry. */
-  car: { kmh: number; view: string; canGetOut: boolean; tank?: boolean; bus?: boolean; passenger?: number; ammo?: string; hp?: number } | null;
+  car: { kmh: number; view: string; canGetOut: boolean; tank?: boolean; arms?: string; trick?: string; name?: string; bus?: boolean; passenger?: number; ammo?: string; hp?: number } | null;
   /** Flying the helicopter: ground speed, height above the ground and rotor speed (0–1). */
   heli?: { kmh: number; alt: number; rotor: number; gunner: boolean; weapons: string } | null;
   /** On foot: speed, camera, and whether you've just been killed. */
@@ -212,7 +212,7 @@ export class Osd {
     const now = performance.now() / 1000;
     const s = i.drone.state;
     const kmh = s.vel.length() * 3.6;
-    const mode = i.heli ? (i.heli.gunner ? 'DOOR GUNNER' : 'HELICOPTER') : i.car ? `${i.car.passenger ? 'PASSENGER' : i.car.tank ? 'TANK' : 'DRIVING'} · ${i.car.view}` : i.foot ? `ON FOOT · ${i.foot.view === 'FIRST PERSON' ? '1P' : '3P'}` : `DRONE · ${i.drone.angleMode ? 'ANGLE' : 'ACRO'} · ${i.camera.toUpperCase()}`;
+    const mode = i.heli ? (i.heli.gunner ? 'DOOR GUNNER' : 'HELICOPTER') : i.car ? `${i.car.passenger ? 'PASSENGER' : i.car.name ?? 'DRIVING'} · ${i.car.tank && i.car.view === 'BONNET' ? 'GUN SIGHT' : i.car.view}` : i.foot ? `ON FOOT · ${i.foot.view === 'FIRST PERSON' ? '1P' : '3P'}` : `DRONE · ${i.drone.angleMode ? 'ANGLE' : 'ACRO'} · ${i.camera.toUpperCase()}`;
     const kind = mode.split(' · ')[0]!;
     if (kind !== this.mode) {
       this.mode = kind;
@@ -234,14 +234,14 @@ export class Osd {
     if (i.heli) {
       help = i.heli.gunner
         ? 'R STICK: SWING THE DOOR GUN · RT / L-CLICK: FIRE\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)'
-        : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons.startsWith('SEARCHLIGHT') ? 'Y / C: SEARCHLIGHT' : i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`;
+        : `L STICK / WASD: TILT AND FLY · R STICK / ← →: TURN\nRT / ↑: UP · LT / ↓: DOWN · LET GO TO HOVER\n${i.heli.weapons.startsWith('RAMP') ? 'Y / C: RAMP UP OR DOWN' : i.heli.weapons.startsWith('SEARCHLIGHT') ? 'Y / C: SEARCHLIGHT' : i.heli.weapons === 'WEAPONS OFF' ? 'Y / C: WEAPONS ON' : 'Y / C: WEAPONS OFF · RB / L-CLICK: CHAIN GUN · LB / R-CLICK: ROCKETS · R STICK ↕ / Q E: AIM'}\nD-PAD ↑ / F: GET OUT (BAIL OUT IN THE AIR)`;
       this.setWeapon(i.heli.weapons, pad(Math.round(i.heli.kmh), 3), 'KM/H', `ALT ${Math.max(0, i.heli.alt).toFixed(0)} M`, null);
       this.setHealth(null);
     } else if (i.car) {
-      if (i.car.passenger && i.car.tank) help = `GUNNER IN P${i.car.passenger}'S TANK\nRT / L-CLICK: CANNON · LT / R-CLICK: MACHINE GUN\nR STICK / MOUSE: TURN THE TURRET\nD-PAD → / G: GET OUT`;
+      if (i.car.passenger && i.car.tank) help = `GUNNER WITH P${i.car.passenger}\n${(i.car.arms ?? '').replace('RB /', 'RT /').replace('LB /', 'LT /')}\nA / R: CHANGE SEAT · Y / C: GUN SIGHT · D-PAD → / G: GET OUT`;
       else if (i.car.passenger) help = `PASSENGER IN P${i.car.passenger}'S CAR\nRT / L-CLICK: FIRE · LT / R-CLICK: AIM · X / Q: RELOAD\nR STICK / MOUSE: LOOK · A / R: CHANGE SEAT · Y / C: ${i.car.view === 'CHASE' ? 'SEAT VIEW' : 'CHASE VIEW'}\nD-PAD → / G: GET OUT`;
-      else help = `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? 'R-STICK: TURRET · RB / L-CLICK: CANNON · LB / R-CLICK: MACHINE GUN' : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`;
-      this.setWeapon(i.car.ammo ?? (i.car.tank ? 'TANK' : i.car.bus ? 'BUS' : 'CAR'), pad(Math.round(i.car.kmh), 3), 'KM/H', '', null);
+      else help = `RT GAS · LT BRAKE · B / SPACE HANDBRAKE · R3 LOOK BACK\n${i.car.tank ? i.car.arms : 'LB / R-CLICK: AIM · RB / L-CLICK: FIRE'}${i.car.trick ? `\nX / E: ${i.car.trick}` : ''}${i.car.canGetOut ? '\nD-PAD ↑ / F: OUT TO DRONE\nD-PAD → / G: OUT ON FOOT' : ''}`;
+      this.setWeapon(i.car.ammo ?? (i.car.name ? i.car.name : i.car.bus ? 'BUS' : 'CAR'), pad(Math.round(i.car.kmh), 3), 'KM/H', '', null);
       this.setHealth(i.car.hp ?? null);
     } else if (i.foot) {
       help = i.foot.dead

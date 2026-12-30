@@ -314,6 +314,11 @@ export class RemoteWalker {
   }
 
   /** Which way they're looking (rad, world), seated or not. */
+  /** ...and how far up or down (rad). */
+  get aimPitch(): number {
+    return this.pilot.aimPitch || 0;
+  }
+
   get aimYaw(): number {
     return this.aimHeading;
   }
@@ -332,7 +337,7 @@ export class RemoteWalker {
       // Inside a closed cab they're only drawn with its bodywork hidden (you riding with them in seat view).
       const s = at && (!at.closed || !car?.body) ? at : undefined;
       this.group.visible = !!at;
-      this.rifle.visible = !!s && s.pose !== 'drive';
+      this.rifle.visible = !!s && s.pose !== 'drive' && s.pose !== 'ride';
       // The P tag goes over the seat even when they aren't drawn.
       if (at) this.group.position.set(at.hip[0], at.hip[1] - 0.95, at.hip[2]).applyMatrix4(carFrame);
       if (!s) {

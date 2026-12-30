@@ -17,7 +17,7 @@ import type { Figure } from './figure';
 import { BusService } from './busService';
 import { Person, setBlockedAhead, setFloorUnder } from './person';
 import { Kickabout } from './kickabout';
-import { CONVOYS, PARKED, PEOPLE } from './placements';
+import { CONVOYS, PARKED, PEOPLE, VEHICLE_PARK } from './placements';
 import { Ragdoll, type Shot } from './ragdoll';
 import { vehicleEye, Vehicle, vehicleMass, type Obstacle } from './vehicle';
 import { withSeed } from './seeded';
@@ -336,6 +336,8 @@ export class StrikeWorld {
       this.helicopters.push(heli);
       this.targets.add(heli.handle);
     }
+    // Last, so everything before them comes out just as it always has.
+    for (const p of VEHICLE_PARK) this.vehicles.push(new Vehicle(p.kind, scene, world, p, null));
     return new Blimp(scene, world);
   }
 
@@ -565,6 +567,14 @@ export class StrikeWorld {
   vehicleCentre(i: number, out: Vector3): Vector3 {
     const v = this.vehicles[i];
     return v ? out.copy(v.group.position) : out.set(0, 0, 0);
+  }
+
+  /** How far vehicle `i` reaches from its middle (m) along `heading` (rad). */
+  vehicleReach(i: number, heading: number): number {
+    const v = this.vehicles[i];
+    if (!v) return 0;
+    const a = heading - (v.pose[2] * Math.PI) / 180;
+    return Math.abs(Math.cos(a)) * v.kind.half[2] + Math.abs(Math.sin(a)) * v.kind.half[0];
   }
 
   /** A car has knocked vehicle `i`: sliding at (vx, vz) m/s, spinning at `spin` deg/s. */

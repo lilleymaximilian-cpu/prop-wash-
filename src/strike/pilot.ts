@@ -795,7 +795,7 @@ export class Pilot {
     this.pos.setFromMatrixPosition(this.root);
     solve(this.root, a, this.frames);
     this.seated = true;
-    this.grip(aim || kind !== 'drive' ? 'gun' : null);
+    this.grip(aim || (kind !== 'drive' && kind !== 'ride') ? 'gun' : null);
     if (this.sculpted) enlarge(gripL.setFromMatrixPosition(this.frames[P.pelvis]!), this.grown);
   }
 

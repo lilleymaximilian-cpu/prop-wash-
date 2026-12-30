@@ -578,6 +578,9 @@ export class Walker {
     return d === null ? terrainHeight(x, z) : from.y - d;
   }
 
+  /** Stood inside something that moves (a transport's cabin): how far along `dir` its walls are from `from`, or null. */
+  within: ((from: Vector3, dir: Vector3, max: number) => number | null) | null = null;
+
   /** Where the camera should be and what it looks at. */
   camera(dt: number, eye: Vector3, target: Vector3): void {
     const p = this.pilot;
@@ -617,7 +620,9 @@ export class Walker {
     offset.y += 0.25 - 0.1 * this.ads;
     const len = offset.length();
     offset.divideScalar(len);
-    const wall = this.collision.rayStatic(pivot, offset, len + 0.3);
+    const solid = this.collision.rayStatic(pivot, offset, len + 0.3);
+    const inside = this.within?.(pivot, offset, len + 0.3) ?? null;
+    const wall = inside === null ? solid : Math.min(inside, solid ?? Infinity);
     const dist = wall === null ? len : Math.max(0.3, wall - 0.3);
     at.copy(pivot).addScaledVector(offset, dist);
     this.cam.copy(at);

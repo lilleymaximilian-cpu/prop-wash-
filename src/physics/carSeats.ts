@@ -85,6 +85,62 @@ const SEATS: Record<string, CarSeat[]> = {
     { hip: [-0.9, 2.95, 3.9], pose: SIT, label: 'TOP DECK, BACK' },
     { hip: [-0.9, 1.0, 0.8], pose: SIT, label: 'DOWNSTAIRS' },
   ],
+  // The army's, all left-hand drive; on the ones with a gun, seat 1 is the gunner's.
+  humvee: [
+    { hip: [-0.5, 0.95, -0.1], pose: DRIVE, closed: true, eye: 1.62 },
+    { hip: [0, 2.05, 0.62], pose: STAND, label: 'ON THE ROOF GUN' },
+    { hip: [0.5, 0.95, -0.1], pose: SIT, closed: true, eye: 1.62 },
+    { hip: [-0.5, 0.95, 0.95], pose: SIT, closed: true, eye: 1.62 },
+    { hip: [0.5, 0.95, 0.95], pose: SIT, closed: true, eye: 1.62 },
+  ],
+  humveeBed: [
+    { hip: [-0.5, 0.95, -0.1], pose: DRIVE, closed: true, eye: 1.62 },
+    { hip: [0.5, 0.95, -0.1], pose: SIT, closed: true, eye: 1.62 },
+    { hip: [-0.78, 1.17, 0.9], pose: SIT, label: 'IN THE BACK' },
+    { hip: [0.78, 1.17, 0.9], pose: SIT, label: 'IN THE BACK' },
+    { hip: [-0.78, 1.17, 1.7], pose: SIT, label: 'IN THE BACK' },
+    { hip: [0.78, 1.17, 1.7], pose: SIT, label: 'IN THE BACK' },
+  ],
+  humveeArmour: [
+    { hip: [-0.5, 0.95, -0.1], pose: DRIVE, closed: true, eye: 1.62 },
+    { hip: [0.5, 0.95, -0.1], pose: SIT, closed: true, eye: 1.62 },
+    { hip: [-0.5, 0.95, 0.95], pose: SIT, closed: true, eye: 1.62 },
+    { hip: [0.5, 0.95, 0.95], pose: SIT, closed: true, eye: 1.62 },
+  ],
+  apc: [
+    { hip: [-0.6, 1.35, -1.6], pose: DRIVE, closed: true, eye: 2.3 },
+    { hip: [0, 2.2, -0.2], pose: SIT, closed: true, eye: 3.1, label: 'IN THE TURRET' },
+    { hip: [-0.8, 1.35, 1.0], pose: SIT, closed: true, eye: 2.3, label: 'TROOP BENCH' },
+    { hip: [0.8, 1.35, 1.0], pose: SIT, closed: true, eye: 2.3, label: 'TROOP BENCH' },
+    { hip: [-0.8, 1.35, 2.2], pose: SIT, closed: true, eye: 2.3, label: 'TROOP BENCH' },
+    { hip: [0.8, 1.35, 2.2], pose: SIT, closed: true, eye: 2.3, label: 'TROOP BENCH' },
+  ],
+  buggy: [
+    { hip: [-0.32, 0.74, 0.34], pose: DRIVE },
+    { hip: [0.32, 0.74, 0.34], pose: SIT, label: 'ON THE GUN' },
+  ],
+  truck: [
+    { hip: [-0.55, 1.6, -2.8], pose: DRIVE, closed: true, eye: 2.45 },
+    { hip: [0.55, 1.6, -2.8], pose: SIT, closed: true, eye: 2.45 },
+    { hip: [-0.92, 1.86, 3.3], pose: SIT, label: 'UNDER THE CANVAS' },
+    { hip: [0.92, 1.86, 3.3], pose: SIT, label: 'UNDER THE CANVAS' },
+    { hip: [-0.92, 1.86, 2.4], pose: SIT, label: 'UNDER THE CANVAS' },
+    { hip: [0.92, 1.86, 2.4], pose: SIT, label: 'UNDER THE CANVAS' },
+  ],
+  mlrs: [
+    { hip: [-0.55, 1.6, -2.9], pose: DRIVE, closed: true, eye: 2.45 },
+    { hip: [0.55, 1.6, -2.9], pose: SIT, closed: true, eye: 2.45, label: 'ON THE ROCKETS' },
+  ],
+  flak: [
+    { hip: [-0.5, 1.0, -1.6], pose: DRIVE, closed: true, eye: 1.8 },
+    { hip: [0, 1.6, 0.6], pose: SIT, closed: true, eye: 2.4, label: 'ON THE GUNS' },
+  ],
+  moto: [
+    { hip: [0, 1.0, 0.3], pose: 'ride' },
+    { hip: [0, 1.05, 0.74], pose: 'pillion', label: 'ON THE BACK' },
+  ],
+  dozer: [{ hip: [0, 1.75, 0.6], pose: DRIVE, closed: true, eye: 2.6 }],
+  robot: [{ hip: [0, 0.3, 0], pose: DRIVE, closed: true, eye: 0.72 }],
   mrap: [
     { hip: [-0.55, 1.75, -1.1], pose: DRIVE, closed: true },
     { hip: [0.55, 1.75, -1.1], pose: SIT, closed: true },

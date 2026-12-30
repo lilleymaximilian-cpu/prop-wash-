@@ -86,6 +86,10 @@ export interface LocalCar {
   speed: number;
   /** A tank's turret, turned from the front (rad). */
   turret?: number;
+  /** How far up its gun is (rad), its moving part (0–1: a blade, a launcher, a radar switched on) and how knocked about it is (0–1). */
+  up?: number;
+  special?: number;
+  damage?: number;
   /** Its lamps: 1 braking, 2 reversing, 4 lights on (added up). */
   lamps?: number;
 }
@@ -367,9 +371,19 @@ export class Coop {
     return 0;
   }
 
+  /** Every other player's vehicle that's about. */
+  *carsAbout(): Generator<RemoteCar> {
+    for (const c of this.cars.values()) if (c.hasData && c.present) yield c;
+  }
+
+  /** Where each other player's drone is that's in the air (each in turn into `out`). */
+  *dronesUp(out: Vector3): Generator<Vector3> {
+    for (const r of this.remotes.values()) if (r.shown) yield out.copy(r.position);
+  }
+
   /** Someone in the gunner's seat (seat 1) of your own vehicle: which way they're aiming (rad, world), else null. */
-  gunnerAim(): number | null {
-    for (const w of this.walkers.values()) if (w.player !== this.me && w.riding?.car === this.me && w.riding.index === 1) return w.aimYaw;
+  gunnerAim(): { yaw: number; pitch: number } | null {
+    for (const w of this.walkers.values()) if (w.player !== this.me && w.riding?.car === this.me && w.riding.index === 1) return { yaw: w.aimYaw, pitch: w.aimPitch };
     return null;
   }
 
@@ -630,7 +644,7 @@ export class Coop {
       this.wasWalking = walker !== null;
       if (car) {
         const cq = car.quat;
-        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed), ty: r3(car.turret ?? 0), la: car.lamps ?? 0 });
+        room.send({ t: 'car', s: 1, p: vec(car.pos), q: [r4(cq.x), r4(cq.y), r4(cq.z), r4(cq.w)], k: car.model, c: car.colour, v: r3(car.speed), ty: r3(car.turret ?? 0), la: car.lamps ?? 0, u: r3(car.up ?? 0), sp: r3(car.special ?? 0), dm: r3(car.damage ?? 0) });
       } else if (this.wasCar) room.send({ t: 'car', s: 0 });
       this.wasCar = car !== null;
     }
@@ -841,6 +855,7 @@ export class Coop {
       this.cars.set(player, c);
     }
     c.receive(performance.now() / 1000, msg.p as number[], msg.q as number[], String(msg.k), Number(msg.c), Number(msg.v), Number(msg.ty ?? 0), Number(msg.la ?? 0));
+    c.receiveMore(Number(msg.u ?? 0), Number(msg.sp ?? 0), Number(msg.dm ?? 0));
   }
 
   private walkerUpdate(player: number, msg: Message): void {

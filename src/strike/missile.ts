@@ -47,6 +47,8 @@ interface Flight {
   pos: Vector3;
   vel: Vector3;
   target: MissileTarget | null;
+  /** An artillery rocket: up out of the tube, over, and down on this spot. */
+  to: Vector3 | null;
   /** Where the target was last frame (for leading it), or null. */
   last: Vector3 | null;
   age: number;
@@ -88,7 +90,7 @@ export class Missiles {
     /** Where a target is now (null once it's destroyed). */
     private readonly locate: (t: MissileTarget, out: Vector3) => Vector3 | null,
     /** It went off at `at`. */
-    private readonly boom: (at: Vector3) => void,
+    private readonly boom: (at: Vector3, rocket: boolean) => void,
   ) {
     flashLight.addTo(scene);
     const smoke = puffTexture();
@@ -106,7 +108,7 @@ export class Missiles {
   }
 
   /** Fire one from `from` along `dir`; `ignore` is a collider it can pass through (the car you're in). */
-  launch(from: Vector3, dir: Vector3, target: MissileTarget | null, ignore = -1, shell = false): void {
+  launch(from: Vector3, dir: Vector3, target: MissileTarget | null, ignore = -1, shell = false, to: Vector3 | null = null): void {
     const group = new Group();
     const body = new Mesh(this.bodyGeo, this.bodyMat);
     body.castShadow = true;
@@ -139,11 +141,11 @@ export class Missiles {
       for (const c of group.children) c.visible = false;
       flame.visible = true;
       flame.scale.set(1.6, 1.6, 6);
-      this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(SHELL_SPEED), target: null, last: null, age: 0, puff: 0, ignore, shell });
+      this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(SHELL_SPEED), target: null, to: null, last: null, age: 0, puff: 0, ignore, shell });
       this.blast(from, dir);
       return;
     }
-    this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(LAUNCH_SPEED), target, last: null, age: 0, puff: 0, ignore, shell });
+    this.flights.push({ group, pos: from.clone(), vel: dir.clone().normalize().multiplyScalar(to ? LAUNCH_SPEED * 2 : LAUNCH_SPEED), target, to: to?.clone() ?? null, last: null, age: 0, puff: 0, ignore, shell });
     // The launch: a cloud out of both ends of the tube.
     for (let i = 0; i < 10; i++) this.smoke(tmp.copy(from).addScaledVector(dir, -0.8 - Math.random() * 1.5), 0.6 + Math.random() * 0.6, 1.2 + Math.random(), 0.5);
     for (let i = 0; i < 4; i++) this.smoke(tmp.copy(from).addScaledVector(dir, 0.3 + Math.random()), 0.4, 0.8, 0.3);
@@ -166,6 +168,13 @@ export class Missiles {
         dirV.copy(f.vel).divideScalar(speed || 1);
         const at = f.target ? this.locate(f.target, aim) : null;
         if (f.target && !at) f.target = null;
+        if (f.to && f.age > 0.55) {
+          // Over the top, then nose down onto it: high while it's far off, straight at it from there.
+          const flat = Math.hypot(f.to.x - f.pos.x, f.to.z - f.pos.z);
+          want.copy(f.to).setY(f.to.y + Math.max(0, flat - 25) * 0.42).sub(f.pos).normalize();
+          const angle = dirV.angleTo(want);
+          if (angle > 1e-4) dirV.lerp(want, Math.min(1, (TURN * dt) / angle)).normalize();
+        }
         if (at) {
           // Lead it: where it'll be by the time we get there (from how it moved last frame).
           const d = at.distanceTo(f.pos);
@@ -235,7 +244,7 @@ export class Missiles {
     const f = this.flights[n]!;
     this.flights.splice(n, 1);
     this.scene.remove(f.group);
-    this.boom(at.clone());
+    this.boom(at.clone(), f.to !== null);
   }
 
   /** A tank gun's blast at the muzzle: a fireball of smoke out front and to the sides of the brake. */
@@ -247,6 +256,11 @@ export class Missiles {
   /** Dust kicked up behind a track (brown, low, quick to settle). */
   dust(at: Vector3, size = 1): void {
     this.smoke(at, size * (0.8 + Math.random() * 0.6), 1.1 + Math.random() * 0.8, 0.35, 0x9a8466);
+  }
+
+  /** One puff of anything: an exhaust, a burning engine. */
+  puff(at: Vector3, size: number, life: number, rise: number, colour: number): void {
+    this.smoke(at, size, life, rise, colour);
   }
 
   private smoke(at: Vector3, size: number, life: number, rise: number, colour = 0xb8b4ac): void {

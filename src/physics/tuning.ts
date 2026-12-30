@@ -94,6 +94,18 @@ export const TYRES: Record<string, TyreSpec> = {
   technical: kind({ topSpeed: 38, turnInertia: 1.2, peakFront: 0.12, peakRear: 0.13 }),
   mrap: kind({ driveFront: 0.5, topSpeed: 30, turnInertia: 1.3, rearBias: 1.15, handGrip: 0.55, handPull: 0.6, peakFront: 0.13, peakRear: 0.14 }),
   bus: kind({ topSpeed: 21, turnInertia: 1.4, rearBias: 1.3, handGrip: 0.8, handKick: 0, handPull: 0.3, lock: 0.7 }),
+  // The army's others. A roof gun and armour sit high, so the heavy ones roll and run wide; the buggy and the bike are all rear wheels.
+  humvee: kind({ driveFront: 0.5, topSpeed: 36, turnInertia: 1.2, peakFront: 0.125, peakRear: 0.135 }),
+  humveeBed: kind({ driveFront: 0.5, topSpeed: 38, turnInertia: 1.12, peakFront: 0.12, peakRear: 0.13 }),
+  humveeArmour: kind({ driveFront: 0.5, topSpeed: 30, turnInertia: 1.35, rearBias: 1.1, handGrip: 0.6, peakFront: 0.13, peakRear: 0.14 }),
+  apc: kind({ driveFront: 0.5, topSpeed: 27, turnInertia: 1.35, rearBias: 1.2, handGrip: 0.65, handPull: 0.5, handKick: 0.5, peakFront: 0.13, peakRear: 0.14 }),
+  buggy: kind({ driveFront: 0, topSpeed: 47, turnInertia: 0.9, peakFront: 0.13, peakRear: 0.15 }),
+  truck: kind({ topSpeed: 25, turnInertia: 1.4, rearBias: 1.3, handGrip: 0.75, handKick: 0, handPull: 0.35, lock: 0.8 }),
+  mlrs: kind({ topSpeed: 24, turnInertia: 1.45, rearBias: 1.3, handGrip: 0.75, handKick: 0, handPull: 0.35, lock: 0.8 }),
+  flak: kind({ driveFront: 0.5, topSpeed: 21, turnInertia: 0.95, rearBias: 1.2, handGrip: 0.6, handKick: 1, handPull: 0.3, lock: 0.8 }),
+  moto: kind({ driveFront: 0, topSpeed: 52, turnInertia: 0.8, rearBias: 1.15, handGrip: 0.6, peakFront: 0.12, peakRear: 0.14 }),
+  dozer: kind({ driveFront: 0.5, topSpeed: 10, turnInertia: 1.1, rearBias: 1.2, handGrip: 0.6, handKick: 1, handPull: 0.3, lock: 0.85 }),
+  robot: kind({ driveFront: 0.5, topSpeed: 7, turnInertia: 0.8, rearBias: 1.2, handGrip: 0.7, handKick: 0, handPull: 0.3 }),
   tank: kind({ driveFront: 0.5, topSpeed: 19, turnInertia: 1, rearBias: 1.2, handGrip: 0.6, handKick: 1, handPull: 0.3, lock: 0.77 }),
 };
 

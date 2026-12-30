@@ -75,7 +75,7 @@ export const PARTS: PartDef[] = [
  * smoke        unarmed, cigarette hand coming up to the mouth now and then
  * smokeDrink   cigarette in the right hand, cup in the left, taking turns
  */
-export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'surrender' | 'cower' | 'jog';
+export type PoseKind = 'stand' | 'walk' | 'run' | 'flee' | 'swagger' | 'kneel' | 'aim' | 'sit' | 'drive' | 'ride' | 'pillion' | 'cycle' | 'idle' | 'stroll' | 'carry' | 'phone' | 'smoke' | 'smokeDrink' | 'chat' | 'lean' | 'call' | 'surrender' | 'cower' | 'jog';
 
 /**
  * How far each hand is raised to the mouth (0 = resting, 1 = at the mouth)
@@ -316,6 +316,19 @@ export function pose(a: Angles, kind: PoseKind, phase: number, look: number, ele
     set(a, P.armLL, 0.25);
     set(a, P.armLR, 0.25);
     set(a, P.head, -0.3, look * 0.4);
+  } else if (kind === 'ride' || kind === 'pillion') {
+    // Astride a motorbike: knees out round the tank, feet back on the pegs; the rider's arms out to the bars.
+    const rider = kind === 'ride';
+    set(a, P.torso, rider ? -0.3 : -0.12);
+    set(a, P.head, rider ? 0.24 : 0.08, look * 0.5);
+    set(a, P.legUL, rider ? 1.02 : 1.2, 0, -0.27);
+    set(a, P.legUR, rider ? 1.02 : 1.2, 0, 0.27);
+    set(a, P.legLL, rider ? -1.5 : -1.72);
+    set(a, P.legLR, rider ? -1.5 : -1.72);
+    set(a, P.armUL, rider ? 0.92 : 0.75, 0, rider ? -0.22 : 0.15);
+    set(a, P.armUR, rider ? 0.92 : 0.75, 0, rider ? 0.22 : -0.15);
+    set(a, P.armLL, rider ? 0.42 : 0.6);
+    set(a, P.armLR, rider ? 0.42 : 0.6);
   } else if (kind === 'sit' || kind === 'drive') {
     set(a, P.legUL, 1.5, 0, -0.08);
     set(a, P.legUR, 1.5, 0, 0.08);

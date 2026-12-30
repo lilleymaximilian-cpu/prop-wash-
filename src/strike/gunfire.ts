@@ -1,3 +1,4 @@
+import { smokeBetween } from './gadgets';
 import {
   AdditiveBlending,
   BoxGeometry,
@@ -140,7 +141,7 @@ export class Gunfire {
   /** Nothing solid between a soldier and the drone. */
   private clear(from: Vector3, to: Vector3, d: number): boolean {
     dir.copy(to).sub(from).normalize();
-    return this.collision.rayStatic(from, dir, d - 0.5) === null;
+    return this.collision.rayStatic(from, dir, d - 0.5) === null && !smokeBetween(from, to);
   }
 
   private fire(p: Person, drone: Vector3, onFoot: boolean): void {
