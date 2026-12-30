@@ -773,6 +773,7 @@ export class StrikeWorld {
       const v = this.vehicles[i];
       if (!v) continue;
       v.hp = hp;
+      v.showDamage();
       if (hp <= 0) {
         if (!v.destroyed) for (const c of this.destroyVehicle(v, at)) tally(result, c);
         if (v.kind.civilian) continue;
@@ -994,7 +995,10 @@ export class StrikeWorld {
         this.fires.delete(v);
         v.restore();
       }
-      v.hp = hp;
+      if (v.hp !== hp) {
+        v.hp = hp;
+        v.showDamage();
+      }
       if (!wrecked) v.followSync(u, d, turning, road, legs);
       if (!wrecked && px !== undefined && pz !== undefined && ph !== undefined) {
         // (The police send where their own cars are far more often: this is only for one that's miles out.)

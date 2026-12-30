@@ -1,3 +1,4 @@
+import { ArmyVehicle, armyOf, armyPaint, armyReady, wearsLivery } from './army';
 import RAPIER from '@dimforge/rapier3d-compat';
 import {
   AdditiveBlending,
@@ -310,8 +311,10 @@ export class Vehicle {
   /** The bus: its doors and wheels, how fast it's going (m/s), and how far its wheels have turned (rad). */
   private readonly bus: BusParts | null = null;
   private busSpeed = 0;
+  /** One of the army's, drawn from its detailed model (strike/army.ts). */
+  private readonly army: ArmyVehicle | null = null;
   private roll = 0;
-  private readonly turret: Mesh | null = null;
+  private readonly turret: Object3D | null = null;
   private readonly body: RAPIER.RigidBody;
   private turretBody: RAPIER.RigidBody | null = null;
   private readonly debris: Debris[] = [];
@@ -367,14 +370,19 @@ export class Vehicle {
     this.hp = kind.hp;
     this.heading = home.heading;
     const paints = kind.paints;
-    this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : 0x4b5320);
+    this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : wearsLivery(kindId) ? armyPaint(kindId, Math.abs(Math.round(home.x * 7 + home.z * 13 + (route?.road ?? 0) * 5))) : 0x4b5320);
     if (kindId === 'bus') this.bus = busWhole();
-    this.hull = this.bus?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : kindId === 'car' ? hatchbackWhole(this.paint) : null) ?? build(kind.hull, this.paint);
+    if (armyReady(kindId)) this.army = new ArmyVehicle(kindId, this.paint);
+    this.hull = this.bus?.body ?? this.army?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : kindId === 'car' ? hatchbackWhole(this.paint) : null) ?? build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {
-      const t = build(kind.turret.draw, this.paint);
-      // Re-centre the turret on its own middle so it can tumble when blown off.
-      t.geometry.translate(-kind.turret.centre[0], -kind.turret.centre[1], -kind.turret.centre[2]);
+      let t: Object3D | undefined = this.army?.pieces.get('turret');
+      if (!t) {
+        const m = build(kind.turret.draw, this.paint);
+        // Re-centre the turret on its own middle so it can tumble when blown off.
+        m.geometry.translate(-kind.turret.centre[0], -kind.turret.centre[1], -kind.turret.centre[2]);
+        t = m;
+      }
       t.position.set(...kind.turret.centre);
       this.turret = t;
       this.group.add(t);
@@ -516,6 +524,11 @@ export class Vehicle {
       const at: Vec3 = [(Math.random() - 0.5) * hx * 2, hy * (1 + Math.random()), (Math.random() - 0.5) * hz * 2];
       this.throwPiece(new BoxGeometry(size, 0.06 + Math.random() * 0.08, size * (0.6 + Math.random() * 0.8)), at, 0x2a2724, away, 11);
     }
+  }
+
+  /** Shot at or caught in a blast: scorched and dented by how much it's lost. */
+  showDamage(): void {
+    if (!this.destroyed) this.army?.hurt(Math.max(0, 1 - this.hp / this.kind.hp) * 0.85);
   }
 
   /** Launch one piece of debris from `local` (vehicle coordinates). */
@@ -1022,17 +1035,18 @@ export class Vehicle {
   private coast = 0;
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
-  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' || this.hull.userData.policeCar || this.hull.userData.hatchback ? 0.03 : 0.1): void {
+  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' || this.army || this.hull.userData.policeCar || this.hull.userData.hatchback ? 0.03 : 0.1): void {
     const gone = Math.hypot(x - this.group.position.x, z - this.group.position.z);
     // A hatchback near enough to see it: wheels going round, the front ones pointing into the bend.
-    if (this.hull.userData.hatchback && gone > 0.002 && gone < 3 && !this.destroyed && vehicleEye.distanceToSquared(this.group.position) < 1600) {
+    if ((this.hull.userData.hatchback || this.army) && gone > 0.002 && gone < 3 && !this.destroyed && vehicleEye.distanceToSquared(this.group.position) < 1600) {
       const h0 = this.heading * DEG;
       const ahead = (x - this.group.position.x) * Math.sin(h0) - (z - this.group.position.z) * Math.cos(h0);
       this.rolled = (this.rolled - ahead / this.kind.wheels.r) % (Math.PI * 2);
       const bend = ((((heading - this.heading) % 360) + 540) % 360) - 180;
       const want = Math.max(-0.55, Math.min(0.55, Math.atan((-bend * DEG * 2.6) / (Math.abs(ahead) + 0.01))));
       this.steered += (want - this.steered) * Math.min(1, gone * 1.2);
-      hatchbackWheels(this.hull, this.rolled, this.steered);
+      if (this.army) this.army.drive(ahead, this.kind.wheels.r, this.steered, bend * DEG, this.kind.half[0]);
+      else hatchbackWheels(this.hull, this.rolled, this.steered);
     }
     // Across town, traffic carries on up or down the slope it's on, and only looks at the road again every few frames.
     if (gone < 1.5 && this.coast < 4 && vehicleEye.distanceToSquared(this.group.position) > FAR_ROAD ** 2) {
@@ -1073,6 +1087,7 @@ export class Vehicle {
 
   private setTint(c: Color): void {
     if (this.bus) return charBus(this.bus, c === CHARRED);
+    if (this.army) return this.army.hurt(c === CHARRED ? 2 : 0);
     if (this.hull.userData.townCar) return charTownCar(this.hull, c === CHARRED);
     if (this.hull.userData.policeCar) return charPoliceCar(this.hull, c === CHARRED);
     if (this.hull.userData.hatchback) return charHatchback(this.hull, c === CHARRED);
@@ -1091,6 +1106,8 @@ function build(draw: VehicleDraw, paint: number): Mesh {
 /** A wheel as its own part: the mesh (centred on its hub), where it sits on the vehicle, and its radius. */
 
 export interface LooseWheel {
+  /** On an axle that isn't the front or back one: does it steer with the front? */
+  steers?: boolean;
   mesh: Object3D;
   x: number;
   y: number;
@@ -1103,6 +1120,12 @@ export interface LooseWheel {
  */
 export function vehicleWithWheels(kindId: KindId, paint: number, racing = false): { body: Group; wheels: LooseWheel[] } {
   const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint, racing ? 'race' : 'town') : isPoliceCar(kindId) ? policeCarParts(kindId) : kindId === 'car' ? hatchbackParts(paint) : null;
+  if (armyReady(kindId)) {
+    const v = new ArmyVehicle(kindId, paint, true);
+    const wheels = v.wheels().map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z, steers: w.steers }));
+    for (const w of wheels) w.mesh.rotation.order = 'YXZ';
+    return { body: assembled(v), wheels };
+  }
   if (fancy) {
     for (const w of fancy.wheels) w.obj.rotation.order = 'YXZ';
     return { body: fancy.body, wheels: fancy.wheels.map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z })) };
@@ -1123,9 +1146,26 @@ export function vehicleWithWheels(kindId: KindId, paint: number, racing = false)
   return { body, wheels };
 }
 
+/** An army vehicle put together, its turret (if any) in a group named so that rigTurret finds it. */
+function assembled(v: ArmyVehicle): Group {
+  const g = new Group();
+  g.userData.army = v;
+  g.add(v.body);
+  const t = v.pieces.get('turret');
+  if (t) {
+    const holder = new Group();
+    holder.name = 'turret';
+    t.name = 'turretShape';
+    holder.add(t);
+    g.add(holder);
+  }
+  return g;
+}
+
 /** A vehicle's body (and turret) as one group, front towards −Z: the player's car and its Hangar preview. */
 export function vehicleModel(kindId: KindId, paint: number): Group {
   if (kindId === 'bus') return busWhole().body;
+  if (armyReady(kindId)) return assembled(new ArmyVehicle(kindId, paint));
   const fancy = kindId === 'supercar' ? townCarWhole(paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : kindId === 'car' ? hatchbackWhole(paint) : null;
   if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];
@@ -1150,6 +1190,8 @@ export function vehicleModel(kindId: KindId, paint: number): Group {
 /** Slide a rigged turret `kick` m back along its gun (the recoil when it fires). */
 export function kickTurret(pivot: Group, kick: number): void {
   const t = pivot.children[0];
+  const v = armyOf(t?.children[0]);
+  if (v) return v.gun(kick, v.live.state.value.y);
   if (t) t.position.z = (t.userData.z0 as number ?? 0) + kick;
 }
 

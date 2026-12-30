@@ -4,6 +4,7 @@ import { config } from '../config';
 import { paint } from '../loadout';
 import { settings } from '../settings';
 import { buildInterior } from '../world/structures/carInterior';
+import { armyOf } from '../strike/army';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { dropPoliceCar, isPoliceCar } from '../strike/policeCars';
 import { dropHatchback } from '../strike/hatchback';
@@ -338,6 +339,7 @@ export class Car {
     dropTownCar(this.model);
     dropHatchback(this.model);
     dropPoliceCar(this.model);
+    armyOf(this.model)?.dispose();
     const built = vehicleWithWheels(this.spec.kind, paint(colour));
     // Tracked: no wheels of its own to draw, so ride on hidden road wheels under the tracks.
     if (!built.wheels.length) for (const z of [-2.6, 2.6]) for (const x of [-1.3, 1.3]) built.wheels.push({ mesh: new Mesh(), x, y: 0.5, z });
@@ -355,6 +357,8 @@ export class Car {
     this.wheels = built.wheels
       .filter((w) => w.z === frontZ || w.z === backZ)
       .map((w) => ({ part: w, x: w.x, f: -w.z, r: w.y, front: w.z === frontZ, comp: 0, ground: 0, contact: true, shown: 0, spin: 0 }));
+    this.between = built.wheels.filter((w) => w.z !== frontZ && w.z !== backZ);
+    this.trackAt = 0;
     for (const w of built.wheels) this.model.add(w.mesh);
     this.wheelbase = backZ - frontZ;
     this.susp = SUSPENSION[this.spec.kind] ?? SUSPENSION.car!;
@@ -629,6 +633,11 @@ export class Car {
 
   private lightBrakes(dt: number, on: boolean): void {
     this.stopLit = on ? Math.min(1, this.stopLit + dt * 26) : Math.max(0, this.stopLit - dt * 8);
+  }
+
+  /** Can you look round the model itself from the driver's seat (it's got an inside)? */
+  get insideModelled(): boolean {
+    return armyOf(this.model)?.inside ?? false;
   }
 
   /** What its lamps are doing: the brakes, up in a blink and down like a filament, and reversing. */
@@ -1091,8 +1100,37 @@ export class Car {
     this.place();
   }
 
+  /** Wheels between the front and back axles (a six-wheeler): drawn following the others. */
+  private between: LooseWheel[] = [];
+  /** Tracks: how far they'd run, and which way it was facing, last time they were drawn. */
+  private trackAt = 0;
+  private trackHeading = 0;
+
   /** Move the model and the solid body to where the car is. */
   private place(): void {
+    const lead = this.wheels[0];
+    if (this.between.length && lead) {
+      for (const w of this.between) {
+        let shown = 0;
+        let near = 0;
+        for (const o of this.wheels) {
+          if (o.x < 0 !== w.x < 0) continue;
+          const k = 1 / (0.1 + Math.abs(-o.f - w.z));
+          shown += o.shown * k;
+          near += k;
+        }
+        w.mesh.position.set(w.x, w.y + (near ? shown / near : 0), w.z);
+        w.mesh.rotation.set(lead.spin, w.steers ? -this.tyres.angle * 0.65 : 0, 0);
+      }
+    }
+    const army = armyOf(this.model);
+    if (army?.tracked && lead) {
+      const run = -lead.spin * lead.r;
+      const turn = Math.atan2(Math.sin(this.heading - this.trackHeading), Math.cos(this.heading - this.trackHeading));
+      if (run !== this.trackAt || turn) army.drive(run - this.trackAt, lead.r, 0, turn, this.half.x * 0.85);
+      this.trackAt = run;
+      this.trackHeading = this.heading;
+    }
     for (const w of this.wheels) {
       w.part.mesh.position.set(w.part.x, w.part.y + w.shown, w.part.z);
       w.part.mesh.rotation.set(w.spin, w.front ? -this.tyres.angle : 0, 0);

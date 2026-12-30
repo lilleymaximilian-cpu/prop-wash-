@@ -8,6 +8,7 @@ import { paint } from '../loadout';
 import { CAR_IDS, type CarId } from '../physics/car';
 import { GROUP, type CollisionWorld } from '../physics/collision';
 import { buildInterior } from '../world/structures/carInterior';
+import { armyOf } from '../strike/army';
 import { KINDS, kickTurret, rigTurret, vehicleModel, type KindId } from '../strike/vehicle';
 
 /** Drawn this far behind the newest update (s), so there are two to blend between. */
@@ -99,6 +100,10 @@ export class RemoteCar {
     return out.compose(this.group.position, this.group.quaternion, ONE);
   }
 
+  get insideModelled(): boolean {
+    return armyOf(this.model)?.inside ?? false;
+  }
+
   /** Is the bodywork drawn (not while you're riding in it in seat view)? */
   get bodyShown(): boolean {
     return this.model?.visible ?? true;
@@ -179,6 +184,7 @@ export class RemoteCar {
       this.group.position.lerpVectors(a.pos, b.pos, k);
       this.group.quaternion.slerpQuaternions(a.quat, b.quat, k);
     }
+    this.turnWheels(now);
     this.velocity.set(0, 0, -1).applyQuaternion(this.group.quaternion).multiplyScalar(this.speed);
     if (this.turret) {
       // The gunner aboard sees their own aim at once; everyone else the driver's word for it, eased.
@@ -190,6 +196,23 @@ export class RemoteCar {
     }
     this.body.setNextKinematicTranslation(this.group.position);
     this.body.setNextKinematicRotation(this.group.quaternion);
+  }
+
+  private rolledAt = 0;
+  private lastYaw = 0;
+  /** An army vehicle's wheels and tracks go round with it (worked out from how it moves). */
+  private turnWheels(now: number): void {
+    const army = armyOf(this.model);
+    const dt = Math.min(0.1, now - this.rolledAt);
+    this.rolledAt = now;
+    if (!army || dt <= 0) return;
+    const q = this.group.quaternion;
+    const yaw = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
+    const turn = Math.atan2(Math.sin(this.lastYaw - yaw), Math.cos(this.lastYaw - yaw));
+    this.lastYaw = yaw;
+    const ahead = this.speed * dt;
+    const steer = Math.max(-0.55, Math.min(0.55, Math.atan((-turn * 2.8) / (Math.abs(ahead) + 0.02))));
+    army.drive(ahead, KINDS[this.kind as KindId].wheels.r, army.live.move.value.y + (steer - army.live.move.value.y) * Math.min(1, dt * 8), turn, this.half.x * 0.85);
   }
 
   /** Is world point `p` inside the car, grown by `margin` m all round? */
@@ -215,6 +238,7 @@ export class RemoteCar {
     dropTownCar(this.model);
     dropHatchback(this.model);
     dropPoliceCar(this.model);
+    armyOf(this.model)?.dispose();
     this.model = vehicleModel(kind, paint(colour));
     this.turret = rigTurret(this.model, kind as KindId);
     this.group.add(this.model);

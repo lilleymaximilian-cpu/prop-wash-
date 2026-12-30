@@ -39,6 +39,7 @@ import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
 import { hatchbackTail, loadHatchback } from './strike/hatchback';
+import { ARMY, armyLamps, armyReady, loadArmy, setArmyLight } from './strike/army';
 import { isPoliceCar, loadPoliceCars, policeCarTail, setPoliceCarLight } from './strike/policeCars';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
 import { loadCops } from './police/bodies';
@@ -122,7 +123,8 @@ const carLamps = new CarLamps(scene);
 const lampWas = new WeakMap<object, { v: number; lit: number }>();
 const lampVel = new Vector3();
 /** The kinds whose tail lamps' own lenses light up. */
-function lightTail(kind: string, group: Object3D, level: number): void {
+function lightTail(kind: string, group: Object3D, level: number, lights: boolean): void {
+  if (armyReady(kind)) return armyLamps(group, lights ? 1 : 0, level);
   if (isPoliceCar(kind)) policeCarTail(group, level);
   else if (kind === 'car') hatchbackTail(group, level);
 }
@@ -139,16 +141,16 @@ function showCarLamps(dt: number): void {
     was.lit = slowing ? Math.min(1, was.lit + dt * 14) : Math.max(0, was.lit - dt * 5);
     was.v = speed;
     carLamps.car(v.kindId, v.group.position, v.group.quaternion, night && manned, was.lit, false);
-    lightTail(v.kindId, v.group, Math.max(night && manned ? 0.35 : 0, was.lit));
+    lightTail(v.kindId, v.group, Math.max(night && manned ? 0.35 : 0, was.lit), night && manned);
   }
   if (!race.active) {
     const l = car.lampState;
     if (car.present) carLamps.car(car.kind, car.pos, car.group.quaternion, l.lights, l.brake, driving && l.reverse);
-    if (car.present) lightTail(car.kind, car.group, Math.max(l.lights ? 0.35 : 0, l.brake));
+    if (car.present) lightTail(car.kind, car.group, Math.max(l.lights ? 0.35 : 0, l.brake), l.lights);
     coop.eachCar((c) => {
       if (!c.present) return;
       carLamps.car(c.kind, c.pos, c.quat, (c.lamps & 4) > 0, c.lamps & 1, (c.lamps & 2) > 0);
-      lightTail(c.kind, c.group, Math.max((c.lamps & 4) > 0 ? 0.35 : 0, c.lamps & 1));
+      lightTail(c.kind, c.group, Math.max((c.lamps & 4) > 0 ? 0.35 : 0, c.lamps & 1), (c.lamps & 4) > 0);
     });
   }
   carLamps.end();
@@ -161,13 +163,16 @@ map.setNight(settings.graphics.night);
 let mapRetries = blankCanvas(topView) ? 3 : 0;
 let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
-await Promise.all([lightBank(map.bankSkins), loadTownCar(), loadHatchback(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
+await Promise.all([
+  loadArmy(ARMY),
+  lightBank(map.bankSkins), loadTownCar(), loadHatchback(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
   setBusLight(gunEnv, settings.graphics.night);
   setTownCarLight(gunEnv, settings.graphics.night);
   setPoliceCarLight(gunEnv, settings.graphics.night);
+  setArmyLight(gunEnv, settings.graphics.night);
   setOperatorLight(gunEnv, settings.graphics.night ? 0.12 : 1);
 }
 gunLight();
@@ -2848,7 +2853,7 @@ function carCamera(dt: number, lookX: number, lookY: number, lookBack: boolean, 
   // would be, and the car's own panels would otherwise fill the screen.
   // (The bus is modelled inside too, so there you see the real thing.)
   const bus = v.kind === 'bus';
-  v.showBody(carView === 'chase' || bus);
+  v.showBody(carView === 'chase' || bus || v.insideModelled);
   if (carView === 'bonnet') {
     // From the driver's seat (or a passenger's): turn your head.
     if (eye) {
@@ -2924,6 +2929,7 @@ interface CamCar {
   readonly height: number;
   readonly kind: string;
   showBody(on: boolean): void;
+  readonly insideModelled: boolean;
 }
 
 /** The other player's car you're riding in (null when you're not, or it's gone). */
@@ -2932,7 +2938,7 @@ function rideCar(): RemoteCar | null {
 }
 
 /** A car you can shoot out of: the one you're riding in, or your own while you aim or fire from the wheel. */
-type GunCar = Pick<RemoteCar, 'frame' | 'local' | 'height' | 'kind' | 'forwardSpeed' | 'colliderHandle' | 'showBody' | 'showInterior'>;
+type GunCar = Pick<RemoteCar, 'frame' | 'local' | 'height' | 'kind' | 'forwardSpeed' | 'colliderHandle' | 'insideModelled' | 'showBody' | 'showInterior'>;
 /** At the wheel with the gun out (LB to aim, RB to fire), and how long since you last held either. */
 let driveGun = false;
 let driveGunIdle = 0;
@@ -3288,9 +3294,9 @@ function rideCamera(ride: GunCar, index: number): void {
   const fwd = carAt.set(Math.sin(walker.yaw) * cp, Math.sin(walker.pitch), -Math.cos(walker.yaw) * cp);
   ride.frame(rideFrame);
   const bus = ride.kind === 'bus';
-  ride.showBody(carView === 'chase' || bus);
+  ride.showBody(carView === 'chase' || bus || ride.insideModelled);
   // In seat view you're inside it: the dash, the doors, the roof and pillars round you, the windows open to shoot through.
-  ride.showInterior(carView === 'bonnet' && !bus, index);
+  ride.showInterior(carView === 'bonnet' && !bus && !ride.insideModelled, index);
   if (carView === 'bonnet') {
     p.eye(carFrom);
     // Never above the roof of a closed cab.

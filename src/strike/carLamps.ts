@@ -19,7 +19,7 @@ const TAIL = 0;
 const BRAKE = 1;
 const REVERSE = 2;
 const HEAD = 3;
-/** A tail lamp whose lens lights up itself (police cars, hatchbacks): only the haze round it. */
+/** A tail lamp whose lens lights up itself (police cars, hatchbacks, the army's): only the haze round it. */
 const GLOW = 4;
 
 /** One lamp: middle (car coordinates, −Z forwards), size, and which. */
@@ -38,7 +38,7 @@ const LAMPS: Record<string, readonly Lamp[]> = {
   police: [...pair(0.68, 0.82, 2.225, 0.3, 0.08, GLOW), ...pair(0.5, 0.85, 2.25, 0.1, 0.09, REVERSE), [0, 1.415, 1.73, 0.38, 0.02, BRAKE], ...front(0.7, 0.71, -2.2, 0.26, 0.08)],
   armedCar: [...pair(0.8, 0.98, 2.37, 0.16, 0.22, GLOW), ...pair(0.82, 0.86, 2.42, 0.2, 0.07, REVERSE), [0, 1.735, 2.13, 0.42, 0.02, BRAKE], ...front(0.72, 0.9, -2.38, 0.28, 0.1)],
   policeTruck: [...pair(1.02, 1.17, 3.065, 0.11, 0.11, GLOW), ...pair(1.02, 1.035, 3.065, 0.11, 0.07, REVERSE), [0, 2.53, 2.965, 0.4, 0.025, BRAKE], ...front(0.75, 1.16, -3.06, 0.17, 0.17)],
-  jeep: [...back(0.8, 0.85, 2.05), ...front(0.62, 0.95, -2.1, 0.2, 0.2)],
+  jeep: [...pair(0.93, 0.83, 2.21, 0.13, 0.09, GLOW), ...pair(0.83, 0.83, 2.21, 0.05, 0.09, REVERSE), ...front(0.585, 0.92, -2.23, 0.17, 0.17)],
   technical: [...back(0.8, 1.0, 2.61), [0, 1.98, 0.85, 0.3, 0.03, BRAKE]],
   offroader: [...pair(0.86, 1.35, 2.125, 0.12, 0.2, TAIL), ...pair(0.86, 1.2, 2.125, 0.1, 0.06, REVERSE), [0, 2.05, 2.21, 0.5, 0.04, BRAKE]],
   bus: [...pair(1.07, 1.7, 5.475, 0.15, 0.15, TAIL), ...pair(1.07, 1.26, 5.475, 0.15, 0.15, TAIL), ...pair(1.07, 1.04, 5.475, 0.13, 0.13, REVERSE), ...front(0.98, 0.91, -5.45, 0.24, 0.14)],
