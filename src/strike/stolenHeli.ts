@@ -1,11 +1,11 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { Color, Group, Quaternion, Vector3, type Mesh, type MeshLambertMaterial, type Scene } from 'three';
+import { Group, Quaternion, Vector3, type Scene } from 'three';
 import { GROUP, type CollisionWorld } from '../physics/collision';
 import { SearchLight } from '../police/searchLight';
 import { P_LAMP, P_MAST, P_TAIL, policeHeli, policeRotor, policeSigns, policeTailRotor } from '../world/structures/policeHeli';
 import { MAST_TOP, TAIL_ROTOR, helicopterBody, mainRotor, tailRotor } from '../world/structures/helicopter';
 import { DoorGun } from './doorGun';
-import { build } from './helicopter';
+import { HeliModel } from './heliModel';
 import { terrainHeight } from '../world/terrain';
 
 /**
@@ -48,22 +48,42 @@ export interface HeliSync {
   v?: [number, number, number];
   /** Player in the gunner's seat (0: empty). */
   g?: number;
-  /** Its searchlight's on. */
+  /** Its searchlight's on (the police one), or its ramp's up (the transport). */
   l?: number;
+  /** Players sat in the back (the transport), 0 for an empty seat. */
+  b?: number[];
 }
 
-/** The two sorts: their models, collision box (half-size, and its centre in the model), and where the door gun's mounted. */
+type Box = readonly [half: readonly [number, number, number], centre: readonly [number, number, number]];
+/** The three sorts: their models, collision box (half-size, and its centre in the model), and where the door gun's mounted. */
 const KINDS = {
   army: {
+    id: 'gunship', radius: 7, twin: false,
     label: 'HELICOPTER', body: helicopterBody, rotor: mainRotor, tail: tailRotor, mast: MAST_TOP, tailAt: TAIL_ROTOR,
-    half: new Vector3(1.15, 1.3, 6.2), centre: new Vector3(0, 2.1, 3.0), mount: null,
+    half: new Vector3(1.15, 1.3, 6.2), centre: new Vector3(0, 2.1, 3.0), mount: null, hollow: null, agile: 1,
   },
   police: {
+    id: null, radius: 5.2, twin: false,
     label: 'POLICE HELICOPTER', body: policeHeli, rotor: policeRotor, tail: policeTailRotor, mast: P_MAST, tailAt: P_TAIL,
-    half: new Vector3(1.05, 1.25, 4.6), centre: new Vector3(0, 1.27, 1.9), mount: new Vector3(0.98, 1.5, 0.35),
+    half: new Vector3(1.05, 1.25, 4.6), centre: new Vector3(0, 1.27, 1.9), mount: new Vector3(0.98, 1.5, 0.35), hollow: null, agile: 1,
+  },
+  /** The big transport: slow and heavy, no guns but the one in the door, and you can walk (or drive something small) up its ramp. */
+  lifter: {
+    id: 'lifter', radius: 6.6, twin: true,
+    label: 'TRANSPORT HELICOPTER', body: helicopterBody, rotor: mainRotor, tail: tailRotor, mast: MAST_TOP, tailAt: TAIL_ROTOR,
+    half: new Vector3(1.5, 1.75, 5.6), centre: new Vector3(0, 1.8, -0.6), mount: new Vector3(1.42, 1.62, -1.9), agile: 0.72,
+    // Solid in the nose, then a floor, two sides and a roof with the rear pylon on it.
+    hollow: [
+      [[1.25, 1.3, 1.85], [0, 1.85, -4.35]], [[1.2, 0.1, 2.7], [0, 0.75, 0.15]], [[0.2, 1.2, 3.75], [1.3, 1.8, 1.25]], [[0.2, 1.2, 3.75], [-1.3, 1.8, 1.25]],
+      [[1.3, 0.12, 3.75], [0, 3.08, 1.25]], [[0.55, 1.0, 1.4], [0, 4.1, 4.3]],
+    ] as readonly Box[],
   },
 } as const;
 export type HeliKind = keyof typeof KINDS;
+/** The transport's ramp: where it's hinged, its length, and how far it swings, down and up (rad). */
+const RAMP = { y: 0.84, z: 2.86, long: 2.6, down: 0.33, up: -1.3 };
+/** Places in the back of the transport (hip points): on the benches down both sides. */
+export const CABIN: readonly (readonly [number, number, number])[] = [[-1.0, 1.36, 0.6], [1.0, 1.36, 0.9]];
 /** Seconds to spool the rotor up from stopped. */
 const SPOOL_UP = 3.2;
 const SPOOL_DOWN = 7;
@@ -84,11 +104,12 @@ const WRECK_SEC = 12;
 const ABANDON_SEC = 150;
 const G = 9.81;
 
+const cabinQ = new Quaternion();
+const cabinP = new Vector3();
+const cabinD = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
-const CHARRED = new Color(0x2a2724);
-const WHITE = new Color(0xffffff);
 const tmp = new Vector3();
 const from = new Vector3();
 const to = new Vector3();
@@ -98,8 +119,9 @@ const qb = new Quaternion();
 
 export class StolenHeli {
   readonly group = new Group();
-  /** Its collider (so you can't walk or drive through it). */
+  /** Its collider (so you can't walk or drive through it), and any more it has. */
   readonly handle: number;
+  readonly extra = new Set<number>();
   readonly vel = new Vector3();
   /** Heading (rad): 0 faces −Z (north), + turns left. */
   yaw: number;
@@ -116,7 +138,9 @@ export class StolenHeli {
   occupied = false;
   /** Player in the front (gunner's) seat, 0 for nobody (co-op). */
   gunner = 0;
-  /** Its searchlight (the police one only): switched on, for after dark. */
+  /** Players sat in the back, 0 for an empty seat (co-op, the transport). */
+  readonly cabin = [0, 0];
+  /** Its searchlight (the police one): switched on, for after dark. On the transport the same switch works the ramp: true is up. */
   lit = false;
   night = false;
   private readonly light: SearchLight | null;
@@ -131,11 +155,11 @@ export class StolenHeli {
   private readonly targetVel = new Vector3();
   private targetYaw = 0;
 
-  private readonly body: Mesh;
-  private readonly rotor: Mesh;
-  private readonly tail: Mesh;
+  private readonly model: HeliModel;
   private readonly rigid: RAPIER.RigidBody;
   private readonly collider: RAPIER.Collider;
+  private readonly ramp: RAPIER.Collider | null = null;
+  private rampAt = RAMP.down;
   private pitch = 0;
   private roll = 0;
   private turn = 0;
@@ -157,22 +181,22 @@ export class StolenHeli {
     const k = KINDS[kind];
     this.group.userData.tracked = true;
     this.yaw = homeYaw;
-    this.body = build(k.body);
-    this.rotor = build(k.rotor);
-    this.rotor.position.set(...k.mast);
-    this.tail = build(k.tail);
-    this.tail.position.set(...k.tailAt);
-    this.group.add(this.body, this.rotor, this.tail, this.doorGun.group);
+    this.model = new HeliModel(k.id, k, 0, k.radius, k.twin);
+    this.group.add(this.model.group, this.doorGun.group);
     if (kind === 'police') this.group.add(...policeSigns());
     if (k.mount) this.doorGun.group.position.copy(k.mount);
     this.light = kind === 'police' ? new SearchLight(scene) : null;
     scene.add(this.group);
     const world = collision.world;
     this.rigid = world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased());
-    this.collider = world.createCollider(
-      RAPIER.ColliderDesc.cuboid(k.half.x, k.half.y, k.half.z).setTranslation(k.centre.x, k.centre.y, k.centre.z).setCollisionGroups(GROUP.vehicle),
-      this.rigid,
-    );
+    const solid = ([h, c]: Box) => world.createCollider(RAPIER.ColliderDesc.cuboid(...h).setTranslation(...c).setCollisionGroups(GROUP.vehicle), this.rigid);
+    const boxes: readonly Box[] = k.hollow ?? [[k.half.toArray(), k.centre.toArray()]];
+    this.collider = solid(boxes[0]!);
+    for (const b of boxes.slice(1)) this.extra.add(solid(b).handle);
+    if (k.hollow) {
+      this.ramp = solid([[1.05, 0.05, RAMP.long / 2], [0, RAMP.y, RAMP.z + RAMP.long / 2]]);
+      this.extra.add(this.ramp.handle);
+    }
     this.handle = this.collider.handle;
     this.toPad();
   }
@@ -209,8 +233,10 @@ export class StolenHeli {
   doorGap(p: Vector3): number {
     if (this.wrecked) return Infinity;
     const l = tmp.copy(p).applyMatrix4(this.inverse());
-    const dx = Math.max(0, Math.abs(l.x) - 1.2);
-    const dz = Math.max(0, Math.abs(l.z + 1.5) - 2.5);
+    // (The transport: anywhere along its side, or inside it.)
+    const big = this.kind === 'lifter';
+    const dx = Math.max(0, Math.abs(l.x) - (big ? 1.5 : 1.2));
+    const dz = Math.max(0, Math.abs(l.z + (big ? 1.2 : 1.5)) - (big ? 4.2 : 2.5));
     const dy = Math.max(0, Math.abs(l.y - 1.6) - 1.6);
     return Math.hypot(dx, dy, dz);
   }
@@ -228,9 +254,8 @@ export class StolenHeli {
     this.wreckFor = 0;
     this.emptyFor = 0;
     this.pos.copy(this.home);
-    this.tail.visible = true;
     this.lit = false;
-    (this.body.material as MeshLambertMaterial).color.copy(WHITE);
+    this.model.wreck(false);
     this.place();
   }
 
@@ -262,20 +287,21 @@ export class StolenHeli {
     const i = input ?? { moveX: 0, moveY: 0, yaw: 0, climb: 0 };
     const flying = !this.landed;
     // Tilt towards the stick (only in the air: on the ground it sits level).
-    const k = Math.min(1, dt * 3);
+    const agile = KINDS[this.kind].agile;
+    const k = Math.min(1, dt * 3 * agile);
     const pitchT = flying ? i.moveY * MAX_PITCH * power : 0;
     const rollT = flying ? i.moveX * MAX_ROLL * power : 0;
     this.pitch += (pitchT - this.pitch) * k;
     this.roll += (rollT - this.roll) * k;
     // Turn (also on the ground once the rotor's turning).
-    this.turn += ((this.spool > 0.5 ? -i.yaw * TURN : 0) - this.turn) * Math.min(1, dt * 4);
+    this.turn += ((this.spool > 0.5 ? -i.yaw * TURN * agile : 0) - this.turn) * Math.min(1, dt * 4 * agile);
     this.yaw += this.turn * dt;
     if (flying) {
       // It flies the way it leans.
       const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
       const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-      const af = Math.tan(this.pitch) * G * PUSH;
-      const ar = Math.tan(this.roll) * G * PUSH;
+      const af = Math.tan(this.pitch) * G * PUSH * agile;
+      const ar = Math.tan(this.roll) * G * PUSH * agile;
       this.vel.x += (fx * af + rx * ar) * dt;
       this.vel.z += (fz * af + rz * ar) * dt;
       const idle = Math.abs(i.moveX) < 0.1 && Math.abs(i.moveY) < 0.1;
@@ -283,7 +309,7 @@ export class StolenHeli {
       this.vel.x *= drag;
       this.vel.z *= drag;
       // Up and down: with full power it holds the climb rate asked for; without, it sinks under gravity.
-      this.vel.y += ((i.climb * CLIMB - this.vel.y) * 2.2 * power - G * (1 - power)) * dt;
+      this.vel.y += ((i.climb * CLIMB * (0.35 + 0.65 * agile) - this.vel.y) * 2.2 * power - G * (1 - power)) * dt;
       this.emptyFor = 0;
     } else {
       this.vel.set(0, 0, 0);
@@ -308,6 +334,7 @@ export class StolenHeli {
     this.occupied = s.o === 1;
     this.gunner = Number.isInteger(s.g) ? (s.g as number) : 0;
     this.lit = s.l === 1;
+    for (let c = 0; c < 2; c++) this.cabin[c] = Number.isInteger(s.b?.[c]) ? s.b![c]! : 0;
     const wasWrecked = this.wrecked;
     this.target.set(...s.p);
     if (Array.isArray(s.v)) this.targetVel.set(...s.v);
@@ -347,13 +374,14 @@ export class StolenHeli {
     this.holder = 0;
     this.occupied = false;
     this.gunner = 0;
+    this.cabin.fill(0);
     if (!this.atHome) this.landed = false;
   }
 
   /** Its state, for the others in co-op. */
   sync(occupied: boolean): HeliSync {
     const r = (v: number) => Math.round(v * 100) / 100;
-    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], y: r(this.yaw), a: r(this.pitch), r: r(this.roll), s: r(this.spool), w: this.wrecked ? 1 : 0, o: occupied ? 1 : 0, v: [r(this.vel.x), r(this.vel.y), r(this.vel.z)], g: this.gunner, l: this.lit ? 1 : 0 };
+    return { p: [r(this.pos.x), r(this.pos.y), r(this.pos.z)], y: r(this.yaw), a: r(this.pitch), r: r(this.roll), s: r(this.spool), w: this.wrecked ? 1 : 0, o: occupied ? 1 : 0, v: [r(this.vel.x), r(this.vel.y), r(this.vel.z)], g: this.gunner, l: this.lit ? 1 : 0, ...(this.kind === 'lifter' ? { b: [...this.cabin] } : {}) };
   }
 
   /** Blow it up where it is (`boom`: with the explosion; a co-op copy that's told it's gone has already had one). */
@@ -361,9 +389,8 @@ export class StolenHeli {
     if (this.wrecked) return;
     this.wrecked = true;
     this.wreckFor = 0;
-    this.tail.visible = false;
     this.lit = false;
-    (this.body.material as MeshLambertMaterial).color.copy(CHARRED);
+    this.model.wreck(true);
     this.local(0, 2.5, 0.5, this.fireAt);
     if (boom) this.fx.blast(this.fireAt.clone(), 7);
     this.fire = this.fx.burn(this.fireAt, 3.5);
@@ -374,7 +401,7 @@ export class StolenHeli {
     yawQ.setFromAxisAngle(UP, this.yaw);
     from.copy(KINDS[this.kind].centre).applyQuaternion(yawQ).add(this.pos);
     to.copy(from).addScaledVector(this.vel, dt);
-    const hit = this.collision.sweepBox(KINDS[this.kind].half, from, to, yawQ, this.collider);
+    const hit = this.collision.sweepBox(KINDS[this.kind].half, from, to, yawQ, this.collider, this.rigid);
     if (!hit) {
       this.pos.addScaledVector(this.vel, dt);
       // Nothing below for a moment after take-off is fine; check we're not sat on something already.
@@ -405,7 +432,8 @@ export class StolenHeli {
 
   /** What it shows every frame, wherever it is: the door gun (on the police one, only with somebody on it) and the searchlight, out ahead of it. */
   show(dt: number, manned: boolean): void {
-    this.doorGun.group.visible = !this.wrecked && (this.kind === 'army' || manned);
+    this.doorGun.group.visible = !this.wrecked && (this.kind !== 'police' || manned);
+    this.moveRamp(dt);
     if (!this.light) return;
     const on = this.lit && this.night && !this.wrecked && this.spool > 0.5;
     this.local(...P_LAMP, from);
@@ -423,11 +451,44 @@ export class StolenHeli {
     this.light.shine(dt, from, aim);
   }
 
+  /** From a point stood in the cabin, how far along `dir` (up to `max`) its walls, floor or roof are; null if it isn't in there. */
+  cabinWall(from: Vector3, dir: Vector3, max: number): number | null {
+    if (this.kind !== 'lifter' || from.distanceToSquared(this.pos) > 64) return null;
+    const q = cabinQ.copy(this.group.quaternion).invert();
+    const p = cabinP.copy(from).sub(this.group.position).applyQuaternion(q);
+    const d = cabinD.copy(dir).applyQuaternion(q);
+    const [x, lo, hi, front] = [1.02, 0.95, 2.72, -2.4];
+    // (The back's open with the ramp down.)
+    const back = this.lit ? 2.7 : 9;
+    if (Math.abs(p.x) > x || p.y < lo || p.y > hi || p.z < front || p.z > 2.9) return null;
+    let t = max;
+    if (Math.abs(d.x) > 1e-4) t = Math.min(t, (Math.sign(d.x) * x - p.x) / d.x);
+    if (Math.abs(d.y) > 1e-4) t = Math.min(t, ((d.y > 0 ? hi : lo) - p.y) / d.y);
+    if (Math.abs(d.z) > 1e-4) t = Math.min(t, ((d.z > 0 ? back : front) - p.z) / d.z);
+    return Math.max(0, t);
+  }
+
+  /** The transport's ramp, on its way up or down. */
+  private moveRamp(dt: number): void {
+    if (!this.ramp) return;
+    const want = this.lit && !this.wrecked ? RAMP.up : RAMP.down;
+    if (want === this.rampAt && this.rampSet) return;
+    this.rampSet = true;
+    const d = want - this.rampAt;
+    this.rampAt += Math.sign(d) * Math.min(Math.abs(d), dt * 0.9);
+    const piece = this.model.army?.pieces.get('ramp');
+    if (piece) piece.rotation.x = this.rampAt;
+    qa.setFromAxisAngle(X, this.rampAt);
+    tmp.set(0, 0, RAMP.long / 2).applyQuaternion(qa);
+    this.ramp.setTranslationWrtParent({ x: 0, y: RAMP.y + tmp.y, z: RAMP.z + tmp.z });
+    this.ramp.setRotationWrtParent(qa);
+  }
+  private rampSet = false;
+
   private spinRotors(dt: number): void {
-    this.rotorAngle += this.spool * 28 * dt;
+    this.rotorAngle += this.spool * (this.kind === 'lifter' ? 20 : 28) * dt;
     this.tailAngle += this.spool * 70 * dt;
-    this.rotor.rotation.set(0, this.rotorAngle, 0);
-    this.tail.rotation.set(this.tailAngle, 0, 0);
+    this.model.spin(this.rotorAngle, this.tailAngle, this.spool);
   }
 
   private place(): void {

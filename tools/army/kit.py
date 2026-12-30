@@ -143,7 +143,7 @@ def emit(P, N, F, mat, edge=0.0):
 def big(*d):
     """Is something this big worth having at this level?"""
     m = max(d)
-    return m >= (0, 0.13, 0.42)[LV]
+    return m >= (0, 0.13, 0.42)[LV] * MODEL.info.get('fine', 1)    # ('fine': a little vehicle keeps its little parts)
 
 
 # ---- Flat polygons -------------------------------------------------------
@@ -1130,7 +1130,7 @@ def bed_side(x, z0, z1, y0, y1, n, mat=PAINT, t=.04):
             box(x + t * .5 + .03, y1 - .06, z0 + (i + .5) * L, .03, .12, .05, GUNMETAL, .006); hinge((x + t * .5 + .02, y0 - .005, z0 + (i + .5) * L), (0, 0, 1), .018, .2)
 
 
-def tilt(x, y0, y1, z0, z1, hoops, mat=CANVAS, sag=.05, side_lace=True):
+def tilt(x, y0, y1, z0, z1, hoops, mat=CANVAS, sag=.05, side_lace=True, open_=False):
     """A canvas cover stretched over hoops: it dips between them, bellies at the sides, and is laced down."""
     n = ((hoops - 1) * 4 + 1, (hoops - 1) * 2 + 1, hoops)[LV]; rings = []; r = .24
     prof = []
@@ -1146,7 +1146,22 @@ def tilt(x, y0, y1, z0, z1, hoops, mat=CANVAS, sag=.05, side_lace=True):
             top = max(0, (b - y0) / (y1 - y0)); w = d * (top ** 2) * (.4 + .6 * (1 - abs(a) / x)); inx = d * .55 * math.sin(math.pi * min(1, top)) * (1 if a > 0 else -1)
             ring.append((a - inx, b - w, z0 + (z1 - z0) * t))
         rings.append(ring)
-    loft(rings[::-1], mat, .004, soft=.6, wear=0)
+    if open_:
+        # Open at the z1 end: a skin with an inside to it, and only a front wall.
+        m = len(rings[0]); IN = .022
+        skin = [r + [(a * (1 - IN / x), b - (IN if b > y0 + .01 else 0), z) for a, b, z in r[::-1]] for r in rings]
+        k = 2 * m; V = [q for r in skin for q in r]; F = []
+        for h in range(len(skin) - 1):
+            for i in range(k): j = (i + 1) % k; F.append([h * k + i, (h + 1) * k + i, (h + 1) * k + j, h * k + j])
+        e = (len(skin) - 1) * k
+        F += [[e + i, e + k - 1 - i, e + k - 2 - i, e + i + 1] for i in range(m - 1)]
+        F += [[i + 1, k - 2 - i, k - 1 - i, i] for i in range(m - 1)]
+        solid(V, F, mat, 0, .6, 0)
+        prism([(a * .985, b - .01) for a, b in prof], 'z', z0 + .01, z0 + .03, mat, 0)
+        for i in range(hoops): 
+            z = z0 + (z1 - z0) * min(.99, max(.01, i / (hoops - 1))); w = x - .045
+            tube([(w, y0 - .5, z), (w, y1 - r, z), (w - r * .29, y1 - r * .29 - .04, z), (w - r, y1 - .045, z), (-w + r, y1 - .045, z), (-w + r * .29, y1 - r * .29 - .04, z), (-w, y1 - r, z), (-w, y0 - .5, z)], .017, GUNMETAL, 6, round_=.06)
+    else: loft(rings[::-1], mat, .004, soft=.6, wear=0)
     if LV == 0:
         for s in (-1, 1):
             tube([(s * (x + .02), y0 + .05, z0), (s * (x + .02), y0 + .05, z1)], .012, STRAP, 5)
@@ -1155,6 +1170,110 @@ def tilt(x, y0, y1, z0, z1, hoops, mat=CANVAS, sag=.05, side_lace=True):
         for i in range(hoops):
             z = z0 + (z1 - z0) * i / (hoops - 1)
             tube([(x + .016, y0 + .02, z), (x + .012, y1 - r, z), (x - r * .29, y1 - r * .29 + .003, z), (x - r, y1 + .012, z), (-x + r, y1 + .012, z), (-x + r * .29, y1 - r * .29 + .003, z), (-x - .012, y1 - r, z), (-x - .016, y0 + .02, z)], .013, mat, 6, round_=.06)
+
+
+# ---- Aircraft --------------------------------------------------------------
+
+class Skin:
+    """
+    A fuselage's surface: at stations along z, a half width, a bottom, a top and
+    how square it is (2 round, 4+ boxy), run smoothly from one to the next.
+    Angles go round it from +x (0) over the top (90) to -x (180) and under (270).
+    """
+    def __init__(self, st, x=0):
+        from scipy.interpolate import PchipInterpolator
+        st = sorted(st); self.z = [q[0] for q in st]; self.f = PchipInterpolator(self.z, np.array([q[1:] for q in st], float)); self.x = x
+
+    def at(self, z, a):
+        w, y0, y1, p = self.f(z); a = math.radians(a); c, s = math.cos(a), math.sin(a)
+        return np.array([self.x + w * math.copysign(abs(c) ** (2 / p), c), (y0 + y1) / 2 + (y1 - y0) / 2 * math.copysign(abs(s) ** (2 / p), s), z])
+
+    def n(self, z, a):
+        u = self.at(z, a + .8) - self.at(z, a - .8); e = .02; z0, z1 = max(z - e, self.z[0]), min(z + e, self.z[-1])
+        v = self.at(z1, a) - self.at(z0, a); n = np.cross(u, v); L = np.linalg.norm(n); n = n / L if L > 1e-9 else np.array([0, 0, 1.0])
+        return n if n @ (self.at(z, a) - [self.x, float(self.f(z)[1:3].mean()), z]) >= 0 else -n
+
+    def ring(self, z, n, off=0.0):
+        return [tuple(self.at(z, a) + (self.n(z, a) * off if off else 0)) for a in np.arange(n) * 360 / n + 180 / n]
+
+    def body(self, mat, n=36, step=.45, z0=None, z1=None, caps=True):
+        z0 = self.z[0] if z0 is None else z0; z1 = self.z[-1] if z1 is None else z1
+        n = (n, n // 2, max(8, n // 4))[LV]; k = max(2, int(math.ceil((z1 - z0) / (step * (1, 1.8, 3.5)[LV]))))
+        zs = sorted({round(float(v), 4) for v in list(np.linspace(z0, z1, k + 1)) + ([q for q in self.z if z0 < q < z1] if LV == 0 else [])}, reverse=True)
+        loft([self.ring(z, n) for z in zs], mat, .004, soft=.55, caps=caps, wear=.5)
+
+    def patch(self, z0, z1, a0, a1, mat=PAINT, t=.012, lift=0.0, gap=.008, b=.004, m=None):
+        """A panel following the surface: a door, a hatch, a window; its shut line round it."""
+        na = max(2, int(abs(a1 - a0) / (6, 12, 24)[LV])); nz = max(1, int((z1 - z0) / (.35, .8, 9)[LV]))
+        A = np.linspace(a0, a1, na + 1); Z = np.linspace(z1, z0, nz + 1)
+        def go(Z, A, hi, lo, mt, bv):
+            loft([[tuple(self.at(z, a) + self.n(z, a) * hi) for a in A] + [tuple(self.at(z, a) + self.n(z, a) * lo) for a in A[::-1]] for z in Z], mt, bv, soft=.6, wear=.7)
+        if gap and LV < 2:
+            w = float(self.f((z0 + z1) / 2)[0]); da = math.degrees(gap / max(w, .15))
+            go(np.linspace(z1 + gap, z0 - gap, nz + 1), np.linspace(a0 - da, a1 + da, na + 1), lift + .0025, lift - .01, GAP, 0)
+        go(Z, A, lift + t, lift - .012, mt := mat, b)
+
+    def window(self, z0, z1, a0, a1, mat=GLASS):
+        self.patch(z0, z1, a0, a1, RUBBER, .012, gap=0); w = float(self.f((z0 + z1) / 2)[0]); d = .035; da = math.degrees(d / max(w, .2))
+        self.patch(z0 + d, z1 - d, a0 + da, a1 - da, mat, .016, gap=0, b=.002)
+
+    def seam(self, z, a0=0, a1=360, rivets=.09):
+        """A panel joint round it at z, a row of rivets either side."""
+        if LV: return
+        k = int(abs(a1 - a0) / 7) + 1; tube([self.at(z, a) + self.n(z, a) * -.001 for a in np.linspace(a0, a1, k + 1)], .004, GAP, 4, wear=0)
+        if rivets: self._dots([(z + d, a) for d in (-.028, .028) for a in self._even(z, a0, a1, rivets)])
+
+    def line(self, a, z0, z1, rivets=.09):
+        """A panel joint along it."""
+        if LV: return
+        k = int((z1 - z0) / .22) + 1; tube([self.at(z, a) + self.n(z, a) * -.001 for z in np.linspace(z0, z1, k + 1)], .004, GAP, 4, wear=0)
+        if rivets:
+            w = float(self.f((z0 + z1) / 2)[0]); da = math.degrees(.028 / max(w, .1))
+            self._dots([(z, a + d) for d in (-da, da) for z in np.arange(z0 + rivets / 2, z1, rivets)])
+
+    def _even(self, z, a0, a1, step):
+        A = np.linspace(a0, a1, 90); P = np.array([self.at(z, a) for a in A]); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); return np.interp(np.arange(step / 2, s[-1], step), s, A)
+
+    def _dots(self, pts):
+        """Flush rivet heads: a little square each."""
+        P, N, F = [], [], []
+        for z, a in pts:
+            p, n = self.at(z, a), self.n(z, a); u = np.cross(n, [0, 0, 1.0]); L = np.linalg.norm(u)
+            if L < 1e-6: continue
+            u /= L; v = np.cross(n, u); k = len(P)
+            for x, y in ((1, 0), (0, 1), (-1, 0), (0, -1)): P.append(p + n * .0022 + (u * x + v * y) * .0075); N.append(n)
+            F += [[k, k + 1, k + 2], [k, k + 2, k + 3]]
+        if P:
+            P, N, F = np.array(P), np.array(N), np.array(F); c = np.cross(P[F[0][1]] - P[F[0][0]], P[F[0][2]] - P[F[0][0]])
+            emit(P, N, F if c @ N[0] > 0 else F[:, ::-1], STEEL, .25)
+
+
+def foil(root, tip, c0, c1, t0, t1, mat=PAINT, up=(0, 1, 0), b=.004, n=9):
+    """A wing, fin or blade: from the leading edge's root to its tip, chords c0 and c1 (along +z), thickness t0 and t1 along `up`."""
+    n = (n, 5, 3)[LV]; up = np.array(up, float)
+    xs = (1 - np.cos(np.linspace(0, math.pi, n))) / 2
+    def sec(o, c, t):
+        th = lambda x: t * 5 * (.2969 * math.sqrt(x) - .126 * x - .3516 * x * x + .2843 * x ** 3 - .1036 * x ** 4) * .5 * 2
+        return [tuple(np.array(o) + [0, 0, x * c] + up * th(x) * .5) for x in xs] + [tuple(np.array(o) + [0, 0, x * c] - up * th(x) * .5) for x in xs[::-1][1:-1]]
+    loft([sec(root, c0, t0), sec(tip, c1, t1)], mat, b, soft=.55, wear=.8)
+
+
+def blade(r0, r1, c, y=0.0, droop=.0, twist=8, tip=YELLOW, sweep=.0, mat=BLACK):
+    """A rotor blade out along +x from r0 to r1: cambered, twisted, drooping, with a painted tip."""
+    k = (9, 5, 2)[LV]; n = (4, 2, 1)[LV]; xs = np.linspace(0, 1, n + 2); xs = np.concatenate([xs, xs[::-1][1:-1]]); m = n + 2
+    def sec(t):
+        r = r0 + (r1 - r0) * t; cc = c * (1 - .0 * t); a = math.radians(twist * (.6 - t)); th = .055 * (1 - .4 * t); out = []
+        for i, x in enumerate(xs):
+            yy = (.5 if i < m else -.28) * th * math.sin(math.pi * min(1, x ** .6)); z = (x - .28) * cc + sweep * max(0, t - .9) * 10
+            out.append((r, y - droop * t * t + yy * math.cos(a) - z * math.sin(a), z * math.cos(a) + yy * math.sin(a)))
+        return out
+    loft([sec(t) for t in np.linspace(0, .93, k + 1)][::-1], mat, .003, soft=.6, wear=.5); loft([sec(t) for t in (.93, 1.0)][::-1], tip, .003, soft=.6, wear=.5)
+
+
+def oleo(top, bot, r=.06, mat=PAINT2):
+    """A landing leg: the cylinder and its bright piston."""
+    t, b_ = np.array(top, float), np.array(bot, float); m = t + (b_ - t) * .62
+    rod(tuple(t), tuple(m), r, mat, 14, b=.006); rod(tuple(m), tuple(b_), r * .62, CHROME, 12)
 
 
 # ---- Finishing -------------------------------------------------------------
@@ -1207,7 +1326,7 @@ def cast(mesh, O, N, k, far, ground):
     return np.clip(t / far, 0, 1).reshape(-1, k).mean(1) ** .8, seen.any(1)
 
 
-def finish(m, extra=None, ground=True, sky=None, lv=0, keep_hidden=False):
+def finish(m, extra=None, ground=True, sky=None, lv=0, keep_hidden=False, room=None):
     """Even the triangles out, throw away hidden ones, work out shading and dirt; pack it."""
     import trimesh
     P, N, F, mat, edge, hb = (m[k] for k in ('P', 'N', 'F', 'mat', 'edge', 'hub'))
@@ -1223,6 +1342,7 @@ def finish(m, extra=None, ground=True, sky=None, lv=0, keep_hidden=False):
         c = P[F].mean(1); fn = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); fn /= np.linalg.norm(fn, axis=1, keepdims=True)
         see = np.zeros(len(F), bool)
         for q in (c, P[F[:, 0]] * .9 + c * .1, P[F[:, 1]] * .9 + c * .1, P[F[:, 2]] * .9 + c * .1): see |= cast(own, q, fn, 40, 1, False)[1]
+        if room and lv == 0: see |= (abs(c[:, 0]) < room[0]) & (c[:, 1] > room[1]) & (c[:, 1] < room[2]) & (c[:, 2] > room[3]) & (c[:, 2] < room[4])    # (a space you can look into)
         F = F[see]
     A = np.column_stack([N, mat, edge, hb])
     if lv < 2: P, A, F = split_long(P, A, F, (.42, 1.1)[lv])
@@ -1243,8 +1363,8 @@ def finish(m, extra=None, ground=True, sky=None, lv=0, keep_hidden=False):
 
 def dirt(m, M, ground=True):
     P, N = m['P'], m['N']
-    y = P[:, 1]
-    d = np.clip((.95 - y) / .95, 0, 1) ** 1.3 * .75 + np.clip(N[:, 1], 0, 1) * .16 + (1 - m['ao']) * .22 if ground else np.full(len(P), .3) + (1 - m['ao']) * .3
+    y = P[:, 1]; low = .95 * M.info.get('low', 1)  # how high the mud gets
+    d = np.clip((low - y) / low, 0, 1) ** 1.3 * .75 + np.clip(N[:, 1], 0, 1) * .16 + (1 - m['ao']) * .22 if ground else np.full(len(P), .3) + (1 - m['ao']) * .3
     for x, yy, z, r in M.muddy:
         for s in (-1, 1):
             q = np.linalg.norm(P - [s * x, yy, z], axis=1); d = np.maximum(d, np.clip(1.25 - q / r, 0, 1) * .9)
@@ -1296,7 +1416,7 @@ def make(name, build, turret_centre=None):
                     for o, r in done.items():
                         if o != nm and o not in placed and r is not None and o not in M.info.get('loose', ()) :
                             keep = r['F'][r['mat'][r['F'][:, 0]] != CLEAR]; ex.append(r['P']); exf.append(keep + k); k += len(r['P'])
-                    m = finish(q, (np.vstack(ex), np.vstack(exf)) if ex else None, True, lv=lv, keep_hidden=False)
+                    m = finish(q, (np.vstack(ex), np.vstack(exf)) if ex else None, True, lv=lv, room=M.info.get('room'))
                 clear = m['mat'][m['F'][:, 0]] == CLEAR
                 for tag, sel in (('', ~clear), ('+glass', clear)):
                     if not sel.any(): continue

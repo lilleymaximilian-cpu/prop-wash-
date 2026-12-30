@@ -123,6 +123,8 @@ export const COMBAT_ZONE = { x: -62, z: 152, radius: 30 };
 /** Forward operating base: fortified compound with vehicles and a helipad. */
 export const BASE: Spot = { x: 250, z: 150 };
 /** Where the helicopter anyone can fly is parked: on the base's second helipad, nose north. */
+/** The transport helicopter stands out on the grass south of the base, nose to the west. */
+export const LIFTER_PARK = { x: BASE.x - 14, z: BASE.z + 47, headingDeg: 270 };
 export const HELI_PARK = { x: BASE.x + 18, z: BASE.z - 16, headingDeg: 0, raised: 0.15 };
 /** Road checkpoint west of the start. */
 export const CHECKPOINT: GateSpot = { x: -42, z: 34, headingDeg: 90 };

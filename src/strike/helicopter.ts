@@ -1,9 +1,9 @@
 import RAPIER from '@dimforge/rapier3d-compat';
-import { CatmullRomCurve3, Color, Group, Matrix4, Mesh, Quaternion, Vector3, type MeshLambertMaterial, type Scene } from 'three';
+import { CatmullRomCurve3, Group, Matrix4, Quaternion, Vector3, type Scene } from 'three';
 import { GROUP } from '../physics/collision';
-import { StaticBuilder } from '../world/builder';
 import { MAST_TOP, TAIL_ROTOR, helicopterBody, mainRotor, tailRotor } from '../world/structures/helicopter';
 import { terrainHeight } from '../world/terrain';
+import { HeliModel } from './heliModel';
 import type { Person } from './person';
 
 /**
@@ -52,8 +52,6 @@ const SEATS: [number, number, number][] = [[0, 1.85, -2.55], [0, 2.25, -1.3]];
 const UP = new Vector3(0, 1, 0);
 const X = new Vector3(1, 0, 0);
 const Z = new Vector3(0, 0, 1);
-const CHARRED = new Color(0x2a2724);
-const WHITE = new Color(0xffffff);
 const tmp = new Vector3();
 const prev = new Vector3();
 const inverse = new Matrix4();
@@ -77,9 +75,7 @@ export class Helicopter {
   crashed = false;
   deadFor = 0;
 
-  private readonly body: Mesh;
-  private readonly rotor: Mesh;
-  private readonly tail: Mesh;
+  private readonly model = new HeliModel('gunship', { body: helicopterBody, rotor: mainRotor, tail: tailRotor, mast: MAST_TOP, tailAt: TAIL_ROTOR });
   private readonly rigid: RAPIER.RigidBody;
   private readonly path: CatmullRomCurve3;
   private readonly length: number;
@@ -97,12 +93,7 @@ export class Helicopter {
   constructor(scene: Scene, world: RAPIER.World, patrol: Patrol) {
     this.group.userData.tracked = true;
     this.speed = patrol.speed;
-    this.body = build(helicopterBody);
-    this.rotor = build(mainRotor);
-    this.rotor.position.set(...MAST_TOP);
-    this.tail = build(tailRotor);
-    this.tail.position.set(...TAIL_ROTOR);
-    this.group.add(this.body, this.rotor, this.tail);
+    this.group.add(this.model.group);
     scene.add(this.group);
 
     // The circuit at flying height: sample the ground under it, then smooth.
@@ -172,8 +163,7 @@ export class Helicopter {
     this.u = 0;
     this.rotorSpeed = ROTOR;
     this.spin = 0;
-    this.tail.visible = true;
-    (this.body.material as MeshLambertMaterial).color.copy(WHITE);
+    this.model.wreck(false);
     this.fly(0);
     for (const c of this.crew) c.revive();
   }
@@ -182,8 +172,7 @@ export class Helicopter {
   wreck(): void {
     this.destroyed = true;
     this.deadFor = 0;
-    this.tail.visible = false;
-    (this.body.material as MeshLambertMaterial).color.copy(CHARRED);
+    this.model.wreck(true);
   }
 
   /**
@@ -195,8 +184,8 @@ export class Helicopter {
     else if (!this.crashed) this.fall(dt, floorAt, onImpact);
     this.rotorAngle += this.rotorSpeed * dt;
     this.tailAngle += TAIL * dt;
-    this.rotor.rotation.set(0, this.rotorAngle, 0);
-    this.tail.rotation.set(this.tailAngle, 0, 0);
+    if (!this.destroyed) this.model.hurt(Math.max(0, 1 - this.hp / HP) * 0.8);
+    this.model.spin(this.rotorAngle, this.tailAngle, this.rotorSpeed / ROTOR);
     for (let i = 0; i < this.crew.length; i++) {
       const c = this.crew[i]!;
       if (c.alive) c.seat(this.group.matrixWorld, SEATS[i] ?? SEATS[0]!);
@@ -249,13 +238,4 @@ export class Helicopter {
     this.rigid.setNextKinematicTranslation(this.group.position);
     this.rigid.setNextKinematicRotation(this.group.quaternion);
   }
-}
-
-export function build(draw: (b: StaticBuilder) => void): Mesh {
-  const b = new StaticBuilder(null, 17);
-  b.setFrame(0, 0, 0);
-  draw(b);
-  const mesh = b.build();
-  mesh.castShadow = true;
-  return mesh;
 }

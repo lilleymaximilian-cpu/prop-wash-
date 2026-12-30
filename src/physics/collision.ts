@@ -274,7 +274,7 @@ export class CollisionWorld {
    * `to`, ignoring the collider `ignore` (the car's own body). Ragdolls and
    * debris don't stop it.
    */
-  sweepBox(half: Vector3, from: Vector3, to: Vector3, quat: Quaternion, ignore: RAPIER.Collider): SweepHit | null {
+  sweepBox(half: Vector3, from: Vector3, to: Vector3, quat: Quaternion, ignore: RAPIER.Collider, /** The whole body it belongs to, when that has more colliders. */ body?: RAPIER.RigidBody): SweepHit | null {
     this.updateQueries();
     const key = `${half.x}|${half.y}|${half.z}`;
     if (key !== this.boxKey) {
@@ -282,7 +282,7 @@ export class CollisionWorld {
       this.box = new RAPIER.Cuboid(half.x, half.y, half.z);
     }
     const motion = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
-    const res = this.world.castShape(from, quat, motion, this.box, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, GROUP.carSweep, ignore);
+    const res = this.world.castShape(from, quat, motion, this.box, 0.02, 1, false, RAPIER.QueryFilterFlags.EXCLUDE_DYNAMIC, GROUP.carSweep, ignore, body);
     if (!res) return null;
     this.hit.toi = res.time_of_impact;
     this.hit.normal.set(res.normal1.x, res.normal1.y, res.normal1.z);

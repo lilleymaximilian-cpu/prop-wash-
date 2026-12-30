@@ -1,7 +1,7 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Group, Quaternion, Vector3, type Mesh, type Scene } from 'three';
 import { GROUP } from '../physics/collision';
-import { build } from '../strike/helicopter';
+import { build } from '../strike/heliModel';
 import { P_LAMP, P_MAST, P_TAIL, policeHeli, policeRotor, policeSigns, policeTailRotor } from '../world/structures/policeHeli';
 import { terrainHeight } from '../world/terrain';
 import { POLICE } from './config';
