@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "glass_roof"
+transparency = 1
+cull_mode = 2
+albedo_color = Color(0.78, 0.86, 0.9, 0.42)
+metallic = 0.5
+roughness = 0.08

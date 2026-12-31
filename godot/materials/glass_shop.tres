@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/glass.gdshader" id="s"]
+
+[resource]
+resource_name = "glass_shop"
+shader = ExtResource("s")
+shader_parameter/mirror = 0.1
+shader_parameter/lit = 0.9
+shader_parameter/depth = 6.0
+shader_parameter/shop = true

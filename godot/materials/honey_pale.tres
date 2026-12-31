@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/ashlar_c.jpg" id="c"]
+[ext_resource type="Texture2D" path="res://assets/tex/ashlar_n.jpg" id="n"]
+[ext_resource type="Texture2D" path="res://assets/tex/ashlar_r.jpg" id="r"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="m"]
+
+[resource]
+resource_name = "honey_pale"
+shader = ExtResource("s")
+render_priority = 0
+shader_parameter/colour = ExtResource("c")
+shader_parameter/bumps = ExtResource("n")
+shader_parameter/rough_ao = ExtResource("r")
+shader_parameter/macro = ExtResource("m")
+shader_parameter/tile = 3.6
+shader_parameter/tint = Color(0.9922, 0.9412, 0.8392, 1)
+shader_parameter/saturation = 0.78
+shader_parameter/dirt = 0.25

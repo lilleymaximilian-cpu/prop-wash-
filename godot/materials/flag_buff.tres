@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/surface.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/concrete_c.jpg" id="c"]
+[ext_resource type="Texture2D" path="res://assets/tex/concrete_n.jpg" id="n"]
+[ext_resource type="Texture2D" path="res://assets/tex/concrete_r.jpg" id="r"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="m"]
+
+[resource]
+resource_name = "flag_buff"
+shader = ExtResource("s")
+render_priority = 0
+shader_parameter/colour = ExtResource("c")
+shader_parameter/bumps = ExtResource("n")
+shader_parameter/rough_ao = ExtResource("r")
+shader_parameter/macro = ExtResource("m")
+shader_parameter/tile = 4.0
+shader_parameter/tint = Color(0.7882, 0.7216, 0.6353, 1)
+shader_parameter/ground = true
+shader_parameter/dirt = 0.45

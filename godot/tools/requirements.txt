@@ -1,0 +1,9 @@
+numpy
+scipy
+pillow
+shapely>=2.1
+pyproj
+mapbox_earcut
+networkx
+matplotlib
+scikit-image

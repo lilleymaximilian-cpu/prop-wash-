@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "car_cabin"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.1412, 0.1490, 0.1647, 1)
+metallic = 0.0
+roughness = 0.8

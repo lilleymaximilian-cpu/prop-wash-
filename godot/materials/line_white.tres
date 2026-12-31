@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/paint.gdshader" id="s"]
+[ext_resource type="Texture2D" path="res://assets/tex/macro.png" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/tex/asphalt_r.jpg" id="t1"]
+
+[resource]
+resource_name = "line_white"
+shader = ExtResource("s")
+shader_parameter/macro = ExtResource("t0")
+shader_parameter/rough_ao = ExtResource("t1")
+render_priority = 2
+shader_parameter/tint = Color(0.8627, 0.8627, 0.8392, 1)
+shader_parameter/wear = 0.55

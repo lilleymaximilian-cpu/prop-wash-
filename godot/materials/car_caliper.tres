@@ -1,0 +1,9 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+
+[resource]
+resource_name = "car_caliper"
+vertex_color_use_as_albedo = true
+albedo_color = Color(0.8471, 0.6275, 0.0627, 1)
+metallic = 0.0
+roughness = 0.4
