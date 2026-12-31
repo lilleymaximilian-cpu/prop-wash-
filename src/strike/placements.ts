@@ -488,7 +488,7 @@ export const VEHICLE_PARK: typeof PARKED = [
  * seat; civilian ones carry whoever `crew` lists (driver first). Each starts
  * on the road given and then roams the whole network (see the list's end).
  */
-const START: { kind: KindId; route: Route; crew?: Side[] }[] = [
+const START: { kind: KindId; route: Route; crew?: Side[]; paint?: number }[] = [
   // Main road between the base gate and the start area.
   { kind: 'jeep', route: { road: 0, from: 0.03, to: 0.62 } },
   // East road: warehouse to the base's north gate.
@@ -505,14 +505,15 @@ const START: { kind: KindId; route: Route; crew?: Side[] }[] = [
   { kind: 'car', route: { road: 5, from: 0.33, to: 1 }, crew: ['civilian'] },
   { kind: 'car', route: { road: 5, from: 0.6, to: 1, reverse: true }, crew: ['vip', 'civilian'] },
   { kind: 'car', route: { road: 5, from: 0.1, to: 1, reverse: true }, crew: ['civilian'] },
-  { kind: 'van', route: { road: 5, from: 0.8, to: 1 }, crew: ['civilian'] },
+  // (Each van's paint says whose it is: FIRMS in everydayCars.ts.)
+  { kind: 'van', route: { road: 5, from: 0.8, to: 1 }, crew: ['civilian'], paint: 0xb02a2a },
   { kind: 'bike', route: { road: 5, from: 0.5, to: 1 }, crew: ['civilian'] },
   { kind: 'bike', route: { road: 5, from: 0.2, to: 1, reverse: true }, crew: ['civilian'] },
   { kind: 'bike', route: { road: 6, from: 0.05, to: 0.95 }, crew: ['vip'] },
   // Out of town.
   { kind: 'car', route: { road: 9, from: 0.5, to: 0.97 }, crew: ['civilian', 'civilian'] },
   { kind: 'car', route: { road: 9, from: 0.1, to: 0.6 }, crew: ['civilian'] },
-  { kind: 'van', route: { road: 0, from: 0.65, to: 0.99 }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 0, from: 0.65, to: 0.99 }, crew: ['civilian'], paint: 0x2a4f8c },
   { kind: 'car', route: { road: 1, from: 0.02, to: 0.98 }, crew: ['civilian'] },
   { kind: 'bike', route: { road: 1, from: 0.4, to: 0.95 }, crew: ['civilian'] },
   { kind: 'bike', route: { road: 10, from: 0.05, to: 0.95 }, crew: ['civilian'] },
@@ -521,14 +522,14 @@ const START: { kind: KindId; route: Route; crew?: Side[] }[] = [
   { kind: 'supercar', route: { road: 12, from: 0.02, to: 0.98 }, crew: ['civilian'] },
   { kind: 'car', route: { road: 12, from: 0.3, to: 0.95 }, crew: ['civilian', 'civilian'] },
   { kind: 'car', route: { road: 12, from: 0.05, to: 0.7 }, crew: ['civilian'] },
-  { kind: 'van', route: { road: 12, from: 0.5, to: 0.98 }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 12, from: 0.5, to: 0.98 }, crew: ['civilian'], paint: 0x3d3d3d },
   // The new west road, the bando lane, and more on the older roads.
   { kind: 'car', route: { road: 13, from: 0.03, to: 0.97 }, crew: ['civilian'] },
   { kind: 'bike', route: { road: 13, from: 0.2, to: 0.8 }, crew: ['civilian'] },
   { kind: 'car', route: { road: 15, from: 0.05, to: 0.95 }, crew: ['civilian'] },
   { kind: 'car', route: { road: 0, from: 0.1, to: 0.9 }, crew: ['civilian', 'civilian'] },
   { kind: 'car', route: { road: 3, from: 0.1, to: 0.9 }, crew: ['civilian'] },
-  { kind: 'van', route: { road: 2, from: 0.1, to: 0.8 }, crew: ['civilian'] },
+  { kind: 'van', route: { road: 2, from: 0.1, to: 0.8 }, crew: ['civilian'], paint: 0xe8e8e2 },
   { kind: 'car', route: { road: 8, from: 0.1, to: 0.85 }, crew: ['civilian'] },
   { kind: 'car', route: { road: 10, from: 0.05, to: 0.95 }, crew: ['civilian'] },
   { kind: 'supercar', route: { road: 9, from: 0.2, to: 0.8 }, crew: ['civilian'] },

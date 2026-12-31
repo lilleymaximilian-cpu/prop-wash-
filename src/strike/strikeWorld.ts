@@ -294,7 +294,8 @@ export class StrikeWorld {
     }
     for (const p of PARKED) this.vehicles.push(new Vehicle(p.kind, scene, world, p, null));
     for (const c of CONVOYS) {
-      const v = new Vehicle(c.kind, scene, world, { x: 0, z: 0, heading: 0 }, c.route);
+      if (c.paint !== undefined) Math.random(); // (as picking one would have, so everyone else's looks stay the same)
+      const v = new Vehicle(c.kind, scene, world, { x: 0, z: 0, heading: 0, paint: c.paint }, c.route);
       const sides = c.crew ?? v.kind.seats.map(() => 'enemy' as const);
       const squad: Squad = { v, men: [], out: false, quiet: 0 };
       for (const side of sides.slice(0, v.kind.seats.length)) {

@@ -1,4 +1,4 @@
-import { dropHatchback } from '../strike/hatchback';
+import { dropEveryday } from '../strike/everydayCars';
 import { dropTownCar } from '../strike/townCar';
 import { DEFAULT_LOADOUT, type FinishId, type Loadout, type OpticId, type WeaponId } from '../strike/loadout';
 import { bakedRifle, lit, looseMag, mergeByMaterial } from '../strike/rifle';
@@ -297,7 +297,7 @@ export class Hangar {
   setModel(model: Group, parked = false, rifle = false): void {
     if (this.model) this.scene.remove(this.model);
     dropTownCar(this.model);
-    dropHatchback(this.model);
+    dropEveryday(this.model);
     if (rifle) {
       // Turn about the rifle's middle, not its trigger.
       const wrap = new GroupClass();

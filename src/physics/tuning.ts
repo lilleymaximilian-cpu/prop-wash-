@@ -84,6 +84,8 @@ const kind = (over: Partial<TyreSpec>): TyreSpec => ({ ...BASE, ...over });
 /** Each kind of vehicle (its `kind` in config.ts `cars`). */
 export const TYRES: Record<string, TyreSpec> = {
   car: kind({ driveFront: 1, topSpeed: 50, slideGas: 0.12, traction: 0.8 }),
+  /** Tall and front-heavy with nothing in the back: leans, and runs wide before it slides. */
+  van: kind({ driveFront: 1, topSpeed: 42, turnInertia: 1.22, rearBias: 1.1, slideGas: 0.12, traction: 0.75, handGrip: 0.42, handPull: 0.9, peakFront: 0.12, peakRear: 0.13 }),
   supercar: kind({ topSpeed: 72, turnInertia: 0.95, traction: 0.9, transfer: 0.0075 }),
   /** Tuned for chasing: planted, quick on the brakes. */
   police: kind({ topSpeed: 58, rearBias: 1.08, traction: 0.78 }),

@@ -104,6 +104,7 @@ const TRAITS: Record<string, Traits> = {
     exhaust: [1.05, 0.55, 1.2],
     arms: { title: 'HUMVEE GUNNER', ring: [1.88, 0.3], hinge: [2.26, -0.04], sides: [0], long: 1.35, turn: 3.4, lift: [-0.35, 0.75], main: MG({ name: 'ROOF GUN', gap: 0.115, power: 1.25 }), camera: [8.5, 1.9] },
   },
+  van: { hp: 700, voice: { idle: 820, span: 3500, cyl: 4, bright: 0.8, level: 1 } },
   // Room for six and a winch on the front; no gun and no armour.
   humveeBed: { hp: 850, borrowed: true, trick: 'winch', voice: { idle: 750, span: 3000, cyl: 8, bright: 0.85, level: 1 }, exhaust: [1.05, 0.55, 1.2] },
   // Shrugs off rounds and hides itself in smoke, but heavy, slow to get going and unarmed.

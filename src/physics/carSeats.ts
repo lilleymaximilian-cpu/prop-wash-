@@ -45,6 +45,10 @@ const SEATS: Record<string, CarSeat[]> = {
     { hip: [0.42, 1.08, 0.95], pose: SIT, closed: true, eye: 1.55 },
     { hip: [-0.42, 1.08, 0.95], pose: SIT, closed: true, eye: 1.55 },
   ],
+  van: [
+    { hip: [0.42, 1.0, -1.0], pose: DRIVE, closed: true, eye: 1.68 },
+    { hip: [-0.42, 1.0, -1.0], pose: SIT, closed: true, eye: 1.68 },
+  ],
   policeTruck: [
     { hip: [0.55, 1.4, -1.15], pose: DRIVE, closed: true, eye: 2.0 },
     { hip: [-0.55, 1.4, -1.15], pose: SIT, closed: true, eye: 2.0 },

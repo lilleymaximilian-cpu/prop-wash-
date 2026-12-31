@@ -7,7 +7,7 @@ import { buildInterior } from '../world/structures/carInterior';
 import { armyOf } from '../strike/army';
 import { KINDS, kickTurret, rigTurret, vehicleMass, vehicleWithWheels, type KindId, type LooseWheel, type VehicleKind } from '../strike/vehicle';
 import { dropPoliceCar } from '../strike/policeCars';
-import { dropHatchback } from '../strike/hatchback';
+import { dropEveryday } from '../strike/everydayCars';
 import { dropTownCar } from '../strike/townCar';
 import { terrainHeight } from '../world/terrain';
 import { type SkidMarks, WheelTrail } from '../world/skidMarks';
@@ -113,6 +113,7 @@ const BAR_ON = 0xffffff;
 const SUSPENSION: Record<string, { freq: number; damping: number; bump: number; aero?: number }> = {
   supercar: { freq: 1.8, damping: 0.5, bump: 0.14, aero: 0.006 },
   car: { freq: 1.4, damping: 0.42, bump: 0.17 },
+  van: { freq: 1.25, damping: 0.42, bump: 0.2 },
   jeep: { freq: 1.15, damping: 0.38, bump: 0.25 },
   tank: { freq: 1.0, damping: 0.75, bump: 0.35 },
   offroader: { freq: 1.1, damping: 0.4, bump: 0.32 },
@@ -349,7 +350,7 @@ export class Car {
     const shown = this.model?.visible ?? true;
     if (this.model) this.group.remove(this.model);
     dropTownCar(this.model);
-    dropHatchback(this.model);
+    dropEveryday(this.model);
     dropPoliceCar(this.model);
     armyOf(this.model)?.dispose();
     const built = vehicleWithWheels(this.spec.kind, paint(colour));

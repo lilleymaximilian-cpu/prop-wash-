@@ -132,6 +132,7 @@ export const config = {
   cars: {
     supercar: { label: 'Supercar', kind: 'supercar', topSpeed: 72, accel: 11, brake: 13, grip: 12, maxSteerDeg: 30 },
     hatch: { label: 'Hatchback', kind: 'car', topSpeed: 50, accel: 6.5, brake: 10, grip: 8.5, maxSteerDeg: 34 },
+    van: { label: 'Van', kind: 'van', topSpeed: 42, accel: 5, brake: 9, grip: 7.6, maxSteerDeg: 35 },
     offroader: { label: 'Off-roader (black)', kind: 'offroader', topSpeed: 44, accel: 7.5, brake: 10, grip: 8.5, maxSteerDeg: 33 },
     jeep: { label: 'Jeep', kind: 'jeep', topSpeed: 40, accel: 7, brake: 10, grip: 8, maxSteerDeg: 34 },
     technical: { label: 'Technical (pickup)', kind: 'technical', topSpeed: 38, accel: 6, brake: 9, grip: 7.5, maxSteerDeg: 32 },

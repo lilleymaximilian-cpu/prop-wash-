@@ -2,23 +2,56 @@ import { BufferAttribute, BufferGeometry, Color, Group, LOD, Mesh, Object3D, Sha
 import { SHADOW_LAYER } from '../world/sky';
 
 /**
- * The hatchback most people drive: one sculpted body (public/models/hatchback.bin),
- * an original design. Front towards −Z, on the ground at the middle.
+ * What most people drive: the hatchback and the van, each one sculpted body
+ * (public/models/hatchback.bin and van.bin), original designs. Front towards
+ * −Z, on the ground at the middle.
  *
- * There are always a couple of dozen about, so it's made to be cheap. The file
+ * There are always a couple of dozen about, so they're made to be cheap. A file
  * holds three versions, body and wheel each: close up, middling and far off
- * (which also casts the shadow). A car is one draw, wheels and all: they turn
+ * (which also casts the shadow). The van's has its extras after that, two
+ * versions each: roof rack, pipe carrier and the lettering for each firm
+ * (all made up). Which a van gets goes by its paint (FIRMS), so it keeps them
+ * when you take it, and other players see the same van. A car is one draw, wheels and all: they turn
  * and steer in the vertex shader. Every car shares the same shapes whatever its
  * paint. And daylight is worked out at each corner; only the shine, which is
  * what makes a car look like one, is done for every dot, from the sky's colour.
  */
 
-const WHEEL_X = 0.79;
-const WHEEL_Y = 0.33;
-const AXLES = [-1.3, 1.3] as const;
-/** Beyond these (m) the lighter versions are drawn. */
-const MIDDLE = 9;
-const FAR = 32;
+export type EverydayKind = 'car' | 'van';
+export const isEveryday = (kind: string): kind is EverydayKind => kind === 'car' || kind === 'van';
+interface Model {
+  file: string;
+  /** Meshes in the file. */
+  meshes: number;
+  /** Where the wheels go: across, hub height, and along for the front and back axles. */
+  x: number;
+  y: number;
+  axles: readonly [number, number];
+  /** Beyond these (m) the lighter versions are drawn. */
+  middle: number;
+  far: number;
+}
+const MODELS: Record<EverydayKind, Model> = {
+  car: { file: 'hatchback', meshes: 6, x: 0.79, y: 0.33, axles: [-1.3, 1.3], middle: 9, far: 32 },
+  van: { file: 'van', meshes: 20, x: 0.88, y: 0.36, axles: [-1.75, 1.6], middle: 11, far: 36 },
+};
+
+/** The van's extras: where each starts in its file. */
+const RACK = 6;
+const TUBE = 8;
+const ROOFER = 10;
+const PLUMBER = 12;
+const COURIER = 14;
+const ELECTRICIAN = 16;
+const FLORIST = 18;
+/** Who a van belongs to, by its paint; any other colour is a plain one. */
+const FIRMS: Record<number, readonly number[]> = {
+  0xe8e8e2: [RACK, ROOFER],
+  0x2a4f8c: [RACK, TUBE, PLUMBER],
+  0xb02a2a: [COURIER],
+  0x3d3d3d: [RACK, ELECTRICIAN],
+  0xe8e6e0: [FLORIST],
+};
 
 const PAINT = 0;
 const TAIL = 6;
@@ -44,7 +77,11 @@ const MADE_OF: Record<number, readonly [number, number, number]> = {
   25: [0xe6eaee, 0.7, 0], // reversing lamps
   27: [0xe8c32e, 0.1, 0], // back plate
   28: [0x202326, 0.1, 0], // wipers, vents
-  29: [0xb4bdc6, 0.9, 0], // mirrors
+  29: [0xb4bdc6, 0.9, 0], // mirrors, ladders
+  17: [0x1d3f86, 0.4, 0], // lettering: blue
+  26: [0xf2f4f5, 0.3, 0.03], // white
+  30: [0x1f5c3a, 0.4, 0], // green
+  31: [0xf0b429, 0.35, 0.03], // gold
 };
 
 interface Shape {
@@ -53,18 +90,21 @@ interface Shape {
   index: Uint32Array;
   made: Uint8Array;
 }
-let shapes: Shape[] | null = null;
+const loaded = new Map<EverydayKind, Shape[]>();
 
-/** Load it, once, at boot. If it fails, the game's older, simpler car is drawn. */
-export async function loadHatchback(): Promise<void> {
-  if (shapes) return;
+/** Load them, once, at boot. If one fails, the game's older, simpler one is drawn. */
+export async function loadEverydayCars(): Promise<void> {
+  await Promise.all((Object.keys(MODELS) as EverydayKind[]).map(load));
+}
+async function load(kind: EverydayKind): Promise<void> {
+  if (loaded.has(kind)) return;
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}models/hatchback.bin`);
+    const res = await fetch(`${import.meta.env.BASE_URL}models/${MODELS[kind].file}.bin`);
     if (!res.ok) throw new Error(`${res.status}`);
     const buf = await res.arrayBuffer();
     let at = 0;
     const out: Shape[] = [];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < MODELS[kind].meshes; k++) {
       const [n, i] = new Uint32Array(buf, at, 2) as unknown as [number, number];
       const packed = new Int16Array(buf, at + 8, n * 4);
       at += 8 + n * 8;
@@ -80,25 +120,29 @@ export async function loadHatchback(): Promise<void> {
       }
       out.push({ position, normal, index, made });
     }
-    shapes = out;
+    loaded.set(kind, out);
   } catch (e) {
-    console.warn('hatchback failed to load; using the simple one', e);
+    console.warn(`${MODELS[kind].file} failed to load; using the simple one`, e);
   }
 }
 
 const cache = new Map<string, BufferGeometry>();
 
 /** One version ready to draw: 'whole' has its wheels on; a 'wheel' has its hub at its middle and its outer face +X. */
-function geometry(what: 'whole' | 'body' | 'wheel', level: number): BufferGeometry {
-  const key = `${what}${level}`;
+function geometry(kind: EverydayKind, what: 'whole' | 'body' | 'wheel', level: number, extras: readonly number[]): BufferGeometry {
+  const key = `${kind}|${what}|${level}|${what === 'wheel' ? '' : extras.join()}`;
   let g = cache.get(key);
   if (g) return g;
-  const body = shapes![level * 2]!;
-  const wheel = shapes![level * 2 + 1]!;
+  const shapes = loaded.get(kind)!;
+  const at = MODELS[kind];
+  const body = shapes[level * 2]!;
+  const wheel = shapes[level * 2 + 1]!;
   const parts: { s: Shape; x: number; y: number; z: number; f: number; hub: number }[] = [];
   if (what === 'wheel') parts.push({ s: wheel, x: 0, y: 0, z: 0, f: 1, hub: 0 });
   else parts.push({ s: body, x: 0, y: 0, z: 0, f: 1, hub: 0 });
-  if (what === 'whole') for (const z of AXLES) for (const f of [-1, 1]) parts.push({ s: wheel, x: f * WHEEL_X, y: WHEEL_Y, z, f, hub: z < 0 ? 2 : 1 });
+  // (From far off there's no reading the lettering, but a rack still shows against the sky.)
+  if (what !== 'wheel') for (const e of extras) if (level < 2 || e < ROOFER) parts.push({ s: shapes[e + Math.min(level, 1)]!, x: 0, y: 0, z: 0, f: 1, hub: 0 });
+  if (what === 'whole') for (const z of at.axles) for (const f of [-1, 1]) parts.push({ s: wheel, x: f * at.x, y: at.y, z, f, hub: z < 0 ? 2 : 1 });
   const n = parts.reduce((a, p) => a + p.s.made.length, 0);
   const position = new Float32Array(n * 3);
   const normal = new Int8Array(n * 4);
@@ -241,54 +285,57 @@ function material(paint: number): ShaderMaterial {
   });
 }
 
-function levels(what: 'whole' | 'body' | 'wheel', m: ShaderMaterial): LOD {
+function levels(kind: EverydayKind, what: 'whole' | 'body' | 'wheel', m: ShaderMaterial, extras: readonly number[]): LOD {
   const lod = new LOD();
-  [0, MIDDLE, FAR].forEach((from, i) => lod.addLevel(new Mesh(geometry(what, i), m), from, 0.06));
-  const shadow = new Mesh(geometry(what, 2), m);
+  [0, MODELS[kind].middle, MODELS[kind].far].forEach((from, i) => lod.addLevel(new Mesh(geometry(kind, what, i, extras), m), from, 0.06));
+  const shadow = new Mesh(geometry(kind, what, 2, extras), m);
   shadow.castShadow = true;
   shadow.layers.set(SHADOW_LAYER);
   lod.add(shadow);
   return lod;
 }
 
+const extrasOf = (kind: EverydayKind, paint: number): readonly number[] => (kind === 'van' && FIRMS[paint]) || [];
+
 /** The whole car in one mesh, wheels on. Null if it never loaded. */
-export function hatchbackWhole(paint: number): Group | null {
-  if (!shapes) return null;
+export function everydayWhole(kind: EverydayKind, paint: number): Group | null {
+  if (!loaded.has(kind)) return null;
   const m = material(paint);
   const g = new Group();
-  g.add(levels('whole', m));
-  g.userData.hatchback = m;
+  g.add(levels(kind, 'whole', m, extrasOf(kind, paint)));
+  g.userData.everyday = m;
   return g;
 }
 
 /** For driving yourself: the body, and each wheel by itself to ride the suspension. */
-export function hatchbackParts(paint: number): { body: Group; wheels: { obj: Object3D; x: number; y: number; z: number }[] } | null {
-  if (!shapes) return null;
+export function everydayParts(kind: EverydayKind, paint: number): { body: Group; wheels: { obj: Object3D; x: number; y: number; z: number }[] } | null {
+  if (!loaded.has(kind)) return null;
+  const at = MODELS[kind];
   const m = material(paint);
   const body = new Group();
-  body.add(levels('body', m));
-  body.userData.hatchback = m;
-  const wheels = AXLES.flatMap((z) =>
+  body.add(levels(kind, 'body', m, extrasOf(kind, paint)));
+  body.userData.everyday = m;
+  const wheels = at.axles.flatMap((z) =>
     [-1, 1].map((s) => {
-      const w = levels('wheel', m);
+      const w = levels(kind, 'wheel', m, []);
       if (s < 0) w.rotation.y = Math.PI;
       const obj = new Group();
       obj.add(w);
-      return { obj, x: s * WHEEL_X, y: WHEEL_Y, z };
+      return { obj, x: s * at.x, y: at.y, z };
     }),
   );
   return { body, wheels };
 }
 
-const matOf = (car: Object3D): ShaderMaterial | undefined => car.userData.hatchback as ShaderMaterial | undefined;
+const matOf = (car: Object3D): ShaderMaterial | undefined => car.userData.everyday as ShaderMaterial | undefined;
 
 /** Turn its wheels (rad) and point the front ones (rad). */
-export function hatchbackWheels(car: Object3D, roll: number, steer: number): void {
+export function everydayWheels(car: Object3D, roll: number, steer: number): void {
   (matOf(car)?.uniforms.turn!.value as Vector2 | undefined)?.set(roll, steer);
 }
 const lamps = new WeakMap<Object3D, ShaderMaterial>();
 /** Light the tail lamps' own lenses (0–1) on a car, whatever it's put inside. */
-export function hatchbackTail(root: Object3D, level: number): void {
+export function everydayTail(root: Object3D, level: number): void {
   let m = lamps.get(root);
   if (!m || m.userData.gone) {
     root.traverse((o) => {
@@ -299,12 +346,12 @@ export function hatchbackTail(root: Object3D, level: number): void {
   if (m) m.uniforms.tail!.value = level;
 }
 /** Burnt out, or good as new. */
-export function charHatchback(car: Object3D, on: boolean): void {
+export function charEveryday(car: Object3D, on: boolean): void {
   const m = matOf(car);
   if (m) m.uniforms.burnt!.value = on ? 1 : 0;
 }
 /** Done with one (its shapes are shared, so only its material goes). */
-export function dropHatchback(car: Object3D | null): void {
+export function dropEveryday(car: Object3D | null): void {
   const m = car ? matOf(car) : undefined;
   if (!m) return;
   m.userData.gone = true;

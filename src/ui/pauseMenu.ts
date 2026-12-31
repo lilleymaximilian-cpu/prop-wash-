@@ -822,6 +822,7 @@ export function armouryPage(hooks: PauseMenuHooks): MenuPage {
 const CAR_HINTS: Partial<Record<string, string>> = {
   supercar: 'Fastest by far (about 250 km/h) and grips hard, but low: it scrapes over hills.',
   hatch: 'An everyday hatchback: easy to drive, about 180 km/h.',
+  van: 'A panel van: roomy, tall and in no hurry, about 150 km/h. Take one in traffic and it keeps its firm\'s name and roof rack.',
   offroader: 'Big black 4×4 on huge tyres, roll cage and LED light bar (lit at night): soaks up rough ground, about 160 km/h. A friend can sit up on the back to shoot. Always black. Also parked at Banjo\'s house: walk up and get in.',
   jeep: 'Light 4×4: nimble on rough ground, about 145 km/h.',
   technical: 'Pickup with a gun mount on the back: about 135 km/h.',

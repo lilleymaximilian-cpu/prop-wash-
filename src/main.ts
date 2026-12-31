@@ -38,7 +38,7 @@ import { FOV, Gun } from './strike/gun';
 import { VIEW_FOV, ViewModelPass } from './strike/viewModel';
 import { HitBox } from './strike/hitbox';
 import { setGunEnvironment, setSleeves } from './strike/rifle';
-import { hatchbackTail, loadHatchback } from './strike/hatchback';
+import { everydayTail, loadEverydayCars } from './strike/everydayCars';
 import { ARMY, armyLamps, armyReady, loadArmy, setArmyLight, turnRadars } from './strike/army';
 import { isPoliceCar, loadPoliceCars, policeCarTail, setPoliceCarLight } from './strike/policeCars';
 import { loadTownCar, setTownCarLight } from './strike/townCar';
@@ -129,7 +129,7 @@ const lampVel = new Vector3();
 function lightTail(kind: string, group: Object3D, level: number, lights: boolean): void {
   if (armyReady(kind)) return armyLamps(group, lights ? 1 : 0, level);
   if (isPoliceCar(kind)) policeCarTail(group, level);
-  else if (kind === 'car') hatchbackTail(group, level);
+  else if (kind === 'car' || kind === 'van') everydayTail(group, level);
 }
 function showCarLamps(dt: number): void {
   const night = settings.graphics.night || zombieNight;
@@ -168,7 +168,7 @@ let mapRetryIn = 60;
 const gunEnv = new PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 await Promise.all([
   loadArmy(ARMY),
-  lightBank(map.bankSkins), loadTownCar(), loadHatchback(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
+  lightBank(map.bankSkins), loadTownCar(), loadEverydayCars(), loadPoliceCars(), loadOperatorModel('operator'), loadCops(), ...(settings.look === 'arctic' || settings.look === 'recon' ? [loadOperatorModel(settings.look)] : [])]);
 /** The guns' (and supercar's) reflections, dimmed at night. */
 function gunLight(): void {
   setGunEnvironment(gunEnv, settings.graphics.night ? 0.12 : 1);
@@ -3418,7 +3418,7 @@ function nearCar(): boolean {
 }
 
 /** Road vehicles you can get into, and the car each becomes when you do. */
-const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', humvee: 'humvee', humveeBed: 'humveeBed', humveeArmour: 'humveeArmour', apc: 'apc', buggy: 'buggy', truck: 'truck', mlrs: 'mlrs', flak: 'flak', moto: 'moto', dozer: 'dozer', robot: 'robot', bus: 'bus', police: 'police', armedCar: 'armedCar', policeTruck: 'policeTruck' };
+const TAKE_AS: Record<string, CarId> = { tank: 'tank', car: 'hatch', van: 'van', supercar: 'supercar', offroader: 'offroader', jeep: 'jeep', technical: 'technical', mrap: 'mrap', humvee: 'humvee', humveeBed: 'humveeBed', humveeArmour: 'humveeArmour', apc: 'apc', buggy: 'buggy', truck: 'truck', mlrs: 'mlrs', flak: 'flak', moto: 'moto', dozer: 'dozer', robot: 'robot', bus: 'bus', police: 'police', armedCar: 'armedCar', policeTruck: 'policeTruck' };
 const TAKE_KINDS = Object.keys(TAKE_AS);
 
 /** The nearest road vehicle you could get into right now (traffic, parked or military), or null. */

@@ -21,7 +21,7 @@ import { doorsOpen, DWELL } from './busTimes';
 import { BUS_STOPS, busRoute, newPose } from '../world/busRoute';
 import { LIGHT_BAR, policeCar } from '../world/structures/policeCar';
 import { charPoliceCar, isPoliceCar, policeCarFlash, policeCarLive, policeCarParts, policeCarWhole } from './policeCars';
-import { charHatchback, hatchbackParts, hatchbackWheels, hatchbackWhole } from './hatchback';
+import { charEveryday, everydayParts, everydayWheels, everydayWhole, isEveryday } from './everydayCars';
 import { charTownCar, townCarParts, townCarWhole } from './townCar';
 import { supercarProto } from '../world/structures/supercars';
 import { GROUP } from '../physics/collision';
@@ -424,7 +424,7 @@ export class Vehicle {
     this.paint = home.paint ?? (paints ? paints[Math.floor(Math.random() * paints.length)]! : wearsLivery(kindId) ? armyPaint(kindId, Math.abs(Math.round(home.x * 7 + home.z * 13 + (route?.road ?? 0) * 5))) : 0x4b5320);
     if (kindId === 'bus') this.bus = busWhole();
     if (armyReady(kindId)) this.army = new ArmyVehicle(kindId, this.paint);
-    this.hull = this.bus?.body ?? this.army?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : kindId === 'car' ? hatchbackWhole(this.paint) : null) ?? build(kind.hull, this.paint);
+    this.hull = this.bus?.body ?? this.army?.body ?? (kindId === 'supercar' ? townCarWhole(this.paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : isEveryday(kindId) ? everydayWhole(kindId, this.paint) : null) ?? build(kind.hull, this.paint);
     this.group.add(this.hull);
     if (kind.turret) {
       let t: Object3D | undefined = this.army?.pieces.get('turret');
@@ -1086,10 +1086,10 @@ export class Vehicle {
   private coast = 0;
 
   /** Put the vehicle on the ground at (x, z), nose pitched to the slope. */
-  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' || this.army || this.hull.userData.policeCar || this.hull.userData.hatchback ? 0.03 : 0.1): void {
+  private placeAt(x: number, z: number, heading: number, lift = this.bus ? 0.2 : this.kindId === 'supercar' || this.army || this.hull.userData.policeCar || this.hull.userData.everyday ? 0.03 : 0.1): void {
     const gone = Math.hypot(x - this.group.position.x, z - this.group.position.z);
-    // A hatchback near enough to see it: wheels going round, the front ones pointing into the bend.
-    if ((this.hull.userData.hatchback || this.army) && gone > 0.002 && gone < 3 && !this.destroyed && vehicleEye.distanceToSquared(this.group.position) < 1600) {
+    // A hatchback or van near enough to see it: wheels going round, the front ones pointing into the bend.
+    if ((this.hull.userData.everyday || this.army) && gone > 0.002 && gone < 3 && !this.destroyed && vehicleEye.distanceToSquared(this.group.position) < 1600) {
       const h0 = this.heading * DEG;
       const ahead = (x - this.group.position.x) * Math.sin(h0) - (z - this.group.position.z) * Math.cos(h0);
       this.rolled = (this.rolled - ahead / this.kind.wheels.r) % (Math.PI * 2);
@@ -1097,7 +1097,7 @@ export class Vehicle {
       const want = Math.max(-0.55, Math.min(0.55, Math.atan((-bend * DEG * 2.6) / (Math.abs(ahead) + 0.01))));
       this.steered += (want - this.steered) * Math.min(1, gone * 1.2);
       if (this.army) this.army.drive(ahead, this.kind.wheels.r, this.steered, bend * DEG, this.kind.half[0]);
-      else hatchbackWheels(this.hull, this.rolled, this.steered);
+      else everydayWheels(this.hull, this.rolled, this.steered);
     }
     // Across town, traffic carries on up or down the slope it's on, and only looks at the road again every few frames.
     if (gone < 1.5 && this.coast < 4 && vehicleEye.distanceToSquared(this.group.position) > FAR_ROAD ** 2) {
@@ -1141,7 +1141,7 @@ export class Vehicle {
     if (this.army) return this.army.hurt(c === CHARRED ? 2 : 0);
     if (this.hull.userData.townCar) return charTownCar(this.hull, c === CHARRED);
     if (this.hull.userData.policeCar) return charPoliceCar(this.hull, c === CHARRED);
-    if (this.hull.userData.hatchback) return charHatchback(this.hull, c === CHARRED);
+    if (this.hull.userData.everyday) return charEveryday(this.hull, c === CHARRED);
     for (const mesh of [this.hull, this.turret]) if (mesh) ((mesh as Mesh).material as MeshLambertMaterial).color.copy(c);
   }
 }
@@ -1170,7 +1170,7 @@ export interface LooseWheel {
  * its own part, to turn, steer and ride up and down on the suspension.
  */
 export function vehicleWithWheels(kindId: KindId, paint: number, racing = false): { body: Group; wheels: LooseWheel[] } {
-  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint, racing ? 'race' : 'town') : isPoliceCar(kindId) ? policeCarParts(kindId) : kindId === 'car' ? hatchbackParts(paint) : null;
+  const fancy = kindId === 'bus' ? busParts() : kindId === 'supercar' ? townCarParts(paint, racing ? 'race' : 'town') : isPoliceCar(kindId) ? policeCarParts(kindId) : isEveryday(kindId) ? everydayParts(kindId, paint) : null;
   if (armyReady(kindId)) {
     const v = new ArmyVehicle(kindId, paint, true);
     const wheels = v.wheels().map((w) => ({ mesh: w.obj, x: w.x, y: w.y, z: w.z, steers: w.steers }));
@@ -1217,7 +1217,7 @@ function assembled(v: ArmyVehicle): Group {
 export function vehicleModel(kindId: KindId, paint: number): Group {
   if (kindId === 'bus') return busWhole().body;
   if (armyReady(kindId)) return assembled(new ArmyVehicle(kindId, paint));
-  const fancy = kindId === 'supercar' ? townCarWhole(paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : kindId === 'car' ? hatchbackWhole(paint) : null;
+  const fancy = kindId === 'supercar' ? townCarWhole(paint) : isPoliceCar(kindId) ? policeCarWhole(kindId) : isEveryday(kindId) ? everydayWhole(kindId, paint) : null;
   if (fancy) return fancy;
   const kind: VehicleKind = KINDS[kindId];
   const g = new Group();
